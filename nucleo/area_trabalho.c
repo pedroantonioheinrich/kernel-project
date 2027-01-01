@@ -126,6 +126,9 @@ static void evento_mouse(estado_mouse m){
     }
     if(!m.esquerdo)arrastando=-1;
     if(arrastando>=0&&m.esquerdo){janela *j=&janelas[arrastando];j->x=limitar(m.x-desloc_x,0,video_largura()-j->l);j->y=limitar(m.y-desloc_y,47,video_altura()-43-j->a);suja=true;}
+    if(foco==APP_EDITOR&&arrastando<0&&m.esquerdo){
+        janela *j=&janelas[APP_EDITOR];editor_arrastar(m.x-j->x,m.y-j->y-30,j->a-30,true);
+    }else editor_arrastar(0,0,0,false);
     ultimo_botao=m.esquerdo;
 }
 static void icone(int x,int y,int i){

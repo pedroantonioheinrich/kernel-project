@@ -2049,3 +2049,15 @@ Ctrl+F abre a busca local da aba. Digite uma palavra ou expressão curta. O nave
 A comparação ignora maiúsculas e minúsculas ASCII; acentos são comparados como grafemas UTF-8 registrados. A busca ocorre nas linhas renderizadas, não em scripts ou estilos descartados, e não atravessa a quebra de uma linha. O estado de busca permanece na aba enquanto você consulta outra aba e é limpo ao navegar para outro documento. Nenhuma consulta é enviada à rede.
 
 Com REDE=1, abra /grande, Ctrl+F e busque linha. O documento de laboratório tem 200 ocorrências. make testar-web-busca comprova contagem, navegação circular, ausência de resultado, abas e nenhuma requisição de rede causada pela busca.
+
+
+## 83 | Seleção, área de transferência e histórico no Furya Code
+
+Selecione texto com Shift + setas, Shift + Home/End, Ctrl+A (documento inteiro) ou arrastando o mouse na área de texto. A seleção aparece com realce e contagem de bytes na barra de estado. Uma seta sem Shift encerra a seleção; Esc a limpa.
+
+- Ctrl+C copia; Ctrl+X recorta; Ctrl+V cola, inclusive em outra aba. Se houver seleção, a colagem ou a digitação substitui o trecho inteiro.
+- Ctrl+Z desfaz a operação inteira de corte, colagem, substituição ou Tab; Ctrl+Y refaz, desde que não haja edição nova. A conclusão de código também é uma operação.
+- A área de transferência é interna ao Furya (até 8192 bytes), não acessa o clipboard do host. O histórico de cada aba suporta até 128 operações e 16384 bytes de alterações; operações antigas completas são descartadas ao atingir o limite. Se uma alteração de bloco ultrapassar esse limite, o editor recusa e preserva o texto.
+- Salvar usa F5/Ctrl+S; F7 salva e executa P. O estado alterado e o histórico permanecem separados em cada aba.
+
+make testar-ide-selecao comprova seleção por teclado e arraste, cópia entre abas, desfazer/refazer de bloco e trecho de 512 bytes salvo em BRFS.

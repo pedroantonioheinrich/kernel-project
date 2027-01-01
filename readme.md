@@ -423,3 +423,6 @@ Furya Web imagens HTTP: /galeria no laboratório; MIME PPM/BMP limitada, PNG pú
 
 
 Ctrl+F no Furya Web: localização de texto renderizado por aba, contagem, destaque e navegação circular sem pedidos de rede. `make testar-web-busca`, capítulo 82.
+
+
+Furya Code: seleção com Shift/setas, Ctrl+A e mouse, clipboard interno Ctrl+C/X/V entre abas, histórico atômico por bloco e Undo/Redo. Limite de 8 KiB de clipboard e histórico de 16 KiB por aba. `make testar-ide-selecao`, capítulo 83.

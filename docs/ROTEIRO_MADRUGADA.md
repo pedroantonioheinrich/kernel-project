@@ -240,3 +240,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Ctrl+F busca local em texto renderizado, contagem 1/total, destaque de linha/trecho, próxima/anterior circular e estado por aba. Consulta não sai da VM; ignora caixa ASCII e aceita acentos do teclado.
 - Cópia isolada confirmou 200 ocorrências no /grande, avanço/retorno, resultado ausente, aba preservada e nenhuma requisição causada pela busca. Manual capítulo 82, capturas 125–126.
 - Próximo: seleção, clipboard e undo de blocos no Furya Code.
+
+
+## Etapa 34 — editor com seleção, clipboard e undo de blocos
+- Busca no navegador publicada em 13d3b1c9682ce8a9aa14e24e7e31e75976f7860a. Testes integrados testar-web-busca, testar-navegador e testar-web-imagens aprovados.
+- Furya Code com seleção por teclado/arraste, clipboard interno de 8 KiB por aplicação, cut/copy/paste entre abas, substituição em um passo e undo/redo de blocos. Histórico separado de 128 operações/16 KiB por aba, proteção contra alterações excessivas, seleção na barra de estado.
+- Proposta isolada passou testar-ide, testar-ide-diagnosticos e testar_ide_selecao.py com teclado e mouse, 512 bytes persistidos e undo/redo. Manual capítulo 83, capturas 122–124.
+- Próximo: recuo automático e Ctrl+G; projeto P continua em evolução.

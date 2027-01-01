@@ -83,3 +83,6 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Reais VM:** tipo real decimal fixo de quatro casas, limite -214748.3648..214748.3647, promoção inteira, aritmética e comparação mistas, ler/campos/matrizes/funções, raiz/potencia/arredondar/real_para_cadeia. Não executa FPU no kernel; o ELF original tem reais x87 de faixa diferente.
+
+
+**Seleção/clipboard IDE:** Shift+setas/Home/End, Ctrl+A, arraste, Ctrl+C/X/V entre abas, colagem/substituição/Tab/sugestão como operação de undo. 8192 bytes de clipboard interno, 16384 bytes de histórico por aba, descarte apenas de entradas completas e proteção de alterações grandes. Nenhum clipboard do host.
