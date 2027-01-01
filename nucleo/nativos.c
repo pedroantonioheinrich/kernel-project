@@ -14,10 +14,11 @@
 #define FATIAS_MAX 3000u
 #define CHAMADAS_MAX 1000000u
 #define FILHOS_MAX 4u
+#define ARGUMENTOS_MAX 127u
 typedef struct {int32_t retorno;uint32_t tipo,vetor,erro;} resultado_filho;
 typedef struct {uint32_t pid;bool terminou;resultado_filho resultado;} registro_filho;
 _Static_assert(sizeof(resultado_filho)==16,"ABI filho incompatível");
-typedef struct {info_nativo info;contexto_usuario contexto;uint32_t acordar,filho_espera;registro_filho filhos[FILHOS_MAX];unsigned tipo;const char *base_dados;bool win_dialogo,ipc_espera;uint32_t win_erro,win_modo,win_pos;char win_caminho[CAMINHO_MAX];char nome[BRX_NOME_MAX],pasta[CAMINHO_MAX];} processo;
+typedef struct {info_nativo info;contexto_usuario contexto;uint32_t acordar,filho_espera;registro_filho filhos[FILHOS_MAX];unsigned tipo;const char *base_dados;bool win_dialogo,ipc_espera;uint32_t win_erro,win_modo,win_pos;char win_caminho[CAMINHO_MAX];char nome[BRX_NOME_MAX],pasta[CAMINHO_MAX],argumentos[ARGUMENTOS_MAX+1];} processo;
 static processo lista[NATIVOS_MAX];
 static int atual=-1;
 static unsigned rodada=0;
@@ -55,7 +56,13 @@ static const binario_nativo *buscar_binario(const char *nome){
     for(unsigned i=0;i<sizeof binarios/sizeof binarios[0];i++)if(iguais_sem_caixa(nome,binarios[i].nome))return &binarios[i];
     return 0;
 }
-static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho,uint32_t entrada,bool disco,const imagem_exec *img,uint32_t pai){
+static bool argumentos_validos(const char *s){
+    if(!s)return false;
+    for(unsigned i=0;s[i];i++)if(i>=ARGUMENTOS_MAX||(uint8_t)s[i]<32||(uint8_t)s[i]>126)return false;
+    return true;
+}
+static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho,uint32_t entrada,bool disco,const imagem_exec *img,uint32_t pai,const char *argumentos){
+    if(!argumentos_validos(argumentos))return -22;
     unsigned slot=0;while(slot<NATIVOS_MAX&&vivo(lista[slot].info.estado))slot++;
     if(slot>=NATIVOS_MAX){brsh_linha("Limite de processos nativos.");return -11;}
     if(proximo_pid>0x7fffffffu){brsh_linha("Limite de PIDs atingido; reinicie o sistema.");return -11;}
@@ -64,6 +71,7 @@ static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho
     if(img&&!paginacao_carregar_imagem(slot,img->dados,img->permissoes)){paginacao_encerrar(slot);brsh_linha("Memória insuficiente para a imagem.");return -12;}
     grafico_resetar(slot);arquivo_fd_resetar(slot);ipc_resetar(slot);fpu_novo(slot);processo *p=&lista[slot];memset(p,0,sizeof *p);p->info.pid=proximo_pid++;p->info.pai=pai;
     copiar_texto(p->nome,nome,sizeof p->nome);p->info.nome=p->nome;p->info.estado=NAT_PRONTO;
+    copiar_texto(p->argumentos,argumentos,sizeof p->argumentos);
     p->tipo=img?img->tipo:0;
     if(disco){p->base_dados=p->tipo==EXEC_ELF?ELF_DADOS:p->tipo==EXEC_PE?PE_DADOS:BRX_DADOS;copiar_texto(p->pasta,p->base_dados,sizeof p->pasta);size_t n=comprimento(p->pasta);p->pasta[n++]='/';copiar_texto(p->pasta+n,nome,sizeof p->pasta-n);}
     p->contexto.eip=img?img->entrada:USUARIO_CODIGO+entrada;p->contexto.cs=0x1b;p->contexto.eflags=0x202;p->contexto.esp=USUARIO_TOPO-4u;p->contexto.ss=0x23;
@@ -72,34 +80,52 @@ static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho
     if(img&&img->tipo==EXEC_PE&&img->base_preferida!=USUARIO_IMAGEM){brsh_escrever("PE32: referências realocadas: ");brsh_numero(img->realocacoes);brsh_linha("");}
     prefixo(p);brsh_escrever(img?(img->tipo==EXEC_ELF?"Carregado do disco ELF32: ":"Carregado do disco PE32: "):disco?"Carregado do disco BRX: ":"Criado em modo usuário: ");brsh_linha(nome);return (int32_t)p->info.pid;
 }
-bool nativo_iniciar(const char *nome){const binario_nativo *b=buscar_binario(nome);return b&&iniciar_codigo(b->nome,b->codigo,b->tamanho,0,false,0,0)>0;}
+bool nativo_iniciar(const char *nome){const binario_nativo *b=buscar_binario(nome);return b&&iniciar_codigo(b->nome,b->codigo,b->tamanho,0,false,0,0,"")>0;}
 bool nativo_instalar(const char *nome){
     const binario_nativo *b=buscar_binario(nome);
     if(!b){brsh_linha("Aplicativo não encontrado no catálogo.");return false;}
     if(!brx_instalar(b->nome,b->codigo,b->tamanho)){brsh_linha(brx_erro());return false;}return true;
 }
-static int32_t iniciar_arquivo_pid(const char *caminho,uint32_t pai){
+static int32_t iniciar_arquivo_pid(const char *caminho,uint32_t pai,const char *argumentos){
     char nome[BRX_NOME_MAX];
     if(!app_identidade(caminho,nome)){brsh_linha("Executáveis devem estar em /apps/<nome>.brx|.elf|.exe");return -22;}
     const entrada_arquivo *e=arquivos_obter(caminho);
     if(!e||e->tipo!=1){brsh_linha("Aplicativo BRX não encontrado.");return -2;}
     unsigned tipo=executavel_tipo(caminho);
-    if(tipo){const imagem_exec *img=executavel_preparar(tipo,e->dados,e->tamanho);if(!img){brsh_linha(executavel_erro());return -8;}const uint8_t vazio[]={0x0f,0x0b};return iniciar_codigo(nome,vazio,sizeof vazio,0,true,img,pai);}
+    if(tipo){const imagem_exec *img=executavel_preparar(tipo,e->dados,e->tamanho);if(!img){brsh_linha(executavel_erro());return -8;}const uint8_t vazio[]={0x0f,0x0b};return iniciar_codigo(nome,vazio,sizeof vazio,0,true,img,pai,argumentos);}
     const uint8_t *codigo;uint32_t n,entrada;
     if(!brx_validar(e->dados,e->tamanho,&codigo,&n,&entrada)){brsh_linha(brx_erro());return -8;}
-    return iniciar_codigo(nome,codigo,n,entrada,true,0,pai);
+    return iniciar_codigo(nome,codigo,n,entrada,true,0,pai,argumentos);
 }
-bool nativo_iniciar_arquivo(const char *caminho){return iniciar_arquivo_pid(caminho,0)>0;}
-static int32_t criar_filho(processo *p,uint32_t endereco,uint32_t n){
+bool nativo_iniciar_arquivo(const char *caminho){return iniciar_arquivo_pid(caminho,0,"")>0;}
+bool nativo_iniciar_arquivo_args(const char *caminho,const char *args){
+    if(!argumentos_validos(args)){brsh_linha("Argumentos inválidos ou acima de 127 bytes ASCII.");return false;}
+    return iniciar_arquivo_pid(caminho,0,args)>0;
+}
+static int32_t criar_filho_args(processo *p,uint32_t endereco,uint32_t n,const char *argumentos){
     if(!n||n>=CAMINHO_MAX)return -22;
     if(!paginacao_leitura_usuario(endereco,n))return -14;
     char caminho[CAMINHO_MAX];memcpy(caminho,(const void*)(uintptr_t)endereco,n);caminho[n]=0;
     for(unsigned i=0;i<n;i++)if(!caminho[i])return -22;
     unsigned i=0;while(i<FILHOS_MAX&&p->filhos[i].pid)i++;
     if(i==FILHOS_MAX)return -11;
-    int32_t pid=iniciar_arquivo_pid(caminho,p->info.pid);
+    int32_t pid=iniciar_arquivo_pid(caminho,p->info.pid,argumentos);
     if(pid>0)p->filhos[i]=(registro_filho){.pid=(uint32_t)pid};
     return pid;
+}
+static int32_t criar_filho(processo *p,uint32_t endereco,uint32_t n){return criar_filho_args(p,endereco,n,"");}
+static int32_t argumentos_filho(processo *p,uint32_t req){
+    uint32_t dados[4];
+    if(!paginacao_leitura_usuario(req,sizeof dados))return -14;
+    memcpy(dados,(const void*)(uintptr_t)req,sizeof dados);
+    uint32_t n=dados[3];char args[ARGUMENTOS_MAX+1];
+    if(n>ARGUMENTOS_MAX)return -22;
+    if(n&&!paginacao_leitura_usuario(dados[2],n))return -14;
+    if(n)memcpy(args,(const void*)(uintptr_t)dados[2],n);
+    args[n]=0;
+    for(unsigned i=0;i<n;i++)if(!args[i])return -22;
+    if(!argumentos_validos(args))return -22;
+    return criar_filho_args(p,dados[0],dados[1],args);
 }
 void nativos_executar(void){
     // Fatias determinadas pelo PIT: aplicativos em anel 3 podem rodar sem ceder.
@@ -273,10 +299,11 @@ static uint32_t win_chamada(processo *p,contexto_usuario *ctx){
         }
         case WIN_MODFILE:case WIN_CMDLINE:{
             // Nome virtual do processo, sem acesso ao sistema de arquivos do host.
-            char caminho[64];copiar_texto(caminho,"C:\\apps\\",sizeof caminho);
+            char caminho[192];copiar_texto(caminho,"C:\\apps\\",sizeof caminho);
             size_t n=comprimento(caminho);copiar_texto(caminho+n,p->nome,sizeof caminho-n);
             n=comprimento(caminho);copiar_texto(caminho+n,".exe",sizeof caminho-n);n=comprimento(caminho);
             if(numero==WIN_CMDLINE){
+                if(p->argumentos[0]){caminho[n++]=' ';copiar_texto(caminho+n,p->argumentos,sizeof caminho-n);n=comprimento(caminho);}
                 memcpy((void*)(uintptr_t)USUARIO_DADOS,caminho,n+1);ctx->eax=USUARIO_DADOS;return 0;
             }
             if(a[0]&&a[0]!=USUARIO_IMAGEM)return win_falha(p,ctx,6,0);
@@ -426,6 +453,15 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
         case 68:ctx->eax=(uint32_t)arquivo_fd_tamanho((unsigned)atual,ctx->ebx);return 0;
         case 69:ctx->eax=(uint32_t)arquivo_fd_fechar((unsigned)atual,ctx->ebx,p->base_dados,p->pasta);return 0;
         case 70:ctx->eax=(uint32_t)arquivo_fd_abortar((unsigned)atual,ctx->ebx);return 0;
+        case 71:{
+            uint32_t n=(uint32_t)comprimento(p->argumentos),cap=ctx->ecx;
+            if(!cap){ctx->eax=n;return 0;}
+            if(cap<=n){ctx->eax=(uint32_t)-34;return 0;}
+            if(cap>ARGUMENTOS_MAX+1){ctx->eax=(uint32_t)-22;return 0;}
+            if(!paginacao_escrita_usuario(ctx->ebx,n+1)){ctx->eax=(uint32_t)-14;return 0;}
+            memcpy((void*)(uintptr_t)ctx->ebx,p->argumentos,n+1);ctx->eax=n;return 0;
+        }
+        case 72:ctx->eax=(uint32_t)argumentos_filho(p,ctx->ebx);return 0;
         default:ctx->eax=(uint32_t)-38;return 0;
     }
 }

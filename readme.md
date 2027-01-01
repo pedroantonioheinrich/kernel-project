@@ -286,7 +286,7 @@ Se o pai terminar, filhos ainda ativos tornam-se independentes.
 Demonstração no brsh: `instalar calculo`, `instalar falha`, `nativo lancador`.
 O SDK inclui elf_lancador.elf, que demonstra lançar um ELF e um PE instalados.
 F4 mostra PPID e `processos` exibe o pai quando houver. Não é fork/exec POSIX
-nem CreateProcess Win32; não há argumentos de linha de comando ou herança
+nem CreateProcess Win32; argumentos de linha de comando são tratados abaixo; não há herança
 automática de recursos. `make testar-filhos` valida o fluxo. Manual: capítulo 49.
 
 ## Furya Web — navegador nativo
@@ -337,3 +337,9 @@ gravação binária em blocos de 256 bytes, busca, tamanho, fechamento
 transacional e aborto. O diretório de dados continua privado do aplicativo.
 Conflitos são recusados antes do commit BRFS. Exemplo `elf_arquivos.elf`.
 Teste: `make testar-fd`, capítulo 56.
+
+### Argumentos de processos
+`EXECUTAR /apps/args.elf --modo teste "texto com espacos"`: linha ASCII de
+127 bytes, preservada no contexto privado. ABI 71/72 para recuperar
+argumentos e criar filhos com argumentos; PE32 GetCommandLineA também
+inclui a linha. Teste: `make testar-argumentos`, capítulo 57.

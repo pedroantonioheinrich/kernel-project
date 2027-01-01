@@ -64,3 +64,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - ABI 64–70 (faixa Win32 32–56 preservada): 3 descritores por processo, dados binários, blocos de 256 bytes, snapshot de leitura, busca, tamanho, escrita em lote com comparação exata do original, fechamento explícito e aborto automático no encerramento. SDK elf_arquivos.elf.
 - Teste inicial ELF detectou colisão numérica com Win32; corrigida para 64–70 e teste dedicado aprovado (4096 bytes binários, conflitos, dois boots, quadros recuperados). Testes de filhos e RAM aprovados. Limite do kernel de 32 MiB verificado em link. Manual 56 capítulos.
 - Próxima prioridade: argumentos de linha de comando para processos BRX/ELF/PE, APIs SDK, testes de passagem segura e compatibilidade.
+
+## Etapa 8 — argumentos para processos
+- API de descritores publicada em f9dfe6f812204ac6937c485327d26afd58121640.
+- EXECUTAR aceita argumentos ASCII até 127 bytes, ABI 71/72 para recuperá-los e criar filhos com argumentos, GetCommandLineA atualizado; ABI antiga preservada. SDK ELF e PE de demonstração.
+- testar-argumentos, testar-filhos e testar-reloc aprovados, todos os quadros recuperados. Manual 57 capítulos.
+- Pedido adicional do Pedro às 05:18: priorizar shell PT-BR completo inspirado no Shell-Portugues-BR, integração/evolução da LinguagemP e editor de código inspirado no VS Code. Projetos originais apenas para leitura, todas as alterações neste repositório. Auditar paridade e desenvolver recursos reais e testáveis.

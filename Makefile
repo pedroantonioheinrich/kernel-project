@@ -90,7 +90,7 @@ $(PASTA)/sdk/%_reloc.exe: $(PASTA)/sdk/%.reloc-link ferramentas/gerar_pe.py
 	objcopy -O binary --only-section=.text $< $(PASTA)/sdk/$*_reloc.text
 	objcopy -O binary --only-section=.data $< $(PASTA)/sdk/$*_reloc.data
 	python3 ferramentas/gerar_pe.py $(PASTA)/sdk/$*_reloc.text $(PASTA)/sdk/$*_reloc.data $@ $<
-sdk: $(PASTA)/sdk/elf_arquivos.elf $(PASTA)/sdk/elf_lancador.elf $(PASTA)/sdk/win_memgrande.exe $(PASTA)/sdk/elf_fpu.elf $(PASTA)/sdk/win_fpu.exe $(PASTA)/sdk/elf_ipc.elf $(PASTA)/sdk/elf_ola.elf $(PASTA)/sdk/win_ola.exe $(PASTA)/sdk/win_janela.exe $(PASTA)/sdk/win_dinamico_reloc.exe $(PASTA)/sdk/elf_grande.elf $(PASTA)/sdk/win_grande_reloc.exe
+sdk: $(PASTA)/sdk/elf_argumentos.elf $(PASTA)/sdk/win_argumentos.exe $(PASTA)/sdk/elf_arquivos.elf $(PASTA)/sdk/elf_lancador.elf $(PASTA)/sdk/win_memgrande.exe $(PASTA)/sdk/elf_fpu.elf $(PASTA)/sdk/win_fpu.exe $(PASTA)/sdk/elf_ipc.elf $(PASTA)/sdk/elf_ola.elf $(PASTA)/sdk/win_ola.exe $(PASTA)/sdk/win_janela.exe $(PASTA)/sdk/win_dinamico_reloc.exe $(PASTA)/sdk/elf_grande.elf $(PASTA)/sdk/win_grande_reloc.exe
 aplicativo-win:
 	$(MAKE) $(PASTA)/sdk/$(NOME)_reloc.exe
 FORMATO ?= elf
@@ -183,6 +183,9 @@ testar-navegador: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_web.c nucleo/web.c -o $(PASTA)/teste_web
 	$(PASTA)/teste_web
 	python3 ferramentas/testar_navegador.py $(PASTA)/kernel.iso
+.PHONY: testar-argumentos
+testar-argumentos: iso sdk
+	python3 ferramentas/testar_argumentos.py $(PASTA)/kernel.iso
 .PHONY: testar-fd
 testar-fd: iso sdk
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_fd.c nucleo/arquivo_fd.c -o $(PASTA)/teste_fd
@@ -205,7 +208,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:

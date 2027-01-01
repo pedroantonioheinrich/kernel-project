@@ -66,6 +66,13 @@ static inline int32_t sistema_arquivo_buscar(int32_t id,int32_t desloc,uint32_t 
 static inline int32_t sistema_arquivo_tamanho(int32_t id){return sistema_chamada(68,(uint32_t)id,0);}
 static inline int32_t sistema_arquivo_fechar(int32_t id){return sistema_chamada(69,(uint32_t)id,0);}
 static inline int32_t sistema_arquivo_abortar(int32_t id){return sistema_chamada(70,(uint32_t)id,0);}
+/* Linha de comando privada ASCII, até 127 bytes (sem NUL). */
+#define SISTEMA_ARGUMENTOS_MAX 127u
+static inline int32_t sistema_argumentos(char *buf,uint32_t cap){return sistema_chamada(71,(uint32_t)(uintptr_t)buf,cap);}
+static inline int32_t sistema_criar_processo_args(const char *p,uint32_t n,const char *args,uint32_t tamanho){
+    uint32_t req[4]={(uint32_t)(uintptr_t)p,n,(uint32_t)(uintptr_t)args,tamanho};
+    return sistema_chamada(72,(uint32_t)(uintptr_t)req,0);
+}
 static inline __attribute__((noreturn)) void sistema_sair(int32_t codigo){
     (void)sistema_chamada(0,(uint32_t)codigo,0);
     for(;;)__asm__ volatile("ud2");

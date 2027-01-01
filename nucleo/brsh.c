@@ -210,7 +210,16 @@ static void executar(char *comando){
     else if(iguais_sem_caixa(nome,"PASTA")){char p[CAMINHO_MAX];if(resolver(arg,p))brsh_linha(arquivos_criar_pasta(p)?"Pasta criada.":arquivos_erro());}
     else if(iguais_sem_caixa(nome,"VER")){char p[CAMINHO_MAX];if(resolver(arg,p)){const entrada_arquivo *e=arquivos_obter(p);if(e&&e->tipo==1){if(brx_extensao(p)){uint32_t n;if(brx_validar(e->dados,e->tamanho,0,&n,0)){brsh_escrever("Pacote BRX válido | código x86: ");brsh_numero(n);brsh_linha(" bytes");}else brsh_linha(brx_erro());}else if(executavel_tipo(p)){if(executavel_preparar(executavel_tipo(p),e->dados,e->tamanho)){brsh_escrever(executavel_tipo(p)==EXEC_ELF?"ELF32 válido | ":"PE32 válido | ");brsh_numero(e->tamanho);brsh_linha(" bytes");}else brsh_linha(executavel_erro());}else brsh_linha(e->dados);}else brsh_linha("Arquivo não encontrado.");}}
     else if(iguais_sem_caixa(nome,"APAGAR")){char p[CAMINHO_MAX];if(resolver(arg,p)){if(!strcmp(p,pasta_atual)||arquivos_filho(p,pasta_atual))brsh_linha("Saia da pasta antes de apagá-la.");else brsh_linha(arquivos_apagar(p)?"Removido.":arquivos_erro());}}
-    else if(iguais_sem_caixa(nome,"EXECUTAR")){char p[CAMINHO_MAX];if(resolver(arg,p)){if(app_extensao(p))nativo_iniciar_arquivo(p);else{const entrada_arquivo *e=arquivos_obter(p);if(e&&e->tipo==1)programa_iniciar(p,e->dados);else brsh_linha("Arquivo não encontrado.");}}}
+    else if(iguais_sem_caixa(nome,"EXECUTAR")){
+        char p[CAMINHO_MAX],*args=arg;while(*args&&*args!=' '&&*args!='\t')args++;
+        if(*args)*args++=0;
+        args=pular_espacos(args);
+        if(resolver(arg,p)){
+            if(app_extensao(p))nativo_iniciar_arquivo_args(p,args);
+            else if(*args)brsh_linha("Argumentos disponíveis apenas para aplicativos BRX/ELF32/PE32.");
+            else{const entrada_arquivo *e=arquivos_obter(p);if(e&&e->tipo==1)programa_iniciar(p,e->dados);else brsh_linha("Arquivo não encontrado.");}
+        }
+    }
     else if(iguais_sem_caixa(nome,"INSTALAR")){if(!*arg)brsh_linha("Uso: INSTALAR <nome> do catálogo NATIVO");else nativo_instalar(arg);}
     else if(iguais_sem_caixa(nome,"IMPORTAR")){if(!brx_importar())brsh_linha(brx_erro());}
     else if(iguais_sem_caixa(nome,"APLICATIVOS")){if(arquivos_diretorio(BRX_PASTA))listar(BRX_PASTA);else brsh_linha("Nenhum aplicativo instalado. Use INSTALAR ou IMPORTAR.");}

@@ -1140,7 +1140,7 @@ Aplique IMPORTAR e EXECUTAR como antes. O comando make aplicativo NOME=meu_app F
 ### Módulos virtuais e resolução dinâmica
 O subconjunto passou de 13 para 25 funções. GetModuleHandleA(NULL) retorna a base real da imagem no processo. GetModuleHandleA e LoadLibraryA reconhecem apenas kernel32.dll e user32.dll (também sem a extensão), por nomes simples; retornam identificadores virtuais. Nenhuma DLL é lida do disco ou carregada do Windows. FreeLibrary reconhece esses módulos fixos, sem descarregar ou contar referências. GetProcAddress aceita somente nomes case-sensitive de APIs implementadas nesses módulos e devolve ponteiro para trampolim CPL3. Não aceita ordinais, exportações de outros executáveis nem bibliotecas arbitrárias.
 
-GetModuleFileNameA retorna caminho sintético C:\apps\<nome>.exe para o processo atual; GetCommandLineA retorna essa string sem argumentos em uma página privada do processo. SetLastError e GetLastError armazenam o erro no contexto individual.
+GetModuleFileNameA retorna caminho sintético C:\apps\<nome>.exe para o processo atual; GetCommandLineA retorna essa string e os argumentos opcionais em uma página privada do processo (capítulo 57). SetLastError e GetLastError armazenam o erro no contexto individual.
 
 ### Heap e arquivos
 GetProcessHeap devolve um identificador virtual. HeapAlloc e HeapFree encaminham para o alocador de páginas, de modo que uma pequena alocação ainda ocupa ao menos 4 KiB; o limite compartilhado com VirtualAlloc é 16 páginas. Os blocos são zerados; a liberação requer o endereço exato retornado. Não é um heap Windows completo.
@@ -1544,3 +1544,14 @@ Os modos 2/3 são para gravação; para ler use modo 1. Limites dependem do volu
 
 ### SDK e teste
 Inclua abi.h e use sistema_arquivo_abrir, sistema_arquivo_ler, sistema_arquivo_gravar, sistema_arquivo_buscar, sistema_arquivo_tamanho, sistema_arquivo_fechar e sistema_arquivo_abortar. O exemplo sdk/aplicativos/elf_arquivos.c valida 4096 bytes binários e conflitos entre duas gravações. make testar-fd verifica isolamento e falhas no host e executa o exemplo ELF em dois boots de QEMU descartável. A região do kernel fica limitada a 32 MiB pelo linker para preservar a área de quadros físicos.
+
+## 57 | Argumentos de linha de comando
+No brsh, execute um aplicativo nativo com argumentos opcionais:
+~~~sh
+EXECUTAR /apps/args.elf --modo teste "texto com espacos"
+~~~
+O núcleo copia a linha de argumentos ASCII de até 127 bytes para o contexto privado do novo processo. Espaços internos e aspas são preservados; a aplicação interpreta o texto. A LinguagemP ainda não recebe argumentos por esta interface. Não passe informações privadas pela linha de comando.
+
+A chamada 71 (sistema_argumentos em abi.h) consulta ou copia a linha privada: EBX=buffer, ECX=capacidade. Capacidade 0 retorna comprimento sem NUL; capacidade suficiente (até 128) copia C-string terminada em NUL. Erros -34 buffer pequeno, -14 ponteiro inválido, -22 capacidade inválida. A chamada 72 cria filho com argumentos; EBX aponta para quatro uint32_t: endereço do caminho, comprimento do caminho, endereço dos argumentos, comprimento dos argumentos. Ponteiros e limites são validados antes de iniciar o filho; os dados são copiados, não compartilhados. A chamada 29 continua criando filho sem argumentos.
+
+GetCommandLineA no PE32 inclui argumentos após o caminho virtual C:\apps\<nome>.exe; GetModuleFileNameA permanece apenas o caminho. O SDK contém elf_argumentos.elf e win_argumentos.exe. make testar-argumentos testa argumentos do terminal, filhos com texto, limites, ausência, ponteiros inválidos e caminho PE32; testar-filhos e testar-reloc preservam compatibilidade.

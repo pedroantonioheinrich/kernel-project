@@ -16,6 +16,7 @@ typedef struct{
 bool nativo_iniciar(const char *nome);
 bool nativo_instalar(const char *nome);
 bool nativo_iniciar_arquivo(const char *caminho);
+bool nativo_iniciar_arquivo_args(const char *caminho,const char *argumentos);
 void nativos_executar(void);
 void nativos_ipc_status(void);
 uint32_t nativos_ativos(void);
