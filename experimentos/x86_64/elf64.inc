@@ -39,6 +39,7 @@ elf_testar:
     mov qword [rel modo_elf],1
     mov qword [rel chamadas_usuario],0
     mov [rel pilha_kernel_salva],rsp
+    call fpu_limpar
     push qword U_SS
     push qword U_PILHA+4096
     push qword 2

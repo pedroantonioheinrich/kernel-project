@@ -3,7 +3,7 @@
 import pathlib,subprocess,sys,tempfile,time,re,datetime
 iso=pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
-    for cpu,mem,esperado in (("qemu64,-rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu64,+rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA")):
+    for cpu,mem,esperado in (("qemu64,-rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu64,+rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA"),("qemu64,-sse2","64M","FURYA64: CPU sem FPU/FXSR/SSE2; parada segura")):
         log=pathlib.Path(tmp)/(cpu+"-"+mem+".txt")
         vm=subprocess.Popen(["qemu-system-x86_64","-cpu",cpu,"-m",mem,"-accel","tcg","-boot","d","-cdrom",str(iso),"-rtc","base=2027-01-01T00:00:00,clock=vm","-nic","none","-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
@@ -16,6 +16,9 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
             else:raise RuntimeError("Tempo limite: "+texto)
             if cpu in ("qemu64,-rdrand","qemu64,+rdrand") and mem=="64M":
                 assert "FURYA64: LONG MODE ATIVO (LMA/PG/PAE)" in texto
+                assert "FPU FXSR SSE2 HABILITADOS, ESTADO LIMPO OK" in texto
+                assert texto.count("SSE2 RING3 XMM LIMPO E PRESERVADO INT80 OK")==3
+                assert "FPU SSE2 ESTADO PRESERVADO SYSCALL PIT OK" in texto
                 assert "FURYA64: registradores 64 bits OK" in texto
                 assert "C FREESTANDING AMD64 ABI OK" in texto
                 assert "IDT INT3 E UD2 COM RETORNO OK" in texto
@@ -28,6 +31,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "MMAP MPROTECT MUNMAP SEM PAGINAS VAZADAS OK" in texto
                 assert "BRK LIBERADO E ARCH_PRCTL TLS FS REAL OK" in texto
                 assert "PILHA ELF ARGC ARGV ENVP AUXV OK" in texto
+                assert "AUXV IDENTIDADE HWCAP EXECFN E RANDOM VERIFICADOS OK" in texto
                 assert "MAPA MULTIBOOT RAM TIPO 1 16 MIB OK" in texto
                 assert "4096 QUADROS FISICOS ALOCAR ZERAR REUSAR LIBERAR OK" in texto
                 assert "MMAP E BRK DEVOLVERAM TODOS OS 4096 QUADROS OK" in texto
@@ -37,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "PIPE2 READ WRITE POLL EAGAIN EOF HUP OK" in texto
                 assert "ELF64 MULTIPAGINA RX R RW E BSS EXECUTADO OK" in texto
                 assert "ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK" in texto
-                assert "ABI LINUX 55 CHAMADAS E AUXV NA VM MULTIPAGINA OK" in texto
+                assert "ABI LINUX 64 CHAMADAS E AUXV NA VM MULTIPAGINA OK" in texto
                 assert "CR3 PML4 PDPT PD PT EXCLUSIVOS LIBERADOS OK" in texto
                 assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==17
                 assert "GUARDA 12 MIB PF NAO PRESENTE E 4096 LIVRES OK" in texto
@@ -78,6 +82,11 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "LONG MODE ATIVO" in texto
                 assert "LABORATORIO CONCLUIDO" not in texto
                 assert "4096 QUADROS FISICOS" not in texto
+            elif cpu=="qemu64,-sse2":
+                assert "LONG MODE ATIVO" in texto
+                assert "FPU FXSR SSE2 HABILITADOS" not in texto
+                assert "RING3 TSS" not in texto
+                assert "LABORATORIO CONCLUIDO" not in texto
             else:
                 assert "LONG MODE ATIVO" not in texto
                 assert "C FREESTANDING AMD64 ABI OK" not in texto

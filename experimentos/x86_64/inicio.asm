@@ -136,6 +136,7 @@ modo64:
     jne falha64
     lea rsi,[rel msg_c64]
     call texto64
+    call fpu_iniciar
     call interrupcoes_iniciar
     call interrupcoes_testar
     call relogio_testar
@@ -180,6 +181,35 @@ texto64:
 .fim:
     ret
 
+; Runtime SSE2 básico requerido por programas Linux AMD64.
+; Nenhum código kernel usa SIMD; não habilita XSAVE/AVX.
+fpu_iniciar:
+    mov eax,1
+    cpuid
+    and edx,0x07000001 ; FPU, FXSR, SSE, SSE2
+    cmp edx,0x07000001
+    jne .sem
+    mov rax,cr0
+    and rax,~((1<<2)|(1<<3)) ; EM/TS desligados
+    or rax,(1<<1)|(1<<5) ; MP/NE
+    mov cr0,rax
+    mov rax,cr4
+    or rax,(1<<9)|(1<<10) ; OSFXSR/OSXMMEXCPT
+    mov cr4,rax
+    call fpu_limpar
+    lea rsi,[rel msg_fpu]
+    call texto64
+    ret
+.sem:
+    lea rsi,[rel msg_sem_fpu]
+    call texto64
+    jmp parar64
+; Cada execução ring3 é um processo novo (sem preempção nesta prova).
+; O template FXRSTOR é imutável e limpa também XMM e dados x87.
+fpu_limpar:
+    fxrstor64 [rel fpu_limpo]
+    ret
+
 align 16
 carga64:
     incbin ARQUIVO_CARGA64
@@ -192,6 +222,14 @@ msg64 db "FURYA64: LONG MODE ATIVO (LMA/PG/PAE)",10,0
 msg_reg db "FURYA64: registradores 64 bits OK",10,0
 msg_c64 db "FURYA64: C FREESTANDING AMD64 ABI OK",10,0
 msg_final db "FURYA64: LABORATORIO CONCLUIDO OK",10,0
+msg_fpu db "FURYA64: FPU FXSR SSE2 HABILITADOS, ESTADO LIMPO OK",10,0
+msg_sem_fpu db "FURYA64: CPU sem FPU/FXSR/SSE2; parada segura",10,0
+align 16
+fpu_limpo:
+    dw 0x037f ; x87 control word inicial
+    times 22 db 0
+    dd 0x1f80 ; MXCSR inicial
+    times 512-($-fpu_limpo) db 0
 msg_falha db "FURYA64: falha na validacao",10,0
 section .data align=8
 align 8

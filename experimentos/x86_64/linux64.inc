@@ -1,5 +1,7 @@
 ; Subconjunto inicial da ABI Linux AMD64 no laboratório. Sem libc/glibc.
 ; SYSCALL troca CS/SS mas não RSP: a primeira ação salva RSP e usa pilha kernel.
+%define AUX_UID 1000
+%define AUX_GID 1000
 section .text
 bits 64
 linux_iniciar:
@@ -70,6 +72,7 @@ linux_testar:
     mov cr3,rax
     mov qword [rel chamadas_linux],0
     mov [rel pilha_kernel_salva],rsp
+    call fpu_limpar
     push qword U_SS
     push qword [rel linux_rsp_inicial]
     push qword 0x202
@@ -130,6 +133,14 @@ linux_syscall:
     je .random
     cmp rax,39
     je .getpid
+    cmp rax,102 ; getuid
+    je .uid
+    cmp rax,107 ; geteuid
+    je .uid
+    cmp rax,104 ; getgid
+    je .gid
+    cmp rax,108 ; getegid
+    je .gid
     cmp rax,60
     je .exit
     cmp rax,231
@@ -183,6 +194,12 @@ linux_syscall:
     jmp .retorno
 .getpid:
     mov rax,[rel linux_pid]
+    jmp .retorno
+.uid:
+    mov eax,AUX_UID
+    jmp .retorno
+.gid:
+    mov eax,AUX_GID
     jmp .retorno
 .write:
     cmp rdi,1
@@ -312,7 +329,7 @@ linux_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
-    cmp qword [rel chamadas_linux],55
+    cmp qword [rel chamadas_linux],59
     jne falha64
     cmp qword [rel elf_dados],42
     jne falha64
@@ -342,7 +359,7 @@ aplicativo_linux_fim:
 section .rodata
 msg_linux db "FURYA64: ABI LINUX SYSCALL WRITE GETPID EXIT E ERROS OK",10,0
 msg_quadros_runtime db "FURYA64: MMAP E BRK DEVOLVERAM TODOS OS 4096 QUADROS OK",10,0
-msg_auxv db "FURYA64: PILHA ELF ARGC ARGV ENVP AUXV OK",10,0
+msg_auxv db "FURYA64: PILHA ELF ARGC ARGV ENVP AUXV OK",10,"FURYA64: AUXV IDENTIDADE HWCAP EXECFN E RANDOM VERIFICADOS OK",10,0
 linux_argv0 db "furya-linux-demo",0
 linux_argv0_fim:
 

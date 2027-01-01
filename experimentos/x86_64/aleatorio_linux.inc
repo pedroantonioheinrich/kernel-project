@@ -3,6 +3,7 @@ section .text
 bits 64
 aleatorio_iniciar:
     mov qword [rel rng_bytes],0
+    mov byte [rel rng_auxv_pronto],0
     mov eax,1
     cpuid
     bt ecx,30
@@ -61,12 +62,16 @@ linux_getrandom:
 aleatorio_final:
     cmp byte [rel rng_disponivel],1
     jne .sem
+    cmp byte [rel rng_auxv_pronto],1
+    jne falha64
     cmp qword [rel rng_bytes],32
     jne falha64
     lea rsi,[rel msg_rng]
     call texto64
     ret
 .sem:
+    cmp byte [rel rng_auxv_pronto],0
+    jne falha64
     cmp qword [rel rng_bytes],0
     jne falha64
     lea rsi,[rel msg_rng_sem]
@@ -78,3 +83,4 @@ msg_rng_sem db "FURYA64: GETRANDOM SEM RDRAND ENOSYS OK",10,0
 section .data align=8
 rng_bytes dq 0
 rng_disponivel db 0
+rng_auxv_pronto db 0

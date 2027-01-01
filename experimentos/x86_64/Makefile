@@ -23,7 +23,7 @@ $(PASTA)/aplicativo64.o: aplicativo64.c | $(PASTA)
 $(PASTA)/aplicativo64.elf: $(PASTA)/aplicativo64.o aplicativo64.ld
 	ld -m elf_x86_64 -T aplicativo64.ld -o $@ $<
 $(PASTA)/aplicativo_linux64.o: aplicativo_linux64.c | $(PASTA)
-	gcc $(CFLAGS64) -fno-pie -c $< -o $@
+	gcc $(CFLAGS64) -Os -fno-pie -c $< -o $@
 $(PASTA)/inicio_linux64.o: inicio_linux64.S | $(PASTA)
 	gcc -m64 -c $< -o $@
 $(PASTA)/aplicativo_linux64.elf: $(PASTA)/aplicativo_linux64.o $(PASTA)/inicio_linux64.o aplicativo_linux64.ld

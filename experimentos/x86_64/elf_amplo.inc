@@ -292,6 +292,7 @@ amplo_testar:
     cmp rax,rdx
     je falha64
     mov [rel pilha_kernel_salva],rsp
+    call fpu_limpar
     push qword U_SS
     push qword [rel linux_rsp_inicial]
     push qword 0x202
@@ -317,7 +318,7 @@ amplo_retorno:
     jne .recolher
     cmp qword [rel linux_falta_vetor],0
     jne falha64
-    cmp qword [rel chamadas_linux],60
+    cmp qword [rel chamadas_linux],64
     jne falha64
     lea rax,[rel amplo_frames]
     mov rax,[rax+16*8]
@@ -1323,7 +1324,7 @@ msg_falha_gp db "FURYA64: GP RING3 ENCERROU PROCESSO E RECUPEROU 4096 QUADROS OK
 msg_falha_ud db "FURYA64: UD RING3 ENCERROU PROCESSO E RECUPEROU 4096 QUADROS OK",10,0
 msg_limpeza_ampla db "FURYA64: EXIT RECUPEROU MMAP BRK TLS FD PIPE E 4096 QUADROS OK",10,0
 msg_raiz_ampla db "FURYA64: CR3 PML4 PDPT PD PT EXCLUSIVOS LIBERADOS OK",10,0
-msg_runtime_amplo db "FURYA64: ABI LINUX 55 CHAMADAS E AUXV NA VM MULTIPAGINA OK",10,0
+msg_runtime_amplo db "FURYA64: ABI LINUX 64 CHAMADAS E AUXV NA VM MULTIPAGINA OK",10,0
 msg_amplo db "FURYA64: ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK",10,0
 section .data align=8
 modo_amplo dq 0

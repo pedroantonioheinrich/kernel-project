@@ -64,7 +64,17 @@ static int mmap_arquivo(void){
     return 0;
 }
 __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
-    u64 erro=0;
+    u64 erro=0,simd=0;
+    unsigned short cw=0;
+    unsigned mxcsr=0;
+    __asm__ volatile("fnstcw %0; stmxcsr %1":"=m"(cw),"=m"(mxcsr)::"memory");
+    if(cw!=0x37f||mxcsr!=0x1f80)erro=55;
+    u64 sentinel=0x0123456789abcdefULL;
+    __asm__ volatile("movq %0,%%xmm15; paddq %%xmm15,%%xmm15"::"r"(sentinel):"memory");
+    struct {long s,ns;} espera={0,20000000};
+    if(sys(35,(u64)&espera,0,0))erro=56;
+    __asm__ volatile("movq %%xmm15,%0":"=r"(simd)::"memory");
+    if(simd!=sentinel*2)erro=57;
     if(inicio!=0xfeedface||alta(inicio)!=0xfeedfacf)erro=1;
     if(dados[0]||dados[sizeof dados-1])erro=2;
     const char *ro=cruzada.texto;
@@ -108,6 +118,8 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     if(sys(11,(u64)p,N,0)!=0)erro=20;
     int arquivo=mmap_arquivo();
     if(arquivo)erro=(u64)arquivo;
+    static const char fpu_ok[]="FURYA64: FPU SSE2 ESTADO PRESERVADO SYSCALL PIT OK\n";
+    if(sys(1,1,(u64)fpu_ok,sizeof fpu_ok-1)!=(long)sizeof fpu_ok-1)erro=58;
     if(sys(1,1,(u64)aviso,sizeof aviso-1)!=(long)sizeof aviso-1)erro=21;
     sys(60,erro,0,0);
     for(;;)__asm__ volatile("ud2");

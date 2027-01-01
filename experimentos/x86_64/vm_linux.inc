@@ -178,10 +178,15 @@ linux_pte_gravar:
 
 ; RDI topo físico da última página da pilha, RSI topo virtual, RDX entry,
 ; RCX PHDR virtual, R8 PHNUM, R9 PHENT. Retorna RAX = RSP virtual.
-; Escreve argc=1, argv[0], envp vazio e auxv na página RW/NX já validada.
+; Escreve argc/argv/envp e auxv na última página RW/NX já validada.
+; 512 bytes: tabela até +304, strings e aleatoriedade nos últimos 80.
 linux_pilha_inicial:
     mov r11,rdi
-    sub rdi,256
+    test r11,4095
+    jnz falha64
+    test rsi,4095
+    jnz falha64
+    sub rdi,512
     mov qword [rdi],1
     lea rax,[rsi-32]
     mov [rdi+8],rax
@@ -207,9 +212,66 @@ linux_pilha_inicial:
     mov qword [rdi+112],7 ; AT_BASE do interpretador ou zero
     mov rcx,[rel linux_at_base]
     mov [rdi+120],rcx
-    mov qword [rdi+128],0
-    mov qword [rdi+136],0
-    lea rax,[rsi-256]
+    mov qword [rdi+128],11 ; AT_UID
+    mov qword [rdi+136],AUX_UID
+    mov qword [rdi+144],12 ; AT_EUID
+    mov qword [rdi+152],AUX_UID
+    mov qword [rdi+160],13 ; AT_GID
+    mov qword [rdi+168],AUX_GID
+    mov qword [rdi+176],14 ; AT_EGID
+    mov qword [rdi+184],AUX_GID
+    mov qword [rdi+192],23 ; AT_SECURE: nenhum setid ou elevação
+    mov qword [rdi+200],0
+    mov qword [rdi+208],16 ; AT_HWCAP: subset conservador CPUID.1.EDX
+    mov eax,1
+    cpuid
+    and edx,0x07008111 ; FPU TSC/CX8/CMOV FXSR/SSE/SSE2; sem AVX
+    mov [rdi+216],rdx
+    mov qword [rdi+224],26 ; AT_HWCAP2: sem FSGSBASE/MWAIT habilitados
+    mov qword [rdi+232],0
+    mov qword [rdi+240],17 ; AT_CLKTCK
+    mov qword [rdi+248],100
+    mov qword [rdi+256],31 ; AT_EXECFN (nome do fixture)
+    lea rax,[rsi-32]
+    mov [rdi+264],rax
+    mov qword [rdi+272],15 ; AT_PLATFORM
+    lea rax,[rsi-80]
+    mov [rdi+280],rax
+    mov dword [r11-80],0x5f363878 ; x86_
+    mov dword [r11-76],0x00003436 ; 64\0
+    ; Sem RDRAND funcional, omite AT_RANDOM (não fabrica entropia).
+    mov byte [rel rng_auxv_pronto],0
+    mov qword [r11-64],0
+    mov qword [r11-56],0
+    add rdi,288
+    cmp byte [rel rng_disponivel],1
+    jne .terminador
+    mov ecx,10
+.random1:
+    rdrand rax
+    jc .random2_ini
+    loop .random1
+    jmp .terminador
+.random2_ini:
+    mov rdx,rax
+    mov ecx,10
+.random2:
+    rdrand rax
+    jc .random_ok
+    loop .random2
+    jmp .terminador
+.random_ok:
+    mov [r11-64],rdx
+    mov [r11-56],rax
+    mov qword [rdi],25 ; AT_RANDOM
+    lea rax,[rsi-64]
+    mov [rdi+8],rax
+    add rdi,16
+    mov byte [rel rng_auxv_pronto],1
+.terminador:
+    mov qword [rdi],0
+    mov qword [rdi+8],0
+    lea rax,[rsi-512]
     cmp qword [rel linux_arg_extra],0
     je .nome
     cmp qword [rel linux_arg_extra],1

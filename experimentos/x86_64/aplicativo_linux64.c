@@ -33,8 +33,21 @@ int furya_linux_main(u64 argc, const char *const *argv, const char *const *envp,
     u64 erro=0;
     if(!argc || argc>1024 || !argv[0] || !argv[0][0] || argv[argc] || envp!=argv+argc+1) erro=23;
     u64 pagesz=0, phdr=0, phent=0, phnum=0, entry=0;
+    u64 vistos=0,uid=0,euid=0,gid=0,egid=0,seguro=1,hz=0,random=0,execfn=0,platform=0,hwcap=0,hwcap2=0;
     for(unsigned i=0; i<128 && auxv[2*i]; ++i) {
         u64 tipo=auxv[2*i], valor=auxv[2*i+1];
+        if(tipo<64){if(vistos&(1ULL<<tipo))erro=57;vistos|=1ULL<<tipo;}
+        if(tipo==11)uid=valor;
+        if(tipo==12)euid=valor;
+        if(tipo==13)gid=valor;
+        if(tipo==14)egid=valor;
+        if(tipo==23)seguro=valor;
+        if(tipo==16)hwcap=valor;
+        if(tipo==26)hwcap2=valor;
+        if(tipo==17)hz=valor;
+        if(tipo==31)execfn=valor;
+        if(tipo==15)platform=valor;
+        if(tipo==25)random=valor;
         if(tipo==3) phdr=valor;
         if(tipo==4) phent=valor;
         if(tipo==5) phnum=valor;
@@ -59,6 +72,18 @@ int furya_linux_main(u64 argc, const char *const *argv, const char *const *envp,
     }
     if(furya_amplo_prova()!=0) erro=47;
 #endif
+    const u64 obrig=(1ULL<<11)|(1ULL<<12)|(1ULL<<13)|(1ULL<<14)|(1ULL<<23)|(1ULL<<16)|(1ULL<<26)|(1ULL<<17)|(1ULL<<31)|(1ULL<<15);
+    if((vistos&obrig)!=obrig||seguro||hz!=100||!execfn||!platform)erro=58;
+    if(execfn && !*(const char *)execfn)erro=59;
+    if(platform){const char *p=(const char*)platform;const char e[]="x86_64";for(unsigned j=0;j<sizeof e;++j)if(p[j]!=e[j])erro=60;}
+    if(uid!=(u64)syscall3(102,0,0,0)||euid!=(u64)syscall3(107,0,0,0)||
+       gid!=(u64)syscall3(104,0,0,0)||egid!=(u64)syscall3(108,0,0,0))erro=61;
+    if(argv[0][0]=='f'&&argv[0][1]=='u'&&argv[0][2]=='r'&&argv[0][3]=='y'){
+        unsigned eax=1,ebx,ecx,edx;
+        __asm__ volatile("cpuid":"+a"(eax),"=b"(ebx),"=c"(ecx),"=d"(edx));
+        if(hwcap!=(edx&0x07008111)||hwcap2||execfn!=(u64)argv[0])erro=62;
+        if(random && (random!=(u64)argv[0]-32||(random&15)))erro=63;
+    }
     long pid=syscall3(39,0,0,0);
     if (pid<=0) erro=1;
     resultado=(u64)pid;
@@ -102,6 +127,15 @@ int furya_linux_main(u64 argc, const char *const *argv, const char *const *envp,
     u64 alea[2]={0},alea2[2]={0};
     long r1=syscall3(318,(u64)alea,16,0),r2=syscall3(318,(u64)alea2,16,0);
     if(!((r1==16 && r2==16 && (alea[0]!=alea2[0] || alea[1]!=alea2[1])) || (r1==-38 && r2==-38))) erro=27;
+    if(r1==16 && r2==16){
+        if(!random)erro=64;
+        else{
+            const unsigned char *p=(const unsigned char*)random;
+            unsigned distinto1=0,distinto2=0;
+            for(unsigned j=0;j<16;++j){distinto1|=p[j]^((unsigned char*)alea)[j];distinto2|=p[j]^((unsigned char*)alea2)[j];}
+            if(!distinto1||!distinto2)erro=65;
+        }
+    }else if(random||(vistos&(1ULL<<25)))erro=66;
     static const char caminho[]="furya-fixture.txt", ausente[]="furya-nao-existe";
     static const char esperado[]="Furya OS: arquivo de teste.\n";
     unsigned char a[sizeof esperado],b[5];

@@ -47,6 +47,7 @@ usuario_testar:
     mov qword [rel chamadas_usuario],0
     mov qword [rel faltas_io],0
     mov [rel pilha_kernel_salva],rsp
+    call fpu_limpar
     mov rdi,[rel semente_ativa]
     ; SS, RSP, RFLAGS, CS, RIP: frame completo de IRETQ.
     push qword U_SS
@@ -187,7 +188,7 @@ excecao_gp_usuario:
     iretq
 
 section .rodata
-msg_usuario db "FURYA64: RING3 TSS SYSCALL E 3 FALTAS U/S R/W NX E I/O NEGADO OK",10,0
+msg_usuario db "FURYA64: RING3 TSS SYSCALL E 3 FALTAS U/S R/W NX E I/O NEGADO OK",10,"FURYA64: SSE2 RING3 XMM LIMPO E PRESERVADO INT80 OK",10,0
 
 section .data align=16
 pilha_kernel_salva dq 0
@@ -211,6 +212,22 @@ usuario_texto:
     mov ax,U_SS
     mov ds,ax
     mov es,ax
+    ; A nova execução não herda XMM do processo anterior.
+    pxor xmm1,xmm1
+    pcmpeqb xmm0,xmm1
+    pmovmskb eax,xmm0
+    cmp eax,0xffff
+    jne usuario_falha
+    pcmpeqb xmm15,xmm1
+    pmovmskb eax,xmm15
+    cmp eax,0xffff
+    jne usuario_falha
+    mov rax,0x123456789abcdef0
+    movq xmm0,rax
+    movq xmm15,rax
+    punpcklqdq xmm0,xmm0
+    punpcklqdq xmm15,xmm15
+    paddq xmm15,xmm0
     cmp [abs U_DADOS],rdi
     jne usuario_falha
     inc rdi
@@ -219,6 +236,15 @@ usuario_texto:
     mov eax,1
     int 0x80
     mov rbx,0x10000002a
+    cmp rax,rbx
+    jne usuario_falha
+    movq rax,xmm15
+    mov rbx,0x2468acf13579bde0
+    cmp rax,rbx
+    jne usuario_falha
+    movdqa xmm2,xmm15
+    psrldq xmm2,8
+    movq rax,xmm2
     cmp rax,rbx
     jne usuario_falha
     mov eax,999
