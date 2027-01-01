@@ -76,3 +76,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - BRSH inspirado no projeto original: comandos longos, PWD/OLDPWD, criação, cópia recursiva BRFS, movimentos, leituras/sobrescritas/anexos explícitos, variáveis, entrada LER, imprimir opções, aspas, expansão, ; && ||, 500 linhas de histórico, atalhos Ctrl, recolher terminal. Manual 58 capítulos.
 - testar-shell-pt aprovado (lexer e QEMU); testar-argumentos/testar-gerencia aprovados. Original Shell-Portugues-BR e LinguagemP não alterados. Mapa de paridade em docs/PARIDADE_BRSH_LINGUAGEMP.md.
 - Ainda faltam pipelines, redirecionamentos, curingas, formatação avançada, scripts, herança de ambiente e revisão do status legado. Continuar em etapas. Próxima prioridade imediata: sintaxe original da LinguagemP (cadeia, lógico, constante, para/sempre e operadores), depois IDE gráfica.
+
+## Etapa 10 — evolução da LinguagemP nativa
+- BRSH PT-BR publicado em 9ce5de9ace1ce101c69b9498155e2c15ac44da3c.
+- Compilador/VM ampliados: cadeia, logico, constante, comentários, para intervalo e estilo C, sempre, operações compostas, e/ou/nao e retorno. EXEMPLO fluxo demonstra; editor realça novas palavras.
+- testar-p-fluxo aprovado no host e QEMU (P FLUXO: 20, constantes inválidas, compilador ativo após erro). Manual 59 capítulos, capturas 85-p-fluxo-editor.png e 86-p-fluxo-terminal.png.
+- Próximo: editor inspirado no VS Code (painel de arquivos, abas, busca, desfazer/refazer), depois continuar shell e P conforme mapa de paridade.

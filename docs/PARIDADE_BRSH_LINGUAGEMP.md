@@ -25,7 +25,9 @@ biblioteca padrão, GC, serviços, análise de ownership, efeitos, refinamentos,
 blood tests, módulos e verificação de modelos. O Furya tem compilador P -> bytecode
 e VM nativa de execução cooperativa. A compatibilidade não é total.
 
-Evoluir a VM com sintaxe real da especificação original, sem anunciar recursos
+**Confirmado:** cadeia, logico normalizado, constante escalar, três formas de comentário, para crescente inclusivo e estilo C, sempre, operadores compostos escalares e aliases lógicos.
+
+Evoluir a VM restante com sintaxe real da especificação original, sem anunciar recursos
 inexistentes: cadeia/logico/constante, fluxos (para/sempre/escolha), operações de
 texto, funções/tipos, matrizes, módulos, serviços de arquivo/rede/tempo da ABI
 do Furya, diagnósticos, testes e limites de segurança. Preservar exemplos

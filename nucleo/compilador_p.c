@@ -3,7 +3,7 @@
 
 // Compilador de descida recursiva: produz bytecode e resolve chamadas no fim.
 typedef enum {INTEIRO,TEXTO} tipo_p;
-typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento;bool vetor;} simbolo_p;
+typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento;bool vetor,constante,logico;} simbolo_p;
 typedef struct {char nome[24];unsigned instrucao,argumentos;} chamada_p;
 typedef struct {unsigned inicio,primeiro_pare;} laco_p;
 typedef struct {
@@ -23,7 +23,12 @@ static bool letra(char b){return (b>='a'&&b<='z')||(b>='A'&&b<='Z')||b=='_';}
 static bool digito(char b){return b>='0'&&b<='9';}
 static void espaco(compilador *c){
     for(;;){while(*c->p==' '||*c->p=='\t'||*c->p=='\n'||*c->p=='\r')c->p++;
-        if(c->p[0]=='/'&&c->p[1]=='/'){while(*c->p&&*c->p!='\n')c->p++;}else return;}
+        if(*c->p=='#'||(c->p[0]=='/'&&c->p[1]=='/')){
+            while(*c->p&&*c->p!='\n')c->p++;
+        }else if(c->p[0]=='/'&&c->p[1]=='*'){
+            c->p+=2;while(*c->p&&!(c->p[0]=='*'&&c->p[1]=='/'))c->p++;
+            if(!*c->p){erro(c,"Comentário não fechado");return;}c->p+=2;
+        }else return;}
 }
 static bool simbolo(compilador *c,const char *s){
     espaco(c);const char *p=c->p;while(*s&&*p==*s){p++;s++;}if(*s)return false;c->p=p;return true;
@@ -34,7 +39,7 @@ static bool palavra(compilador *c,const char *s){
 }
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
-    const char *palavras[]={"inicio","funcao","inteiro","texto","exibir","retorne","se","senao","enquanto","pare","continue","verdadeiro","falso"};
+    const char *palavras[]={"inicio","funcao","inteiro","texto","cadeia","logico","constante","exibir","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
     for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
     return false;
 }
@@ -52,7 +57,7 @@ static simbolo_p *declarar(compilador *c,const char *nome,tipo_p tipo,unsigned n
     if(procurar(c,nome)){erro(c,"Variável repetida");return 0;}
     if(!n||n>P_CELULAS-c->celulas||c->total_vars>=P_VARS){erro(c,"Limite de variáveis locais excedido");return 0;}
     simbolo_p *s=&c->vars[c->total_vars++];copiar_texto(s->nome,nome,sizeof s->nome);
-    s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->vetor=vetor;c->celulas+=n;return s;
+    s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->vetor=vetor;s->constante=s->logico=false;c->celulas+=n;return s;
 }
 static uint32_t emitir(compilador *c,p_operacao op,int32_t a){
     if(c->erro)return 0;
@@ -104,7 +109,7 @@ static tipo_p fator(compilador *c){
     if(++c->prof>16){erro(c,"Expressão profunda demais");c->prof--;return INTEIRO;}
     tipo_p t=INTEIRO;espaco(c);
     if(simbolo(c,"-")){exigir_tipo(c,fator(c),INTEIRO);emitir(c,P_NEGAR,0);}
-    else if(simbolo(c,"!")){exigir_tipo(c,fator(c),INTEIRO);emitir(c,P_NAO,0);}
+    else if(simbolo(c,"!")||palavra(c,"nao")||palavra(c,"NAO")){exigir_tipo(c,fator(c),INTEIRO);emitir(c,P_NAO,0);}
     else if(simbolo(c,"(")){t=expressao(c);exigir(c,")");}
     else if(simbolo(c,"\"")){unsigned i=literal_texto(c);emitir(c,P_VALOR,(int32_t)i);t=TEXTO;}
     else if(digito(*c->p))emitir(c,P_VALOR,(int32_t)numero(c));
@@ -150,7 +155,7 @@ static tipo_p comparacao(compilador *c){
 }
 static tipo_p logico_e(compilador *c){
     tipo_p t=comparacao(c);
-    while(!c->erro&&simbolo(c,"&&")){
+    while(!c->erro&&(simbolo(c,"&&")||palavra(c,"e")||palavra(c,"E"))){
         exigir_tipo(c,t,INTEIRO);unsigned falso=emitir(c,P_SALTO_FALSO,0);
         exigir_tipo(c,comparacao(c),INTEIRO);emitir(c,P_BOOL,0);
         unsigned fim=emitir(c,P_SALTO,0);corrigir(c,falso,c->codigo->tamanho);
@@ -159,7 +164,7 @@ static tipo_p logico_e(compilador *c){
 }
 static tipo_p expressao(compilador *c){
     tipo_p t=logico_e(c);
-    while(!c->erro&&simbolo(c,"||")){
+    while(!c->erro&&(simbolo(c,"||")||palavra(c,"ou")||palavra(c,"OU"))){
         exigir_tipo(c,t,INTEIRO);unsigned verdadeiro=emitir(c,P_SALTO_VERDADE,0);
         exigir_tipo(c,logico_e(c),INTEIRO);emitir(c,P_BOOL,0);
         unsigned fim=emitir(c,P_SALTO,0);corrigir(c,verdadeiro,c->codigo->tamanho);
@@ -167,11 +172,13 @@ static tipo_p expressao(compilador *c){
     }return t;
 }
 static void bloco(compilador *c);
-static void declarar_comando(compilador *c,tipo_p tipo){
+static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logico){
     char nome[24];if(!nome_ler(c,nome))return;
     bool vetor=simbolo(c,"[");unsigned n=1;
     if(vetor){if(tipo!=INTEIRO){erro(c,"Vetor deve ser de inteiros");return;}n=numero(c);exigir(c,"]");}
     simbolo_p *s=declarar(c,nome,tipo,n,vetor);if(!s||c->erro)return;
+    s->constante=constante;s->logico=logico;
+    if(constante&&vetor){erro(c,"Constante vetorial ainda não suportada");return;}
     if(vetor){
         emitir(c,P_ZERAR,vetor_arg(s));
         if(simbolo(c,"=")){erro(c,"Inicialize o vetor por índices");return;}
@@ -182,7 +189,8 @@ static void declarar_comando(compilador *c,tipo_p tipo){
             tipo_p recebido=expressao(c);
             c->total_vars++;
             exigir_tipo(c,recebido,tipo);
-        }else emitir(c,P_VALOR,0);
+        }else if(constante){erro(c,"Constante exige inicialização");return;}else emitir(c,P_VALOR,0);
+        if(logico)emitir(c,P_BOOL,0);
         emitir(c,P_GUARDAR,(int32_t)s->base);
     }
     exigir(c,";");
@@ -208,14 +216,86 @@ static void enquanto(compilador *c){
     for(unsigned i=primeiro;i<c->total_pares;i++)corrigir(c,c->pares[i],fim);
     c->total_pares=primeiro;c->total_lacos--;
 }
+static void finalizar_laco(compilador *c,unsigned primeiro,unsigned fim){
+    for(unsigned i=primeiro;i<c->total_pares;i++)corrigir(c,c->pares[i],fim);
+    c->total_pares=primeiro;c->total_lacos--;
+}
+static void sempre(compilador *c){
+    if(c->total_lacos>=sizeof c->lacos/sizeof c->lacos[0]){erro(c,"Laços profundos demais");return;}
+    unsigned inicio=c->codigo->tamanho,primeiro=c->total_pares;
+    c->lacos[c->total_lacos++]=(laco_p){inicio,primeiro};bloco(c);emitir(c,P_SALTO,(int32_t)inicio);
+    finalizar_laco(c,primeiro,c->codigo->tamanho);
+}
+static void atribuicao(compilador *c,simbolo_p *s){
+    if(s->constante){erro(c,"Constante não pode ser alterada");return;}
+    if(s->vetor){exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");exigir(c,"=");
+        exigir_tipo(c,expressao(c),s->tipo);if(s->logico)emitir(c,P_BOOL,0);emitir(c,P_GUARDAR_VETOR,vetor_arg(s));return;}
+    p_operacao op=P_VALOR;bool uni=false;
+    if(simbolo(c,"++")){op=P_SOMAR;uni=true;}else if(simbolo(c,"--")){op=P_SUBTRAIR;uni=true;}
+    else if(simbolo(c,"+="))op=P_SOMAR;else if(simbolo(c,"-="))op=P_SUBTRAIR;
+    else if(simbolo(c,"*="))op=P_MULTIPLICAR;else if(simbolo(c,"/="))op=P_DIVIDIR;
+    else if(simbolo(c,"%="))op=P_RESTO;
+    else exigir(c,"=");
+    if(op!=P_VALOR){exigir_tipo(c,s->tipo,INTEIRO);emitir(c,P_LER,(int32_t)s->base);}
+    if(uni)emitir(c,P_VALOR,1);else exigir_tipo(c,expressao(c),s->tipo);
+    if(op!=P_VALOR)emitir(c,op,0);
+    if(s->logico)emitir(c,P_BOOL,0);
+    emitir(c,P_GUARDAR,(int32_t)s->base);
+}
+static void para(compilador *c){
+    if(c->total_lacos>=sizeof c->lacos/sizeof c->lacos[0]){erro(c,"Laços profundos demais");return;}
+    unsigned vars=c->total_vars,celulas=c->celulas,primeiro=c->total_pares;
+    exigir(c,"(");bool nova=palavra(c,"inteiro");char nome[24];
+    if(!nome_ler(c,nome))return;
+    simbolo_p *v=nova?declarar(c,nome,INTEIRO,1,false):procurar(c,nome);
+    if(!v||v->constante||v->vetor||v->logico||v->tipo!=INTEIRO){erro(c,"PARA exige variável inteira mutável");return;}
+    unsigned inicio,teste,corpo,incremento;
+    if(palavra(c,"de")||palavra(c,"DE")){
+        exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);
+        if(!palavra(c,"ate")&&!palavra(c,"ATE")){erro(c,"Esperado ate");return;}
+        if(c->celulas>=P_CELULAS){erro(c,"Limite de variáveis locais excedido");return;}
+        unsigned limite=c->celulas++;
+        exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)limite);exigir(c,")");
+        inicio=c->codigo->tamanho;emitir(c,P_LER,(int32_t)v->base);emitir(c,P_LER,(int32_t)limite);
+        emitir(c,P_MENOR_IGUAL,0);teste=emitir(c,P_SALTO_FALSO,0);corpo=emitir(c,P_SALTO,0);
+        incremento=c->codigo->tamanho;emitir(c,P_LER,(int32_t)v->base);emitir(c,P_LER,(int32_t)limite);
+        emitir(c,P_MAIOR_IGUAL,0);unsigned fim_inc=emitir(c,P_SALTO_VERDADE,0);
+        emitir(c,P_LER,(int32_t)v->base);emitir(c,P_VALOR,1);emitir(c,P_SOMAR,0);emitir(c,P_GUARDAR,(int32_t)v->base);emitir(c,P_SALTO,(int32_t)inicio);
+        corrigir(c,corpo,c->codigo->tamanho);c->lacos[c->total_lacos++]=(laco_p){incremento,primeiro};
+        bloco(c);emitir(c,P_SALTO,(int32_t)incremento);unsigned fim=c->codigo->tamanho;
+        corrigir(c,teste,fim);corrigir(c,fim_inc,fim);finalizar_laco(c,primeiro,fim);
+    }else{
+        exigir(c,"=");exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);exigir(c,";");
+        inicio=c->codigo->tamanho;exigir_tipo(c,expressao(c),INTEIRO);exigir(c,";");
+        teste=emitir(c,P_SALTO_FALSO,0);corpo=emitir(c,P_SALTO,0);
+        incremento=c->codigo->tamanho;char atual[24];
+        if(!nome_ler(c,atual))return;
+        simbolo_p *destino=procurar(c,atual);
+        if(!destino){erro(c,"Variável de incremento não declarada");return;}
+        atribuicao(c,destino);exigir(c,")");emitir(c,P_SALTO,(int32_t)inicio);
+        corrigir(c,corpo,c->codigo->tamanho);c->lacos[c->total_lacos++]=(laco_p){incremento,primeiro};
+        bloco(c);emitir(c,P_SALTO,(int32_t)incremento);unsigned fim=c->codigo->tamanho;
+        corrigir(c,teste,fim);finalizar_laco(c,primeiro,fim);
+    }
+    c->total_vars=vars;c->celulas=celulas;
+}
 static void comando(compilador *c){
-    if(palavra(c,"inteiro"))declarar_comando(c,INTEIRO);
-    else if(palavra(c,"texto"))declarar_comando(c,TEXTO);
+    if(palavra(c,"constante")){
+        if(palavra(c,"inteiro"))declarar_comando(c,INTEIRO,true,false);
+        else if(palavra(c,"logico"))declarar_comando(c,INTEIRO,true,true);
+        else if(palavra(c,"texto")||palavra(c,"cadeia"))declarar_comando(c,TEXTO,true,false);
+        else erro(c,"Tipo de constante não suportado");
+    }
+    else if(palavra(c,"inteiro"))declarar_comando(c,INTEIRO,false,false);
+    else if(palavra(c,"logico"))declarar_comando(c,INTEIRO,false,true);
+    else if(palavra(c,"texto")||palavra(c,"cadeia"))declarar_comando(c,TEXTO,false,false);
     else if(palavra(c,"exibir")){
         exigir(c,"(");tipo_p t=expressao(c);emitir(c,t==TEXTO?P_EXIBIR_TEXTO:P_EXIBIR,0);exigir(c,")");exigir(c,";");
-    }else if(palavra(c,"retorne")){
+    }else if(palavra(c,"retorne")||palavra(c,"retorno")){
         exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_RETORNAR,0);exigir(c,";");
     }else if(palavra(c,"enquanto"))enquanto(c);
+    else if(palavra(c,"sempre"))sempre(c);
+    else if(palavra(c,"para"))para(c);
     else if(palavra(c,"se"))condicional(c);
     else if(palavra(c,"pare")){
         if(!c->total_lacos||c->total_pares==64){erro(c,"Pare fora de um laço ou limite excedido");return;}
@@ -227,9 +307,7 @@ static void comando(compilador *c){
         char nome[24];if(!nome_ler(c,nome))return;
         if(simbolo(c,"(")){chamada(c,nome);emitir(c,P_DESCARTAR,0);exigir(c,";");return;}
         simbolo_p *s=procurar(c,nome);if(!s){erro(c,"Comando ou variável desconhecida");return;}
-        if(s->vetor){exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");}
-        exigir(c,"=");exigir_tipo(c,expressao(c),s->tipo);
-        emitir(c,s->vetor?P_GUARDAR_VETOR:P_GUARDAR,s->vetor?vetor_arg(s):(int32_t)s->base);exigir(c,";");
+        atribuicao(c,s);exigir(c,";");
     }
 }
 static void bloco(compilador *c){

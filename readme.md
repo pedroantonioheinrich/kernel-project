@@ -350,3 +350,8 @@ Comandos longos inspirados no Shell-Portugues-BR: `IR-PARA`, `CRIAR-PASTA`,
 `IMPRIMIR` e outros. Aspas, expansão e sequências `; && ||`, histórico de
 500 linhas e ajuda por comando. Teste: `make testar-shell-pt`, capítulo 58.
 Paridade e limites: [roteiro BRSH e P](docs/PARIDADE_BRSH_LINGUAGEMP.md).
+
+### LinguagemP ampliada
+Sintaxe original `cadeia`, `logico`, `constante`, `para (i de 1 ate 5)`,
+`para (inteiro i=0; i<5; i++)`, `sempre`, `e/ou/nao` e atribuições compostas.
+`EXEMPLO fluxo` no brsh, F7 para executar. Teste: `make testar-p-fluxo`, capítulo 59.

@@ -1568,3 +1568,22 @@ Gramática: aspas simples/duplas, escapes, $NOME, ${NOME}, $?, $$, ~, ;, && e ||
 O status $? representa sucesso, falha ou erro de sintaxe dos novos comandos síncronos (0, 1, 2; desconhecido 127; cancelado 130). As operações nativas assíncronas antigas não fornecem o status final do processo à sequência. Pipelines, redirecionamentos, formatação avançada, curingas, permissões e proprietários POSIX ainda não estão implementados; consulte docs/PARIDADE_BRSH_LINGUAGEMP.md. O brsh não executa comandos no host.
 
 make testar-shell-pt valida o lexer no host e a gramática, operações de arquivos/pastas, variáveis e atalhos reais em QEMU.
+
+## 59 | LinguagemP: sintaxe e fluxos ampliados
+A VM nativa aceita cadeia (alias de texto), logico (normalizado a 0 ou 1), constante inteiro/cadeia/logico com inicialização obrigatória e imutabilidade, comentários #, // e /* */, retorno como alias de retorne, e/E, ou/OU e nao/NAO com curto-circuito, atribuições escalares ++, --, +=, -=, *=, /= e %=.
+
+~~~lp
+inicio() {
+    constante inteiro limite=5;
+    inteiro i; inteiro soma=0;
+    para(i de 1 ate limite) { soma += i; }
+    para(inteiro j=0; j<4; j++) { soma += j; }
+    sempre { soma++; se(soma>=25) { pare; } }
+    logico pronto = soma==25 E nao falso;
+    se(pronto) { exibir("OK"); }
+    retorno 0;
+}
+~~~
+PARA de/ate é crescente e inclusivo; limite avaliado uma vez. PARA estilo C permite variável inteira existente ou declaração inteira local, condição e atualização. Continue passa pela atualização antes de testar a condição; pare encerra o laço. Sempre executa até pare/retorno ou limite da VM. Constantes vetoriais e operações compostas em elementos vetoriais ainda não são suportadas.
+
+Digite EXEMPLO fluxo, pressione F7 no editor e veja P FLUXO: 20. make testar-p-fluxo verifica compilação e bytecode no host e exemplo real no Furya OS. A integração nativa não equivale ainda à LinguagemP original inteira: consulte a matriz de paridade.

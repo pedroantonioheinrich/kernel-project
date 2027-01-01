@@ -85,7 +85,7 @@ static uint32_t cor_token(unsigned i,unsigned *fim){
         while(*fim<doc_len&&(letra_codigo(doc[*fim])||digito_codigo(doc[*fim]))) (*fim)++;
         unsigned n=*fim-i;if(n>=24)return tinta;
         char nome[24];memcpy(nome,doc+i,n);nome[n]=0;
-        const char *keywords[]={"inicio","funcao","inteiro","texto","exibir","retorne","enquanto","se","senao","pare","continue","verdadeiro","falso"};
+        const char *keywords[]={"inicio","funcao","inteiro","texto","exibir","retorne","enquanto","se","senao","pare","continue","verdadeiro","falso","cadeia","logico","constante","para","de","ate","sempre","retorno","e","ou","nao","E","OU","NAO","real","vazio","registro","usar","efeitos","afirmar"};
         for(unsigned k=0;k<sizeof keywords/sizeof keywords[0];k++)if(!strcmp(nome,keywords[k]))return palavra;
     }return tinta;
 }

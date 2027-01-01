@@ -40,6 +40,23 @@ static const exemplo exemplos[]={
      "        exibir(\"Texto diferente\");\n"
      "    }\n"
      "    retorne 0;\n"
+     "}\n"},
+    {"fluxo","/exemplo-fluxo.lp",
+     "# Sintaxe da LinguagemP original\n"
+     "inicio() {\n"
+     "    constante inteiro limite = 5;\n"
+     "    cadeia msg = \"P FLUXO: \";\n"
+     "    inteiro i=0; inteiro soma=0;\n"
+     "    para (i de 1 ate limite) {\n"
+     "        se (i == 3) { continue; }\n"
+     "        soma += i;\n"
+     "    }\n"
+     "    para (inteiro j=0; j<4; j++) { soma += j; }\n"
+     "    sempre { soma++; se(soma>=20) { pare; } }\n"
+     "    /* Condicao e constante */\n"
+     "    logico ok = (soma==20) E nao falso;\n"
+     "    se(ok OU falso) { exibir(msg); exibir(soma); }\n"
+     "    retorno 0;\n"
      "}\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){
