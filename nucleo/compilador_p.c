@@ -13,7 +13,7 @@ typedef struct {
     p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;unsigned unidade;
     simbolo_p vars[P_VARS];unsigned total_vars,celulas,prof;
     registro_p registros[P_REGISTROS_MAX];unsigned total_registros;
-    tipo_p retorno;bool retorno_logico;
+    tipo_p retorno;bool retorno_logico,em_teste;
     laco_p lacos[8];unsigned total_lacos;
     unsigned pares[64],total_pares;
     const char *assinaturas[P_FUNCOES];uint8_t unidades_assinatura[P_FUNCOES];char erro_efeito[120];
@@ -44,7 +44,7 @@ static bool palavra(compilador *c,const char *s){
 }
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
-    const char *palavras[]={"inicio","usar","registro","funcao","efeitos","inteiro","real","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","escolha","caso","padrao","pare","continue","verdadeiro","falso","e","ou","nao"};
+    const char *palavras[]={"inicio","usar","registro","funcao","efeitos","blood","test","prover","afirmar","inteiro","real","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","escolha","caso","padrao","pare","continue","verdadeiro","falso","e","ou","nao"};
     for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
     return false;
 }
@@ -489,8 +489,28 @@ static void escolha(compilador *c){
     }
     finalizar_laco(c,primeiro,c->codigo->tamanho);c->total_vars=vars;c->celulas=celulas;
 }
+static void prover_teste(compilador *c){
+    if(!c->em_teste){erro(c,"BLOOD001: prover somente dentro de blood test");return;}
+    char nome[24];if(!nome_ler(c,nome))return;
+    unsigned bit=0;tipo_p tipo=INTEIRO;
+    if(!strcmp(nome,"fs")){bit=P_EFX_FS;tipo=TEXTO;}
+    else if(!strcmp(nome,"rede")){bit=P_EFX_REDE;tipo=TEXTO;}
+    else if(!strcmp(nome,"relogio"))bit=P_EFX_RELOGIO;
+    else if(!strcmp(nome,"aleatorio"))bit=P_EFX_ALEATORIO;
+    else{erro(c,"BLOOD002: provedor deve ser fs, rede, relogio ou aleatorio");return;}
+    exigir(c,"=");exigir_tipo(c,expressao(c),tipo);exigir(c,";");
+    emitir(c,P_PROVER,(int32_t)bit);
+}
+static void afirmar_teste(compilador *c){
+    if(!c->em_teste){erro(c,"BLOOD001: afirmar somente dentro de blood test");return;}
+    exigir(c,"(");exigir_tipo(c,expressao(c),INTEIRO);bool msg=simbolo(c,",");
+    if(msg)exigir_tipo(c,expressao(c),TEXTO);
+    exigir(c,")");exigir(c,";");emitir(c,P_AFIRMAR,msg?1:0);
+}
 static void comando(compilador *c){
-    if(palavra(c,"constante")){
+    if(palavra(c,"prover"))prover_teste(c);
+    else if(palavra(c,"afirmar"))afirmar_teste(c);
+    else if(palavra(c,"constante")){
         if(palavra(c,"inteiro"))declarar_comando(c,INTEIRO,true,false);
         else if(palavra(c,"real"))declarar_comando(c,REAL,true,false);
         else if(palavra(c,"logico"))declarar_comando(c,INTEIRO,true,true);
@@ -516,6 +536,7 @@ static void comando(compilador *c){
         else if(s->vetor)emitir(c,P_LER_CONSOLE_VETOR,vetor_arg(s)|(int32_t)(tipo<<16));
         else emitir(c,P_LER_CONSOLE,(int32_t)(s->base|(tipo<<8)));
     }else if(palavra(c,"retorne")||palavra(c,"retorno")){
+        if(c->em_teste){erro(c,"BLOOD001: retorne não encerra blood test");return;}
         if(c->retorno==VAZIO){exigir(c,";");emitir(c,P_VALOR,0);}
         else{exigir_tipo(c,expressao(c),c->retorno);if(c->retorno_logico)emitir(c,P_BOOL,0);exigir(c,";");}
         emitir(c,P_RETORNAR,0);
@@ -683,6 +704,18 @@ static bool assinatura(compilador *c,bool primeira){
     if(primeira){f->parametros=(uint16_t)n;f->efeitos_explicitos=explicito;f->efeitos_declarados=(uint8_t)mascara;}
     return !c->erro;
 }
+static bool compilar_teste(compilador *c){
+    if(!palavra(c,"test")){erro(c,"BLOOD001: esperado test após blood");return false;}
+    char nome[24];if(!nome_ler(c,nome))return false;
+    if(c->codigo->total_testes>=P_TESTES_MAX){erro(c,"BLOOD001: limite de oito testes");return false;}
+    for(unsigned i=0;i<c->codigo->total_testes;i++)if(!strcmp(c->codigo->testes[i].nome,nome)){erro(c,"BLOOD001: teste repetido");return false;}
+    unsigned i=c->codigo->total_testes++;
+    copiar_texto(c->codigo->testes[i].nome,nome,sizeof c->codigo->testes[i].nome);
+    c->total_vars=c->celulas=0;c->em_teste=true;
+    emitir(c,P_TESTE_INICIO,(int32_t)i);bloco(c);
+    c->em_teste=false;c->codigo->testes[i].fim=c->codigo->tamanho;emitir(c,P_TESTE_FIM,(int32_t)i);
+    return !c->erro;
+}
 /* A resolução BRFS é feita antes da compilação. Esta etapa apenas consome
  * diretivas iniciais já validadas e compila unidades em ordem de dependência. */
 static void ignorar_usos(compilador *c,bool permitir){
@@ -720,8 +753,12 @@ bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned tot
         }
         if(i+1<total){if(!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}continue;}
         c.total_vars=c.celulas=0;c.retorno=INTEIRO;c.retorno_logico=false;
+        codigo->entrada=codigo->tamanho;
+        while(!c.erro&&palavra(&c,"blood"))if(!compilar_teste(&c))break;
+        if(codigo->total_testes)emitir(&c,P_TESTE_RESUMO,0);
+        c.total_vars=c.celulas=0;
         if(!c.erro&&!palavra(&c,"inicio"))erro(&c,"Esperado inicio()");
-        if(!c.erro){codigo->entrada=codigo->tamanho;exigir(&c,"(");exigir(&c,")");bloco(&c);
+        if(!c.erro){exigir(&c,"(");exigir(&c,")");bloco(&c);
             espaco(&c);if(*c.p)erro(&c,"Conteúdo após o programa");
             emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}
     }

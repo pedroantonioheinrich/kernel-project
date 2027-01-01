@@ -2154,3 +2154,25 @@ Os limites são inclusivos e literais do tipo numérico. O refinamento inteiro/r
 Use um temporário sem refinamento para ler do console e depois atribua ao destino refinado. Atribuições compostas, incremento direto, contador de para refinado e matrizes de refinamento são recusados para não contornar a guarda. Assinaturas refinadas, campos de registro refinados, análise estática geral de intervalos e refinamentos de ponteiro ainda não estão disponíveis na VM; o frontend original ELF possui recursos diferentes.
 
 EXEMPLO refinamento abre a demonstração. make testar-p-refinamento comprova literais, tipos, guardas de valor dinâmico, diagnóstico e recuperação.
+
+
+## 89 | Blood tests na VM nativa LinguagemP
+
+~~~text
+blood test soma {
+    afirmar(20 + 22 == 42, "soma correta");
+}
+blood test arquivo_ficticio {
+    prover fs = "conteudo ficticio";
+    afirmar(ler_arquivo("nota.txt") == "conteudo ficticio");
+}
+inicio() {
+    exibir("P APOS TESTES");
+}
+~~~
+
+EXEMPLO testes abre a demonstração no Furya Code. Ctrl+J apenas verifica o programa; F7 compila, executa cada teste antes de inicio() e transfere o controle ao programa principal somente se todos passarem. Até oito testes no arquivo principal após registros e funções. Prover e afirmar só são aceitos em testes; afirmar recebe condição inteira/lógica e uma mensagem de cadeia opcional.
+
+prover fs/rede recebe uma cadeia, relogio/aleatorio recebe um inteiro. Os serviços reais são substituídos apenas durante cada teste: FS não lê nem grava o volume, rede não abre socket, relógio/aleatório usam o valor fornecido ou zero, esperar não dorme, ambiente é vazio. Provedores são descartados entre testes e protegidos pela coleta de lixo enquanto ativos. Ler do console não abre entrada real: é uma falha do teste. Uma falha de afirmação ou de execução isolada marca o teste como falho; os testes restantes ainda são executados, e inicio() é bloqueado com retorno 1 caso haja falha. O limite geral de passos da VM continua valendo.
+
+make testar-p-blood-vm comprova testes hospedados e QEMU sem rede, provedores limpos, nenhuma gravação real, nenhuma captura do console, falhas e execução apenas após sucesso.

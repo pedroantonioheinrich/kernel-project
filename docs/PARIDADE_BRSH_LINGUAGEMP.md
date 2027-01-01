@@ -101,3 +101,6 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Refinamento VM:** intervalo inclusivo literal de inteiro ou real decimal em escalar local, inicialização obrigatória, checagem de literal e guarda de toda atribuição simples. Mutação composta/ler direto/array de tipo refinado recusados. Sem análise de refinamento geral ou assinaturas refinadas nesta variante.
+
+
+**Blood tests VM:** até oito testes no principal, prover fs/rede/relogio/aleatorio, afirmar com mensagem opcional, execução antes de inicio, GC dos provedores, nenhum FS/rede/console real durante testes e bloqueio com retorno 1 em falha. Frontend ELF mantém sua implementação separada.

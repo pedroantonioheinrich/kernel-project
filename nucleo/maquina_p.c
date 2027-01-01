@@ -3,11 +3,18 @@
 
 void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid);brsh_escrever("] ");}
 static void falha(p_processo *p,const char *s){
-    console_usuario_liberar(CONSOLE_DONO_P,p->info.pid);p_http_cancelar(p->info.pid);p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
+    bool teste=p->em_teste&&p->teste_atual<p->codigo.total_testes&&p->info.passos<P_PASSOS_MAX&&p->codigo.testes[p->teste_atual].fim<p->codigo.tamanho;
+    console_usuario_liberar(CONSOLE_DONO_P,p->info.pid);p_http_cancelar(p->info.pid);
+    if(!teste){p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);}
+    p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
     if(p->pc&&p->pc<=p->codigo.tamanho){const p_instrucao *i=&p->codigo.instrucoes[p->pc-1];
         brsh_escrever(" (linha ");brsh_numero(i->linha);brsh_escrever(", coluna ");brsh_numero(i->coluna);
         if(p->codigo.total_unidades>1&&i->unidade<p->codigo.total_unidades){brsh_escrever(", arquivo ");brsh_escrever(p->codigo.unidades[i->unidade]);}brsh_escrever(")");}
     brsh_linha("");
+    if(teste){
+        p->teste_falhas++;p->pc=p->codigo.testes[p->teste_atual].fim;
+        p->sp=p->profundidade=0;p->entrada_pendente=p->entrada_aberta=p->rede_pendente=p->dormindo=false;
+    }
 }
 static p_quadro *quadro(p_processo *p){return &p->quadros[p->profundidade];}
 static bool empilhar(p_processo *p,int32_t n){if(p->sp>=P_PILHA){falha(p,"Pilha de valores cheia");return false;}p->pilha[p->sp++]=n;return true;}
@@ -47,6 +54,10 @@ static void coletar_cadeias(p_processo *p){
     // Valores inteiros coincidentes com handles podem conservar uma string,
     // nunca liberar uma string viva. Marcos de retorno inativos não são raízes.
     bool marcas[P_CADEIAS]={0};
+    if(p->em_teste){
+        if(p->provedores&P_EFX_FS)marcar_cadeia(p,marcas,p->prov_fs);
+        if(p->provedores&P_EFX_REDE)marcar_cadeia(p,marcas,p->prov_rede);
+    }
     for(unsigned i=0;i<p->sp;i++)marcar_cadeia(p,marcas,p->pilha[i]);
     for(unsigned q=0;q<=p->profundidade;q++)for(unsigned i=0;i<P_CELULAS;i++)marcar_cadeia(p,marcas,p->quadros[q].locais[i]);
     for(unsigned i=0;i<P_CADEIAS;i++)if(p->cadeias[i].usada&&!marcas[i])memset(&p->cadeias[i],0,sizeof p->cadeias[i]);
@@ -149,7 +160,42 @@ static void entrada_atualizar(p_processo *p){
     if(!local(p,(int32_t)p->entrada_base))return;
     quadro(p)->locais[p->entrada_base]=valor;p->entrada_pendente=false;
 }
+static void teste_resetar(p_processo *p){
+    memset(p->quadros,0,sizeof p->quadros);p->sp=p->profundidade=0;
+    memset(p->cadeias,0,sizeof p->cadeias);
+    p->provedores=0;p->prov_fs=p->prov_rede=p->prov_relogio=p->prov_aleatorio=0;
+    p->entrada_pendente=p->entrada_aberta=p->rede_pendente=p->dormindo=false;
+}
+static void teste_iniciar(p_processo *p,unsigned i){
+    if(i>=p->codigo.total_testes||p->em_teste){falha(p,"Blood test inválido");return;}
+    teste_resetar(p);p->em_teste=true;p->teste_atual=i;p->teste_falhas=0;
+}
+static void teste_finalizar(p_processo *p,unsigned i){
+    if(!p->em_teste||i!=p->teste_atual||i>=p->codigo.total_testes){falha(p,"Blood test inválido");return;}
+    brsh_linha("");p_prefixo(p);brsh_escrever(p->teste_falhas?"BLOOD TEST [FALHOU]: ":"BLOOD TEST [PASSOU]: ");
+    brsh_linha(p->codigo.testes[i].nome);
+    if(p->teste_falhas)p->testes_falhos++;else p->testes_ok++;
+    teste_resetar(p);p->em_teste=false;
+}
+static void teste_resumo(p_processo *p){
+    p_prefixo(p);brsh_escrever("Blood tests: ");brsh_numero(p->testes_ok);brsh_escrever(" passaram, ");brsh_numero(p->testes_falhos);brsh_linha(" falharam.");
+    if(p->testes_falhos){p->info.retorno=1;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_linha("Inicio bloqueado por testes; Retorno: 1");}
+}
+static void teste_prover(p_processo *p,unsigned bit){
+    int32_t v;if(!p->em_teste){falha(p,"Provedor fora de blood test");return;}if(!retirar(p,&v))return;
+    if(bit==P_EFX_FS)p->prov_fs=v;else if(bit==P_EFX_REDE)p->prov_rede=v;else if(bit==P_EFX_RELOGIO)p->prov_relogio=v;else if(bit==P_EFX_ALEATORIO)p->prov_aleatorio=v;
+    else{falha(p,"Provedor inválido");return;}
+    p->provedores|=bit;
+}
+static void teste_afirmar(p_processo *p,bool mensagem){
+    int32_t v,m=0;if(!p->em_teste){falha(p,"Afirmar fora de blood test");return;}
+    if(mensagem&&!retirar(p,&m))return;
+    if(!retirar(p,&v)||v)return;
+    const char *s=mensagem?texto(p,m):"Condição falsa";if(!s)return;
+    p->teste_falhas++;brsh_linha("");p_prefixo(p);brsh_escrever("BLOOD ASSERT: ");brsh_linha(s);
+}
 static void entrada_iniciar(p_processo *p,unsigned base,unsigned tipo){
+    if(p->em_teste){falha(p,"Blood test não lê console real");return;}
     if(tipo>3){falha(p,"Entrada inválida");return;}
     if(!local(p,(int32_t)base))return;
     p->entrada_base=base;p->entrada_tipo=tipo;p->entrada_pendente=true;p->entrada_aberta=false;
@@ -163,6 +209,11 @@ void p_passo(p_processo *p){
     int32_t *v=quadro(p)->locais;
     switch(i.op){
         case P_VALOR:empilhar(p,i.arg);return;
+        case P_TESTE_INICIO:teste_iniciar(p,(unsigned)i.arg);return;
+        case P_TESTE_FIM:teste_finalizar(p,(unsigned)i.arg);return;
+        case P_TESTE_RESUMO:teste_resumo(p);return;
+        case P_PROVER:teste_prover(p,(unsigned)i.arg);return;
+        case P_AFIRMAR:teste_afirmar(p,i.arg!=0);return;
         case P_GUARDA_REFINAMENTO:
             if(retirar(p,&a)){
                 if(i.arg<0||(unsigned)i.arg>=p->codigo.total_refinamentos){falha(p,"Refinamento inválido");return;}
@@ -184,6 +235,7 @@ void p_passo(p_processo *p){
         case P_FS_LER:
         case P_FS_EXISTE: {
             if(!retirar(p,&a))return;
+            if(p->em_teste){empilhar(p,i.op==P_FS_EXISTE?!!(p->provedores&P_EFX_FS):p->prov_fs);return;}
             const char *nome=texto(p,a);if(!nome)return;
             const char *raiz=p->codigo.total_unidades?p->codigo.unidades[p->codigo.total_unidades-1]:"";
             if(i.op==P_FS_EXISTE){int32_t n=p_fs_existe(raiz,nome);if(n<0)falha(p,"Consulta de arquivo P recusada");else empilhar(p,n);return;}
@@ -193,6 +245,7 @@ void p_passo(p_processo *p){
         }
         case P_FS_ESCREVER: {
             if(!retirar(p,&b)||!retirar(p,&a))return;
+            if(p->em_teste){empilhar(p,0);return;}
             const char *nome=texto(p,a),*dados=texto(p,b);if(!nome||!dados)return;
             const char *raiz=p->codigo.total_unidades?p->codigo.unidades[p->codigo.total_unidades-1]:"";
             int32_t n=p_fs_escrever(raiz,nome,dados,(unsigned)comprimento(dados));
@@ -210,21 +263,23 @@ void p_passo(p_processo *p){
         case P_DESCARTAR:retirar(p,&a);return;
         case P_HTTP_GET:case P_HTTP_TRECHO:
             if(retirar(p,&a)){
+                if(p->em_teste){empilhar(p,p->prov_rede);return;}
                 const char *endereco=texto(p,a);if(!endereco)return;
                 int32_t r=p_http_iniciar(p->info.pid,endereco);
                 if(r<0){rede_erro(p,r);return;}
                 p->rede_pendente=true;p->rede_trecho=i.op==P_HTTP_TRECHO;
             }
             return;
-        case P_AGORA:empilhar(p,(int32_t)(p_tempo_pulsos()*10u));return;
+        case P_AGORA:empilhar(p,p->em_teste?p->prov_relogio:(int32_t)(p_tempo_pulsos()*10u));return;
         case P_ESPERAR:
             if(retirar(p,&a)){
                 if(a<0||a>600000){falha(p,"esperar exige 0 a 600000 ms");return;}
-                if(a){p->acordar=p_tempo_pulsos()+((uint32_t)a+9u)/10u;p->dormindo=true;}
+                if(a&&!p->em_teste){p->acordar=p_tempo_pulsos()+((uint32_t)a+9u)/10u;p->dormindo=true;}
                 empilhar(p,0);
             }
             return;
         case P_ALEATORIO:{
+            if(p->em_teste){empilhar(p,p->prov_aleatorio);return;}
             uint32_t x=p->aleatorio;if(!x)x=(p_tempo_pulsos()+p->info.pid*0x9e3779b9u)^0x6d2b79f5u;
             if(!x)x=1;
             x^=x<<13;x^=x>>17;x^=x<<5;p->aleatorio=x;empilhar(p,(int32_t)(x&0x7fffffffu));return;
@@ -241,7 +296,7 @@ void p_passo(p_processo *p){
         case P_INTEIRO_TEXTO:if(retirar(p,&a)){inteiro_texto(a,buf);criar_cadeia(p,buf);}return;
         case P_ABSOLUTO:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,a<0?-a:a);}return;
         case P_JUNTAR:if(retirar(p,&b)&&retirar(p,&a))juntar(p,a,b);return;
-        case P_AMBIENTE:if(retirar(p,&a)){const char *n=texto(p,a);if(n){const char *v=ambiente_obter(&p->ambiente,n);criar_cadeia(p,v?v:"");}}return;
+        case P_AMBIENTE:if(retirar(p,&a)){if(p->em_teste){empilhar(p,0);return;}const char *n=texto(p,a);if(n){const char *v=ambiente_obter(&p->ambiente,n);criar_cadeia(p,v?v:"");}}return;
         default:break;
     }
     if(!retirar(p,&b)||!retirar(p,&a))return;

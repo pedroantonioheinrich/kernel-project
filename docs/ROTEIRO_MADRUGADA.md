@@ -282,3 +282,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Tipos inteiro{min..max} e real{min..max} de variável local escalar com inicialização; literais conhecidos rejeitados estaticamente e guarda para valores dinâmicos antes de atribuição. Não permite ler direto, composta, incremento ou vetor refinado.
 - Proposta isolada passou host/manual/QEMU: exemplo mês 7/nota 8.5, literal 13 recusado, valor de função fora da faixa isoladamente bloqueado. Manual capítulo 88, capturas 136–137.
 - Próximo: Blood tests nativos com provedores isolados.
+
+
+## Etapa 40 — Blood tests nativos com provedores isolados
+- Refinamentos publicados em c06a525cbd286c0978dc22ea53952362d9dfeda1. Testes integrados testar-p-refinamento, testar-p-escolha e testar-manual passaram.
+- Blood tests do principal compilados para VM e executados antes de inicio. Prover de FS/rede/relógio/aleatório, afirmar com mensagem, provedores limpos, GC, falha de execução isolada e retorno 1 bloqueando inicio. Não lê/grava BRFS, abre socket ou console durante teste; relógio e esperar simulados.
+- Proposta isolada passou host, manual e QEMU sem NIC; exemplo de serviços simulados, ocultação de gravação, afirmação falha, leitura real proibida, segundo teste ainda executado e EXEMPLO testes. Manual capítulo 89, capturas 138–139.
+- Próximo: ownership escalar e modelos da VM, depois biblioteca e recursos de sistema.

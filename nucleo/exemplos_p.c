@@ -136,7 +136,16 @@ static const exemplo exemplos[]={
      "    exibir(\"P REFINAMENTO: mes=\"); exibir(mes);\n"
      "    exibir(\" | nota=\"); exibir(nota);\n"
      "    retorne 0;\n"
-     "}\n"}
+     "}\n"},
+    {"testes","/exemplo-testes.lp",
+     "blood test soma {\n"
+     "    afirmar(20+22==42,\"soma correta\");\n"
+     "}\n"
+     "blood test provedor {\n"
+     "    prover fs=\"ficticio\";\n"
+     "    afirmar(ler_arquivo(\"nota.txt\")==\"ficticio\");\n"
+     "}\n"
+     "inicio() { exibir(\"P APOS TESTES\"); retorne 0; }\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){
     for(unsigned i=0;i<sizeof exemplos/sizeof exemplos[0];i++)if(iguais_sem_caixa(nome,exemplos[i].nome)){

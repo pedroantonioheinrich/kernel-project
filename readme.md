@@ -441,3 +441,6 @@ VM P: escolha/caso/padrao com seletor inteiro/lógico, até 32 casos, saída imp
 
 
 Refinamentos escalares na VM: inteiro{1..12}, real{0.0..10.0}, checagem de literal e guarda dinâmica em inicialização/atribuição simples. EXEMPLO refinamento, `make testar-p-refinamento`, capítulo 88.
+
+
+Blood tests na VM P: provedores de FS/rede/relógio/aleatório simulados, assertivas, falhas isoladas e início condicionado ao sucesso. EXEMPLO testes, `make testar-p-blood-vm`, capítulo 89.
