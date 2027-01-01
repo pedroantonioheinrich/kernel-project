@@ -37,7 +37,9 @@ runtime freestanding; não prometer que o compilador hosted roda no guest sem
 portar libc/compilador C. Registrar funcionalidade real no manual.
 
 ## Editor
-Criar um ambiente de desenvolvimento nativo inspirado no VS Code: painel de
+**Confirmado:** Explorer, três abas recentes (um buffer protegido), realce P, busca, desfazer/refazer, Ctrl+S/F/B/Z/Y, barra de estado e execução P.
+
+Evoluir o ambiente de desenvolvimento nativo inspirado no VS Code: painel de
 arquivos, abas, estados salvo/alterado, realce sintático, numeração, barra de
 status, busca, desfazer/refazer, atalhos, diagnósticos e execução real de P.
 Não depender de Electron ou de navegador do host. Manter atalhos antigos

@@ -82,3 +82,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Compilador/VM ampliados: cadeia, logico, constante, comentários, para intervalo e estilo C, sempre, operações compostas, e/ou/nao e retorno. EXEMPLO fluxo demonstra; editor realça novas palavras.
 - testar-p-fluxo aprovado no host e QEMU (P FLUXO: 20, constantes inválidas, compilador ativo após erro). Manual 59 capítulos, capturas 85-p-fluxo-editor.png e 86-p-fluxo-terminal.png.
 - Próximo: editor inspirado no VS Code (painel de arquivos, abas, busca, desfazer/refazer), depois continuar shell e P conforme mapa de paridade.
+
+## Etapa 11 — Furya Code, editor inspirado no VS Code
+- LinguagemP ampliada publicada em 6d5bec1f014b615dc651bcd1ee0a5f49192da440.
+- Novo layout: Explorer, abas de arquivos recentes, linha ativa, indicador de alteração, realce P, status, Ctrl+S/F/B/Z/Y e F12. Busca com destaque, desfazer/refazer até 128 edições, F7 executa P.
+- testar-ide, testar-p-fluxo e testar-desktop aprovados. Capturas 87-furya-code-busca.png, 88-furya-code-sem-painel.png, 89-furya-code-abas.png. Manual 60 capítulos.
+- Próximas rodadas: aprofundar paridade, com pipelines/redirecionamento de texto no BRSH, scripts, glob, extensão P (cadeias dinâmicas, reais, funções tipadas/matrizes/módulos/serviços) e Furya Code multi-buffer, diagnósticos e autocomplete. Avaliar portabilidade do frontend original e runtime ELF freestanding; preservar limites honestos.

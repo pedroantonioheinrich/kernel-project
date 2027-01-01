@@ -1587,3 +1587,14 @@ inicio() {
 PARA de/ate é crescente e inclusivo; limite avaliado uma vez. PARA estilo C permite variável inteira existente ou declaração inteira local, condição e atualização. Continue passa pela atualização antes de testar a condição; pare encerra o laço. Sempre executa até pare/retorno ou limite da VM. Constantes vetoriais e operações compostas em elementos vetoriais ainda não são suportadas.
 
 Digite EXEMPLO fluxo, pressione F7 no editor e veja P FLUXO: 20. make testar-p-fluxo verifica compilação e bytecode no host e exemplo real no Furya OS. A integração nativa não equivale ainda à LinguagemP original inteira: consulte a matriz de paridade.
+
+## 60 | Furya Code
+F2 abre Furya Code, editor nativo inspirado em ambientes de desenvolvimento modernos. O painel Explorer à esquerda mostra pastas e arquivos do BRFS, com navegação por clique. Até três abas de documentos recentes podem ser selecionadas por clique; para trocar de arquivo, salve alterações pendentes. Não há edição simultânea de vários buffers ainda.
+
+- Ctrl+S ou F5: guardar. F6: reabrir do disco. F7: compilar/executar P e mostrar a saída no terminal.
+- Ctrl+F: buscar texto; digite, Enter localiza a ocorrência seguinte e Esc fecha. O resultado é destacado e o cursor é reposicionado.
+- Ctrl+Z: desfazer. Ctrl+Y: refazer. Até 128 edições de caracteres na sessão do documento.
+- Ctrl+B ou F12: ocultar/mostrar o Explorer. Clique no nome de uma aba ou entrada para abrir; arquivos executáveis e imagens não são editados como texto pelo Explorer do editor.
+- Numeração de linhas, linha ativa, marcador de alteração, realce sintático P, barra de estado e posição do cursor. Maximize a janela para mais espaço.
+
+make testar-ide verifica guardar, desfazer/refazer, busca, abas por mouse e execução P em QEMU com disco descartável. O Furya Code é um editor próprio, não uma instalação do VS Code; pesquisa global, diagnósticos em painel, multi-buffer, autocompletar e outros recursos ainda estão em evolução.

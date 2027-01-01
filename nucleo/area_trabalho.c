@@ -56,7 +56,7 @@ static void maximizar(int id){
 void area_iniciar(void){
     int l=video_largura(),a=video_altura();
     janelas[0]=(janela){18,61,l-36,a-119,true,"Terminal brsh"};
-    janelas[1]=(janela){42,76,minimo(l-80,650),minimo(a-145,420),false,"Editor de texto"};
+    janelas[1]=(janela){42,76,minimo(l-80,650),minimo(a-145,420),false,"Furya Code | Editor"};
     janelas[2]=(janela){(l-340)/2,96,340,minimo(a-150,340),false,"Calculadora"};
     janelas[3]=(janela){(l-minimo(l-60,660))/2,72,minimo(l-60,660),minimo(a-125,460),false,"Monitor do sistema"};
     janelas[4]=(janela){(l-minimo(l-64,680))/2,71,minimo(l-64,680),minimo(a-124,455),false,"Explorador de arquivos"};
