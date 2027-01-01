@@ -2,6 +2,8 @@
 #include "ipc.h"
 #include "p_json.h"
 #include "brsh.h"
+#include "p_alu_op.h"
+_Static_assert(P_SOMAR==PA_SOMA && P_SUBTRAIR==PA_SUB && P_MULTIPLICAR==PA_MUL && P_DIVIDIR==PA_DIV && P_RESTO==PA_MOD && P_NEGAR==PA_NEG && P_NAO==PA_NAO && P_BOOL==PA_BOOL && P_IGUAL==PA_EQ && P_DIFERENTE==PA_NE && P_MENOR==PA_LT && P_MAIOR==PA_GT && P_MENOR_IGUAL==PA_LE && P_MAIOR_IGUAL==PA_GE && P_ABSOLUTO==PA_ABS,"IDs da ALU em Assembly");
 
 void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid);brsh_escrever("] ");}
 static void falha(p_processo *p,const char *s){
@@ -20,6 +22,17 @@ static void falha(p_processo *p,const char *s){
 }
 static p_quadro *quadro(p_processo *p){return &p->quadros[p->profundidade];}
 static bool empilhar(p_processo *p,int32_t n){if(p->sp>=P_PILHA){falha(p,"Pilha de valores cheia");return false;}p->pilha[p->sp++]=n;return true;}
+/* O resultado inteiro é produzido diretamente em x86 pela ALU nativa.
+ * A VM mantém apenas as regras de pilha, diagnóstico e tipo. */
+static void alu_aplicar(p_processo *p,int op,int32_t a,int32_t b,bool real){
+    int32_t r;
+    int estado=p_alu_exec(op,a,b,&r);
+    if(estado==PA_OK)empilhar(p,r);
+    else if(estado==PA_ZERO)falha(p,"Divisão por zero");
+    else if(estado==PA_OVERFLOW)falha(p,real?"Real fora do limite":"Inteiro fora do limite");
+    else falha(p,"Instrução inválida");
+}
+
 static bool retirar(p_processo *p,int32_t *n){if(p->sp<=quadro(p)->base){falha(p,"Pilha de valores vazia");return false;}*n=p->pilha[--p->sp];return true;}
 static bool local(p_processo *p,int32_t i){if(i<0||i>=P_CELULAS){falha(p,"Local inválido");return false;}return true;}
 static bool ref_celula(p_processo *p,int32_t arg,unsigned *celula){
@@ -415,7 +428,7 @@ void p_passo(p_processo *p){
     if(p->rede_pendente){rede_atualizar_p(p);return;}
     if(p->dormindo){if((int32_t)(p_tempo_pulsos()-p->acordar)<0)return;p->dormindo=false;if(p->info.depuracao_pausada)return;}
     if(p->info.passos++>=P_PASSOS_MAX||p->pc>=p->codigo.tamanho){falha(p,"Limite de execução");return;}
-    p_instrucao i=p->codigo.instrucoes[p->pc++];int32_t a,b;int64_t r=0;char buf[12];unsigned cel;
+    p_instrucao i=p->codigo.instrucoes[p->pc++];int32_t a,b;char buf[12];unsigned cel;
     int32_t *v=quadro(p)->locais;
     switch(i.op){
         case P_VALOR:empilhar(p,i.arg);return;
@@ -535,9 +548,9 @@ void p_passo(p_processo *p){
             else empilhar(p,0);
             return;
         }
-        case P_NEGAR:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,i.arg?"Real fora do limite":"Inteiro fora do limite");else empilhar(p,-a);}return;
-        case P_NAO:if(retirar(p,&a))empilhar(p,!a);return;
-        case P_BOOL:if(retirar(p,&a))empilhar(p,!!a);return;
+        case P_NEGAR:if(retirar(p,&a))alu_aplicar(p,i.op,a,0,i.arg!=0);return;
+        case P_NAO:if(retirar(p,&a))alu_aplicar(p,i.op,a,0,false);return;
+        case P_BOOL:if(retirar(p,&a))alu_aplicar(p,i.op,a,0,false);return;
         case P_SALTO:salto(p,i.arg);return;
         case P_SALTO_FALSO:if(retirar(p,&a)&&!a)salto(p,i.arg);return;
         case P_SALTO_VERDADE:if(retirar(p,&a)&&a)salto(p,i.arg);return;
@@ -708,7 +721,7 @@ void p_passo(p_processo *p){
         }
         case P_TAMANHO_TEXTO:if(retirar(p,&a)){const char *s=texto(p,a);if(s)empilhar(p,(int32_t)comprimento(s));}return;
         case P_INTEIRO_TEXTO:if(retirar(p,&a)){inteiro_texto(a,buf);criar_cadeia(p,buf);}return;
-        case P_ABSOLUTO:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,a<0?-a:a);}return;
+        case P_ABSOLUTO:if(retirar(p,&a))alu_aplicar(p,i.op,a,0,false);return;
         case P_JUNTAR:if(retirar(p,&b)&&retirar(p,&a))juntar(p,a,b);return;
         case P_ARG_CONTAR:empilhar(p,p->em_teste?0:(int32_t)p->argumentos.n);return;
         case P_ARG_OBTER:if(retirar(p,&a)){
@@ -728,24 +741,16 @@ void p_passo(p_processo *p){
         return;
     }
     if(i.arg&&i.op>=P_IGUAL&&i.op<=P_MAIOR_IGUAL){
-        int64_t x=i.arg&P_REAL_ESQ?a:(int64_t)a*P_REAL_ESCALA,y=i.arg&P_REAL_DIR?b:(int64_t)b*P_REAL_ESCALA;
-        bool res=i.op==P_IGUAL?x==y:i.op==P_DIFERENTE?x!=y:i.op==P_MENOR?x<y:i.op==P_MAIOR?x>y:i.op==P_MENOR_IGUAL?x<=y:x>=y;
-        empilhar(p,res);return;
+        int32_t res;
+        if(p_alu_comparar_misto(i.op,a,b,i.arg,&res)!=PA_OK)falha(p,"Instrução inválida");
+        else empilhar(p,res);
+        return;
     }
-    switch(i.op){
-        case P_SOMAR:r=(int64_t)a+b;break;
-        case P_SUBTRAIR:r=(int64_t)a-b;break;
-        case P_MULTIPLICAR:r=(int64_t)a*b;break;
-        case P_DIVIDIR:if(!b){falha(p,"Divisão por zero");return;}if(a==INT32_MIN&&b==-1)r=2147483648ll;else r=a/b;break;
-        case P_RESTO:if(!b){falha(p,"Divisão por zero");return;}r=(a==INT32_MIN&&b==-1)?0:a%b;break;
-        case P_IGUAL:r=a==b;break;case P_DIFERENTE:r=a!=b;break;
-        case P_MENOR:r=a<b;break;case P_MAIOR:r=a>b;break;
-        case P_MENOR_IGUAL:r=a<=b;break;case P_MAIOR_IGUAL:r=a>=b;break;
-        case P_TEXTO_IGUAL:case P_TEXTO_DIFERENTE:{
-            const char *x=texto(p,a),*y=texto(p,b);if(!x||!y)return;bool iguais=!strcmp(x,y);r=i.op==P_TEXTO_IGUAL?iguais:!iguais;break;
-        }
-        default:falha(p,"Instrução inválida");return;
+    if(i.op==P_TEXTO_IGUAL||i.op==P_TEXTO_DIFERENTE){
+        const char *x=texto(p,a),*y=texto(p,b);
+        if(!x||!y)return;
+        bool iguais=!strcmp(x,y);
+        empilhar(p,i.op==P_TEXTO_IGUAL?iguais:!iguais);return;
     }
-    if(r<INT32_MIN||r>INT32_MAX){falha(p,"Inteiro fora do limite");return;}
-    empilhar(p,(int32_t)r);
+    alu_aplicar(p,i.op,a,b,false);
 }

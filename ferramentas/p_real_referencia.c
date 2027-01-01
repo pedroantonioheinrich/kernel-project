@@ -1,3 +1,11 @@
+/* Oráculo da implementação C anterior, exclusivamente para testes diferenciais. */
+#define p_real_ler ref_real_ler
+#define p_real_de_inteiro ref_real_de_inteiro
+#define p_real_calcular ref_real_calcular
+#define p_real_raiz ref_real_raiz
+#define p_real_potencia ref_real_potencia
+#define p_real_arredondar ref_real_arredondar
+#define p_real_texto ref_real_texto
 #include "p_real.h"
 
 static bool digito(char c){return c>='0'&&c<='9';}

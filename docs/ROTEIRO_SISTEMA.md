@@ -175,3 +175,7 @@ Timer virtual por descrição aberta, relógio PIT 100 Hz, one-shot/periódico/a
 ## Espera finita por eventos Linux (Marco 49)
 
 Poll/epoll usam prazo do PIT de 1–10000 ms para uma VM com uma thread, HLT entre interrupções, retornam cedo com timerfd; timeout zero continua imediato. epoll_pwait aceita máscara NULL. Prova glibc de prazo e prontidão; espera multithread/indefinida ainda indisponível. Próximo: migrar Linguagem P nativa para Assembly, e carregamento executável a partir do BRFS.
+
+## Núcleo numérico P em Assembly (Marco 50)
+
+ALU escalar/compostos e comparações mistas executadas por instruções x86, todos sete serviços de decimal fixo em Assembly; implementação C antiga removida do binário e mantida só como referência de teste. 400 mil operações inteiras, 450 mil comparações mistas, 25 mil pares reais em AMD64/i386; prova VM QEMU. Próximo: pilha, endereçamento, salto e despacho de bytecode em Assembly, depois lexer/frontend e serviços; sem remover módulos ainda sem equivalência.
