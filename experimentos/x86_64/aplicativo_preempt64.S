@@ -1,0 +1,130 @@
+/* GNU AS AMD64. Testa registradores voláteis e preservados durante
+ * um laço sem chamada de sistema. RDI aponta a atomic unsigned. */
+.text
+.global furya_preempt_esperar
+.type furya_preempt_esperar,@function
+furya_preempt_esperar:
+    push %rbp
+    push %rbx
+    push %r12
+    push %r13
+    push %r14
+    push %r15
+    push %rdi
+    push %rsi
+    mov $0x101,%eax
+    mov $0x102,%ebx
+    mov $0x103,%ecx
+    mov $0x104,%edx
+    mov $0x105,%esi
+    mov $0x106,%ebp
+    mov $0x108,%r8d
+    mov $0x109,%r9d
+    mov $0x110,%r10d
+    mov $0x111,%r11d
+    mov $0x112,%r12d
+    mov $0x113,%r13d
+    mov $0x114,%r14d
+    mov $0x115,%r15d
+    addq (%rsp),%rax
+    addq (%rsp),%rbx
+    addq (%rsp),%rcx
+    addq (%rsp),%rdx
+    addq (%rsp),%rsi
+    addq (%rsp),%rbp
+    addq (%rsp),%r8
+    addq (%rsp),%r9
+    addq (%rsp),%r10
+    addq (%rsp),%r11
+    addq (%rsp),%r12
+    addq (%rsp),%r13
+    addq (%rsp),%r14
+    addq (%rsp),%r15
+    movd %eax,%xmm0
+    pshufd $0,%xmm0,%xmm0
+    movd %r15d,%xmm15
+    pshufd $0,%xmm15,%xmm15
+    std /* DF deve sobreviver à IRQ; o kernel trabalha com CLD. */
+.Lesperar:
+    cmpl $1,(%rdi)
+    jne .Lesperar
+    pushfq
+    testq $0x400,(%rsp)
+    lea 8(%rsp),%rsp
+    cld
+    jz .Lerro
+    cmp 8(%rsp),%rdi
+    jne .Lerro
+    cmpl $1,(%rdi)
+    jne .Lerro
+    subq (%rsp),%rax
+    subq (%rsp),%rbx
+    subq (%rsp),%rcx
+    subq (%rsp),%rdx
+    subq (%rsp),%rsi
+    subq (%rsp),%rbp
+    subq (%rsp),%r8
+    subq (%rsp),%r9
+    subq (%rsp),%r10
+    subq (%rsp),%r11
+    subq (%rsp),%r12
+    subq (%rsp),%r13
+    subq (%rsp),%r14
+    subq (%rsp),%r15
+    cmp $0x101,%rax
+    jne .Lerro
+    cmp $0x102,%rbx
+    jne .Lerro
+    cmp $0x103,%rcx
+    jne .Lerro
+    cmp $0x104,%rdx
+    jne .Lerro
+    cmp $0x105,%rsi
+    jne .Lerro
+    cmp $0x106,%rbp
+    jne .Lerro
+    cmp $0x108,%r8
+    jne .Lerro
+    cmp $0x109,%r9
+    jne .Lerro
+    cmp $0x110,%r10
+    jne .Lerro
+    cmp $0x111,%r11
+    jne .Lerro
+    cmp $0x112,%r12
+    jne .Lerro
+    cmp $0x113,%r13
+    jne .Lerro
+    cmp $0x114,%r14
+    jne .Lerro
+    cmp $0x115,%r15
+    jne .Lerro
+    addq (%rsp),%rax
+    movd %eax,%xmm1
+    pshufd $0,%xmm1,%xmm1
+    pcmpeqd %xmm0,%xmm1
+    pmovmskb %xmm1,%eax
+    cmp $0xffff,%eax
+    jne .Lerro
+    addq (%rsp),%r15
+    movd %r15d,%xmm1
+    pshufd $0,%xmm1,%xmm1
+    pcmpeqd %xmm15,%xmm1
+    pmovmskb %xmm1,%eax
+    cmp $0xffff,%eax
+    jne .Lerro
+    xor %eax,%eax
+    jmp .Lfim
+.Lerro:
+    mov $1,%eax
+.Lfim:
+    add $16,%rsp
+    pop %r15
+    pop %r14
+    pop %r13
+    pop %r12
+    pop %rbx
+    pop %rbp
+    ret
+.size furya_preempt_esperar,.-furya_preempt_esperar
+.section .note.GNU-stack,"",@progbits

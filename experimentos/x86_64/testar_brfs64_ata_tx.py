@@ -42,6 +42,9 @@ def prova(iso,d,ram,esperada,geracao,conteudo,alterou,cat_local,pthread_local,st
             assert f"GLIBC BRFS VFS {tag} OPEN FSTAT PREAD READ READDIR EROFS OK" in txt,txt
             if cat_local:assert "CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in txt
             if pthread_local:assert "PTHREAD GLIBC EXIT0 E 4096 QUADROS LIVRES OK" in txt
+            if "--preempt" in sys.argv[3:]:
+                assert "PREEMPT PTHREAD CPU SEM SYSCALL GPR SSE TLS OK" in txt
+                assert "PREEMPT EXIT0 TRES SLOTS E 4096 QUADROS LIVRES OK" in txt
         finally:
             if vm.poll() is None:vm.terminate()
             vm.communicate(timeout=5)

@@ -1,4 +1,4 @@
-; Escalonador cooperativo de duas threads no mesmo CR3.
+; Escalonador de quatro slots no mesmo CR3; preempção experimental opt-in.
 ; Perfis explícitos de laboratório; sem fork, sinais ou pthread completo.
 %define T_FRAME 0
 %define T_RSP 104
@@ -10,7 +10,10 @@
 %define T_CTID 152
 %define T_FX 160
 %define T_TRACE 672
-%define T_SIZE 688
+%define T_KIND 680 ; 0 syscall/clone; 1 IRQ interrompeu execução de usuário
+%define T_IRQ_RIP 688
+%define T_IRQ_FLAGS 696
+%define T_SIZE 704
 %define CLONE_BASE64 0x10f00 ; VM, FS, FILES, SIGHAND, THREAD
 %define CLONE_TLS64 0x80000
 %define THREAD_STACK64 8192
@@ -20,6 +23,9 @@ section .text
 bits 64
 thread_iniciar:
     mov byte [rel thread_modo],0
+    mov byte [rel thread_preemptivo],0
+    mov qword [rel thread_preemptions],0
+    mov qword [rel thread_preempt_mask],0
     mov byte [rel thread_limite],1
     mov byte [rel thread_atual],0
     mov byte [rel thread_ativo],0
@@ -471,6 +477,7 @@ thread_salvar:
     mov [rbx+T_RSP],rax
     mov [rbx+T_RBP],rbp
     mov qword [rbx+T_RET],0
+    mov qword [rbx+T_KIND],0
     mov ecx,0xc0000100
     rdmsr
     shl rdx,32
@@ -492,6 +499,92 @@ thread_salvar:
     je thread_aguardar_temporizador
     mov [rel thread_atual],al
     jmp thread_restaurar
+
+%ifdef PREEMPT_LOCAL64
+; IRQ0 de CPL3, após EOI, quadro de hardware SS,RSP,RFLAGS,CS,RIP.
+; Não preempta kernel, não usa a pilha de usuário, não confunde RCX/R11
+; reais com RIP/RFLAGS artificiais do frame SYSCALL.
+thread_irq_preempt:
+    push rax
+    push rbp
+    push rcx
+    push r11
+    push rdi
+    push rsi
+    push rdx
+    push r8
+    push r9
+    push r10
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    cld
+    call thread_buscar_runnable
+    test eax,eax
+    js .sem_troca
+    mov [rel thread_destino],al
+    movzx eax,byte [rel thread_atual]
+    bts qword [rel thread_preempt_mask],rax
+    inc qword [rel thread_preemptions]
+    imul rax,T_SIZE
+    lea rbx,[rel thread_ctx]
+    add rbx,rax
+    mov rdi,rbx
+    mov rsi,rsp
+    mov ecx,13
+    rep movsq
+    mov rax,[rsp+104] ; RBP
+    mov [rbx+T_RBP],rax
+    mov rax,[rsp+112] ; RAX
+    mov [rbx+T_RET],rax
+    mov rax,[rsp+120] ; RIP
+    mov [rbx+T_IRQ_RIP],rax
+    cmp qword [rsp+128],U_CS
+    jne falha64
+    mov rax,[rsp+136] ; RFLAGS
+    mov [rbx+T_IRQ_FLAGS],rax
+    mov rax,[rsp+144] ; RSP
+    mov [rbx+T_RSP],rax
+    cmp qword [rsp+152],U_SS
+    jne falha64
+    mov qword [rbx+T_KIND],1
+    mov ecx,0xc0000100
+    rdmsr
+    shl rdx,32
+    or rax,rdx
+    mov [rbx+T_FS],rax
+    mov rax,[rel linux_stack_inf]
+    mov [rbx+T_INF],rax
+    mov rax,[rel linux_stack_sup]
+    mov [rbx+T_SUP],rax
+    mov rax,[rel linux_child_tid]
+    mov [rbx+T_CTID],rax
+    fxsave64 [rbx+T_FX]
+    mov qword [rbx+T_TRACE],-1
+    mov al,[rel thread_destino]
+    mov [rel thread_atual],al
+    lea rsp,[rel pilha_irq_topo-104] ; destino SYSCALL comum ou IRQ
+    jmp thread_restaurar
+.sem_troca:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop r10
+    pop r9
+    pop r8
+    pop rdx
+    pop rsi
+    pop rdi
+    pop r11
+    pop rcx
+    pop rbp
+    pop rax
+    iretq
+%endif
 
 ; Calcula deadline em ticks PIT de 10 ms. RDI timespec usuário.
 ; tipo 0 relativo, 1 absoluto monotônico, 2 absoluto realtime. Até 10 s
@@ -976,6 +1069,21 @@ thread_restaurar_mesmo:
     imul rax,T_SIZE
     lea rbx,[rel thread_ctx]
     add rbx,rax
+%ifdef PREEMPT_LOCAL64
+    cmp qword [rbx+T_KIND],1
+    jne .quadro_pronto
+    ; Frame de registradores + quadro IRET, todos antes do topo supervisor.
+    lea rsp,[rel pilha_irq_topo-144]
+    mov rax,[rbx+T_IRQ_RIP]
+    mov [rsp+104],rax
+    mov qword [rsp+112],U_CS
+    mov rax,[rbx+T_IRQ_FLAGS]
+    mov [rsp+120],rax
+    mov rax,[rbx+T_RSP]
+    mov [rsp+128],rax
+    mov qword [rsp+136],U_SS
+.quadro_pronto:
+%endif
     mov rsi,rbx
     mov rdi,rsp
     mov ecx,13
@@ -1001,12 +1109,34 @@ thread_restaurar_mesmo:
     mov [rel linux_trace_atual],rax
 %endif
     mov rax,[rbx+T_RET]
+%ifdef PREEMPT_LOCAL64
+    cmp qword [rbx+T_KIND],1
+    je .iret_irq
+%endif
     jmp linux_syscall.retorno
+%ifdef PREEMPT_LOCAL64
+.iret_irq:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop r10
+    pop r9
+    pop r8
+    pop rdx
+    pop rsi
+    pop rdi
+    pop r11
+    pop rcx
+    iretq
+%endif
 
 section .bss align=16
 alignb 16
 thread_ctx: resb T_SIZE*THREAD_MAX
 thread_modo: resb 1
+thread_preemptivo: resb 1
 thread_limite: resb 1
 thread_atual: resb 1
 thread_ativo: resb 1
@@ -1017,6 +1147,8 @@ thread_timeout_tipo: resb 1
 thread_timeout_presente: resb 1
 alignb 8
 thread_trocas: resq 1
+thread_preemptions: resq 1
+thread_preempt_mask: resq 1
 thread_status: resq 1
 thread_criados: resq 1
 thread_waits: resq 1

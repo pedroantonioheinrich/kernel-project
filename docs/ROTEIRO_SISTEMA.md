@@ -111,3 +111,7 @@ Futex WAIT relativo e WAIT_BITSET absoluto em monotônico/realtime: o kernel man
 ## Sono cooperativo (Marco 34)
 
 A glibc usa clock_nanosleep real e nanosleep relativo; a thread dorme até o prazo sem bloquear outra runnable, ou o kernel aguarda PIT quando não há trabalho disponível. Prova com duas filhas, uma dorme por 60 ms enquanto a outra progride e termina; relógio monotônico absoluto de 30 ms na principal e timespec inválido rejeitado. Ainda sem interrupção por sinais, preempção ou suporte pthread universal.
+
+## Preempção de usuário pelo PIT (Marco 35)
+
+Perfil x64 de laboratório opcional alterna tarefas em execução pelo IRQ0, com fatia aproximada de 20 ms. Salva o quadro real de interrupção, todos os registradores gerais, flags, FS/TLS, FPU/SSE, limites da pilha e clear_child_tid; nunca preempta o kernel. Prova glibc com duas filhas e principal CPU-bound que dependem de progresso mútuo, sem yield/sleep e com padrões distintos de registradores, flags DF e SSE. O perfil normal continua cooperativo. Próximo: máscaras de sinais reais e entrega segura, processos/IPC e VFS gravável controlada.

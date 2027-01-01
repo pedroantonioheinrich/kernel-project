@@ -185,6 +185,13 @@ modo64:
     mov byte [rel thread_limite],3
     mov byte [rel amplo_pthread],1
     call amplo_testar
+%ifdef PREEMPT_LOCAL64
+    call thread_iniciar
+    mov byte [rel thread_modo],2
+    mov byte [rel thread_limite],3
+    mov byte [rel thread_preemptivo],1
+    call amplo_testar
+%endif
     mov byte [rel amplo_pthread],0
 %endif
     jmp .app_fim

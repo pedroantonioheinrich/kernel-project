@@ -46,6 +46,9 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_
                 assert "PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK" in txt and "PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK" in txt,txt
                 assert "PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK" in txt,txt
                 assert "PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK" in txt,txt
+            if "--preempt" in sys.argv[2:]:
+                assert "PREEMPT PTHREAD CPU SEM SYSCALL GPR SSE TLS OK" in txt,txt
+                assert "PREEMPT EXIT0 TRES SLOTS E 4096 QUADROS LIVRES OK" in txt,txt
             assert "PE32+ DIR64 BSS ABI MS X64 PTE E 4096 QUADROS LIVRES OK" in txt
         finally:
             if vm.poll() is None:vm.terminate()

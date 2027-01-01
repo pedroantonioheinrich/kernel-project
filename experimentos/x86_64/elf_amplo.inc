@@ -209,6 +209,14 @@ amplo_testar:
 %ifdef ARQUIVO_PTHREAD64
     cmp byte [rel amplo_pthread],1
     jne .app_nao_pthread
+%ifdef PREEMPT_LOCAL64
+    cmp byte [rel thread_preemptivo],1
+    jne .app_pthread_coop
+    lea rdi,[rel amplo_preempt_elf]
+    mov rsi,amplo_preempt_elf_fim-amplo_preempt_elf
+    jmp .app_origem_pronta
+.app_pthread_coop:
+%endif
     lea rdi,[rel amplo_pthread_elf]
     mov rsi,amplo_pthread_elf_fim-amplo_pthread_elf
     jmp .app_origem_pronta
@@ -626,6 +634,13 @@ amplo_testar:
 %ifdef ARQUIVO_PTHREAD64
     cmp byte [rel amplo_pthread],1
     jne .pthread_entrada
+%ifdef PREEMPT_LOCAL64
+    cmp byte [rel thread_preemptivo],1
+    jne .pthread_ini_coop
+    lea rsi,[rel msg_preempt_ini]
+    jmp .pthread_mostrar
+.pthread_ini_coop:
+%endif
     lea rsi,[rel msg_pthread_ini]
     jmp .pthread_mostrar
 .pthread_entrada:
@@ -1388,6 +1403,10 @@ amplo_retorno:
     jne falha64
     cmp qword [rel linux_falta_vetor],0
     jne falha64
+%ifdef PREEMPT_LOCAL64
+    cmp byte [rel thread_preemptivo],1
+    je .preempt_contadores
+%endif
     cmp byte [rel thread_concluiu],8
     jne falha64
     cmp qword [rel thread_criados],8
@@ -1410,6 +1429,23 @@ amplo_retorno:
     jne falha64
     cmp qword [rel thread_sleep_wakes],2
     jne falha64
+%ifdef PREEMPT_LOCAL64
+    jmp .pthread_verificar_slots
+.preempt_contadores:
+    cmp byte [rel thread_concluiu],2
+    jne falha64
+    cmp qword [rel thread_criados],2
+    jne falha64
+    cmp byte [rel thread_ativo],0
+    jne falha64
+    cmp qword [rel thread_status],0
+    jne falha64
+    cmp qword [rel thread_preemptions],3
+    jb falha64
+    cmp qword [rel thread_preempt_mask],7
+    jne falha64
+.pthread_verificar_slots:
+%endif
     cmp dword [rel thread_slots],1
     jne falha64
     xor ecx,ecx
@@ -1438,6 +1474,18 @@ amplo_retorno:
     cld
     repe scasq
     jne falha64
+%ifdef PREEMPT_LOCAL64
+    cmp byte [rel thread_preemptivo],1
+    jne .pthread_fim_coop
+    lea rsi,[rel msg_preempt_cont]
+    call texto64
+    mov rax,[rel thread_preemptions]
+    call tempo_decimal
+    lea rsi,[rel msg_preempt_fim]
+    call thread_iniciar
+    jmp .pthread_limpo_mostrar
+.pthread_fim_coop:
+%endif
     call thread_iniciar
     lea rsi,[rel msg_pthread_fim]
     jmp .pthread_limpo_mostrar
@@ -2644,6 +2692,14 @@ amplo_pthread_elf: incbin ARQUIVO_PTHREAD64
 amplo_pthread_elf_fim:
 msg_pthread_ini db "FURYA64: PTHREAD GLIBC GENUINO ENTRADA RING3",10,0
 msg_pthread_fim db "FURYA64: PTHREAD GLIBC EXIT0 E 4096 QUADROS LIVRES OK",10,0
+%ifdef PREEMPT_LOCAL64
+align 16
+amplo_preempt_elf: incbin ARQUIVO_PREEMPT64
+amplo_preempt_elf_fim:
+msg_preempt_ini db "FURYA64: PREEMPT GLIBC GENUINO ENTRADA RING3",10,0
+msg_preempt_cont db "FURYA64: PREEMPT IRQ TROCAS ",0
+msg_preempt_fim db "FURYA64: PREEMPT EXIT0 TRES SLOTS E 4096 QUADROS LIVRES OK",10,0
+%endif
 %endif
 caminho_glibc db "/lib64/ld-linux-x86-64.so.2",0
 caminho_glibc_fim:

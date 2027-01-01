@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Prova x64 exclusivamente QEMU, sem disco, sem rede."""
 import pathlib,subprocess,sys,tempfile,time,re,datetime
+preempt_local="--preempt" in sys.argv[2:]
+if preempt_local:sys.argv.remove("--preempt")
 pthread_local="--pthread" in sys.argv[2:]
 if pthread_local:sys.argv.remove("--pthread")
 cat_local="--cat" in sys.argv[2:]
@@ -107,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "WIN64 VFS RAMFS LEITURA REAL OK" in texto
                 assert "WIN64 VFS 8 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
                 print("OK Win64 arquivo real via CreateFileA/ReadFile/CloseHandle/SetFilePointerEx")
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==24+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")+(pthread_local and cpu=="qemu64,+rdrand")
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==24+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")+(pthread_local and cpu=="qemu64,+rdrand")+(preempt_local and cpu=="qemu64,+rdrand")
                 if modulo is not None:
                     assert f"MODULO LIBC RAMFS RO NX FNV {hash_mod}" in texto
                     assert esperado_mod in texto
@@ -135,7 +137,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                             assert "Furya OS: arquivo de teste.\n" in cat_texto and "CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in cat_texto,cat_texto
                             print("OK cat Linux genuíno lê arquivo ramfs pelo caminho nativo")
                         if pthread_local:
-                            pt_texto=texto.split("FURYA64: PTHREAD GLIBC GENUINO ENTRADA RING3",1)[1]
+                            pt_texto=texto.split("FURYA64: PTHREAD GLIBC GENUINO ENTRADA RING3",1)[1].split("FURYA64: PREEMPT GLIBC GENUINO ENTRADA RING3",1)[0]
                             assert "PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK" in pt_texto and "PTHREAD GLIBC EXIT0 E 4096 QUADROS LIVRES OK" in pt_texto,pt_texto
                             pt_calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",pt_texto)]
                             assert pt_calls.count(435)==9 and pt_calls.count(202)>=6 and pt_calls.count(60)==8 and 231 in pt_calls,pt_calls
@@ -146,6 +148,17 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                             assert "PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK" in pt_texto
                             assert 230 in pt_calls,pt_calls
                             print("OK pthread_create/join genuínos, TLS e retorno da thread",pt_calls)
+                        if preempt_local:
+                            pr_texto=texto.split("FURYA64: PREEMPT GLIBC GENUINO ENTRADA RING3",1)[1]
+                            assert "PREEMPT PTHREAD CPU SEM SYSCALL GPR SSE TLS OK" in pr_texto
+                            assert "PREEMPT EXIT0 TRES SLOTS E 4096 QUADROS LIVRES OK" in pr_texto
+                            trocas=re.search(r"PREEMPT IRQ TROCAS (\d+)",pr_texto)
+                            assert trocas and int(trocas.group(1))>=3,pr_texto
+                            pr_calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",pr_texto)]
+                            assert pr_calls.count(435)==2 and pr_calls.count(60)==2 and pr_calls.count(231)==1,pr_calls
+                            assert all(x not in pr_calls for x in (24,35,230)),pr_calls
+                            print("OK preempção real pelo PIT, três tarefas CPU-bound, GPR SSE TLS RFLAGS",trocas.group(1))
+
                         assert "APP GLIBC RECUSADO SEM ENTROPIA REAL" not in texto
                         print("OK aplicativo real via glibc -- exit0, três RELRO, syscalls",calls)
                     else:
