@@ -20,5 +20,8 @@ inicio() {
     cadeia invalido = consultar("file:///etc/passwd");
     exibir("P INVALIDO: ");
     exibir(tamanho_texto(invalido));
+    cadeia imagem = consultar("/furya.ppm");
+    exibir("P IMAGEM: ");
+    exibir(tamanho_texto(imagem));
     retorne 0;
 }

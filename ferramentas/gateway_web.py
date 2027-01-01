@@ -1,4 +1,5 @@
 """Gateway de leitura pública do Furya Web. Sem proxy genérico, cookies ou credenciais."""
+import io
 import http.client
 import ipaddress
 import re
@@ -8,6 +9,8 @@ from urllib.parse import urlsplit, urlunsplit, urljoin
 
 MAX_URL = 127
 MAX_CORPO = 28 * 1024
+MAX_IMAGEM_ORIG = 1024 * 1024
+TIPOS_IMAGEM = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp")
 TIMEOUT = 5
 
 class Bloqueado(ValueError):
@@ -55,13 +58,39 @@ class HTTPSFixado(http.client.HTTPConnection):
             self.close()
             raise
 
+def imagem_ppm(dados):
+    # Decodificação opcional no host. A VM recebe apenas PPM P6 pequeno,
+    # sem metadados, animação, SVG, scripts ou formato comprimido.
+    if not dados or len(dados)>MAX_IMAGEM_ORIG:
+        raise Bloqueado("Imagem acima do limite de transferência.")
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise Bloqueado("Decodificador de imagens indisponível no host.") from exc
+    try:
+        with Image.open(io.BytesIO(dados), formats=["PNG","JPEG","WEBP","GIF","BMP"]) as im:
+            w,h=im.size
+            if not 0<w<=2048 or not 0<h<=2048 or w*h>4_000_000:
+                raise Bloqueado("Imagem acima do limite de pixels.")
+            # Apenas o primeiro quadro. Transparência composta sobre branco.
+            rgba=im.convert("RGBA")
+            rgba.thumbnail((112,80))
+            fundo=Image.new("RGB",rgba.size,"white")
+            fundo.paste(rgba,mask=rgba.getchannel("A"))
+            w,h=fundo.size
+            corpo=f"P6\n{w} {h}\n255\n".encode("ascii")+fundo.tobytes()
+            if len(corpo)>MAX_CORPO:raise Bloqueado("Imagem convertida acima do limite.")
+            return corpo
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise Bloqueado("Imagem pública inválida ou não suportada.") from exc
+
 def obter(url):
     for _ in range(5):
         esquema, host, porta, destino, canon = validar(url)
         ip = resolver(host, porta)
         conexao = HTTPSFixado(ip, porta, host) if esquema == "https" else http.client.HTTPConnection(ip, porta, timeout=TIMEOUT)
         try:
-            conexao.request("GET", destino, headers={"Host":host, "User-Agent":"Furya-Web/0.1", "Accept":"text/html, text/plain", "Accept-Encoding":"identity", "Connection":"close"})
+            conexao.request("GET", destino, headers={"Host":host, "User-Agent":"Furya-Web/0.1", "Accept":"text/html, text/plain, image/png, image/jpeg, image/webp, image/gif, image/bmp", "Accept-Encoding":"identity", "Connection":"close"})
             r = conexao.getresponse()
             if r.status in (301, 302, 303, 307, 308):
                 local = r.getheader("Location")
@@ -75,8 +104,14 @@ def obter(url):
             if not 200 <= r.status <= 599:
                 raise Bloqueado("Resposta desconhecida.")
             tipo = r.headers.get_content_type()
-            if not r.getheader("Content-Type") or tipo not in ("text/html", "text/plain") or r.getheader("Content-Encoding", "identity").lower() != "identity":
-                raise Bloqueado("O Furya Web aceita apenas HTML e texto sem compressão HTTP.")
+            if not r.getheader("Content-Type") or r.getheader("Content-Encoding", "identity").lower() != "identity":
+                raise Bloqueado("Conteúdo sem tipo ou com compressão HTTP.")
+            if tipo in TIPOS_IMAGEM:
+                if not 200<=r.status<300:raise Bloqueado("Imagem HTTP indisponível.")
+                dados=r.read(MAX_IMAGEM_ORIG+1)
+                return r.status, "image/x-portable-pixmap", imagem_ppm(dados), canon, False
+            if tipo not in ("text/html", "text/plain"):
+                raise Bloqueado("O Furya Web aceita HTML, texto e imagens raster limitadas.")
             dados = r.read(MAX_CORPO + 1)
             truncado = len(dados) > MAX_CORPO
             charset = r.headers.get_content_charset("utf-8").lower()

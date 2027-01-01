@@ -58,6 +58,7 @@ char *furya_lp_http_get(const char *entrada){
             if(salto==3||!web_url(resposta.localizacao,url,proxima,nova_rota))return falha_http("redirecionamento recusado",-22);
             copiar_texto(url,proxima,sizeof url);copiar_texto(rota,nova_rota,sizeof rota);continue;
         }
+        if(resposta.imagem)return falha_http("requisitar aceita somente texto",-22);
         printf("P REDE: HTTP %u\n",resposta.codigo);
         if(resposta.codigo<200||resposta.codigo>=300)return lp_gc_duplicar_texto("");
         if(resposta.truncado_gateway)return falha_http("resposta parcial recusada",-75);

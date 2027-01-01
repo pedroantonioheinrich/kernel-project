@@ -297,8 +297,10 @@ receber documentos do servidor de laboratório em http://10.0.2.100:8080/web.
 Barra de endereço (F6), histórico, voltar/avançar, atualizar (F5), links
 clicáveis e por Tab/Enter, texto e HTML estático (títulos, parágrafos e links).
 O parser valida HTTP, Content-Length, status e tipo de conteúdo, descarta
-scripts e estilos, aceita redirecionamentos locais limitados e não renderiza
-conteúdo binário. O transporte limita cada resposta a 32 KiB. Acesso
+scripts e estilos, aceita redirecionamentos locais limitados e exibe imagens
+BMP/PPM pequenas. PNG/JPEG/WebP/GIF/BMP públicos são convertidos para PPM
+limitado no gateway opcional (Pillow). Imagens HTML são links explícitos, sem
+requisições automáticas. Não há downloads binários arbitrários. O transporte limita cada resposta a 32 KiB. Acesso
 público opcional: `make executar REDE=2`, F11, F6 e um endereço como
 `https://example.com/`. O gateway no host valida IP público e certificado HTTPS;
 QEMU continua restrito. Não há TLS/DNS nativos, CSS completo, JavaScript,
@@ -415,3 +417,6 @@ Reais decimais VM: quatro casas, funções, matrizes, registros, entrada e bibli
 
 
 Furya Web multiaba: três documentos e históricos independentes, navegação em segundo plano com um transporte TCP, Ctrl+T/Tab/W/L/R, barra clicável e domínio simples como HTTPS. `make testar-web-abas`, capítulo 80.
+
+
+Furya Web imagens HTTP: /galeria no laboratório; MIME PPM/BMP limitada, PNG público HTTPS convertido em PPM pelo gateway (Pillow opcional, sem metadados/scripts), imagem preservada por aba. `make testar-web-imagens` e `make testar-web-imagens-publicas`, capítulo 81.

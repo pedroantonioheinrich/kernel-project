@@ -1457,7 +1457,7 @@ dos resultados, acesso negado a filhos alheios, encerramento externo,
 
 ## 50 | Furya Web
 ### Navegador nativo
-O Furya Web é um aplicativo gráfico do Furya OS que utiliza o driver RTL8139, DHCP, ARP, IPv4 e TCP do próprio sistema. Não é uma imagem do navegador do host. Recebe respostas HTTP reais e renderiza um subconjunto estático de HTML e texto.
+O Furya Web é um aplicativo gráfico do Furya OS que utiliza o driver RTL8139, DHCP, ARP, IPv4 e TCP do próprio sistema. Não é uma imagem do navegador do host. Recebe respostas HTTP reais e renderiza um subconjunto estático de HTML e texto, além de imagens HTTP limitadas (capítulo 81).
 
 ### Iniciar
 Com QEMU fechado, no Nobara:
@@ -1472,7 +1472,7 @@ F6 abre a barra de endereço; Enter navega. F5 atualiza. Os botões de voltar, a
 Explore as páginas /web, /guia, /sobre, /longo, /erro e /redirecionar. A barra aceita rotas locais e endereços HTTP/HTTPS públicos completos; o acesso externo exige REDE=2 (capítulo 52). Respostas 404 são exibidas, e redirecionamentos locais são limitados a quatro e ao mesmo servidor.
 
 ### Limites e segurança
-HTTP/1.0 e HTTP/1.1 com Content-Length explícito, texto/HTML, até 32 KiB de resposta, 384 linhas de documento, links locais e públicos, títulos, parágrafos e entidades básicas. Scripts e estilos são descartados, não executados. Não há TLS/DNS nativos, CSS completo, JavaScript, cookies, formulários ou imagens. O modo REDE=1 não acessa a internet; em REDE=2, HTTPS é validado pelo gateway do host. Não use credenciais ou informações privadas neste navegador experimental. Apenas uma conexão TCP local por vez. A GUI não bloqueia o escalonador durante a carga.
+HTTP/1.0 e HTTP/1.1 com Content-Length explícito, texto/HTML, até 32 KiB de resposta, 384 linhas de documento, links locais e públicos, títulos, parágrafos e entidades básicas. Scripts e estilos são descartados, não executados. Não há TLS/DNS nativos, CSS completo, JavaScript, cookies ou formulários; imagens limitadas são descritas no capítulo 81. O modo REDE=1 não acessa a internet; em REDE=2, HTTPS é validado pelo gateway do host. Não use credenciais ou informações privadas neste navegador experimental. Apenas uma conexão TCP local por vez. A GUI não bloqueia o escalonador durante a carga.
 
 make testar-navegador verifica parser HTTP/HTML no host, requisições reais, links por mouse e teclado, histórico, erro 404, redirecionamento, bloqueio de host externo em REDE=1, documento maior que 4 KiB e comportamento sem rede em QEMU temporário.
 
@@ -1495,7 +1495,7 @@ make executar REDE=2
 Depois de DHCP, pressione F11. Pressione F6, digite https://example.com/ e Enter. O navegador faz a solicitação via sua pilha TCP para o gateway de leitura que roda no host, não para uma conexão externa direta. A barra indica quando TLS foi verificado no host. Use REDE=1 para laboratório isolado e REDE=0 (padrão) para nenhuma rede.
 
 ### Segurança e compatibilidade
-O host resolve DNS IPv4, bloqueia toda resposta contendo endereços não públicos e conecta ao IP previamente validado. HTTPS valida o certificado e nome do servidor pela biblioteca TLS do host. Somente GET HTTP/HTTPS em portas padrão, sem credenciais, cookies, formulários, scripts, downloads binários ou acesso a endereços privados. Cada redirecionamento é validado novamente, até quatro; HTTPS não pode ser redirecionado para HTTP. O QEMU permanece restrict=on e não abre portas de escuta no host. A resposta normalizada chega ao kernel por conexão virtual isolada, com limite de 28 KiB de conteúdo em UTF-8 e 384 linhas. Conteúdo excedente é sinalizado como parcial.
+O host resolve DNS IPv4, bloqueia toda resposta contendo endereços não públicos e conecta ao IP previamente validado. HTTPS valida o certificado e nome do servidor pela biblioteca TLS do host. Somente GET HTTP/HTTPS em portas padrão, sem credenciais, cookies, formulários, scripts, downloads binários arbitrários ou acesso a endereços privados. Cada redirecionamento é validado novamente, até quatro; HTTPS não pode ser redirecionado para HTTP. O QEMU permanece restrict=on e não abre portas de escuta no host. A resposta normalizada chega ao kernel por conexão virtual isolada, com limite de 28 KiB de conteúdo textual UTF-8 e 384 linhas, ou imagem PPM pequena convertida (capítulo 81). Conteúdo excedente é sinalizado como parcial.
 
 O Furya Web é um navegador experimental de leitura estática. Não é um navegador moderno completo. Sites que dependem de JavaScript ou autenticação podem não funcionar; não use dados privados, senhas ou transações. HTTP público não é criptografado; em HTTPS, a conexão protegida termina no gateway, sem TLS nativo no Furya OS. Não há DNS nativo ou conexão pública direta.
 
@@ -2029,3 +2029,14 @@ Ctrl+L (ou F6) seleciona o endereço. Um domínio simples como example.com é in
 A pilha TCP oferece um transporte web por vez: uma transferência pode continuar em segundo plano enquanto você consulta outra página já recebida; ao iniciar outra navegação, a transferência anterior é interrompida e a aba anterior mostra uma mensagem para retomar com F5. No REDE=1 os domínios públicos continuam bloqueados; REDE=2 permite o gateway público opt-in e TLS verificado no host. Não há JavaScript, autenticação moderna ou TLS nativo. Nenhum histórico de abas é gravado no volume.
 
 make testar-web-abas comprova três documentos, históricos, transferência em segundo plano, atalhos, cliques e bloqueio de acesso público no laboratório.
+
+
+## 81 | Imagens reais no Furya Web
+
+Com REDE=1, abra F11, Ctrl+L, digite /galeria e Enter. O HTML apresenta a legenda da imagem e um link; selecione com Tab e Enter ou clique. O sistema recebe um PPM binário por HTTP/TCP e decodifica os pixels com o mesmo decodificador seguro de imagens do Furya. A imagem permanece na aba ao alternar; Backspace volta à galeria. Uma imagem inválida é recusada sem congelar o sistema.
+
+O navegador aceita imagens PPM P6 e BMP sem compressão até os limites de 32 KiB da resposta, 8960 pixels do navegador e dimensões máximas do decodificador. Elementos img do HTML são exibidos com legenda alt e link, nunca baixados automaticamente; uma imagem dentro de um link preserva o destino do link. Isto evita pedidos externos inesperados de rastreadores e não executa SVG ou JavaScript.
+
+No REDE=2, o gateway opt-in pode receber PNG, JPEG, WebP, GIF e BMP públicos, validar o destino e TLS no host e converter o primeiro quadro para PPM de até 112 x 80 pixels. Essa conversão opcional requer Pillow no host; sem ele, imagens públicas são recusadas, mas texto e imagens de laboratório continuam funcionando. O limite original é 1 MiB, até 2048 pixels por dimensão e quatro milhões de pixels; metadados e animação não são enviados à VM. O Furya não armazena nem interpreta o original comprimido. Por exemplo, https://httpbin.org/image/png foi recebido e exibido em QEMU com TLS validado no gateway.
+
+requisitar() da LinguagemP continua aceitando somente texto, não corpos de imagem. make testar-web-imagens verifica o laboratório; make testar-web-imagens-publicas inclui o endpoint HTTPS público opt-in. Não é suporte a toda a web moderna.

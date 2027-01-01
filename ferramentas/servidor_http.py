@@ -38,6 +38,18 @@ try:
         status=b"200 OK";tipo=b"text/html";corpo=b'<html><head><title>Pagina lenta</title></head><body><h1>Pagina lenta</h1><a href="/web">Inicio</a></body></html>'
     elif linha==b"GET /grande HTTP/1.0":
         status=b"200 OK";tipo=b"text/html";corpo=b"<html><head><title>Documento grande</title></head><body>"+b"<p>Linha de teste da recepcao TCP ampliada.</p>"*200+b"</body></html>"
+    elif linha==b"GET /galeria HTTP/1.0":
+        status=b"200 OK";tipo=b"text/html";corpo=b'<html><head><title>Galeria Furya</title></head><body><h1>Galeria de imagens</h1><img alt="Marca Furya" src="/furya.ppm"><a href="/imagem-ruim">Imagem invalida</a></body></html>'
+    elif linha==b"GET /furya.ppm HTTP/1.0":
+        w,h=96,64
+        pixels=bytearray()
+        for y in range(h):
+            for x in range(w):
+                marca=(20<=x<29 and 14<=y<51) or (20<=x<74 and 14<=y<23) or (20<=x<59 and 30<=y<38)
+                pixels.extend((95,241,190) if marca else (10+x//4,20+y//3,31+x//5))
+        status=b"200 OK";tipo=b"image/x-portable-pixmap";corpo=b"P6\n96 64\n255\n"+pixels
+    elif linha==b"GET /imagem-ruim HTTP/1.0":
+        status=b"200 OK";tipo=b"image/x-portable-pixmap";corpo=b"P6\n9999 9999\n255\n\x00"
     elif linha==b"GET /web HTTP/1.0":
         status=b"200 OK";tipo=b"text/html";corpo=b"""<!doctype html><html><head><title>Furya Web</title><style>hidden</style></head><body><h1>Furya Web</h1><p>Uma nova maneira de explorar o Furya OS.</p><p>Esta pagina veio de um servidor HTTP real pela rede virtual.</p><h2>Explore</h2><a href="/guia">Guia de navegacao</a><a href="/sobre">Sobre o sistema</a><a href="/longo">Documento de texto</a><a href="/erro">Pagina de erro</a><a href="/redirecionar">Redirecionamento</a><script>NAO_RENDERIZAR_SCRIPT</script></body></html>"""
     elif linha==b"GET /guia HTTP/1.0":

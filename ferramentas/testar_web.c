@@ -38,6 +38,20 @@ int main(void){
     const char link_externo[]="<a href='https://example.com/?a=1&amp;b=2'>Teste</a>";
     web_resposta href_r={.corpo=link_externo,.tamanho=sizeof link_externo-1,.html=true};
     assert(web_documento_ler(&d,&href_r)&&!strcmp(d.linhas[0].href,"https://example.com/?a=1&b=2"));
+    const char galeria[]="<img src='/foto.ppm' alt='Foto &amp; marca'><img src='data:image/png,x' alt='Dados'><a href='/guia'><img src='/imagem.ppm' alt='Guia'></a>";
+    web_resposta rg={.corpo=galeria,.tamanho=sizeof galeria-1,.html=true};
+    assert(web_documento_ler(&d,&rg)&&d.total==3);
+    assert(d.linhas[0].estilo==WEB_LINK&&!strcmp(d.linhas[0].href,"/foto.ppm")&&!strcmp(d.linhas[0].texto,"[Imagem] Foto & marca"));
+    assert(d.linhas[1].estilo==WEB_TEXTO&&!d.linhas[1].href[0]);
+    assert(d.linhas[2].estilo==WEB_LINK&&!strcmp(d.linhas[2].href,"/guia"));
+    const unsigned char imagem[]={'P','6','\n','1',' ','1','\n','2','5','5','\n',0,255,0};
+    n=snprintf(resposta,sizeof resposta,"HTTP/1.0 200 OK\r\nContent-Type: image/x-portable-pixmap\r\nContent-Length: %zu\r\n\r\n",sizeof imagem);
+    memcpy(resposta+n,imagem,sizeof imagem);n+=(int)sizeof imagem;
+    assert(web_http_resposta(resposta,n,&r)&&r.imagem==WEB_PPM&&r.tamanho==sizeof imagem);
+    assert(!web_documento_ler(&d,&r));
+    assert(!web_http_resposta(resposta,n-1,&r));
+    const char svg[]="HTTP/1.0 200 OK\r\nContent-Type: image/svg+xml\r\nContent-Length: 1\r\n\r\na";
+    assert(!web_http_resposta(svg,sizeof svg-1,&r));
     puts("OK HTTP/HTML: framing, links locais, entidades, cabeçalhos e conteúdo ativo descartado.");
     return 0;
 }

@@ -7,6 +7,7 @@
 #include "area_trabalho.h"
 #include "arquitetura.h"
 #include "arquivos.h"
+#include "imagem.h"
 
 #define DONO_WEB 0x10000u
 #define HIST_MAX 16u
@@ -18,6 +19,8 @@ static const char inicio[]="http://10.0.2.100:8080/web";
 typedef struct {
     bool usada;
     web_documento documento;
+    imagem_info foto;
+    uint32_t foto_pixels[WEB_FOTO_PIXELS];
     char endereco[WEB_URL_MAX],rota_http[WEB_ROTA_MAX],entrada[WEB_URL_MAX],situacao[120];
     char hist[HIST_MAX][WEB_URL_MAX];
     unsigned hist_n,hist_pos,pos_cursor,recebidos,scroll,linhas_visiveis,redirs,http;
@@ -137,7 +140,7 @@ static bool navegar(const char *alvo,bool novo,bool redirecionado){
     if(novo)adicionar_hist(url);
     if(redirecionado&&n_hist)copiar_texto(historico[pos_hist],url,WEB_URL_MAX);
     if(!redirecionado)redirecoes=0;
-    memset(&doc,0,sizeof doc);rolagem=0;link=-1;codigo_http=n_resposta=0;enviado=gateway_confirmado=false;
+    memset(&doc,0,sizeof doc);aba->foto=(imagem_info){0};rolagem=0;link=-1;codigo_http=n_resposta=0;enviado=gateway_confirmado=false;
     int32_t d=rede_socket_abrir(DONO_WEB);
     if(d<0){
         erro(d==-100?"Rede indisponível. Inicie com REDE=1 ou REDE=2 e aguarde DHCP.":d==-16?"Rede ocupada por outro aplicativo. Tente novamente.":"Não foi possível conectar ao servidor.");
@@ -218,13 +221,21 @@ static void atualizar_rede(void){
                 if(web_url_externa(r.localizacao)||r.localizacao[0]!='/'||r.localizacao[1]=='/'){erro("Redirecionamento local inválido.");return;}
                 navegar(r.localizacao,false,true);return;
             }
-            if(!web_documento_ler(&doc,&r)){erro("Não foi possível interpretar o documento.");return;}
+            if(r.imagem){
+                if(!imagem_decodificar((const uint8_t*)r.corpo,r.tamanho,aba->foto_pixels,WEB_FOTO_PIXELS,&aba->foto)||
+                   (r.imagem==WEB_BMP&&aba->foto.tipo!=IMAGEM_BMP)||(r.imagem==WEB_PPM&&aba->foto.tipo!=IMAGEM_PPM)){
+                    aba->foto=(imagem_info){0};erro("Imagem HTTP inválida ou acima dos limites.");return;
+                }
+                copiar_texto(doc.titulo,r.imagem==WEB_BMP?"Imagem BMP":"Imagem PPM",sizeof doc.titulo);
+            }else if(!web_documento_ler(&doc,&r)){erro("Não foi possível interpretar o documento.");return;}
             if(web_url_externa(url)&&r.url_gateway[0]){
                 gateway_confirmado=true;copiar_texto(url,r.url_gateway,sizeof url);atualizar_campo();
                 if(n_hist)copiar_texto(historico[pos_hist],url,WEB_URL_MAX);
             }
-            codigo_http=r.codigo;rolagem=0;link=-1;mensagem(doc.truncado||r.truncado_gateway?"Página exibida parcialmente (limite de conteúdo).":"Página recebida e exibida.");
-            serial_texto("NAVEGADOR: HTTP ");serial_numero(codigo_http);serial_texto(" | ");serial_linha(doc.titulo);return;
+            codigo_http=r.codigo;rolagem=0;link=-1;mensagem(r.imagem?"Imagem recebida. Backspace volta à página.":doc.truncado||r.truncado_gateway?"Página exibida parcialmente (limite de conteúdo).":"Página recebida e exibida.");
+            serial_texto("NAVEGADOR: HTTP ");serial_numero(codigo_http);serial_texto(" | ");serial_linha(doc.titulo);
+            if(r.imagem){serial_texto("NAVEGADOR: imagem ");serial_numero(aba->foto.largura);serial_texto("x");serial_numero(aba->foto.altura);serial_linha("");}
+            return;
         }
         if((unsigned)n>WEB_CAP-n_resposta){erro("Resposta excede o limite de 32 KiB.");return;}
         memcpy(resposta+n_resposta,buf,(unsigned)n);n_resposta+=(unsigned)n;
@@ -369,7 +380,24 @@ void navegador_desenhar(int x,int y,int l,int a){
         else texto_limitado(x+18,yy+2,linha->texto,linha->estilo==WEB_TITULO?menta:claro,(l-36)/8);
         yy+=h;
     }
-    if(!doc.total){texto_grafico(x+18,yy+8,conectado?"Carregando...":"Nenhum documento carregado.",muted);}
+    if(aba->foto.tipo!=IMAGEM_NENHUMA){
+        unsigned iw=aba->foto.largura,ih=aba->foto.altura;
+        int maxw=l-40,maxh=a-WEB_Y-80;
+        if(maxw>0&&maxh>0&&iw&&ih){
+            unsigned dw=iw*3u,dh=ih*3u;
+            if(dw>(unsigned)maxw){dh=dh*(unsigned)maxw/dw;dw=(unsigned)maxw;}
+            if(dh>(unsigned)maxh){dw=dw*(unsigned)maxh/dh;dh=(unsigned)maxh;}
+            if(dw&&dh){
+                int px=x+(l-(int)dw)/2,py=y+WEB_Y+5;
+                moldura(px-2,py-2,(int)dw+4,(int)dh+4,contorno);
+                for(unsigned j=0;j<dh;j++)for(unsigned k=0;k<dw;k++)
+                    pixel(px+(int)k,py+(int)j,aba->foto_pixels[(j*ih/dh)*iw+(k*iw/dw)]);
+                char w[12],h[12];numero_texto(iw,w);numero_texto(ih,h);
+                texto_grafico(x+18,py+(int)dh+8,"Imagem recebida:",muted);
+                texto_grafico(x+154,py+(int)dh+8,w,claro);texto_grafico(x+194,py+(int)dh+8,"x",muted);texto_grafico(x+210,py+(int)dh+8,h,claro);
+            }
+        }
+    }else if(!doc.total){texto_grafico(x+18,yy+8,conectado?"Carregando...":"Nenhum documento carregado.",muted);}
     retangulo(x,y+a-46,l,46,painel);texto_limitado(x+14,y+a-43,estado,claro,(l-28)/8);
     texto_limitado(x+14,y+a-22,"Ctrl+T: aba | Ctrl+Tab: alternar | Ctrl+W: fechar | F7: favoritos",muted,(l-28)/8);
 }

@@ -1,4 +1,5 @@
 """Teste de segurança determinístico: nenhum tráfego externo."""
+import io
 import unittest
 from unittest.mock import patch, Mock
 import socket
@@ -28,6 +29,23 @@ class Gateway(unittest.TestCase):
         c=Mock();c.getresponse.return_value=r
         with patch.object(g,"resolver",return_value="93.184.215.14"),patch.object(g,"HTTPSFixado",return_value=c):
             self.assertEqual(g.resposta("https://example.com")[0],b"403 Forbidden")
+    def test_imagem(self):
+        try:from PIL import Image
+        except ImportError:self.skipTest("Pillow opcional ausente")
+        buf=io.BytesIO();Image.new("RGBA",(224,112),(32,100,200,128)).save(buf,format="PNG")
+        corpo=g.imagem_ppm(buf.getvalue())
+        self.assertTrue(corpo.startswith(b"P6\n112 56\n255\n"))
+        self.assertEqual(len(corpo.split(b"\n",3)[3]),112*56*3)
+        r=Mock(status=200);r.headers.get_content_type.return_value="image/png"
+        r.getheader.side_effect=lambda k,default=None: ("image/png" if k=="Content-Type" else default)
+        r.read.return_value=buf.getvalue()
+        c=Mock();c.getresponse.return_value=r
+        with patch.object(g,"resolver",return_value="93.184.215.14"),patch.object(g,"HTTPSFixado",return_value=c):
+            status,tipo,dados,extra=g.resposta("https://example.com/logo.png")
+            self.assertEqual(status,b"200 Gateway");self.assertEqual(tipo,b"image/x-portable-pixmap");self.assertEqual(dados,corpo)
+        buf=io.BytesIO();Image.new("RGB",(2049,1)).save(buf,format="PNG")
+        for invalido in (b"nao imagem",buf.getvalue(),b"x"*(g.MAX_IMAGEM_ORIG+1)):
+            with self.assertRaises(g.Bloqueado):g.imagem_ppm(invalido)
     def test_certificado(self):
         self.assertEqual(ssl.create_default_context().verify_mode,ssl.CERT_REQUIRED)
         self.assertTrue(ssl.create_default_context().check_hostname)

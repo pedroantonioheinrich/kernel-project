@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix="teste-p-rede-") as tmp:
         t.exigir("P LONGA: "+str(len(b"Resposta TCP em varios segmentos.\n"+b"0123456789"*140+b"\nFim.\n")))
         t.aguardar(lambda:re.search(r"P REDIR: [1-9][0-9]*",t.ler_serial()) is not None)
         t.exigir("P REDE: HTTP 404");t.exigir("P ERRO: 0");t.exigir("P REDE: HTTP 403");t.exigir("P PUBLICO: 0")
-        t.exigir("P REDE: endereco invalido (-22)");t.exigir("P INVALIDO: 0")
+        t.exigir("P REDE: endereco invalido (-22)");t.exigir("P INVALIDO: 0");t.exigir("P REDE: requisitar aceita somente texto (-22)");t.exigir("P IMAGEM: 0")
         t.exigir("[NATIVO 100] Encerrado, retorno 0");q.imagem("101-p-rede-laboratorio")
         q.comando("paginas");t.exigir(t.quadros_texto())
     except Exception:print(t.ler_serial(),file=sys.stderr);raise

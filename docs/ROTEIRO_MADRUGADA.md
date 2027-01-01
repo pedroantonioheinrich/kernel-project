@@ -226,3 +226,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Furya Web: três documentos/históricos independentes, faixa de abas, atalhos Ctrl+T/Tab/W/L/R, domínio digitado vira HTTPS. Transferência ativa pode terminar em segundo plano, nova navegação interrompe anterior; um transporte TCP, sem alterar isolamento do gateway.
 - Cópia isolada passou testar-navegador, testar-favoritos e testar_web_abas.py, capturas 116–117. Manual capítulo 80. Testes adicionais de clique e HTTPS no checkout principal.
 - Próximo: localizar texto na página, experiência do editor.
+
+
+## Etapa 32 — imagens reais no Furya Web
+- Abas publicadas em 569ce0b311c764eb835587777ec9d5cac9a897a6. Regressão completa saiu 0, 971 confirmações OK (não testes independentes). HTTPS example.com e IANA reaprovado.
+- Parser HTTP aceita PPM/BMP limitados e HTML img como link explícito com alt, sem baixar imagens automaticamente. Decodificação de pixels no kernel, imagem por aba e erros seguros. Gateway público converte formatos raster com Pillow opcional, limite de 1 MiB/4 milhões de pixels e 112×80 no PPM, TLS/DNS/IP continuam validados. Requisitar P rejeita binário.
+- Proposta isolada passou testar-navegador, testar-p-rede, parser/gateway e testar_web_imagens.py --internet. Imagem 96x64 local e PNG público https://httpbin.org/image/png recebido e convertido 80x80; captura 119–121. Manual capítulo 81.
+- Próximo: busca na página e seleção/clipboard do editor, já aprovados isoladamente.
