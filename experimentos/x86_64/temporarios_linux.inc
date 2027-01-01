@@ -36,6 +36,7 @@ temporarios_reset:
     mov ecx,TMP_BYTES/8
     cld
     rep stosq
+    call iov_reset
     pop rdi
     pop rcx
     pop rax

@@ -34,6 +34,7 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_
                 assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in txt,txt
                 assert "GLIBC TEMPORARIOS RAM CRIAR ESCREVER LER LIMITES OK" in txt,txt
                 assert "GLIBC TEMPORARIOS RENAME UNLINK TRUNCATE FD VIVO OK" in txt,txt
+                assert "GLIBC PWRITE READV WRITEV VALIDACAO E POSICAO OK" in txt,txt
                 assert "MODULO SUPERVISOR PF RING3 E 4096 QUADROS LIVRES OK" in txt,txt
                 if ger is None:
                     assert "GLIBC BRFS VFS " not in txt,txt

@@ -147,6 +147,10 @@ linux_syscall:
     je .fadvise
     cmp rax,17
     je .pread64
+    cmp rax,18
+    je .pwrite64
+    cmp rax,19
+    je .readv
     cmp rax,21
     je .access
     cmp rax,262
@@ -269,6 +273,12 @@ linux_syscall:
     jmp .retorno
 .pread64:
     call linux_pread64
+    jmp .retorno
+.pwrite64:
+    call linux_pwrite64
+    jmp .retorno
+.readv:
+    call linux_readv
     jmp .retorno
 .access:
     call linux_access
@@ -483,11 +493,15 @@ linux_syscall:
     jmp .retorno
 .writev:
     mov edi,edi
-    ; iovec AMD64: base/len de 64 bits. Somente stdout/stderr.
+    ; iovec AMD64: base/len de 64 bits. Console ou arquivo temporário.
     cmp rdi,1
     je .iov_fd
     cmp rdi,2
-    jne .ebadf
+    je .iov_fd
+    cmp rdi,3
+    jb .ebadf
+    call linux_writev_arquivo
+    jmp .retorno
 .iov_fd:
     bt dword [rel std_ativos],edi
     jnc .ebadf
