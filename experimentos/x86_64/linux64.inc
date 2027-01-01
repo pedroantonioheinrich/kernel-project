@@ -77,6 +77,8 @@ linux_testar:
     mov [rdi+104],rax
     mov qword [rdi+112],0
     mov qword [rdi+120],0
+    lea rax,[rel pt_b]
+    mov [rel linux_pt_ativo],rax
     lea rax,[rel pml4_b]
     mov cr3,rax
     mov qword [rel chamadas_linux],0
@@ -106,6 +108,19 @@ linux_syscall:
     push r14
     push r15
     inc qword [rel chamadas_linux]
+    cmp qword [rel modo_amplo],0
+    je .despachar
+    cmp rax,1
+    je .write
+    cmp rax,39
+    je .getpid
+    cmp rax,60
+    je .exit
+    cmp rax,231
+    je .exit
+    mov rax,-38
+    jmp .retorno
+.despachar:
     cmp rax,0
     je .read
     cmp rax,1
@@ -250,6 +265,8 @@ linux_syscall:
 .exit:
     test rdi,rdi
     jnz falha64
+    cmp qword [rel modo_amplo],1
+    je amplo_retorno
     jmp linux_retorno
 .retorno:
     pop r15
@@ -268,12 +285,30 @@ linux_syscall:
     ; Evita SYSRET com endereço não canônico e restringe ao perfil.
     cmp rcx,U_CODIGO
     jb falha64
-    cmp rcx,U_CODIGO+4096
+    cmp rcx,[rel linux_user_fim]
     jae falha64
-    cmp qword [rel linux_rsp],U_PILHA
+    push rax
+    push rbx
+    mov rbx,rcx
+    sub rbx,U_CODIGO
+    shr rbx,12
+    mov rax,[rel linux_pt_ativo]
+    mov rax,[rax+rbx*8]
+    test rax,1
+    jz falha64
+    test rax,4
+    jz falha64
+    bt rax,63
+    jc falha64
+    pop rbx
+    pop rax
+    push rax
+    mov rax,[rel linux_rsp]
+    cmp rax,[rel linux_stack_inf]
     jb falha64
-    cmp qword [rel linux_rsp],U_PILHA+4096
+    cmp rax,[rel linux_stack_sup]
     ja falha64
+    pop rax
     and r11,0xed5 ; flags aritméticas e DF, inclui IF, sem IOPL/TF/AC
     or r11,2
     push qword U_SS
@@ -328,3 +363,7 @@ linux_argv0_fim:
 section .data align=8
 linux_rsp dq 0
 chamadas_linux dq 0
+linux_pt_ativo dq 0
+linux_user_fim dq 0x428000
+linux_stack_inf dq U_PILHA
+linux_stack_sup dq U_PILHA+4096

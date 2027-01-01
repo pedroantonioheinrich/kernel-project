@@ -145,6 +145,7 @@ modo64:
     call elf_testar
     call quadros_rollback_testar
     call linux_testar
+    call amplo_testar
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64
@@ -242,4 +243,5 @@ pilha_topo:
 %include "aleatorio_linux.inc"
 %include "arquivos_linux.inc"
 %include "ipc_linux.inc"
+%include "elf_amplo.inc"
 section .note.GNU-stack noalloc noexec nowrite progbits

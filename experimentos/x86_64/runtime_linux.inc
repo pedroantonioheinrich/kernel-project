@@ -16,7 +16,7 @@ linux_validar_buffer:
     mov rax,rdi
     add rax,rsi
     jc .erro
-    cmp rax,U_BRK+BRK_BYTES
+    cmp rax,[rel linux_user_fim]
     ja .erro
     dec rax
     sub rax,U_CODIGO
@@ -24,7 +24,7 @@ linux_validar_buffer:
     mov rcx,rdi
     sub rcx,U_CODIGO
     shr rcx,12
-    lea rbx,[rel pt_b]
+    mov rbx,[rel linux_pt_ativo]
 .pagina:
     mov r8d,[rbx+rcx*8]
     and r8d,edx

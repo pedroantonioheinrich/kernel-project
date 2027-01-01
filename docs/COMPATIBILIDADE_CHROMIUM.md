@@ -62,6 +62,14 @@ Uma ramfs de laboratório contém um único arquivo sintético imutável, com oi
 
 **Teste:** mesmo ELF64 freestanding no host e guest, 55 chamadas Linux verificadas em cada execução positiva. Build limpo sem avisos, 30 confirmações host UBSan (24 ELF, 4 quadros, 2 RTC) e 5 perfis QEMU OK, incluindo RDRAND presente/ausente e rejeição segura de CPU/RAM insuficiente. Todos os quadros e descritores recuperados. A ISO estável não foi alterada.
 
+## Marco 6: ELF64 multipágina e planejamento de PIE (01/01/2027)
+
+Um planejador C independente valida ELF64 ET_EXEC/ET_DYN em janela delimitada, até 16 PT_LOAD e 480 páginas, alinhamento, overflow, intervalos, entrada/cabeçalhos e permissões sem W+X ou segmentos sobrepostos. Identifica PT_INTERP, PT_DYNAMIC, PT_TLS e GNU_RELRO como **metadados**, sem executar loader dinâmico. A saída é transacional em caso de erro; o teste host analisa um PIE real compilado pelo GCC, sem executá-lo no Furya.
+
+O kernel aloca quadro real por página, monta PT de outro espaço CR3, copia segmentos e deixa BSS zerada. Um segundo ELF64 próprio contém 3 PT_LOAD (RX em duas páginas, R em uma, RW em três), mais duas páginas de pilha com lacuna de guarda. Executa código em página adicional e SYSCALL Linux a partir de ambas, lê dados R, verifica BSS com 8 KiB e retorna. Liberadas todas as páginas e a tabela; recuperados 4096 quadros. O perfil multipágina só oferece write/getpid/exit; ainda não integra mmap/brk/auxv dinâmico nem TLS para imagens maiores.
+
+**Teste:** dois ELF64 iguais em host e guest; 34 confirmações host UBSan (24 ELF, 4 quadros, 2 RTC, 4 plano) e 5 perfis QEMU OK em construção limpa; segundo ELF executou 6 chamadas Linux, primeiro 55. Próxima prioridade: unificar runtime com a janela multipágina, carregador dinâmico, espaço virtual extensível, escalonamento e threads.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.

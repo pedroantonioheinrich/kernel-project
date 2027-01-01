@@ -35,6 +35,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "CLOCK_GETTIME RTC UTC PIT E NANOSLEEP REAIS OK" in texto
                 assert "OPENAT READ FSTAT LSEEK CLOSE RAMFS SEM FD VAZADO OK" in texto
                 assert "PIPE2 READ WRITE POLL EAGAIN EOF HUP OK" in texto
+                assert "ELF64 MULTIPAGINA RX R RW E BSS EXECUTADO OK" in texto
+                assert "ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK" in texto
                 ep=int(re.search(r"FURYA64: RTC EPOCH (\d+)",texto).group(1))
                 base=int(datetime.datetime(2027,1,1,tzinfo=datetime.timezone.utc).timestamp())
                 assert base<=ep<base+30,(base,ep)

@@ -1,7 +1,7 @@
 # Prova separada: não modifica a ISO, kernel ou disco principal.
 PASTA ?= ../../build/experimento-x64
 GERAR_ISO ?= ../../ferramentas/gerar_iso.sh
-.PHONY: all testar testar-carregador testar-quadros testar-tempo
+.PHONY: all testar testar-carregador testar-quadros testar-tempo testar-plano
 all: $(PASTA)/furya64.iso
 $(PASTA):
 	mkdir -p "$(PASTA)"
@@ -42,8 +42,18 @@ $(PASTA)/tempo64.bin: $(PASTA)/tempo64.elf
 	objcopy -O binary $< $@
 $(PASTA)/furya-fixture.txt: | $(PASTA)
 	printf '%s\n' 'Furya OS: arquivo de teste.' > "$@"
-$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc quadros.inc tempo_linux.inc aleatorio_linux.inc arquivos_linux.inc ipc_linux.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/tempo64.bin $(PASTA)/furya-fixture.txt $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
-	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_FIXTURE64="$(PASTA)/furya-fixture.txt"' -D'ARQUIVO_TEMPO64="$(PASTA)/tempo64.bin"' -D'ARQUIVO_QUADROS64="$(PASTA)/quadros64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
+$(PASTA)/elf_plano64.o: elf_plano64.c | $(PASTA)
+	gcc $(CFLAGS64) -fpie -c $< -o $@
+$(PASTA)/elf_plano64.elf: $(PASTA)/elf_plano64.o elf_plano64.ld
+	ld -m elf_x86_64 -T elf_plano64.ld -o $@ $<
+$(PASTA)/elf_plano64.bin: $(PASTA)/elf_plano64.elf
+	objcopy -O binary $< $@
+$(PASTA)/aplicativo_amplo64.o: aplicativo_amplo64.c | $(PASTA)
+	gcc $(CFLAGS64) -fno-pie -c $< -o $@
+$(PASTA)/aplicativo_amplo64.elf: $(PASTA)/aplicativo_amplo64.o aplicativo_amplo64.ld
+	ld -m elf_x86_64 -T aplicativo_amplo64.ld -o $@ $<
+$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc quadros.inc tempo_linux.inc aleatorio_linux.inc arquivos_linux.inc ipc_linux.inc elf_amplo.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/tempo64.bin $(PASTA)/elf_plano64.bin $(PASTA)/aplicativo_amplo64.elf $(PASTA)/furya-fixture.txt $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
+	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_PLANO64="$(PASTA)/elf_plano64.bin"' -D'ARQUIVO_AMPLO64="$(PASTA)/aplicativo_amplo64.elf"' -D'ARQUIVO_FIXTURE64="$(PASTA)/furya-fixture.txt"' -D'ARQUIVO_TEMPO64="$(PASTA)/tempo64.bin"' -D'ARQUIVO_QUADROS64="$(PASTA)/quadros64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
 $(PASTA)/furya64.bin: $(PASTA)/inicio.o ligacao.ld
 	ld -m elf_i386 -T ligacao.ld -o $@ $<
 	grub2-file --is-x86-multiboot $@
@@ -61,6 +71,12 @@ $(PASTA)/tempo-host.so: tempo64.c | $(PASTA)
 	gcc -shared -fPIC -O2 -Wall -Wextra -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error $< -o $@
 testar-tempo: $(PASTA)/tempo-host.so
 	python3 testar_tempo.py "$(PASTA)/tempo-host.so"
-testar: testar-carregador testar-quadros testar-tempo $(PASTA)/furya64.iso
-	cd "$(PASTA)" && ./aplicativo_linux64.elf
+$(PASTA)/elf-plano-host.so: elf_plano64.c | $(PASTA)
+	gcc -shared -fPIC -O2 -Wall -Wextra -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error $< -o $@
+$(PASTA)/elf-pie-demo: | $(PASTA)
+	printf '%s\n' 'int main(void) { return 0; }' | gcc -x c -fPIE -pie -o "$@" -
+testar-plano: $(PASTA)/elf-plano-host.so $(PASTA)/aplicativo_linux64.elf $(PASTA)/elf-pie-demo $(PASTA)/aplicativo_amplo64.elf
+	python3 testar_plano.py "$(PASTA)/elf-plano-host.so" "$(PASTA)/aplicativo_linux64.elf" "$(PASTA)/elf-pie-demo" "$(PASTA)/aplicativo_amplo64.elf"
+testar: testar-carregador testar-quadros testar-tempo testar-plano $(PASTA)/furya64.iso
+	cd "$(PASTA)" && ./aplicativo_linux64.elf && ./aplicativo_amplo64.elf
 	python3 testar.py "$(PASTA)/furya64.iso"
