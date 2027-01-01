@@ -2645,3 +2645,44 @@ furya:inicio é página interna do navegador, disponível mesmo sem rede. O bot�
 ## 162 | Visualizar fonte HTML
 
 Ctrl+U alterna a exibição inerte do HTML retido na aba. Use pesquisa e Ctrl+S para exportar os bytes do original a um arquivo .txt em BRFS. Voltar à leitura normal não faz novo GET. Não executa scripts nem adiciona suporte a JavaScript, estende apenas inspeção de HTML textual.
+
+
+## 163 | SDK gráfico: linhas, círculos e clique privado
+
+ABI 77 lê clique (0 sem evento; 1+x+y*65536); 78 fecha somente a superfície do processo sem encerrá-lo; 79 desenha linha entre posições empacotadas; 80 desenha círculo. SDK C em programas/nativos/abi.h, grafico_clique, grafico_fechar, grafico_linha, grafico_circulo. Coordenadas e cores limitadas, sem acesso ao framebuffer ou aos eventos de outros processos.
+
+## 164 | P compilado com interface gráfica
+
+O frontend P incorporado também compila as funções gráficas da VM (capítulos 157–158) para ELF32. Use make p-elf FONTE=programas/p/avancado/grafico.lp NOME=grafico no host, e execute o ELF no Furya. A superfície pertence a um processo nativo. Blood não abre janela nem recebe eventos, cor_rgb é pura. O teste comprova duas aplicações gráficas concorrentes e clique entregue à selecionada.
+
+## 165 | Texto brasileiro na Linguagem P compilada
+
+As funções de texto dos capítulos 148 e anteriores também estão disponíveis na saída ELF: tamanho_caracteres, trecho_texto, contem_texto, maiusculo, minusculo, substituir_texto, aparar_texto, comeca_com, termina_com, repetir_texto, contar_partes, parte_texto. Operações UTF-8 até 511 bytes, erros não corrompem outro processo. Não é Unicode case folding completo.
+
+## 166 | Argumentos de aplicativos P ELF
+
+quantidade_argumentos() e argumento(i) analisam a linha de comando nativa (até 127 bytes ASCII, no máximo 9 argumentos de 95 bytes). Aspas, escapes e vazio são preservados. argumento(0) recebe o nome próprio do processo via ABI 81; em blood, zero argumentos e nome vazio. O índice inválido termina somente o aplicativo.
+
+## 167 | Arquivos privados na Linguagem P ELF
+
+ABI 82–87 lista, remove, renomeia, anexa texto, consulta tamanho e recorta UTF-8 no diretório privado do próprio executável. Funções P: arquivo_existe, listar_arquivos, remover_arquivo, renomear_arquivo, anexar_arquivo, tamanho_arquivo e ler_trecho_arquivo. Append até 511 bytes por chamada, até o limite do volume; listagem ordenada até 511 bytes; nome simples, fonte/executável e traversal recusados, sem sobrescrita de rename. FD protege alterações não salvas do editor. Mock FS é somente leitura; operações mutáveis devolvem -13 em teste. Nunca acessa arquivos do host.
+
+## 168 | Roda do mouse
+
+Driver PS/2 negocia IntelliMouse e confirma quatro bytes por pacote; retorna ao modo padrão de três bytes quando necessário. A roda atua na janela visível sob o cursor, sem mudar foco, clicar ou digitar. Navegador, manual e scrollback BRSH suportam três linhas por pulso; mouse sem roda mantém movimento e clique.
+
+## 169 | JSON e cadeias no compilador P ELF
+
+O mesmo analisador JSON limitado a 511 bytes da VM é compilado no ELF; json_valido, json_tamanho, json_existe, json_obter e json_indice são puros. Chave duplicada consultada é erro JSON004; sem execução de texto. O lexer hospedado decodifica aspas escapadas, barra invertida, tabulação e quebras de linha; limite de 255 bytes por literal. O gerador escreve os bytes escapados em C e imprime strings como dados, inclusive sinais de porcentagem, nunca como formatos.
+
+## 170 | IPC da Linguagem P ELF
+
+Funções ipc_publicar, ipc_localizar, ipc_enviar, ipc_enviar_hex, ipc_receber, ipc_receber_hex, ipc_status, ipc_origem e ipc_fechar usam as caixas reais da ABI 20–25. Funções que utilizam esses serviços declaram efeitos ipc (início assume os efeitos). Limite 128 bytes por mensagem, UTF-8 validado ou hex; origem real após recebimento, status -11 sem mensagem. Blood não comunica com processos reais. Os exemplos ipc_receptor.lp e ipc_emissor.lp são compilados para ELF e demonstram mensagem/resposta binária.
+
+## 171 | RTC brasileiro na Linguagem P ELF
+
+data_hora() consulta ABI 88, RTC virtual, retorna AAAA-MM-DD HH:MM:SS; efeito relogio. Blood usa provedor relogio em milissegundos a partir de 1970-01-01, sem consultar hardware real. esperar limita 0–600000 ms e não dorme durante blood.
+
+## 172 | Rolagem nativa do editor
+
+A roda do mouse percorre linhas visuais sem mover o cursor nem editar o documento; barra vertical clicável, retorno ao cursor ao editar. Abas preservam seus próprios estados de visualização quando alternadas. O explorador lateral, terminal integrado, monitor e explorador de arquivos também recebem a roda no painel correspondente. Nenhuma rolagem salva ou executa código.

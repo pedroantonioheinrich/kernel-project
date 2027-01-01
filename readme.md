@@ -503,3 +503,8 @@ P: sugestões de módulos no Furya Code, ler/para global, arquivos privados em b
 ### Desenvolvimento nativo ampliado
 
 IDE com novos buffers, pesquisa de projeto, depurador gráfico e terminal integrado. A Linguagem P residente possui biblioteca de desenho, entrada de teclado/mouse em superfície privada e jogo da velha de exemplo; `P --NOVO` e `P --NOVO-GUI` geram projetos modulares. Furya Web abre `furya:inicio` sem rede e permite visualizar HTML inerte (Ctrl+U). Para exportar um projeto BRFS a partir de uma cópia de imagem com a VM desligada, consulte o capítulo 154 do manual. Não existe compatibilidade geral com VS Code, JavaScript ou navegador moderno.
+
+
+### P compilado, SDK e entrada
+
+Além da VM residente, o frontend P hospedado gera ELF32 com gráficos privados, teclado/mouse, JSON, texto UTF-8, argumentos, arquivos e IPC reais. Consulte exemplos em `programas/p/avancado` e `make testar-p-elf-grafico`. A roda PS/2 rola navegador, manual, terminal e editor sem alterar conteúdo. O compilador hosted continua uma ferramenta no host; o ELF executa no Furya.

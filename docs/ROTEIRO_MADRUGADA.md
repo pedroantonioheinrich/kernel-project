@@ -424,3 +424,19 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral checkpoint 0a86612: 1798 confirmações OK, exit 0 às 10:25 BRT. Validação isolada combinada 102–113: 136 confirmações OK, exit 0.
 
 - Validação focada 102–113 no checkout principal: 136 confirmações OK, exit 0.
+
+
+## Etapas 114–123
+- 114–115: extensão ABI gráfica nativa e P ELF, 14 OK exit0 (255–257).
+- 116: biblioteca UTF-8 P ELF, 11 OK exit0 (258).
+- 117: argumentos e nome P ELF, 12 OK exit0 (259).
+- 118: arquivos privados, append, recorte, validação e proteção do editor, 12 OK exit0 (260).
+- 119: rodinha PS/2 real, navegador, manual e terminal, 12 OK exit0 (261–264).
+- 120: JSON compartilhado, correção lexer/gerador de cadeias e impressão literal de formatos, 11 OK exit0 (265).
+- 121: efeito IPC e dois processos P ELF reais, blood, fechamento e memória, 13 OK exit0 (266).
+- 122: RTC P ELF e relógio simulado, 9 OK exit0 (267).
+- 123: rolador do IDE independente do cursor, barra e terminal integrado, 9 OK exit0 (268–271).
+
+- Regressão integral checkpoint 524d517: 1897 confirmações OK, exit 0. Validação isolada combinada 114–123: 213 confirmações OK, exit 0.
+
+- Validação focada 114–123 no checkout principal: 213 confirmações OK, exit 0.

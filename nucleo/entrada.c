@@ -3,7 +3,9 @@
 #include "aplicativos.h"
 static volatile uint16_t fila[128];static volatile uint8_t inicio,fim;
 static bool shift_e,shift_d,ctrl_e,ctrl_d,caps,extendido,abnt;
-static uint8_t pacote[3],pos_pacote,acento;
+static uint8_t pacote[4],pos_pacote,acento;
+static unsigned tamanho_pacote=3;
+static volatile int roda;
 static volatile int mouse_x,mouse_y;
 static volatile bool mouse_botao,mouse_ok;
 static volatile uint32_t versao;
@@ -54,6 +56,20 @@ static bool aguardar_leitura(void){for(unsigned i=0;i<100000;i++)if(porta_ler(0x
 static bool comando(uint8_t c){if(!aguardar_escrita())return false;porta_escrever(0x64,c);return true;}
 static bool dado(uint8_t c){if(!aguardar_escrita())return false;porta_escrever(0x60,c);return true;}
 static bool mouse_comando(uint8_t c){if(!comando(0xd4)||!dado(c)||!aguardar_leitura())return false;return porta_ler(0x60)==0xfa;}
+/* IntelliMouse: F3 200, F3 100, F3 80 e F2. Se a detecção
+ * não for confirmada, reiniciar o mouse para voltar aos pacotes de 3 bytes. */
+static bool mouse_detectar_roda(void){
+    if(!mouse_comando(0xf3)||!mouse_comando(200)||!mouse_comando(0xf3)||!mouse_comando(100)||
+       !mouse_comando(0xf3)||!mouse_comando(80)||!mouse_comando(0xf2)||!aguardar_leitura())return false;
+    uint8_t id=porta_ler(0x60);
+    if(id==3||id==4){tamanho_pacote=4;return true;}
+    return false;
+}
+static bool mouse_padrao(void){
+    if(!mouse_comando(0xff)||!aguardar_leitura()||porta_ler(0x60)!=0xaa||
+       !aguardar_leitura()||porta_ler(0x60)!=0)return false;
+    tamanho_pacote=3;return true;
+}
 void entrada_iniciar(int l,int a){
     max_x=l-1;max_y=a-1;mouse_x=l/2;mouse_y=a/2;abnt=false;
     for(unsigned i=0;i<64&&(porta_ler(0x64)&1);i++)porta_ler(0x60);
@@ -61,23 +77,33 @@ void entrada_iniciar(int l,int a){
     uint8_t config=porta_ler(0x60);config|=0x03;config&=(uint8_t)~0x30;
     if(!comando(0x60)||!dado(config))return;
     comando(0xae);
-    mouse_ok=mouse_comando(0xf6)&&mouse_comando(0xf4);
+    mouse_ok=mouse_comando(0xf6);
+    if(mouse_ok){
+        if(mouse_detectar_roda())serial_linha("MOUSE: roda PS/2 ativa");
+        else mouse_ok=mouse_padrao();
+        if(mouse_ok)mouse_ok=mouse_comando(0xf4);
+    }
 }
 static void mouse_byte(uint8_t c){
     if(!pos_pacote&&!(c&8))return;
-    pacote[pos_pacote++]=c;if(pos_pacote<3)return;pos_pacote=0;
+    pacote[pos_pacote++]=c;if(pos_pacote<tamanho_pacote)return;pos_pacote=0;
     if(!(pacote[0]&0xc0)){mouse_x+=(int8_t)pacote[1];mouse_y-=(int8_t)pacote[2];}
     if(mouse_x<0)mouse_x=0;
     if(mouse_y<0)mouse_y=0;
     if(mouse_x>max_x)mouse_x=max_x;
     if(mouse_y>max_y)mouse_y=max_y;
-    mouse_botao=(pacote[0]&1)!=0;versao++;
+    mouse_botao=(pacote[0]&1)!=0;
+    if(tamanho_pacote==4){
+        int delta=(int)(pacote[3]&15u);if(delta&8)delta-=16;
+        int novo=roda+delta;roda=novo>32?32:novo< -32?-32:novo;
+    }
+    versao++;
 }
 void entrada_tratar_byte(void){uint8_t status=porta_ler(0x64);if(!(status&1))return;uint8_t c=porta_ler(0x60);if(status&0x20)mouse_byte(c);else tecla(c);}
 uint16_t teclado_ler(void){uint32_t f=suspender_interrupcoes();uint16_t t=0;if(inicio!=fim){t=fila[inicio];inicio=(uint8_t)((inicio+1)&127);}restaurar_interrupcoes(f);return t;}
 void teclado_layout(bool b){uint32_t f=suspender_interrupcoes();abnt=b;acento=0;restaurar_interrupcoes(f);}
 bool teclado_abnt(void){return abnt;}
-estado_mouse mouse_estado(void){uint32_t f=suspender_interrupcoes();estado_mouse m={mouse_x,mouse_y,mouse_botao,mouse_ok,versao};restaurar_interrupcoes(f);return m;}
+estado_mouse mouse_estado(void){uint32_t f=suspender_interrupcoes();estado_mouse m={mouse_x,mouse_y,mouse_botao,mouse_ok,versao,roda};roda=0;restaurar_interrupcoes(f);return m;}
 bool mouse_ativo(void){return mouse_ok;}
 
 /* Preferência virtual explícita, sem acessar configurações do computador. */

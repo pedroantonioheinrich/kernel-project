@@ -708,6 +708,20 @@ void navegador_tecla(uint16_t t){
     else if(t==TECLA_END&&doc.total)rolagem=doc.total>visiveis?doc.total-visiveis:0;
     area_sujar();
 }
+void navegador_rolar(int passos){
+    if(!passos||aba->salvar_aberto||aba->form_aberto)return;
+    if(painel_hist){
+        int n=(int)aba->hist_sel+passos*3;aba->hist_sel=n<0||!n_hist?0:(unsigned)n>=n_hist?n_hist-1:(unsigned)n;
+        hist_ajustar();area_sujar();return;
+    }
+    if(painel_fav){
+        int n=(int)sel_fav+passos*3;sel_fav=n<0||!n_fav?0:(unsigned)n>=n_fav?n_fav-1:(unsigned)n;area_sujar();return;
+    }
+    if(!doc.total)return;
+    int n=(int)rolagem+passos*3;
+    rolagem=n<0?0:(unsigned)n>=doc.total?doc.total-1:(unsigned)n;
+    serial_texto("NAVEGADOR: rolagem ");serial_numero(rolagem);serial_linha("");area_sujar();
+}
 static void botao(int x,int y,int l,const char *s,bool ativo){
     retangulo_arredondado(x,y,l,30,6,ativo?tema_variar(RGB(35,66,76)):painel);texto_grafico(x+8,y+6,s,ativo?menta:muted);
 }

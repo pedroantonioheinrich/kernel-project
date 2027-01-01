@@ -1531,6 +1531,13 @@ static void hist_tecla(uint16_t tecla){
     else if(tecla>=32&&tecla<256&&hist_tam+1<sizeof hist_consulta){hist_consulta[hist_tam++]=(char)tecla;hist_consulta[hist_tam]=0;hist_buscar((int)num_historico-1,-1);}
     area_sujar();
 }
+void brsh_rolar(int passos){
+    unsigned linhas_atras=pagina_saida>1?pagina_saida-1:1;
+    unsigned max=linha>linhas_atras-1?linha-(linhas_atras-1):0;
+    int n=(int)rolagem_saida-passos*3;
+    rolagem_saida=n<0?0:(unsigned)n>max?max:(unsigned)n;
+    serial_linha(rolagem_saida?"BRSH: saída antiga":"BRSH: saída ao vivo");area_sujar();
+}
 void brsh_tecla(uint16_t tecla){
     if(tecla==TECLA_CTRL_PGUP||tecla==TECLA_CTRL_PGDN){
         unsigned linhas_atras=pagina_saida>1?pagina_saida-1:1;

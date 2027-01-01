@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory(prefix="teste-p-jogo-velha-") as tmp:
     try:
         t.aguardar(lambda:os.path.exists(qmp));q=t.Monitor(qmp);t.exigir("SISTEMA: pronto")
         q.comando("exemplo jogo-velha");t.exigir("Exemplo criado: /exemplo-jogo-velha.lp")
-        q.tecla("f7");t.exigir("GRÁFICO: superfície P privada PID 1");q.imagem("247-p-jogo-velha")
+        q.tecla("f7");t.exigir("GRÁFICO: superfície P privada PID 1");time.sleep(.8);q.imagem("247-p-jogo-velha")
         cx,cy=400,300
         def clicar(x,y):
             global cx,cy
@@ -20,10 +20,10 @@ with tempfile.TemporaryDirectory(prefix="teste-p-jogo-velha-") as tmp:
             antes=t.ler_serial().count("JOGO: jogada ");clicar(170+j*100,249+i*100)
             t.aguardar(lambda:t.ler_serial().count("JOGO: jogada ")>antes)
         for i,j in [(0,0),(1,0),(0,1),(1,1),(0,2)]:casa(i,j)
-        t.exigir("JOGO: X venceu");q.imagem("248-p-jogo-velha-x")
+        t.exigir("JOGO: X venceu");time.sleep(.8);q.imagem("248-p-jogo-velha-x")
         clicar(570,439);t.exigir("JOGO: reiniciado");time.sleep(.6)
         for i,j in [(0,0),(0,2),(0,1),(1,1),(1,0),(2,0)]:casa(i,j)
-        q.imagem("249-p-jogo-velha-o");t.exigir("JOGO: O venceu")
+        t.exigir("JOGO: O venceu");time.sleep(.8);q.imagem("249-p-jogo-velha-o")
         q.tecla("q");t.exigir("JOGO: encerrado");t.exigir("[P 1] Retorno: 0")
         assert q.enviar("query-status")["running"]
     except Exception:print(t.ler_serial(),file=sys.stderr);raise

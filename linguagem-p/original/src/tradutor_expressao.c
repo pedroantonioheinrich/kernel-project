@@ -265,9 +265,7 @@ static void traduzir_expressao_interna(TipoToken limitador, int parar_em_logico)
             }
 
             case TOKEN_VALOR_CADEIA:
-                gerador_escrever("\"");
-                gerador_escrever(token_atual.lexema);
-                gerador_escrever("\"");
+                traduzir_literal_cadeia(token_atual.lexema);
                 proximo();
                 EMPILHAR_VALOR(semantico_tipo_cadeia());
                 break;

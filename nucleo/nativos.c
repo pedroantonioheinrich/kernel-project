@@ -15,6 +15,8 @@
 #include "area_trabalho.h"
 #include "entrada.h"
 #include "console_usuario.h"
+#include "aplicativos.h"
+#include "rtc.h"
 #define FATIAS_MAX 3000u
 #define CHAMADAS_MAX 1000000u
 #define FILHOS_MAX 4u
@@ -167,18 +169,111 @@ void nativo_relogio(contexto_usuario *ctx){
     if(p->info.fatias>=FATIAS_MAX)finalizar(p,NAT_FALHOU,-2);
     else p->info.estado=NAT_PRONTO;
 }
+static bool nome_dados_valido(const char *nome){
+    unsigned n=0;
+    while(nome[n]){
+        char c=nome[n];
+        if(n>=31||!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||(c=='.'&&n&&nome[n-1]!='.')))return false;
+        n++;
+    }
+    return n&&nome[n-1]!='.'&&!app_extensao(nome)&&!(n>=3&&iguais_sem_caixa(nome+n-3,".lp"));
+}
 static int32_t nome_dados(const processo *p,uint32_t e,char *caminho){
     if(!p->pasta[0])return -13;
     char nome[32];unsigned i;
     for(i=0;i<sizeof nome;i++){
-        if(!paginacao_leitura_usuario(e+i,1))return -14;
-        char c=*(const char*)(uintptr_t)(e+i);nome[i]=c;
-        if(!c)break;
-        if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||(c=='.'&&i&&nome[i-1]!='.')))return -22;
+        if(e>UINT32_MAX-i||!paginacao_leitura_usuario(e+i,1))return -14;
+        nome[i]=*(const char*)(uintptr_t)(e+i);
+        if(!nome[i])break;
     }
-    if(!i||i==sizeof nome||app_extensao(nome))return -22;
+    if(i==sizeof nome||!nome_dados_valido(nome))return -22;
     size_t n=comprimento(p->pasta);if(n+1+i>=CAMINHO_MAX)return -22;
     copiar_texto(caminho,p->pasta,CAMINHO_MAX);caminho[n++]='/';copiar_texto(caminho+n,nome,CAMINHO_MAX-n);return 0;
+}
+/* A ABI básica valida no máximo 256 bytes por chamada. Para os utilitários
+ * de texto, validar todos os blocos antes de copiar qualquer byte. */
+static bool dados_intervalo(uint32_t endereco,unsigned n,bool escrever){
+    if(!n||n>512||endereco>UINT32_MAX-(n-1))return false;
+    for(unsigned off=0;off<n;){
+        unsigned k=n-off;if(k>256)k=256;
+        if(!(escrever?paginacao_escrita_usuario(endereco+off,k):paginacao_leitura_usuario(endereco+off,k)))return false;
+        off+=k;
+    }
+    return true;
+}
+static int32_t dados_listar(const processo *p,uint32_t endereco,uint32_t cap){
+    if(!p->pasta[0])return -13;
+    if(!cap||cap>512)return -22;
+    char saida[512]="";unsigned n=0,prefixo=(unsigned)comprimento(p->pasta)+1;
+    if(!arquivos_diretorio(p->pasta)&&arquivos_obter(p->pasta))return -22;
+    const entrada_arquivo *anterior=0;
+    for(unsigned j=0;j<ARQ_MAX;j++){
+        const entrada_arquivo *melhor=0;
+        for(unsigned i=0;i<ARQ_MAX;i++){
+            const entrada_arquivo *e=arquivos_indice(i);
+            if(!e||e->tipo!=1||!arquivos_filho(p->pasta,e->caminho)||!nome_dados_valido(e->caminho+prefixo))continue;
+            if(anterior&&strcmp(e->caminho,anterior->caminho)<=0)continue;
+            if(!melhor||strcmp(e->caminho,melhor->caminho)<0)melhor=e;
+        }
+        if(!melhor)break;
+        const char *nome=melhor->caminho+prefixo;unsigned k=(unsigned)comprimento(nome);
+        if(n>=cap||k+1>=cap-n)return -28;
+        memcpy(saida+n,nome,k);n+=k;saida[n++]='\n';saida[n]=0;anterior=melhor;
+    }
+    if(!dados_intervalo(endereco,n+1,true))return -14;
+    memcpy((void*)(uintptr_t)endereco,saida,n+1);return (int32_t)n;
+}
+static int32_t dados_mudar(processo *p,uint32_t origem,uint32_t destino,bool mover){
+    char a[CAMINHO_MAX],b[CAMINHO_MAX];int32_t r=nome_dados(p,origem,a);if(r<0)return r;
+    const entrada_arquivo *e=arquivos_obter(a);if(!e||e->tipo!=1)return -2;
+    if(!mover){
+        if(editor_arquivo_em_uso(a))return -16;
+        return arquivos_apagar(a)?0:-5;
+    }
+    r=nome_dados(p,destino,b);if(r<0)return r;
+    if(!strcmp(a,b))return -22;
+    if(arquivos_obter(b))return -17;
+    if(!editor_pode_mover(a,b))return -16;
+    if(!arquivos_mover(a,b))return -5;
+    editor_atualizar_mudanca(a,b);return 0;
+}
+static int32_t dados_anexar(processo *p,uint32_t nome,uint32_t endereco,uint32_t n){
+    char a[CAMINHO_MAX];int32_t r=nome_dados(p,nome,a);if(r<0)return r;
+    if(n>=512)return -22;
+    if(n&&!dados_intervalo(endereco,n,false))return -14;
+    char b[512];if(n)memcpy(b,(const void*)(uintptr_t)endereco,n);
+    for(unsigned i=0;i<n;i++)if(!b[i])return -22;
+    const entrada_arquivo *e=arquivos_obter(a);
+    if(e&&(e->tipo!=1||comprimento(e->dados)!=e->tamanho))return -22;
+    if(!editor_pode_mover(0,a))return -16;
+    int32_t fd=arquivo_fd_abrir((unsigned)atual,a,FD_ATUALIZAR);if(fd<0)return fd;
+    for(unsigned off=0;off<n;){
+        unsigned k=n-off;if(k>ARQUIVO_FD_BLOCO)k=ARQUIVO_FD_BLOCO;
+        r=arquivo_fd_gravar((unsigned)atual,(uint32_t)fd,b+off,k);
+        if(r!=(int32_t)k){arquivo_fd_abortar((unsigned)atual,(uint32_t)fd);return r<0?r:-5;}
+        off+=k;
+    }
+    int32_t tam=arquivo_fd_tamanho((unsigned)atual,(uint32_t)fd);
+    r=arquivo_fd_fechar((unsigned)atual,(uint32_t)fd,p->base_dados,p->pasta);
+    if(r<0){arquivo_fd_abortar((unsigned)atual,(uint32_t)fd);return r;}
+    return tam;
+}
+extern int32_t p_fs_texto_trecho(const char *,unsigned,unsigned,unsigned,char *,unsigned);
+static int32_t dados_tamanho_texto(processo *p,uint32_t nome){
+    char a[CAMINHO_MAX];int32_t r=nome_dados(p,nome,a);if(r<0)return r;
+    const entrada_arquivo *e=arquivos_obter(a);if(!e||e->tipo!=1)return -2;
+    if(comprimento(e->dados)!=e->tamanho)return -22;
+    return (int32_t)e->tamanho;
+}
+static int32_t dados_trecho_texto(processo *p,uint32_t nome,uint32_t pedido){
+    char a[CAMINHO_MAX];int32_t r=nome_dados(p,nome,a);if(r<0)return r;
+    uint32_t req[3];if(!paginacao_leitura_usuario(pedido,sizeof req))return -14;
+    memcpy(req,(const void*)(uintptr_t)pedido,sizeof req);
+    if(req[1]>=512)return -22;
+    const entrada_arquivo *e=arquivos_obter(a);if(!e||e->tipo!=1)return -2;
+    char b[512];r=p_fs_texto_trecho(e->dados,e->tamanho,req[0],req[1],b,sizeof b);if(r<0)return r;
+    if(!dados_intervalo(req[2],(unsigned)r+1,true))return -14;
+    memcpy((void*)(uintptr_t)req[2],b,(unsigned)r+1);return r;
 }
 static int32_t arquivo_chamada(processo *p,contexto_usuario *ctx,bool gravar){
     char caminho[CAMINHO_MAX];int32_t r=nome_dados(p,ctx->ebx,caminho);if(r<0)return r;
@@ -499,6 +594,30 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
             memcpy((void*)(uintptr_t)ctx->ecx,v,n+1);ctx->eax=n;return 0;
         }
 
+        case 77:ctx->eax=(uint32_t)grafico_ler_clique((unsigned)atual);return 0;
+        case 78:ctx->eax=(uint32_t)grafico_fechar_slot((unsigned)atual);return 0;
+        case 79:ctx->eax=(uint32_t)grafico_linha_slot((unsigned)atual,ctx->ebx,ctx->ecx,ctx->edx);return 0;
+        case 80:ctx->eax=(uint32_t)grafico_circulo_slot((unsigned)atual,ctx->ebx,ctx->ecx,ctx->edx);return 0;
+        case 81:{
+            unsigned n=(unsigned)comprimento(p->nome),cap=ctx->ecx;
+            if(!cap){ctx->eax=n;return 0;}
+            if(cap>BRX_NOME_MAX){ctx->eax=(uint32_t)-22;return 0;}
+            if(cap<=n){ctx->eax=(uint32_t)-34;return 0;}
+            if(!paginacao_escrita_usuario(ctx->ebx,n+1)){ctx->eax=(uint32_t)-14;return 0;}
+            memcpy((void*)(uintptr_t)ctx->ebx,p->nome,n+1);ctx->eax=n;return 0;
+        }
+        case 82:ctx->eax=(uint32_t)dados_listar(p,ctx->ebx,ctx->ecx);return 0;
+        case 83:ctx->eax=(uint32_t)dados_mudar(p,ctx->ebx,0,false);return 0;
+        case 84:ctx->eax=(uint32_t)dados_mudar(p,ctx->ebx,ctx->ecx,true);return 0;
+        case 85:ctx->eax=(uint32_t)dados_anexar(p,ctx->ebx,ctx->ecx,ctx->edx);return 0;
+        case 86:ctx->eax=(uint32_t)dados_tamanho_texto(p,ctx->ebx);return 0;
+        case 87:ctx->eax=(uint32_t)dados_trecho_texto(p,ctx->ebx,ctx->ecx);return 0;
+        case 88:{
+            if(ctx->ecx<20||ctx->ecx>256){ctx->eax=(uint32_t)-22;return 0;}
+            if(!paginacao_escrita_usuario(ctx->ebx,20)){ctx->eax=(uint32_t)-14;return 0;}
+            data_rtc d;char b[20];if(!rtc_agora(&d)){ctx->eax=(uint32_t)-5;return 0;}
+            rtc_formatar(&d,b);memcpy((void*)(uintptr_t)ctx->ebx,b,sizeof b);ctx->eax=19;return 0;
+        }
         default:ctx->eax=(uint32_t)-38;return 0;
     }
 }

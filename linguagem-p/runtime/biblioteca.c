@@ -11,7 +11,12 @@
 char *lp_juntar(const char *a,const char *b){char *s=lp_gc_concatenar_texto(a,b);if(!s){printf("P: memória insuficiente para cadeia.\n");sistema_sair(1);}return s;}
 void ligar(int pino){printf("Simulação LED %d ON\n",pino);}
 void desligar(int pino){printf("Simulação LED %d OFF\n",pino);}
-void esperar(int ms){while(ms>0){uint32_t p=(uint32_t)ms/10u+((uint32_t)ms%10u!=0u);if(p>1000)p=1000;sistema_dormir(p);ms-=(int)(p*10u);}}
+extern int furya_lp_em_teste(void);
+void esperar(int ms){
+    if(ms<0||ms>600000){printf("P RTC: esperar exige 0 a 600000 ms.\n");sistema_sair(1);}
+    if(furya_lp_em_teste())return;
+    while(ms>0){uint32_t p=(uint32_t)ms/10u+((uint32_t)ms%10u!=0u);if(p>1000)p=1000;sistema_dormir(p);ms-=(int)(p*10u);}
+}
 void lp_exibir_alerta(const char *s){printf("ALERTA: %s\n",s?s:"");}
 double ler_numero(void){double r=0;scanf("%lf",&r);return r;}
 extern int furya_lp_ler_linha(char *s);

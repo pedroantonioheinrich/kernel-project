@@ -37,6 +37,9 @@ static void mover(int delta){
     int novo=(int)rolagem+delta;
     rolagem=novo<0?0:minimo((unsigned)novo,maximo_rolagem());area_sujar();
 }
+void manual_rolar(int passos){
+    mover(passos*3);serial_texto("MANUAL: rolagem ");serial_numero(rolagem);serial_linha("");
+}
 static uint8_t normalizar(uint8_t c){
     if(c>='A'&&c<='Z')return c+32;
     if(c>=192&&c<=222&&c!=215)c+=32;

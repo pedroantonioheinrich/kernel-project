@@ -1,6 +1,7 @@
 #include "arquivo_fd.h"
 #include "arquivos.h"
 #include "paginacao.h"
+#include "aplicativos.h"
 // Snapshots privados. Escrita em lotes somente no fechamento explícito.
 typedef struct {
     uint32_t id,modo,pos,tamanho,anterior_tam;
@@ -77,10 +78,11 @@ int32_t arquivo_fd_fechar(unsigned dono,uint32_t id,const char *base,const char 
     if(!original_igual(f))return -116;
     if(!base||!pasta||!*base||!*pasta||!arquivos_filho(pasta,f->caminho))return -13;
     if(f->tamanho>arquivos_limite_bytes())return -28;
+    if(!editor_pode_mover(0,f->caminho))return -16;
     if(!arquivos_diretorio(base)&&!arquivos_criar_pasta(base))return -5;
     if(!arquivos_diretorio(pasta)&&!arquivos_criar_pasta(pasta))return -5;
     if(!arquivos_gravar(f->caminho,f->dados,f->tamanho))return -5;
-    limpar(f);return 0;
+    editor_atualizar_mudanca(0,f->caminho);limpar(f);return 0;
 }
 int32_t arquivo_fd_abortar(unsigned dono,uint32_t id){
     descritor_arquivo *f=buscar(dono,id);if(!f)return -9;limpar(f);return 0;

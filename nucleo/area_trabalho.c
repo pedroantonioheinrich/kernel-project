@@ -200,6 +200,19 @@ static void evento_mouse(estado_mouse m){
     if(!m.disponivel)return;
     if(m.versao!=ultima_versao){ultima_versao=m.versao;suja=true;}
     if(config_aberta){if(m.esquerdo&&!ultimo_botao)config_clicar(m.x,m.y);ultimo_botao=m.esquerdo;return;}
+    if(m.roda&&!menu_aberto&&!m.esquerdo&&arrastando<0){
+        for(int i=TOTAL_APPS-1;i>=0;i--){
+            int id=ordem[i];janela *j=&janelas[id];
+            if(!visivel(id)||!dentro(j,m.x,m.y))continue;
+            if(m.y>=j->y+30){
+                if(id==APP_NAVEGADOR)navegador_rolar(m.roda);
+                else if(id==APP_MANUAL)manual_rolar(m.roda);
+                else if(id==APP_TERMINAL)brsh_rolar(m.roda);
+                else aplicativo_rolar((enum aplicativo_id)id,m.x-j->x,m.y-j->y-30,j->a-30,m.roda);
+            }
+            break;
+        }
+    }
     if(m.esquerdo&&!ultimo_botao){
         int h=video_altura(),y=m.y,x=m.x;
         if(y<46&&x<122){menu_alternar();}

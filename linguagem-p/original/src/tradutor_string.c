@@ -10,7 +10,8 @@ extern Token token_atual;
 
 void traduzir_literal_cadeia(const char* texto) {
     gerador_escrever("\"");
-    gerador_escrever(texto);
+    for (const unsigned char *p=(const unsigned char *)texto;*p;p++)
+        gerador_escrever_formatado("\\%03o",(unsigned)*p);
     gerador_escrever("\"");
 }
 
@@ -30,7 +31,7 @@ void traduzir_comando_exibir() {
     consumir(TOKEN_ABRE_PARENTESES, "Esperado '(' apos exibir");
 
     if (token_atual.tipo == TOKEN_VALOR_CADEIA) {
-        gerador_escrever("printf(");
+        gerador_escrever("printf(\"%s\", ");
         traduzir_literal_cadeia(token_atual.lexema);
         proximo();
         gerador_escrever(")");

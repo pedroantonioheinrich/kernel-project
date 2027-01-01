@@ -29,7 +29,7 @@ cflags = ["-m32", "-std=c11", "-O0", "-g0", "-ffreestanding", "-fno-builtin", "-
           "-fno-stack-protector", "-fno-asynchronous-unwind-tables", "-fno-unwind-tables",
           "-mno-sse", "-mno-mmx", "-mpreferred-stack-boundary=2", "-mincoming-stack-boundary=2",
           "-fno-omit-frame-pointer", "-Wall", "-Wextra", "-nostdinc", "-isystem", include_gcc,
-          "-I", str(runtime/"include"), "-I", str(original/"include"), "-I", str(abi)]
+          "-I", str(runtime/"include"), "-I", str(original/"include"), "-I", str(abi), "-I", str(raiz/"nucleo"), "-DFURYA_P_ELF"]
 # Isolar a tradução: somente arquivos .lp regulares da pasta do fonte, sem links,
 # sem leitura de pastas irmãs ou cookies/dados do host. O resolvedor da cópia
 # do frontend também verifica o caminho canônico dos módulos.
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix="traducao-", dir=saida) as tmp:
     c=trabalho/"codigo_gerado.c"
     if not c.is_file():raise SystemExit("O frontend não produziu C.")
     objetos=[]
-    for i,src in enumerate([c,*sorted(runtime.glob("*.c"))]):
+    for i,src in enumerate([c,*sorted(runtime.glob("*.c")),raiz/"nucleo/p_json.c"]):
         obj=trabalho/f"{i}.o"
         subprocess.run(["gcc",*cflags,"-c",str(src),"-o",str(obj)],cwd=trabalho,check=True)
         objetos.append(str(obj))

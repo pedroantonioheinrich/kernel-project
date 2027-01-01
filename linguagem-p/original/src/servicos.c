@@ -15,6 +15,7 @@ unsigned efeitos_do_nome(const char* nome) {
     if (strcmp(nome, "relogio") == 0) return EFX_RELOGIO;
     if (strcmp(nome, "hardware") == 0) return EFX_HARDWARE;
     if (strcmp(nome, "aleatorio") == 0) return EFX_ALEATORIO;
+    if (strcmp(nome, "ipc") == 0) return EFX_IPC;
     return 0;
 }
 
@@ -24,7 +25,7 @@ const char* efeitos_para_texto(unsigned mascara) {
     struct { unsigned bit; const char* nome; } nomes[] = {
         {EFX_IO, "io"}, {EFX_FS, "fs"}, {EFX_REDE, "rede"},
         {EFX_RELOGIO, "relogio"}, {EFX_HARDWARE, "hardware"},
-        {EFX_ALEATORIO, "aleatorio"}
+        {EFX_ALEATORIO, "aleatorio"}, {EFX_IPC, "ipc"}
     };
     for (size_t i = 0; i < sizeof(nomes) / sizeof(nomes[0]); i++) {
         if (mascara & nomes[i].bit) {

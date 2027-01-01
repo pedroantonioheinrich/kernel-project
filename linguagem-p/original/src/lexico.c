@@ -197,21 +197,27 @@ Token proximo_token(FILE* arquivo) {
             return criar_token(eh_real ? TOKEN_VALOR_REAL : TOKEN_VALOR_INTEIRO, lexema);
         }
 
-        // Strings
+        // Cadeias: decodificação na linguagem; C recebe somente literal escapado.
         if (c == '"') {
             char lexema[256];
-            int i = 0;
-            int fechado = 0;
+            int i = 0, fechado = 0, invalido = 0;
             while ((c = ler_c(arquivo)) != EOF) {
-                if (c == '"') {
-                    fechado = 1;
-                    break;
+                if (c == '"') { fechado = 1; break; }
+                if (c == '\n' || c == '\r' || c == 0) break;
+                if (c == '\\') {
+                    c = ler_c(arquivo);
+                    if (c == EOF || c == '\n' || c == '\r') break;
+                    if (c == 'n') c = '\n';
+                    else if (c == 't') c = '\t';
+                    else if (c == 'r') c = '\r';
+                    else if (c != '\\' && c != '"') invalido = 1;
                 }
-                if (c == '\n') break;
                 if (i < 255) lexema[i++] = (char)c;
+                else invalido = 1;
             }
             lexema[i] = '\0';
             if (!fechado) return criar_token(TOKEN_ERRO, "Cadeia nao fechada");
+            if (invalido) return criar_token(TOKEN_ERRO, "Escape invalido ou cadeia excede 255 bytes");
             return criar_token(TOKEN_VALOR_CADEIA, lexema);
         }
 

@@ -165,3 +165,8 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 **Integração da experiência:** clipboard textual compartilhado, Ctrl+/ no editor P, perfis explícitos de aliases e limpeza do histórico BRSH, Ctrl+Enter em links/Ctrl+Shift+C na página Web, scrollback real de 256 linhas. Globais de módulos têm inicialização por dependência e diagnóstico da unidade correta.
 
 **Aprofundamento:** sugestões de módulos, ler/para global, dados privados P em blocos UTF-8, vetores/matrizes/registros globais e funções por valor. Preferências de teclado persistentes, limpar prancheta, cabeçalho BRSH, menu pesquisável e monitor real P/nativos.
+
+
+**IDE/project tools/GUI residente:** Ctrl+N, busca no projeto (Ctrl+Shift+F), depurador integrado (Ctrl+Shift+D), exportador BRFS somente leitura, P --NOVO/--NOVO-GUI, desenho e eventos com janela privada e jogo da velha escrito em P. Browser interno offline e fonte HTML inerte.
+
+**Paridade ampliada ELF:** mesmos serviços gráficos P, funções textuais UTF-8, argumentos, arquivos privados, JSON (mesmo parser), IPC, RTC e mocks blood. Lexer hospedado trata escapes e impressão C sem formato vulnerável. A VM e o frontend hospedado permanecem formatos e implementações diferentes (limites e semânticas documentados; não é equivalência universal). A roda PS/2 e rolagem independente do cursor evoluem o Furya Code.

@@ -5,6 +5,7 @@
 void brsh_iniciar(void);
 void brsh_atualizar(void);
 void brsh_ambiente_exportar(ambiente_processo *ambiente);
+void brsh_rolar(int passos);
 void brsh_tecla(uint16_t tecla);
 void brsh_desenhar(int x,int y,int largura,int altura,bool ativo);
 void brsh_escrever(const char *s);

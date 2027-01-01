@@ -23,6 +23,16 @@ static inline int32_t grafico_texto(unsigned x,unsigned y,uint32_t cor,const cha
     uint32_t req[4]={grafico_pos(x,y),cor,(uint32_t)(uintptr_t)s,n};
     return sistema_chamada(11,(uint32_t)(uintptr_t)req,0);
 }
+static inline int32_t grafico_clique(void){return sistema_chamada(77,0,0);}
+static inline int32_t grafico_fechar(void){return sistema_chamada(78,0,0);}
+static inline int32_t grafico_linha(unsigned x,unsigned y,unsigned fx,unsigned fy,uint32_t cor){
+    if(x>=320||fx>=320||y>=200||fy>=200||cor>0xffffffu)return -22;
+    return sistema_chamada3(79,grafico_pos(x,y),grafico_pos(fx,fy),cor);
+}
+static inline int32_t grafico_circulo(unsigned x,unsigned y,unsigned r,uint32_t cor){
+    if(x>=320||y>=200||r>320||cor>0xffffffu)return -22;
+    return sistema_chamada3(80,grafico_pos(x,y),r,cor);
+}
 #define grafico_texto_literal(x,y,c,s) grafico_texto((x),(y),(c),(s),sizeof(s)-1)
 static inline void sistema_dormir(uint32_t pulsos){(void)sistema_chamada(12,pulsos,0);}
 static inline int32_t sistema_alocar_paginas(uint32_t n){return sistema_chamada(13,n,0);}
@@ -69,9 +79,24 @@ static inline int32_t sistema_arquivo_buscar(int32_t id,int32_t desloc,uint32_t 
 static inline int32_t sistema_arquivo_tamanho(int32_t id){return sistema_chamada(68,(uint32_t)id,0);}
 static inline int32_t sistema_arquivo_fechar(int32_t id){return sistema_chamada(69,(uint32_t)id,0);}
 static inline int32_t sistema_arquivo_abortar(int32_t id){return sistema_chamada(70,(uint32_t)id,0);}
+/* Utilitários de texto em arquivos privados do próprio aplicativo. */
+static inline int32_t sistema_dados_listar(char *buf,uint32_t cap){return sistema_chamada(82,(uint32_t)(uintptr_t)buf,cap);}
+static inline int32_t sistema_dados_remover(const char *nome){return sistema_chamada(83,(uint32_t)(uintptr_t)nome,0);}
+static inline int32_t sistema_dados_renomear(const char *a,const char *b){return sistema_chamada(84,(uint32_t)(uintptr_t)a,(uint32_t)(uintptr_t)b);}
+static inline int32_t sistema_dados_anexar(const char *nome,const char *texto,uint32_t n){return sistema_chamada3(85,(uint32_t)(uintptr_t)nome,(uint32_t)(uintptr_t)texto,n);}
+static inline int32_t sistema_dados_tamanho(const char *nome){return sistema_chamada(86,(uint32_t)(uintptr_t)nome,0);}
+static inline int32_t sistema_dados_trecho(const char *nome,uint32_t desloc,uint32_t maximo,char *buf){
+    uint32_t req[3]={desloc,maximo,(uint32_t)(uintptr_t)buf};
+    return sistema_chamada(87,(uint32_t)(uintptr_t)nome,(uint32_t)(uintptr_t)req);
+}
 /* Linha de comando privada ASCII, até 127 bytes (sem NUL). */
 #define SISTEMA_ARGUMENTOS_MAX 127u
 static inline int32_t sistema_argumentos(char *buf,uint32_t cap){return sistema_chamada(71,(uint32_t)(uintptr_t)buf,cap);}
+/* Data/hora RTC virtual ISO, texto de 19 bytes + NUL. */
+static inline int32_t sistema_data_hora(char *buf,uint32_t cap){return sistema_chamada(88,(uint32_t)(uintptr_t)buf,cap);}
+/* Nome do próprio processo, sem acesso a nomes de outros PIDs. */
+#define SISTEMA_NOME_MAX 25u
+static inline int32_t sistema_nome_processo(char *buf,uint32_t cap){return sistema_chamada(81,(uint32_t)(uintptr_t)buf,cap);}
 static inline int32_t sistema_criar_processo_args(const char *p,uint32_t n,const char *args,uint32_t tamanho){
     uint32_t req[4]={(uint32_t)(uintptr_t)p,n,(uint32_t)(uintptr_t)args,tamanho};
     return sistema_chamada(72,(uint32_t)(uintptr_t)req,0);

@@ -20,6 +20,8 @@ static char *doc;
 static unsigned doc_len,doc_cursor,editor_ancora=UINT32_MAX;
 static bool editor_mouse_selecionando;
 static int editor_colunas,editor_linhas_ocultas,editor_texto_x,editor_texto_y,editor_lado;
+static int editor_view_topo,editor_view_total,editor_view_rows;
+static bool editor_view_livre;
 static bool editor_painel=true,editor_busca,editor_ir,editor_recuo=true,editor_diag_visivel,editor_auto,editor_troca,troca_campo;
 static bool editor_rapido,rapido_comandos,rapido_simbolos,rapido_novo,rapido_projeto,projeto_sujo,projeto_parcial;
 static bool editor_terminal,editor_terminal_foco,editor_pares;
@@ -49,7 +51,7 @@ static unsigned edicoes_total,edicoes_pos,edicoes_bytes;
 static char historico_editor[EDITOR_HIST_BYTES],indentacao_trabalho[EDITOR_CLIP_BYTES];
 /* Um buffer de texto e histórico independentes por aba; alocação sob demanda. */
 typedef struct {
-    char *texto;unsigned len,cursor,ancora,total,pos,bytes;bool alterado,diag_visivel;p_diagnostico diag;
+    char *texto;unsigned len,cursor,ancora,total,pos,bytes;int view_topo;bool view_livre,alterado,diag_visivel;p_diagnostico diag;
     editor_edicao edicoes[EDITOR_EDICOES];char historico[EDITOR_HIST_BYTES];
 } editor_buffer;
 static editor_buffer buffers[EDITOR_ABAS];
@@ -82,7 +84,7 @@ static bool editor_salvar(void){
 static const char *editor_nome(const char *p){const char *n=p;for(;*p;p++)if(*p=='/')n=p+1;return n;}
 static void editor_cache_salvar(void){
     if(!editor_abas||!doc)return;
-    editor_buffer *b=&buffers[aba_ativa];b->texto=doc;b->len=doc_len;b->cursor=doc_cursor;b->ancora=editor_ancora;
+    editor_buffer *b=&buffers[aba_ativa];b->texto=doc;b->len=doc_len;b->cursor=doc_cursor;b->ancora=editor_ancora;b->view_topo=editor_view_topo;b->view_livre=editor_view_livre;
     b->total=edicoes_total;b->pos=edicoes_pos;b->bytes=edicoes_bytes;b->alterado=doc_alterado;b->diag=editor_diag;b->diag_visivel=editor_diag_visivel;
     memcpy(b->edicoes,edicoes,sizeof edicoes);memcpy(b->historico,historico_editor,edicoes_bytes);
 }
@@ -92,14 +94,14 @@ static void editor_aba(const char *p){
 }
 static void editor_cache_ler(unsigned i){
     editor_buffer *b=&buffers[i];const entrada_arquivo *e=arquivos_obter(abas_editor[i]);
-    b->len=b->cursor=b->total=b->pos=b->bytes=0;b->ancora=UINT32_MAX;b->alterado=false;b->diag_visivel=false;memset(&b->diag,0,sizeof b->diag);
+    b->len=b->cursor=b->total=b->pos=b->bytes=0;b->view_topo=0;b->view_livre=false;b->ancora=UINT32_MAX;b->alterado=false;b->diag_visivel=false;memset(&b->diag,0,sizeof b->diag);
     if(e&&e->tipo==1&&e->tamanho<EDITOR_MAX){
         memcpy(b->texto,e->dados,e->tamanho);b->len=b->cursor=e->tamanho;
     }
     b->texto[b->len]=0;
 }
 static void editor_cache_ativar(unsigned i){
-    aba_ativa=i;editor_buffer *b=&buffers[i];doc=b->texto;doc_len=b->len;doc_cursor=b->cursor;editor_ancora=b->ancora;editor_mouse_selecionando=false;
+    aba_ativa=i;editor_buffer *b=&buffers[i];doc=b->texto;doc_len=b->len;doc_cursor=b->cursor;editor_ancora=b->ancora;editor_mouse_selecionando=false;editor_view_topo=b->view_topo;editor_view_livre=b->view_livre;
     edicoes_total=b->total;edicoes_pos=b->pos;edicoes_bytes=b->bytes;doc_alterado=b->alterado;editor_diag=b->diag;editor_diag_visivel=b->diag_visivel;editor_auto=false;memcpy(edicoes,b->edicoes,sizeof edicoes);memcpy(historico_editor,b->historico,edicoes_bytes);
     copiar_texto(caminho_doc,abas_editor[i],sizeof caminho_doc);
     caminho_resolver(caminho_doc,"..",pasta_editor);editor_rolagem=0;editor_busca=editor_ir=editor_troca=editor_rapido=false;busca_pos=UINT32_MAX;
@@ -1114,9 +1116,20 @@ static void editor_desenhar(int x,int y,int l,int a){
             else{if(cc==col){cr++;cc=0;}cc++;col_real++;}
         }
         if(cc==col&&doc[doc_cursor]!='\n'){cr++;cc=0;}
-        int ocultas=cr>=rows?cr-rows+1:0;editor_linhas_ocultas=ocultas;
+        int total=1,vc=0;
+        for(unsigned i=0;i<doc_len;i++){
+            if(doc[i]=='\n'){total++;vc=0;}
+            else{if(vc==col){total++;vc=0;}vc++;}
+        }
+        if(vc==col)total++;
+        editor_view_total=total;editor_view_rows=rows;
+        int max=total>rows?total-rows:0;
+        int ocultas;
+        if(editor_view_livre)ocultas=editor_view_topo<0?0:editor_view_topo>max?max:editor_view_topo;
+        else{ocultas=cr>=rows?cr-rows+1:0;if(ocultas>max)ocultas=max;}
+        editor_view_topo=ocultas;editor_linhas_ocultas=ocultas;
         auto_x=x+editor_texto_x+cc*8;auto_y=y+84+(cr-ocultas)*ALTURA_FONTE;
-        if(cr>=ocultas)retangulo(x+lado+57,y+84+(cr-ocultas)*ALTURA_FONTE,l-lado-72,ALTURA_FONTE,TEMA_SUPERFICIE);
+        if(cr>=ocultas&&cr-ocultas<rows)retangulo(x+lado+57,y+84+(cr-ocultas)*ALTURA_FONTE,l-lado-72,ALTURA_FONTE,TEMA_SUPERFICIE);
         int r=0,c=0;unsigned real=1,token_fim=0;uint32_t cor=tinta;bool nova=true,codigo=editor_e_codigo();
         for(unsigned i=0;i<=doc_len;i++){
             uint8_t ch=(uint8_t)doc[i];
@@ -1142,6 +1155,12 @@ static void editor_desenhar(int x,int y,int l,int a){
             c++;
         }
         if((relogio_pulsos()/50)%2==0&&cr>=ocultas&&cr-ocultas<rows)retangulo(x+editor_texto_x+cc*8,y+84+(cr-ocultas)*ALTURA_FONTE+15,7,2,verde);
+        if(max&&rows>0){
+            int bh=rows*ALTURA_FONTE,h=bh*rows/total;if(h<12)h=12;
+            int pos=ocultas*(bh-h)/max;
+            retangulo(x+l-11,y+84,5,bh,TEMA_SUPERFICIE2);
+            retangulo(x+l-11,y+84+pos,5,h,verde);
+        }
     }
     if(altura_busca){
         int yy=y+a-28-painel_diag-altura_busca;
@@ -1881,6 +1900,7 @@ void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
             else brsh_tecla(t);
             area_sujar();return;
         }
+        if(t!=TECLA_CTRL_TAB&&t!=TECLA_CTRL_W&&t!=TECLA_CTRL_S&&t!=TECLA_F5&&t!=TECLA_CTRL_C)editor_view_livre=false;
         if(t==TECLA_CTRL_SHIFT_F){rapido_abrir_projeto();area_sujar();return;}
         if(t==TECLA_CTRL_N){rapido_abrir_novo();area_sujar();return;}
         if(t==TECLA_CTRL_SHIFT_G){editor_definicao();area_sujar();return;}
@@ -1960,6 +1980,28 @@ void editor_arrastar(int x,int y,int a,bool ativo){
     if(!ativo){editor_mouse_selecionando=false;return;}
     if(editor_mouse_selecionando&&doc&&editor_colunas>0){doc_cursor=editor_posicao_mouse(x,y,a-editor_terminal_altura);area_sujar();}
 }
+void aplicativo_rolar(enum aplicativo_id id,int x,int y,int a,int passos){
+    if(!passos)return;
+    if(id==APP_EDITOR&&doc){
+        if(editor_terminal_altura&&y>=a-editor_terminal_altura){brsh_rolar(passos);return;}
+        if(editor_rapido||editor_auto)return;
+        if(editor_lado&&x<editor_lado){
+            int max=editor_n_arquivos>editor_visiveis?(int)(editor_n_arquivos-editor_visiveis):0;
+            int n=(int)editor_rolagem+passos*3;editor_rolagem=n<0?0:n>max?(unsigned)max:(unsigned)n;
+        }else if(y>=editor_texto_y&&editor_view_rows>0){
+            int max=editor_view_total>editor_view_rows?editor_view_total-editor_view_rows:0;
+            int n=editor_linhas_ocultas+passos*3;editor_view_topo=n<0?0:n>max?max:n;editor_view_livre=true;
+            serial_texto("EDITOR: rolagem visual ");serial_numero((unsigned)editor_view_topo);serial_linha("");
+        }
+    }else if(id==APP_ARQUIVOS&&gerencia==GER_FECHADO){
+        unsigned n=(unsigned)(passos<0?-passos:passos)*3;
+        for(unsigned i=0;i<n;i++)explorador_tecla(passos<0?TECLA_CIMA:TECLA_BAIXO);
+    }else if(id==APP_MONITOR){
+        unsigned n=(unsigned)(passos<0?-passos:passos)*3;
+        for(unsigned i=0;i<n;i++)monitor_tecla(passos<0?TECLA_CIMA:TECLA_BAIXO);
+    }
+    area_sujar();
+}
 void aplicativo_clicar(enum aplicativo_id id,int x,int y,int l,int a){
     if(id==APP_MONITOR){if(y>=152&&y<179){if(x>=16&&x<180)monitor_aba(false);else if(x>=188&&x<352)monitor_aba(true);}return;}
     if(id==APP_EDITOR){editor_mouse_selecionando=false;
@@ -2000,8 +2042,12 @@ void aplicativo_clicar(enum aplicativo_id id,int x,int y,int l,int a){
         else if(editor_troca&&x>=editor_lado&&y>=a-28-(editor_diag_visivel?52:0)-58&&y<a-28-(editor_diag_visivel?52:0)){
             troca_campo=y>=a-28-(editor_diag_visivel?52:0)-29;
         }
+        else if(doc&&x>=l-13&&y>=editor_texto_y&&y<editor_texto_y+editor_view_rows*ALTURA_FONTE&&editor_view_total>editor_view_rows){
+            int max=editor_view_total-editor_view_rows;
+            editor_view_topo=(y-editor_texto_y)*max/(editor_view_rows*ALTURA_FONTE);editor_view_livre=true;
+        }
         else if(doc&&x>=editor_texto_x&&y>=editor_texto_y&&y<a-30-(editor_diag_visivel?52:0)-editor_painel_busca_altura()&&editor_colunas>0){
-            editor_auto=false;doc_cursor=editor_posicao_mouse(x,y,a);editor_ancora=doc_cursor;editor_mouse_selecionando=true;
+            editor_auto=false;doc_cursor=editor_posicao_mouse(x,y,a);editor_ancora=doc_cursor;editor_mouse_selecionando=true;editor_view_livre=true;editor_view_topo=editor_linhas_ocultas;
         }}
     else if(id==APP_ARQUIVOS)explorador_clicar(x,y,l,a);
     else if(id==APP_CALCULADORA&&x>=12&&y>=77){int w=(l-28)/4,h=(a-84)/4;if(w>0&&h>0){int c=(x-12)/w,r=(y-77)/h;if(c>=0&&c<4&&r>=0&&r<4)calc_tecla(teclas[r*4+c]);}}
