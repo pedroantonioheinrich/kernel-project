@@ -116,6 +116,17 @@ static const exemplo exemplos[]={
      "    exibir(\" | raiz=\"); exibir(raiz(2.25));\n"
      "    exibir(\" | arredondado=\"); exibir(arredondar(resultado));\n"
      "    retorne 0;\n"
+     "}\n"},
+    {"escolha","/exemplo-escolha.lp",
+     "inicio() {\n"
+     "    inteiro opcao=2; inteiro resultado=0;\n"
+     "    escolha(opcao) {\n"
+     "        caso 1: resultado=15;\n"
+     "        caso 2: resultado=42;\n"
+     "        padrao: resultado=0;\n"
+     "    }\n"
+     "    exibir(\"P ESCOLHA: \"); exibir(resultado);\n"
+     "    retorne 0;\n"
      "}\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){

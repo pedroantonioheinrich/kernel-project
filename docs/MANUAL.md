@@ -2115,3 +2115,21 @@ Em REDE=1, execute o exemplo no editor para receber o texto do laboratório e 51
 requisitar exige uma resposta de texto completa que caiba em 511 bytes; requisitar_trecho é uma extensão nativa que devolve o prefixo com aviso explícito se a resposta for maior. Imagens e binário são recusados. Se houver erro, a função devolve cadeia vazia e imprime o código: -75 (limite), -403 (acesso externo bloqueado), -100 (rede indisponível), -16 (transporte ocupado). São até três redirecionamentos locais, 32 KiB de resposta e prazo total de 15 s; cada programa possui o pedido pelo PID. O único socket compartilhado com navegador e ELF não pode ser usado por outro processo enquanto ocupado. PARAR libera a conexão; a VM não consome passos enquanto aguarda.
 
 make testar-p-vm-rede confirma GET real, prefixo, limites, redirecionamento, concorrência, cancelamento e modo offline. make testar-p-vm-rede-publica inclui teste HTTPS público da cadeia.
+
+
+## 87 | Escolha, caso e padrão na VM P
+
+~~~text
+inicio() {
+    inteiro opcao=2;
+    escolha(opcao) {
+        caso 1: exibir("um");
+        caso 2: exibir("dois");
+        padrao: exibir("outro");
+    }
+}
+~~~
+
+EXEMPLO escolha abre o exemplo nativo no Furya Code; Ctrl+J verifica e F7 executa. O seletor inteiro ou lógico é avaliado uma vez. Cada caso é um literal inteiro assinado ou lógico, sem duplicatas; padrao é opcional e deve ficar por último. Até 32 casos por escolha. O ramo selecionado executa seus comandos e sai implicitamente da escolha, sem passagem automática para o próximo ramo. Variáveis locais de um caso não vazam aos demais. pare termina a construção mais interna (escolha ou laço), enquanto continue procura o laço externo mais próximo e não continua a escolha.
+
+make testar-p-escolha comprova casos, padrão, negação, aninhamento, escopos, pare, continue externo, erros de duplicidade e execução nativa. Expressões constantes não literais em caso ainda não são aceitas pela VM.

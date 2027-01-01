@@ -435,3 +435,6 @@ LinguagemP VM: efeitos opcionais verificados transitivamente (incluindo módulos
 
 
 VM P agora faz requisições cooperativas GET: requisitar(url) para texto completo até 511 bytes, requisitar_trecho(url) para prefixo com aviso explícito, efeitos rede, REDE=1 laboratório e REDE=2 HTTPS opt-in pelo gateway. `make testar-p-vm-rede`, capítulo 86.
+
+
+VM P: escolha/caso/padrao com seletor inteiro/lógico, até 32 casos, saída implícita, escopo e reconhecimento de pare/continue. EXEMPLO escolha, `make testar-p-escolha`, capítulo 87.

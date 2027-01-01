@@ -44,7 +44,7 @@ static bool palavra(compilador *c,const char *s){
 }
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
-    const char *palavras[]={"inicio","usar","registro","funcao","efeitos","inteiro","real","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
+    const char *palavras[]={"inicio","usar","registro","funcao","efeitos","inteiro","real","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","escolha","caso","padrao","pare","continue","verdadeiro","falso","e","ou","nao"};
     for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
     return false;
 }
@@ -260,6 +260,7 @@ static tipo_p expressao(compilador *c){
     }return t;
 }
 static void bloco(compilador *c);
+static void comando(compilador *c);
 static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logico){
     char nome[24];if(!nome_ler(c,nome))return;
     bool vetor=simbolo(c,"[");unsigned n=1,colunas=0;
@@ -388,6 +389,55 @@ static void para(compilador *c){
     }
     c->total_vars=vars;c->celulas=celulas;
 }
+static bool espiar_palavra(compilador *c,const char *nome){
+    const char *p=c->p;bool sim=palavra(c,nome);c->p=p;return sim;
+}
+static bool espiar_simbolo(compilador *c,const char *nome){
+    const char *p=c->p;bool sim=simbolo(c,nome);c->p=p;return sim;
+}
+static int32_t caso_literal(compilador *c){
+    if(palavra(c,"verdadeiro"))return 1;
+    if(palavra(c,"falso"))return 0;
+    bool neg=simbolo(c,"-");espaco(c);uint32_t n=0,lim=neg?2147483648u:2147483647u;
+    if(!digito(*c->p)){erro(c,"caso exige literal inteiro");return 0;}
+    while(digito(*c->p)){
+        uint32_t d=(uint32_t)(*c->p++-'0');
+        if(n>(lim-d)/10u){erro(c,"Valor de caso fora do limite");return 0;}n=n*10u+d;
+    }
+    return neg?(int32_t)(0u-n):(int32_t)n;
+}
+static void escolha(compilador *c){
+    if(c->total_lacos>=sizeof c->lacos/sizeof c->lacos[0]||c->celulas>=P_CELULAS){erro(c,"Limite de escolhas/laços ou células excedido");return;}
+    unsigned vars=c->total_vars,celulas=c->celulas,primeiro=c->total_pares;
+    exigir(c,"(");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,")");if(c->erro)return;
+    unsigned seletor=c->celulas++;emitir(c,P_GUARDAR,(int32_t)seletor);
+    exigir(c,"{");if(c->erro)return;
+    c->lacos[c->total_lacos++]=(laco_p){UINT32_MAX,primeiro};
+    int32_t valores[32];unsigned n=0;bool padrao=false;
+    while(!c->erro&&!simbolo(c,"}")){
+        unsigned falso=UINT32_MAX;
+        if(palavra(c,"caso")){
+            if(padrao||n==32){erro(c,"caso após padrao ou limite de 32 casos");break;}
+            int32_t valor=caso_literal(c);if(c->erro)break;
+            for(unsigned i=0;i<n;i++)if(valores[i]==valor){erro(c,"Caso repetido");break;}
+            if(c->erro)break;
+            valores[n++]=valor;exigir(c,":");
+            emitir(c,P_LER,(int32_t)seletor);emitir(c,P_VALOR,valor);emitir(c,P_IGUAL,0);falso=emitir(c,P_SALTO_FALSO,0);
+        }else if(palavra(c,"padrao")){
+            if(padrao){erro(c,"padrao repetido");break;}padrao=true;exigir(c,":");
+        }else{erro(c,"Esperado caso, padrao ou fechamento de escolha");break;}
+        while(!c->erro&&!espiar_palavra(c,"caso")&&!espiar_palavra(c,"padrao")&&!espiar_simbolo(c,"}")){
+            espaco(c);if(!*c->p){erro(c,"Escolha não fechada");break;}comando(c);
+        }
+        c->total_vars=vars;c->celulas=seletor+1;
+        if(!padrao&&!c->erro){
+            if(c->total_pares>=64){erro(c,"Limite de saídas de escolha");break;}
+            c->pares[c->total_pares++]=emitir(c,P_SALTO,0);
+            corrigir(c,falso,c->codigo->tamanho);
+        }
+    }
+    finalizar_laco(c,primeiro,c->codigo->tamanho);c->total_vars=vars;c->celulas=celulas;
+}
 static void comando(compilador *c){
     if(palavra(c,"constante")){
         if(palavra(c,"inteiro"))declarar_comando(c,INTEIRO,true,false);
@@ -420,13 +470,15 @@ static void comando(compilador *c){
     }else if(palavra(c,"enquanto"))enquanto(c);
     else if(palavra(c,"sempre"))sempre(c);
     else if(palavra(c,"para"))para(c);
+    else if(palavra(c,"escolha"))escolha(c);
     else if(palavra(c,"se"))condicional(c);
     else if(palavra(c,"pare")){
-        if(!c->total_lacos||c->total_pares==64){erro(c,"Pare fora de um laço ou limite excedido");return;}
+        if(!c->total_lacos||c->total_pares==64){erro(c,"Pare fora de um laço ou escolha, ou limite excedido");return;}
         c->pares[c->total_pares++]=emitir(c,P_SALTO,0);exigir(c,";");
     }else if(palavra(c,"continue")){
-        if(!c->total_lacos){erro(c,"Continue fora de um laço");return;}
-        emitir(c,P_SALTO,(int32_t)c->lacos[c->total_lacos-1].inicio);exigir(c,";");
+        unsigned i=c->total_lacos;while(i&&c->lacos[i-1].inicio==UINT32_MAX)i--;
+        if(!i){erro(c,"Continue fora de um laço");return;}
+        emitir(c,P_SALTO,(int32_t)c->lacos[i-1].inicio);exigir(c,";");
     }else{
         char nome[24];if(!nome_ler(c,nome))return;
         if(simbolo(c,"(")){chamada(c,nome);emitir(c,P_DESCARTAR,0);exigir(c,";");return;}

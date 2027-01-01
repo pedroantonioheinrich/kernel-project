@@ -268,3 +268,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - requisitar() devolve apenas texto completo até 511 bytes; requisitar_trecho() devolve prefixo com indicação parcial. Pendente sem consumir passos, socket compartilhado com posse do PID, prazo 15s e três redirecionamentos locais, PARAR libera. Mesmo gateway seguro, REDE=2 opt-in, efeitos rede.
 - Proposta isolada passou testar-manual e testar_p_vm_rede.py --internet: laboratório, limite e 511 B, 403, redirect, concorrência/encerrar, offline e HTTPS público httpbin.org/robots.txt. Capturas 132–133, manual capítulo 86.
 - Próximo: escolha nativa e refinamento escalar.
+
+
+## Etapa 38 — escolha/caso/padrao nativos
+- HTTP/HTTPS VM publicado em 18dfdf6c7a67fbaf233f141c03bb946c6b441554. Testes integrados testar-p-vm-rede-publica, testar-p-efeitos e testar-manual passaram.
+- Escolha avalia o seletor inteiro uma vez; casos literais (32), padrão final, escopo e saída implícita. Pare respeita construção mais próxima, continue busca laço externo. Diagnóstico de duplicatas e tipos.
+- Proposta isolada passou host, testar-p-fluxo/testar-manual e QEMU com EXEMPLO escolha, 42 e erro de caso repetido. Manual capítulo 87, capturas 134–135.
+- Próximo: refinamentos escalares com guarda.
