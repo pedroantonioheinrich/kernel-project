@@ -33,8 +33,8 @@ with tempfile.TemporaryDirectory(prefix="teste-web-") as tmp:
         q.tecla("tab");q.tecla("ret");t.exigir("NAVEGADOR: HTTP 200 | Guia Furya")
         q.imagem("63-web-guia")
         q.tecla("backspace");t.aguardar(lambda:t.ler_serial().count("NAVEGADOR: HTTP 200 | Furya Web")==2)
-        # A primeira âncora do documento fica na linha y=304..328.
-        q.mover(-280,15);q.botao(True);q.botao(False)
+        # A primeira âncora do documento fica na linha y=334..358.
+        q.mover(-280,45);q.botao(True);q.botao(False)
         t.aguardar(lambda:t.ler_serial().count("NAVEGADOR: HTTP 200 | Guia Furya")==2)
         url(q,"/erro");t.exigir("NAVEGADOR: HTTP 404 | Documento de texto");q.imagem("64-web-404")
         url(q,"/redirecionar");t.exigir("NAVEGADOR: HTTP 200 | Sobre o Furya OS")

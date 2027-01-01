@@ -412,3 +412,6 @@ Serviços de dados privados da VM P: ler_arquivo, escrever_arquivo e arquivo_exi
 
 
 Reais decimais VM: quatro casas, funções, matrizes, registros, entrada e biblioteca matemática; EXEMPLO reais, `make testar-p-reais`, capítulo 79. A variante ELF continua usando reais x87.
+
+
+Furya Web multiaba: três documentos e históricos independentes, navegação em segundo plano com um transporte TCP, Ctrl+T/Tab/W/L/R, barra clicável e domínio simples como HTTPS. `make testar-web-abas`, capítulo 80.

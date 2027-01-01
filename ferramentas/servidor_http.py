@@ -33,6 +33,9 @@ try:
         status=b"200 OK";corpo=b"Ola! Esta resposta HTTP chegou por TCP ao Furya OS.\n"
     elif linha==b"GET /longo HTTP/1.0":
         status=b"200 OK";corpo=b"Resposta TCP em varios segmentos.\n"+b"0123456789"*140+b"\nFim.\n"
+    elif linha==b"GET /lento HTTP/1.0":
+        time.sleep(0.8)
+        status=b"200 OK";tipo=b"text/html";corpo=b'<html><head><title>Pagina lenta</title></head><body><h1>Pagina lenta</h1><a href="/web">Inicio</a></body></html>'
     elif linha==b"GET /grande HTTP/1.0":
         status=b"200 OK";tipo=b"text/html";corpo=b"<html><head><title>Documento grande</title></head><body>"+b"<p>Linha de teste da recepcao TCP ampliada.</p>"*200+b"</body></html>"
     elif linha==b"GET /web HTTP/1.0":

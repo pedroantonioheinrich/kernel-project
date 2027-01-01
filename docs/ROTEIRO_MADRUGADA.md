@@ -219,3 +219,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Tipo real de quatro casas (decimal fixo no kernel sem FPU), promoção de inteiros, operações, funções, campos/matrizes, entrada e raiz/potencia/arredondar/real_para_cadeia. Limites e precisão documentados; ELF usa reais x87.
 - Proposta isolada passou testar-p-reais (10 mil pares de referência, VM e QEMU), testar-manual e testar-p-cadeias, sem advertências. EXEMPLO reais, manual capítulo 79, capturas 114–115.
 - Próximo: navegador com abas e ergonomia Furya Code.
+
+
+## Etapa 31 — navegador com abas independentes
+- Reais P publicados em f0110aed7405ddcc0b98491d38db892d99908282. Testes do checkout testar-p-reais, testar-manual e testar-p-cadeias aprovados.
+- Furya Web: três documentos/históricos independentes, faixa de abas, atalhos Ctrl+T/Tab/W/L/R, domínio digitado vira HTTPS. Transferência ativa pode terminar em segundo plano, nova navegação interrompe anterior; um transporte TCP, sem alterar isolamento do gateway.
+- Cópia isolada passou testar-navegador, testar-favoritos e testar_web_abas.py, capturas 116–117. Manual capítulo 80. Testes adicionais de clique e HTTPS no checkout principal.
+- Próximo: localizar texto na página, experiência do editor.

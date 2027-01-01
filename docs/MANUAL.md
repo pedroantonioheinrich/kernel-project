@@ -2018,3 +2018,14 @@ inicio() {
 EXEMPLO reais abre o exemplo no Furya Code; F7 imprime total 43.5, raiz 1.5 e arredondamento 44. Reais funcionam em campos de registro, variáveis, constantes, vetores, matrizes, parâmetros e retorno. Atribuição e chamada aceitam promoção de inteiro para real dentro dos limites. Operações +, -, *, /, comparações mistas e compostas escalares são suportadas; o resto % exige inteiros. Multiplicação e divisão truncam excedentes de precisão para zero; arredondar() arredonda para o inteiro mais próximo, afastando empates de zero. raiz() aceita não negativos, potencia() aceita expoente inteiro de -31 a 31 e real_para_cadeia() produz texto decimal conciso. Excesso de faixa, divisão por zero, raiz negativa e literal com mais de quatro casas são rejeitados.
 
 ler(x) aceita real com ponto ou vírgula no console APP>, com nova tentativa se o valor for inválido. Em código use ponto decimal. make testar-p-reais valida 10000 pares de operações com referência inteira, tipos e execução real no QEMU, incluindo entrada, limites e recuperação.
+
+
+## 80 | Abas independentes no Furya Web
+
+Ctrl+T abre uma aba vazia (até três), Ctrl+Tab alterna e Ctrl+W fecha a aba atual. Também é possível clicar no título, no x ou no + da faixa de abas. Cada aba mantém o documento, endereço, histórico (até 16 visitas), rolagem e seleção de link próprios. Ao fechar a última aba, uma nova aba vazia é mantida.
+
+Ctrl+L (ou F6) seleciona o endereço. Um domínio simples como example.com é interpretado como HTTPS em entrada direta; links relativos de páginas continuam sendo resolvidos pelo endereço da aba. Ctrl+R ou F5 recarrega a página; Backspace retorna pelo histórico daquela aba. F7 mantém o painel de favoritos do perfil, compartilhado entre abas.
+
+A pilha TCP oferece um transporte web por vez: uma transferência pode continuar em segundo plano enquanto você consulta outra página já recebida; ao iniciar outra navegação, a transferência anterior é interrompida e a aba anterior mostra uma mensagem para retomar com F5. No REDE=1 os domínios públicos continuam bloqueados; REDE=2 permite o gateway público opt-in e TLS verificado no host. Não há JavaScript, autenticação moderna ou TLS nativo. Nenhum histórico de abas é gravado no volume.
+
+make testar-web-abas comprova três documentos, históricos, transferência em segundo plano, atalhos, cliques e bloqueio de acesso público no laboratório.
