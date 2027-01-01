@@ -1,0 +1,310 @@
+bits 64
+default rel
+global demo_arquivos
+%macro abrir_args 2
+    lea rcx,[rel %1]
+    mov edx,%2
+    mov r8d,1
+    xor r9d,r9d
+    mov qword [rsp+32],3
+    mov qword [rsp+40],0x80
+    mov qword [rsp+48],0
+%endmacro
+%macro abrir 2
+    abrir_args %1,%2
+    call [rel iat_create]
+%endmacro
+%macro ler_args 1
+    mov rcx,r12
+    lea rdx,[rel buffer]
+    mov r8d,%1
+    lea r9,[rel lidos]
+    mov qword [rsp+32],0
+    mov dword [rel lidos],0xdeadbeef
+%endmacro
+%macro falha_leitura 0
+    call [rel iat_read]
+    test eax,eax
+    jnz falha
+    cmp dword [rel lidos],0
+    jne falha
+%endmacro
+%macro seek_args 2
+    mov rcx,r12
+    mov rdx,%1
+    lea r8,[rel posicao]
+    mov r9d,%2
+%endmacro
+section .text code align=16
+demo_arquivos:
+    sub rsp,64
+    lea rax,[rel demo_arquivos]
+    cmp [rel ponteiro],rax
+    jne falha
+    call [rel iat_pid]
+    cmp eax,69
+    jne falha
+    abrir caminho_ram,0x40000000
+    cmp rax,-1
+    jne falha
+    abrir_args caminho_ram,0x80000000
+    mov qword [rsp+32],2 ; CREATE_ALWAYS: recusado, nunca trunca
+    call [rel iat_create]
+    cmp rax,-1
+    jne falha
+    abrir_args caminho_ram,0x80000000
+    xor r8d,r8d ; compartilhamento não implementado neste perfil
+    call [rel iat_create]
+    cmp rax,-1
+    jne falha
+    abrir caminho_escape,0x80000000
+    cmp rax,-1
+    jne falha
+    abrir ausente,0x80000000
+    cmp rax,-1
+    jne falha
+    abrir_args caminho_ram,0x80000000
+    mov ecx,0x100000
+    call [rel iat_create]
+    cmp rax,-1
+    jne falha
+    abrir caminho_brfs,0x80000000
+    cmp rax,-1
+    jne .brfs
+    abrir caminho_ram,0x80000000
+    cmp rax,-1
+    je falha
+    xor r13d,r13d
+    jmp .aberto
+.brfs:
+    mov r13d,1
+.aberto:
+    mov r12,rax
+    mov ebx,0x11223344
+    ler_args 5
+    call [rel iat_read]
+    cmp eax,1
+    jne falha
+    cmp dword [rel lidos],5
+    jne falha
+    test r13d,r13d
+    jz .prefixo_ram
+    cmp dword [rel buffer],0x59525546 ; FURY
+    jne falha
+    cmp byte [rel buffer+4],'A'
+    jne falha
+    jmp .prefixo_ok
+.prefixo_ram:
+    cmp dword [rel buffer],0x79727546 ; Fury
+    jne falha
+    cmp byte [rel buffer+4],'a'
+    jne falha
+.prefixo_ok:
+    seek_args 0,1
+    call [rel iat_seek]
+    cmp eax,1
+    jne falha
+    cmp qword [rel posicao],5
+    jne falha
+    seek_args -1,0
+    call [rel iat_seek]
+    test eax,eax
+    jnz falha
+    seek_args 0,0
+    lea r8,[rel iat_pid] ; saída RO, não pode mudar a posição
+    call [rel iat_seek]
+    test eax,eax
+    jnz falha
+    seek_args 0,1
+    call [rel iat_seek]
+    cmp eax,1
+    jne falha
+    cmp qword [rel posicao],5
+    jne falha
+    seek_args 0,0
+    xor r8d,r8d ; resultado opcional
+    call [rel iat_seek]
+    cmp eax,1
+    jne falha
+    ler_args 1
+    mov edx,0x100000
+    falha_leitura
+    ler_args 1
+    lea r9,[rel iat_pid]
+    call [rel iat_read]
+    test eax,eax
+    jnz falha
+    cmp dword [rel lidos],0xdeadbeef
+    jne falha
+    ler_args 1
+    xor r9d,r9d
+    call [rel iat_read]
+    test eax,eax
+    jnz falha
+    cmp dword [rel lidos],0xdeadbeef
+    jne falha
+    ler_args 4097
+    falha_leitura
+    ler_args 1
+    mov qword [rsp+32],1
+    falha_leitura
+    ler_args 4
+    lea rdx,[rel lidos]
+    call [rel iat_read]
+    test eax,eax
+    jnz falha
+    cmp dword [rel lidos],0xdeadbeef
+    jne falha
+    ler_args 64
+    call [rel iat_read]
+    cmp eax,1
+    jne falha
+    mov edi,[rel lidos]
+    test r13d,r13d
+    jz .dados_ram
+    lea rsi,[rel brfs_atual]
+    cmp edi,brfs_atual_fim-brfs_atual
+    je .dados_atual
+    lea rsi,[rel brfs_antigo]
+    cmp edi,brfs_antigo_fim-brfs_antigo
+    jne falha
+    mov r13d,2
+    jmp .comparar
+.dados_atual:
+    mov r13d,1
+    jmp .comparar
+.dados_ram:
+    lea rsi,[rel ram]
+    cmp edi,ram_fim-ram
+    jne falha
+.comparar:
+    mov ecx,edi
+    lea rdi,[rel buffer]
+    cld
+    repe cmpsb
+    jne falha
+    ler_args 1
+    call [rel iat_read]
+    cmp eax,1
+    jne falha
+    cmp dword [rel lidos],0
+    jne falha
+    ler_args 4
+    call [rel iat_write] ; arquivo read-only nunca recebe escrita
+    test eax,eax
+    jnz falha
+    cmp dword [rel lidos],0
+    jne falha
+    mov rcx,r12
+    call [rel iat_close]
+    cmp eax,1
+    jne falha
+    mov rcx,r12
+    call [rel iat_close]
+    test eax,eax
+    jnz falha
+    ler_args 1
+    falha_leitura
+    cmp ebx,0x11223344
+    jne falha
+    mov ecx,-11
+    call [rel iat_std]
+    cmp rax,0x100
+    jne falha
+    mov rcx,rax
+    lea rdx,[rel msg_ram]
+    mov r8d,msg_ram_fim-msg_ram
+    test r13d,r13d
+    jz .mostrar
+    lea rdx,[rel msg_atual]
+    mov r8d,msg_atual_fim-msg_atual
+    cmp r13d,1
+    je .mostrar
+    lea rdx,[rel msg_antigo]
+    mov r8d,msg_antigo_fim-msg_antigo
+.mostrar:
+    lea r9,[rel lidos]
+    mov qword [rsp+32],0
+    call [rel iat_write]
+    cmp eax,1
+    jne falha
+    mov ecx,43
+    call [rel iat_exit]
+    ud2
+falha:
+    mov ecx,1
+    call [rel iat_exit]
+    ud2
+section .rdata data align=16
+caminho_ram: db "C:\usuarios\sessao\documentos\furya-fixture.txt",0
+caminho_brfs: db "C:\volumes\brfs\usuarios\sessao\documentos\relatorio-de-testes-do-kernel.txt",0
+caminho_escape: db "C:\usuarios\..\usuarios\sessao\documentos\furya-fixture.txt",0
+ausente: db "C:\inexistente.txt",0
+ram: db "Furya OS: arquivo de teste.",10
+ram_fim:
+brfs_atual: db "FURYA-BRFS3-ATUAL",10
+brfs_atual_fim:
+brfs_antigo: db "FURYA-BRFS3-ANTIGO",10
+brfs_antigo_fim:
+msg_ram: db "FURYA64: WIN64 VFS RAMFS LEITURA REAL OK",10
+msg_ram_fim:
+msg_atual: db "FURYA64: WIN64 VFS BRFS ATUAL LEITURA REAL OK",10
+msg_atual_fim:
+msg_antigo: db "FURYA64: WIN64 VFS BRFS ANTIGO LEITURA REAL OK",10
+msg_antigo_fim:
+section .idata$2 data align=4
+    dd ilt wrt ..imagebase,0,0,nome_dll wrt ..imagebase,iat_pid wrt ..imagebase
+section .idata$3 data align=4
+    times 5 dd 0
+section .idata$4 data align=8
+ilt:
+    dd nome_pid wrt ..imagebase,0
+    dd nome_exit wrt ..imagebase,0
+    dd nome_std wrt ..imagebase,0
+    dd nome_write wrt ..imagebase,0
+    dd nome_create wrt ..imagebase,0
+    dd nome_read wrt ..imagebase,0
+    dd nome_close wrt ..imagebase,0
+    dd nome_seek wrt ..imagebase,0
+    dq 0
+section .idata$5 data align=8
+iat_pid: dd nome_pid wrt ..imagebase,0
+iat_exit: dd nome_exit wrt ..imagebase,0
+iat_std: dd nome_std wrt ..imagebase,0
+iat_write: dd nome_write wrt ..imagebase,0
+iat_create: dd nome_create wrt ..imagebase,0
+iat_read: dd nome_read wrt ..imagebase,0
+iat_close: dd nome_close wrt ..imagebase,0
+iat_seek: dd nome_seek wrt ..imagebase,0
+    dq 0
+section .idata$6 data align=2
+nome_pid: dw 0
+    db "GetCurrentProcessId",0
+    align 2,db 0
+nome_exit: dw 0
+    db "ExitProcess",0
+    align 2,db 0
+nome_std: dw 0
+    db "GetStdHandle",0
+    align 2,db 0
+nome_write: dw 0
+    db "WriteFile",0
+    align 2,db 0
+nome_create: dw 0
+    db "CreateFileA",0
+    align 2,db 0
+nome_read: dw 0
+    db "ReadFile",0
+    align 2,db 0
+nome_close: dw 0
+    db "CloseHandle",0
+    align 2,db 0
+nome_seek: dw 0
+    db "SetFilePointerEx",0
+    align 2,db 0
+nome_dll: db "KERNEL32.dll",0
+section .data data align=8
+ponteiro: dq demo_arquivos
+posicao: dq 0
+lidos: dd 0
+buffer: times 64 db 0

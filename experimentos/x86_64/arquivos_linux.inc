@@ -43,6 +43,18 @@ linux_openat:
     test r15d,0x10000
     jnz .enotdir
 .tipo:
+    jmp fd_abrir_objeto
+.fim:
+    ret
+.erofs:
+    mov rax,-30
+    ret
+.enotdir:
+    mov rax,-20
+    ret
+
+; R14 objeto e RAX tipo previamente validados; compartilha a tabela VFS.
+fd_abrir_objeto:
     mov r13,rax
     xor ecx,ecx
 .buscar:
@@ -62,13 +74,6 @@ linux_openat:
     lea rbx,[rel fd_objeto]
     mov [rbx+rcx],r14b
     lea eax,[ecx+3]
-.fim:
-    ret
-.erofs:
-    mov rax,-30
-    ret
-.enotdir:
-    mov rax,-20
     ret
 
 ; RDI dirfd, RSI caminho usuário -> id de objeto ou errno negativo.

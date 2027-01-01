@@ -87,3 +87,7 @@ A glibc real já cria e junta uma thread pelo kernel Furya x64, com stack de 64 
 ## Reuso de threads (Marco 28)
 
 Três criações e joins genuínos sequenciais no mesmo processo, TIDs diferentes, TLS reinicializado, contexto da filha apagado no exit e região liberada após o join. Máximo de duas simultâneas, 64 criações por perfil de prova. Próximo: leitura Win64 pela VFS protegida e evolução de sinais/preempção.
+
+## Leitura Win64 pela árvore nativa (Marco 29)
+
+A unidade virtual C:\ é uma visão do namespace Furya, não duplica arquivos. PE64 próprio de oito imports abre arquivo regular somente leitura, lê, consulta/muda posição, fecha e confere erros. Ramfs e BRFS3 persistente usam os mesmos descritores internos Linux/Win64; nenhuma escrita, truncamento ou caminho de escape é permitido. Ainda sem Unicode, dispositivos, DLL externa e aplicativos Windows genéricos. Próximo: transações BRFS3 em volume de teste e persistência recuperável.

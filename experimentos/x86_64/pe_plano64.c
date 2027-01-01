@@ -9,6 +9,10 @@
 #define SHIM_EXIT (PE_SHIM64+16)
 #define SHIM_STD (PE_SHIM64+32)
 #define SHIM_WRITE (PE_SHIM64+80)
+#define SHIM_CREATE (PE_SHIM64+128)
+#define SHIM_READ (PE_SHIM64+192)
+#define SHIM_CLOSE (PE_SHIM64+256)
+#define SHIM_SEEK (PE_SHIM64+320)
 struct alvo64 {u64 destino,valor;};
 struct reloc64 {u64 quantidade,relro_inicio,relro_fim;struct alvo64 alvos[MAX_RELOC];};
 _Static_assert(sizeof(struct reloc64)==2072,"ABI reloc64");
@@ -34,7 +38,7 @@ static const struct segmento64 *local(const struct plano64 *p,u64 va,u64 n,u64 f
     }
     return 0;
 }
-/* Perfil import restrito: um descritor, dois ou quatro thunks por nome, terminadores
+/* Perfil import restrito: um descritor, dois, quatro ou oito thunks por nome, terminadores
  * e IAT não vinculada. Todas as regiões ficam em .idata RO file-backed
  * (não depende do nome da seção). Nenhuma escrita antes da validação. */
 static int igual_ascii(const byte *s,const char *nome,unsigned n,int sem_caixa){
@@ -56,7 +60,7 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
     int vazio=1;
     for(u64 i=0;i<len;++i)if(h[i]){vazio=0;break;}
     if(vazio)return !iat_dir&&!iat_len; /* descritor nulo GNU ld */
-    if(len<40||len>PAG||(iat_len!=24&&iat_len!=40)||!iat_dir||p->topo+32768ULL>PE_SHIM64||
+    if(len<40||len>PAG||(iat_len!=24&&iat_len!=40&&iat_len!=72)||!iat_dir||p->topo+32768ULL>PE_SHIM64||
        PE_SHIM64+PAG>LIM||p->permissoes[(PE_SHIM64-BASE)/PAG])return 0;
     u64 ilt=ler(h,4),dll=ler(h+12,4),iat=ler(h+16,4);
     if(ler(h+4,4)||ler(h+8,4)||iat!=iat_dir||(ilt&7)||(iat&7))return 0;
@@ -67,8 +71,8 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
     const byte *nm=imp_ptr(f,off,dir,len,dll,13);
     if(!lt||!at||!nm||!igual_ascii(nm,"KERNEL32.dll",13,1)||
        ler(lt+quantidade*8,8)||ler(at+quantidade*8,8))return 0;
-    u64 region[8]={dir,ilt,iat,dll,0,0,0,0},tam[8]={40,iat_len,iat_len,13,0,0,0,0};
-    u64 alvos[4]={0,0,0,0};
+    u64 region[12]={dir,ilt,iat,dll},tam[12]={40,iat_len,iat_len,13};
+    u64 alvos[8]={0};
     unsigned vistos=0;
     for(unsigned i=0;i<quantidade;++i){
         u64 v=ler(lt+i*8,8);
@@ -79,17 +83,25 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
         const byte *saida=imp_ptr(f,off,dir,len,v,2+12);
         const byte *std=imp_ptr(f,off,dir,len,v,2+13);
         const byte *write=imp_ptr(f,off,dir,len,v,2+10);
+        const byte *create=imp_ptr(f,off,dir,len,v,2+12);
+        const byte *read=imp_ptr(f,off,dir,len,v,2+9);
+        const byte *close=imp_ptr(f,off,dir,len,v,2+12);
+        const byte *seek=imp_ptr(f,off,dir,len,v,2+17);
         unsigned bit;
         if(pid&&igual_ascii(pid+2,"GetCurrentProcessId",20,0)){alvos[i]=SHIM_PID;tam[4+i]=22;bit=1;}
         else if(saida&&igual_ascii(saida+2,"ExitProcess",12,0)){alvos[i]=SHIM_EXIT;tam[4+i]=14;bit=2;}
-        else if(quantidade==4&&std&&igual_ascii(std+2,"GetStdHandle",13,0)){alvos[i]=SHIM_STD;tam[4+i]=15;bit=4;}
-        else if(quantidade==4&&write&&igual_ascii(write+2,"WriteFile",10,0)){alvos[i]=SHIM_WRITE;tam[4+i]=12;bit=8;}
+        else if(quantidade>=4&&std&&igual_ascii(std+2,"GetStdHandle",13,0)){alvos[i]=SHIM_STD;tam[4+i]=15;bit=4;}
+        else if(quantidade>=4&&write&&igual_ascii(write+2,"WriteFile",10,0)){alvos[i]=SHIM_WRITE;tam[4+i]=12;bit=8;}
+        else if(quantidade==8&&create&&igual_ascii(create+2,"CreateFileA",12,0)){alvos[i]=SHIM_CREATE;tam[4+i]=14;bit=16;}
+        else if(quantidade==8&&read&&igual_ascii(read+2,"ReadFile",9,0)){alvos[i]=SHIM_READ;tam[4+i]=11;bit=32;}
+        else if(quantidade==8&&close&&igual_ascii(close+2,"CloseHandle",12,0)){alvos[i]=SHIM_CLOSE;tam[4+i]=14;bit=64;}
+        else if(quantidade==8&&seek&&igual_ascii(seek+2,"SetFilePointerEx",17,0)){alvos[i]=SHIM_SEEK;tam[4+i]=19;bit=128;}
         else return 0;
         if(vistos&bit)return 0;
         vistos|=bit;
         region[4+i]=v;
     }
-    if(vistos!=(quantidade==2?3U:15U))return 0;
+    if(vistos!=((1U<<quantidade)-1U))return 0;
     for(unsigned i=0;i<4+quantidade;++i)for(unsigned j=0;j<i;++j)
         if(sobrepoe(region[i],tam[i],region[j],tam[j]))return 0;
     if(r->quantidade>MAX_RELOC-quantidade)return 0;
@@ -152,7 +164,7 @@ int pe_plano64(const byte *f,u64 n,u64 base,struct plano64 *saida,struct reloc64
             if(len<20||len>PAG||s->flags!=4)return -7;
             im=va;ims=len;imo=off;
         }else if(i==5){if(s->flags!=4||len<8||len>PAG)return -7;rr=off;rs=len;}
-        else if(i==12){if(s->flags!=4||(len!=24&&len!=40))return -7;ia=va;ias=len;}
+        else if(i==12){if(s->flags!=4||(len!=24&&len!=40&&len!=72))return -7;ia=va;ias=len;}
         else return -7; /* TLS, exception, certificate etc nao suportados */
     }
     if(base!=pref&&(!rs||(chars&1)))return -8;

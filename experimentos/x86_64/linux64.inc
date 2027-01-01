@@ -123,6 +123,14 @@ linux_syscall:
 .despachar:
     cmp rax,0x46590001
     je .win_write
+    cmp rax,0x46590002
+    je win_file_create
+    cmp rax,0x46590003
+    je win_file_read
+    cmp rax,0x46590004
+    je win_file_close
+    cmp rax,0x46590005
+    je win_file_seek
     cmp rax,0
     je .read
     cmp rax,1
@@ -333,7 +341,10 @@ linux_syscall:
     cmp qword [rel modo_amplo],1
     jne .win_nao_suportado
     cmp qword [rel amplo_passo],23
+    je .win_console
+    cmp qword [rel amplo_passo],26
     jne .win_nao_suportado
+.win_console:
     mov r12,rdi ; handle
     mov r13,rsi ; dados
     mov r14d,edx ; DWORD tamanho
@@ -522,6 +533,8 @@ linux_syscall:
     jz .exit_ok
     cmp qword [rel modo_amplo],1
     jne falha64
+    cmp qword [rel amplo_passo],26
+    je .exit_ok
     cmp qword [rel amplo_passo],25
     je .exit_ok
     cmp qword [rel amplo_passo],24

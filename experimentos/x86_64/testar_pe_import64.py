@@ -82,3 +82,22 @@ if len(sys.argv)>3:
     mut("quatro imports sem terminador",[(off(ilt)+32,"Q",nomes[3])])
     mut("quatro IAT sem terminador",[(off(iat)+32,"Q",nomes[3])])
     mut("tamanho IAT incompleto",[(opt+116+12*8,"I",32)])
+
+if len(sys.argv)>4:
+    f=bytearray(pathlib.Path(sys.argv[4]).read_bytes())
+    pe=le(60);opt=pe+24;sections=opt+le(pe+20,"H")
+    tab={bytes(f[i:i+8]).rstrip(b"\0").decode():i for i in range(sections,sections+40*le(pe+6,"H"),40)}
+    d=le(opt+112+8);a=le(opt+112+12*8);h=off(d)
+    ilt=le(h);iat=le(h+16)
+    nomes=[le(off(ilt)+8*i) for i in range(8)]
+    p,r=call(f,True)
+    assert q(r,0)==9
+    for i,v in enumerate((0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140)):
+        assert q(r,40+16*i)==base+iat+8*i and q(r,48+16*i)==v
+    assert p[776+(base+iat-0x400000)//4096]==4
+    print("OK oito imports reais incluindo VFS e IAT RO")
+    mut("CreateFileA desconhecida",[(off(nomes[4])+2,"B",ord("X"))])
+    mut("oito imports duplicados",[(off(ilt)+56,"Q",nomes[6]),(off(iat)+56,"Q",nomes[6])])
+    mut("oito ILT sem terminador",[(off(ilt)+64,"Q",nomes[7])])
+    mut("oito IAT sem terminador",[(off(iat)+64,"Q",nomes[7])])
+    mut("IAT de oito incompleta",[(opt+116+12*8,"I",64)])

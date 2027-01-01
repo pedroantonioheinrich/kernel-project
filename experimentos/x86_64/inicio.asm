@@ -215,6 +215,8 @@ modo64:
     call thread_iniciar
     mov byte [rel thread_modo],2
     call amplo_testar
+    mov qword [rel amplo_passo],26
+    call amplo_testar
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64
@@ -353,6 +355,7 @@ pilha_topo:
 %include "tempo_linux.inc"
 %include "aleatorio_linux.inc"
 %include "arquivos_linux.inc"
+%include "arquivos_win64.inc"
 %include "ipc_linux.inc"
 %include "elf_amplo.inc"
 section .note.GNU-stack noalloc noexec nowrite progbits

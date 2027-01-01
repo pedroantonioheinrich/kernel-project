@@ -24,6 +24,8 @@ amplo_testar:
     cmp qword [rel amplo_passo],22
     je .pe
     cmp qword [rel amplo_passo],23
+    je .pe
+    cmp qword [rel amplo_passo],26
     jne .elf
 .pe:
     ; Rejeicao transacional sem tocar as tabelas do processo.
@@ -43,6 +45,10 @@ amplo_testar:
     jne .pe_curta_pronta
     lea rdi,[rel amplo_pe_console]
 .pe_curta_pronta:
+    cmp qword [rel amplo_passo],26
+    jne .pe_curta_final
+    lea rdi,[rel amplo_pe_arquivos]
+.pe_curta_final:
     mov esi,63
     mov edx,0x440000
     lea rcx,[rel amplo_plano]
@@ -77,6 +83,11 @@ amplo_testar:
     lea rdi,[rel amplo_pe_console]
     mov esi,amplo_pe_console_fim-amplo_pe_console
 .pe_fonte_pronta:
+    cmp qword [rel amplo_passo],26
+    jne .pe_fonte_final
+    lea rdi,[rel amplo_pe_arquivos]
+    mov esi,amplo_pe_arquivos_fim-amplo_pe_arquivos
+.pe_fonte_final:
     mov edx,0x440000
     mov [rel amplo_origem],rdi
     mov [rel amplo_tamanho],rsi
@@ -98,6 +109,10 @@ amplo_testar:
     jne .pe_contagem
     mov eax,5
 .pe_contagem:
+    cmp qword [rel amplo_passo],26
+    jne .pe_contagem_final
+    mov eax,9
+.pe_contagem_final:
     cmp [rel amplo_reloc],rax
     jne falha64
     cmp byte [rel amplo_plano+AMPLA_PERMS+(PE_SHIM64-U_CODIGO)/4096],5
@@ -365,6 +380,8 @@ amplo_testar:
     cmp qword [rel amplo_passo],22
     je .instalar_win_shim
     cmp qword [rel amplo_passo],23
+    je .instalar_win_shim
+    cmp qword [rel amplo_passo],26
     jne .sem_win_shim
 .instalar_win_shim:
     ; Página RX exclusiva já alocada pelo plano. Só o kernel escreve
@@ -453,6 +470,8 @@ amplo_testar:
     jb .pilha
 
 .executar:
+    cmp qword [rel amplo_passo],26
+    je .aplicar_pe
     cmp qword [rel amplo_passo],23
     je .aplicar_pe
     cmp qword [rel amplo_passo],22
@@ -582,6 +601,8 @@ amplo_testar:
     mov r8,[rel amplo_plano+16]
     mov r9,[rel amplo_plano+24]
     call linux_pilha_inicial
+    cmp qword [rel amplo_passo],26
+    je .pilha_pe
     cmp qword [rel amplo_passo],23
     je .pilha_pe
     cmp qword [rel amplo_passo],22
@@ -685,6 +706,8 @@ amplo_retorno:
     je .thread_retorno
     cmp qword [rel amplo_passo],24
     je .thread_retorno
+    cmp qword [rel amplo_passo],26
+    je .pe_retorno
     cmp qword [rel amplo_passo],23
     je .pe_retorno
     cmp qword [rel amplo_passo],22
@@ -939,6 +962,23 @@ amplo_retorno:
     je .pe_iat_falta
     cmp qword [rel linux_falta_vetor],0
     jne falha64
+    cmp qword [rel amplo_passo],26
+    jne .pe_console
+    cmp qword [rel linux_exit_status],43
+    jne .pe_arq_falha
+    cmp qword [rel chamadas_linux],28
+    je .pe_checar_iat
+    cmp qword [rel chamadas_linux],29
+    je .pe_checar_iat
+.pe_arq_falha:
+    lea rsi,[rel msg_pe_arq_falha]
+    call texto64
+    mov rax,[rel linux_exit_status]
+    call tempo_decimal
+    mov rax,[rel chamadas_linux]
+    call tempo_decimal
+    jmp falha64
+.pe_console:
     cmp qword [rel amplo_passo],23
     jne .pe_21
     cmp qword [rel linux_exit_status],42
@@ -1304,6 +1344,12 @@ amplo_retorno:
     call texto64
     ret
 .nao_thread:
+    cmp qword [rel amplo_passo],26
+    jne .nao_pe_arquivos
+    lea rsi,[rel msg_pe_arquivos]
+    call texto64
+    ret
+.nao_pe_arquivos:
     cmp qword [rel amplo_passo],23
     jne .nao_pe_console
     lea rsi,[rel msg_pe_console]
@@ -2398,6 +2444,11 @@ amplo_pe_console: incbin ARQUIVO_PE_CONSOLE64
 amplo_pe_console_fim:
 msg_pe_console db "FURYA64: WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QUADROS LIVRES OK",10,0
 align 16
+amplo_pe_arquivos: incbin ARQUIVO_PE_ARQUIVOS64
+amplo_pe_arquivos_fim:
+msg_pe_arquivos db "FURYA64: WIN64 VFS 8 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
+msg_pe_arq_falha db "FURYA64: WIN64 VFS FALHA STATUS CHAMADAS",10,0
+align 16
 amplo_win_shim:
     ; GetCurrentProcessId: DWORD em EAX; nenhuma trava ou DLL externa.
     mov eax,39
@@ -2434,6 +2485,60 @@ amplo_win_shim:
     mov r10,r9
     mov r8,rax
     mov eax,0x46590001
+    syscall
+    pop rsi
+    pop rdi
+    ret
+    times 128-($-amplo_win_shim) db 0xcc
+    ; CreateFileA: compacto sete argumentos em seis da syscall privada.
+    push rdi
+    push rsi
+    mov rdi,rcx
+    mov rsi,rdx
+    mov edx,r8d
+    mov r10,r9
+    mov eax,[rsp+56]
+    shl rax,32
+    mov r8d,[rsp+64]
+    or r8,rax
+    mov r9,[rsp+72]
+    mov eax,0x46590002
+    syscall
+    pop rsi
+    pop rdi
+    ret
+    times 192-($-amplo_win_shim) db 0xcc
+    ; ReadFile
+    mov rax,[rsp+40]
+    push rdi
+    push rsi
+    mov rdi,rcx
+    mov rsi,rdx
+    mov edx,r8d
+    mov r10,r9
+    mov r8,rax
+    mov eax,0x46590003
+    syscall
+    pop rsi
+    pop rdi
+    ret
+    times 256-($-amplo_win_shim) db 0xcc
+    ; CloseHandle
+    push rdi
+    mov rdi,rcx
+    mov eax,0x46590004
+    syscall
+    pop rdi
+    ret
+    times 320-($-amplo_win_shim) db 0xcc
+    ; SetFilePointerEx
+    push rdi
+    push rsi
+    mov rdi,rcx
+    mov rsi,rdx
+    mov rdx,r8
+    mov r10d,r9d
+    mov eax,0x46590005
     syscall
     pop rsi
     pop rdi

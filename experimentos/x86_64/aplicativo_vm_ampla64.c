@@ -280,6 +280,7 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     if(sys(1,1,0x100000,1)!=-14)erro=89;
     if(tid==55&&limites[0]==8192&&limites[1]==8192){
         int v=provar_vfs();if(v)erro=(u64)v;
+        if(sys(0x46590002,0,0,0)!=-38||sys(0x46590003,0,0,0)!=-38||sys(0x46590004,0,0,0)!=-38||sys(0x46590005,0,0,0)!=-38)erro=155;
 #ifdef BRFS_PROVA
         int b=provar_brfs();if(b)erro=(u64)b;
 #endif
