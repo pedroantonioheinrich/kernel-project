@@ -392,3 +392,19 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral checkpoint ce66445: 1625 confirmações OK, exit 0 às 09:44 BRT. Validação isolada combinada 86–91: 97 confirmações OK, exit 0.
 
 - Validação focada 86–91 no checkout principal: 97 confirmações OK, exit 0 às 09:45 BRT.
+
+## Etapas 92–101
+- 92: sugestões em módulos transitivos, buffers não salvos e marcador M; 31 OK exit0 (218).
+- 93: ler global tipado e para global mutável, host UBSan trap e 67 OK exit0 (219).
+- 94: append de 2000 bytes real, recortes seguros UTF-8, tamanho, mocks e efeito; host UBSan trap e 81 OK exit0 (220).
+- 95: teclado persistente e limpeza da clipboard por painel/BRSH, três boots; 21 OK no teste principal (221). Harness corrigido para barra ABNT.
+- 96: cabeçalho BRSH caminho/status real e terminal integrado, prova visual e regressões 53 OK exit0 (222–224). Harness QMP corrigido para grave_accent.
+- 97: vetores/matrizes globais P, ler, limites por eixo, módulos, GC e blood; host UBSan trap, 82 OK exit0 (225).
+- 98: registros globais, cópia de/local/global/retorno e parâmetro, aninhamento e limites; host UBSan trap, 81 OK exit0 (226).
+- 99: biblioteca textual PT-BR, divisão, aparar, prefixo/sufixo, repetição e validade UTF-8, host UBSan trap e 59 OK exit0 (227).
+- 100: menu Iniciar Ctrl+Esc/Super, pesquisa sem acentos, teclado/mouse, contagem real de apps; 51 OK exit0 (228–230).
+- 101: monitor real P/nativos com abas e métricas, 52 OK exit0, capturas verificadas e alinhamento de cabeçalho refinado (231–232).
+
+- Regressão integral checkpoint 5a5f97b: 1693 confirmações OK, exit 0 às 10:02 BRT. Validação isolada combinada 92–101: 142 confirmações OK, exit 0.
+
+- Validação focada 92–101 no checkout principal: 142 confirmações OK, exit 0 às 10:04 BRT.

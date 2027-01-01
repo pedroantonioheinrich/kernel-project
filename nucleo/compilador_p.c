@@ -191,9 +191,10 @@ static bool campo_ler_modo(compilador *c,const simbolo_p *s,simbolo_p *out,bool 
         }
         memset(out,0,sizeof *out);copiar_texto(out->nome,nome,sizeof out->nome);
         out->base=s->base+offset;out->comprimento=f->registro<0?1:c->registros[f->registro].celulas;out->registro=f->registro;out->refinamento=-1;out->origem_emprestimo=-1;
-        if(s->vetor){
-            if(offset){emitir(c,P_VALOR,(int32_t)offset);emitir(c,P_SOMAR,0);}
-            out->base=s->base;out->comprimento=s->comprimento;out->vetor=true;out->campo_indexado=true;
+        if(s->vetor||s->global){
+            if(s->vetor){if(offset){emitir(c,P_VALOR,(int32_t)offset);emitir(c,P_SOMAR,0);}}
+            else emitir(c,P_VALOR,(int32_t)offset);
+            out->base=s->base;out->comprimento=s->comprimento;out->vetor=true;out->campo_indexado=true;out->global=s->global;
         }
         out->tipo=f->tipo;out->logico=f->logico;out->constante=s->constante;return !c->erro;
     }
@@ -202,6 +203,7 @@ static bool campo_ler_modo(compilador *c,const simbolo_p *s,simbolo_p *out,bool 
 
 static bool campo_ler(compilador *c,const simbolo_p *s,simbolo_p *out){return campo_ler_modo(c,s,out,false);}
 static void registro_endereco(compilador *c,const simbolo_p *s){
+    if(s->global){if(!s->campo_indexado)emitir(c,P_VALOR,0);return;}
     emitir(c,P_VALOR,(int32_t)s->base);
     if(s->campo_indexado)emitir(c,P_SOMAR,0);
 }
@@ -214,9 +216,10 @@ static bool registro_valor(compilador *c,int tipo,unsigned proibir_base){
     if(!s||s->registro<0||s->movido||s->alias_leitura){erro(c,"Origem deve ser registro ou elemento do mesmo tipo");return false;}
     if(!campo_ler_modo(c,s,&origem,true))return false;
     if(origem.registro!=tipo){erro(c,"Cópia exige registros do mesmo tipo");return false;}
-    if(origem.base==proibir_base){erro(c,"Registro não pode inicializar a si mesmo");return false;}
+    if(!origem.global&&origem.base==proibir_base){erro(c,"Registro não pode inicializar a si mesmo");return false;}
     registro_endereco(c,&origem);
-    emitir(c,P_EMPILHAR_REGISTRO,(int32_t)c->registros[tipo].celulas);
+    if(origem.global)emitir(c,P_EMPILHAR_GLOBAL_REGISTRO,(int32_t)((origem.base<<8)|c->registros[tipo].celulas));
+    else emitir(c,P_EMPILHAR_REGISTRO,(int32_t)c->registros[tipo].celulas);
     return !c->erro;
 }
 static void registro_copiar(compilador *c,const simbolo_p *destino,bool inicializacao){
@@ -224,7 +227,8 @@ static void registro_copiar(compilador *c,const simbolo_p *destino,bool iniciali
     if(destino->vetor&&!destino->campo_indexado){erro(c,"Cópia de vetor inteiro não suportada");return;}
     registro_endereco(c,destino);
     if(!registro_valor(c,destino->registro,inicializacao?destino->base:UINT32_MAX))return;
-    emitir(c,P_GUARDAR_REGISTRO,(int32_t)c->registros[destino->registro].celulas);
+    if(destino->global)emitir(c,P_GUARDAR_GLOBAL_REGISTRO,(int32_t)((destino->base<<8)|c->registros[destino->registro].celulas));
+    else emitir(c,P_GUARDAR_REGISTRO,(int32_t)c->registros[destino->registro].celulas);
 }
 
 static int32_t matriz_arg(const simbolo_p *s){return (int32_t)((s->base<<16)|((s->comprimento/s->colunas)<<8)|s->colunas);}
@@ -263,6 +267,12 @@ static const nativa_p nativas[]={
     {"maiusculo",TEXTO,1,{TEXTO},P_TEXTO_MAIUSC},
     {"minusculo",TEXTO,1,{TEXTO},P_TEXTO_MINUSC},
     {"substituir_texto",TEXTO,3,{TEXTO,TEXTO,TEXTO},P_TEXTO_TROCAR},
+    {"aparar_texto",TEXTO,1,{TEXTO},P_TEXTO_APARAR},
+    {"comeca_com",INTEIRO,2,{TEXTO,TEXTO},P_TEXTO_COMECA},
+    {"termina_com",INTEIRO,2,{TEXTO,TEXTO},P_TEXTO_TERMINA},
+    {"repetir_texto",TEXTO,2,{TEXTO,INTEIRO},P_TEXTO_REPETIR},
+    {"contar_partes",INTEIRO,2,{TEXTO,TEXTO},P_TEXTO_PARTES},
+    {"parte_texto",TEXTO,3,{TEXTO,TEXTO,INTEIRO},P_TEXTO_PARTE},
     {"valor_absoluto",INTEIRO,1,{INTEIRO},P_ABSOLUTO},
     {"ambiente",TEXTO,1,{TEXTO},P_AMBIENTE},
     {"quantidade_argumentos",INTEIRO,0,{0},P_ARG_CONTAR},
@@ -274,6 +284,8 @@ static const nativa_p nativas[]={
     {"remover_arquivo",INTEIRO,1,{TEXTO},P_FS_REMOVER},
     {"renomear_arquivo",INTEIRO,2,{TEXTO,TEXTO},P_FS_RENOMEAR},
     {"anexar_arquivo",INTEIRO,2,{TEXTO,TEXTO},P_FS_ANEXAR},
+    {"tamanho_arquivo",INTEIRO,1,{TEXTO},P_FS_TAMANHO},
+    {"ler_trecho_arquivo",TEXTO,3,{TEXTO,INTEIRO,INTEIRO},P_FS_TRECHO},
     {"real_para_cadeia",TEXTO,1,{REAL},P_REAL_TEXTO},
     {"arredondar",INTEIRO,1,{REAL},P_REAL_ARREDONDAR},
     {"raiz",REAL,1,{REAL},P_REAL_RAIZ},
@@ -399,10 +411,10 @@ static tipo_p fator(compilador *c){
                 else if(s->referencia)erro(c,"PTR005: use desreferência; referência não é valor escalar");
                 else if(s->alias_leitura&&c->proibir_alias)erro(c,"OWN004: alias não pode escapar por atribuição, retorno ou chamada");
                 else if(s->registro>=0){
-                    simbolo_p f;if(campo_ler(c,s,&f)){t=f.tipo;emitir(c,f.campo_indexado?P_LER_VETOR:P_LER,f.campo_indexado?vetor_arg(&f):(int32_t)f.base);}
+                    simbolo_p f;if(campo_ler(c,s,&f)){t=f.tipo;if(f.global)emitir(c,P_LER_GLOBAL_INDICE,(int32_t)f.base);else emitir(c,f.campo_indexado?P_LER_VETOR:P_LER,f.campo_indexado?vetor_arg(&f):(int32_t)f.base);}
                 }else if(s->vetor){
                     indices(c,s);t=s->tipo;
-                    emitir(c,s->colunas?P_LER_MATRIZ:P_LER_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));
+                    if(s->global)emitir(c,P_LER_GLOBAL_INDICE,(int32_t)s->base);else emitir(c,s->colunas?P_LER_MATRIZ:P_LER_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));
                 }else{t=s->tipo;emitir(c,s->global?P_LER_GLOBAL:P_LER,(int32_t)s->base);}
             }
         }
@@ -608,7 +620,7 @@ static void atribuicao(compilador *c,simbolo_p *s){
     if(s->referencia){exigir(c,"=");if(!c->erro)ref_valor(c,s);return;}
     if(s->vetor){if(!s->campo_indexado)indices(c,s);exigir(c,"=");
         bool anterior=c->proibir_alias;c->proibir_alias=true;tipo_p recebido=expressao(c);c->proibir_alias=anterior;exigir_tipo(c,recebido,s->tipo);if(s->logico)emitir(c,P_BOOL,0);
-        emitir(c,s->colunas?P_GUARDAR_MATRIZ:P_GUARDAR_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));return;}
+        if(s->global)emitir(c,P_GUARDAR_GLOBAL_INDICE,(int32_t)s->base);else emitir(c,s->colunas?P_GUARDAR_MATRIZ:P_GUARDAR_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));return;}
     p_operacao op=P_VALOR;bool uni=false;
     if(simbolo(c,"++")){op=P_SOMAR;uni=true;}else if(simbolo(c,"--")){op=P_SUBTRAIR;uni=true;}
     else if(simbolo(c,"+="))op=P_SOMAR;else if(simbolo(c,"-="))op=P_SUBTRAIR;
@@ -635,24 +647,24 @@ static void para(compilador *c){
     exigir(c,"(");bool nova=palavra(c,"inteiro");char nome[24];
     if(!nome_ler(c,nome))return;
     simbolo_p *v=nova?declarar(c,nome,INTEIRO,1,false):procurar(c,nome);
-    if(!v||!mutavel_posse(c,v)||v->global||v->constante||v->vetor||v->logico||v->referencia||v->refinamento>=0||v->tipo!=INTEIRO){erro(c,"PARA exige variável inteira mutável");return;}
+    if(!v||!mutavel_posse(c,v)||v->constante||v->vetor||v->logico||v->referencia||v->refinamento>=0||v->tipo!=INTEIRO){erro(c,"PARA exige variável inteira mutável");return;}
     unsigned inicio,teste,corpo,incremento;
     if(palavra(c,"de")||palavra(c,"DE")){
-        exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);if(nova)debug_iniciar_var(c,v);
+        exigir_tipo(c,expressao(c),INTEIRO);emitir(c,v->global?P_GUARDAR_GLOBAL:P_GUARDAR,(int32_t)v->base);if(nova)debug_iniciar_var(c,v);
         if(!palavra(c,"ate")&&!palavra(c,"ATE")){erro(c,"Esperado ate");return;}
         if(c->celulas>=P_CELULAS){erro(c,"Limite de variáveis locais excedido");return;}
         unsigned limite=c->celulas++;
         exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)limite);exigir(c,")");
-        inicio=c->codigo->tamanho;emitir(c,P_LER,(int32_t)v->base);emitir(c,P_LER,(int32_t)limite);
+        inicio=c->codigo->tamanho;emitir(c,v->global?P_LER_GLOBAL:P_LER,(int32_t)v->base);emitir(c,P_LER,(int32_t)limite);
         emitir(c,P_MENOR_IGUAL,0);teste=emitir(c,P_SALTO_FALSO,0);corpo=emitir(c,P_SALTO,0);
-        incremento=c->codigo->tamanho;emitir(c,P_LER,(int32_t)v->base);emitir(c,P_LER,(int32_t)limite);
+        incremento=c->codigo->tamanho;emitir(c,v->global?P_LER_GLOBAL:P_LER,(int32_t)v->base);emitir(c,P_LER,(int32_t)limite);
         emitir(c,P_MAIOR_IGUAL,0);unsigned fim_inc=emitir(c,P_SALTO_VERDADE,0);
-        emitir(c,P_LER,(int32_t)v->base);emitir(c,P_VALOR,1);emitir(c,P_SOMAR,0);emitir(c,P_GUARDAR,(int32_t)v->base);emitir(c,P_SALTO,(int32_t)inicio);
+        emitir(c,v->global?P_LER_GLOBAL:P_LER,(int32_t)v->base);emitir(c,P_VALOR,1);emitir(c,P_SOMAR,0);emitir(c,v->global?P_GUARDAR_GLOBAL:P_GUARDAR,(int32_t)v->base);emitir(c,P_SALTO,(int32_t)inicio);
         corrigir(c,corpo,c->codigo->tamanho);c->lacos[c->total_lacos++]=(laco_p){incremento,primeiro};
         bloco(c);emitir(c,P_SALTO,(int32_t)incremento);unsigned fim=c->codigo->tamanho;
         corrigir(c,teste,fim);corrigir(c,fim_inc,fim);finalizar_laco(c,primeiro,fim);
     }else{
-        exigir(c,"=");exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);if(nova)debug_iniciar_var(c,v);exigir(c,";");
+        exigir(c,"=");exigir_tipo(c,expressao(c),INTEIRO);emitir(c,v->global?P_GUARDAR_GLOBAL:P_GUARDAR,(int32_t)v->base);if(nova)debug_iniciar_var(c,v);exigir(c,";");
         inicio=c->codigo->tamanho;exigir_tipo(c,expressao(c),INTEIRO);exigir(c,";");
         teste=emitir(c,P_SALTO_FALSO,0);corpo=emitir(c,P_SALTO,0);
         incremento=c->codigo->tamanho;char atual[24];
@@ -754,14 +766,22 @@ static void comando(compilador *c){
     }else if(palavra(c,"ler")){
         char nome[24];exigir(c,"(");if(!nome_ler(c,nome))return;
         simbolo_p *s=procurar(c,nome),campo;
-        if(!s||s->global||s->constante||s->referencia){erro(c,"ler exige variável mutável local escalar ou indexada, sem referência");return;}
+        if(!s||s->constante||s->referencia){erro(c,"ler exige variável mutável escalar ou indexada, sem referência");return;}
         if(!mutavel_posse(c,s))return;
         if(s->registro>=0){if(!campo_ler(c,s,&campo))return;s=&campo;}
         if(s->refinamento>=0){erro(c,"REF001: ler exige temporário sem refinamento");return;}
         if(s->vetor&&!s->campo_indexado)indices(c,s);
         exigir(c,")");exigir(c,";");
         unsigned tipo=s->tipo==TEXTO?1u:s->logico?2u:s->tipo==REAL?3u:0u;
-        if(s->colunas)emitir(c,P_LER_CONSOLE_MATRIZ,matriz_arg(s)|(int32_t)(tipo<<24));
+        if(s->global){
+            /* Entrada cooperativa continua usando a célula local da ABI P.
+             * Só publica a global após entrada válida; limpa a raiz temporária. */
+            if(c->celulas>=P_CELULAS){erro(c,"Limite de células para ler global");return;}
+            unsigned temp=c->celulas;
+            emitir(c,P_LER_CONSOLE,(int32_t)(temp|(tipo<<8)));
+            emitir(c,P_LER,(int32_t)temp);emitir(c,s->vetor?P_GUARDAR_GLOBAL_INDICE:P_GUARDAR_GLOBAL,(int32_t)s->base);
+            emitir(c,P_VALOR,0);emitir(c,P_GUARDAR,(int32_t)temp);
+        }else if(s->colunas)emitir(c,P_LER_CONSOLE_MATRIZ,matriz_arg(s)|(int32_t)(tipo<<24));
         else if(s->vetor)emitir(c,P_LER_CONSOLE_VETOR,vetor_arg(s)|(int32_t)(tipo<<16));
         else emitir(c,P_LER_CONSOLE,(int32_t)(s->base|(tipo<<8)));
     }else if(palavra(c,"retorne")||palavra(c,"retorno")){
@@ -904,12 +924,12 @@ static bool efeitos_ler(compilador *c,bool *explicito,unsigned *mascara){
 static unsigned efeito_instrucao(p_operacao op){
     switch(op){
     case P_EXIBIR:case P_EXIBIR_TEXTO:case P_EXIBIR_REAL:case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:return P_EFX_IO;
-    case P_FS_LER:case P_FS_ESCREVER:case P_FS_EXISTE:case P_FS_LISTAR:case P_FS_REMOVER:case P_FS_RENOMEAR:case P_FS_ANEXAR:return P_EFX_FS;
+    case P_FS_LER:case P_FS_ESCREVER:case P_FS_EXISTE:case P_FS_LISTAR:case P_FS_REMOVER:case P_FS_RENOMEAR:case P_FS_ANEXAR:case P_FS_TAMANHO:case P_FS_TRECHO:return P_EFX_FS;
     case P_AGORA:case P_DATA_HORA:return P_EFX_RELOGIO;
     case P_ESPERAR:return P_EFX_RELOGIO|P_EFX_HARDWARE;
     case P_ALEATORIO:return P_EFX_ALEATORIO;
     case P_HTTP_GET:case P_HTTP_TRECHO:return P_EFX_REDE;
-    case P_LER_GLOBAL:case P_GUARDAR_GLOBAL:return P_EFX_ESTADO;
+    case P_LER_GLOBAL:case P_GUARDAR_GLOBAL:case P_ZERAR_GLOBAL:case P_LER_GLOBAL_INDICE:case P_GUARDAR_GLOBAL_INDICE:case P_EMPILHAR_GLOBAL_REGISTRO:case P_GUARDAR_GLOBAL_REGISTRO:return P_EFX_ESTADO;
     case P_IPC_PUBLICAR:case P_IPC_LOCALIZAR:case P_IPC_ENVIAR:case P_IPC_ENVIAR_HEX:case P_IPC_RECEBER:case P_IPC_RECEBER_HEX:case P_IPC_STATUS:case P_IPC_ORIGEM:case P_IPC_FECHAR:return P_EFX_IPC;
     default:return 0;}
 }
@@ -1131,21 +1151,41 @@ static bool global_topo(compilador *c,bool primeira){
         for(unsigned i=0;i<c->total_globais;i++)if(c->global_unidade[i]==c->unidade&&c->global_inicio[i]==ini){c->p=c->global_fim[i];return true;}
         return false;
     }
-    bool constante=palavra(c,"constante"),logico=false;tipo_p tipo;
+    bool constante=palavra(c,"constante"),logico=false;tipo_p tipo;int reg=-1;
     if(palavra(c,"inteiro"))tipo=INTEIRO;
     else if(palavra(c,"real"))tipo=REAL;
     else if(palavra(c,"cadeia")||palavra(c,"texto"))tipo=TEXTO;
     else if(palavra(c,"logico")){tipo=INTEIRO;logico=true;}
-    else {c->p=ini;if(constante)erro(c,"GLO001: tipo global escalar esperado");return constante;}
-    int ref=refinamento_ler(c,tipo,logico);char nome[24];if(c->erro||!nome_ler(c,nome))return true;
+    else{
+        espaco(c);const char *a=c->p;unsigned n=0;while(letra(c->p[n])||digito(c->p[n]))n++;
+        char tipo_nome[24];
+        if(n&&n<sizeof tipo_nome){memcpy(tipo_nome,a,n);tipo_nome[n]=0;reg=procurar_registro(c,tipo_nome);}
+        if(reg<0){c->p=ini;if(constante)erro(c,"GLO001: tipo global esperado");return constante;}
+        c->p=a+n;tipo=VAZIO;
+        if(constante){erro(c,"GLO001: registro global constante não suportado");return true;}
+    }
+    int ref=reg>=0?-1:refinamento_ler(c,tipo,logico);char nome[24];if(c->erro||!nome_ler(c,nome))return true;
+    bool vetor=simbolo(c,"[");unsigned n=1,colunas=0;
+    if(vetor){
+        n=numero(c);exigir(c,"]");
+        if(simbolo(c,"[")){
+            colunas=numero(c);exigir(c,"]");
+            if(!n||!colunas||n>P_CELULAS||colunas>P_CELULAS/n){erro(c,"GLO001: matriz global excede 64 células");return true;}
+            n*=colunas;
+            if(simbolo(c,"[")){erro(c,"GLO001: matriz global de até duas dimensões");return true;}
+        }
+        if(!n||n>P_CELULAS||constante||ref>=0){erro(c,"GLO001: vetor global exige 1 a 64 células mutáveis sem refinamento");return true;}
+    }
+    if(reg>=0){unsigned passo=c->registros[reg].celulas;if(!passo||n>P_CELULAS/passo){erro(c,"GLO001: registro global excede 64 células");return true;}n*=passo;}
     if(c->total_globais>=P_GLOBAIS_MAX||reservada(nome)||nativa_procurar(nome)||procurar_registro(c,nome)>=0||procurar_funcao(c,nome)>=0||procurar_global(c,nome,c->total_globais)){
         erro(c,"GLO001: global repetida, reservada ou limite");return true;
     }
     unsigned i=c->total_globais++;simbolo_p *s=&c->globais[i];memset(s,0,sizeof *s);
-    copiar_texto(s->nome,nome,sizeof s->nome);s->tipo=tipo;s->global=true;s->base=i;s->comprimento=1;
-    s->registro=-1;s->refinamento=ref;s->origem_emprestimo=-1;s->constante=constante;s->logico=logico;
+    copiar_texto(s->nome,nome,sizeof s->nome);s->tipo=tipo;s->global=true;s->base=i;s->comprimento=n;s->colunas=colunas;s->vetor=vetor;
+    s->registro=reg;s->refinamento=ref;s->origem_emprestimo=-1;s->constante=constante;s->logico=logico;
     c->global_inicio[i]=ini;c->global_valor[i]=0;c->global_fonte[i]=c->inicio;c->global_unidade[i]=(uint8_t)c->unidade;
     if(simbolo(c,"=")){
+        if(vetor||reg>=0){erro(c,"GLO001: inicialize agregado global por campo ou índice");return true;}
         c->global_valor[i]=c->p;
         while(*c->p&&!c->erro){
             espaco(c);if(*c->p==';')break;if(!*c->p)break;
@@ -1163,11 +1203,15 @@ static void globais_inicializar(compilador *c){
         simbolo_p *s=&c->globais[i];c->globais_visiveis=i;c->p=c->global_valor[i]?c->global_valor[i]:c->global_inicio[i];
         c->inicio=c->global_fonte[i];c->unidade=c->global_unidade[i];
         unsigned inicio=c->codigo->tamanho;
-        if(c->global_valor[i]){exigir_tipo(c,expressao(c),s->tipo);exigir(c,";");if(c->p!=c->global_fim[i]&&!c->erro)erro(c,"GLO001: inicializador inválido");}
-        else emitir(c,P_VALOR,0);
-        guardar_refinamento(c,s,inicio);if(s->logico)emitir(c,P_BOOL,0);
-        emitir(c,P_GUARDAR_GLOBAL,(int32_t)i);
-        p_debug_var *d=&c->codigo->globais[i];copiar_texto(d->nome,s->nome,sizeof d->nome);d->base=(uint8_t)i;d->tipo=(uint8_t)s->tipo;d->n=1;d->movido=UINT16_MAX;d->flags=(s->logico?P_DEP_LOGICO:0)|(s->constante?P_DEP_CONST:0);
+        if(s->vetor||s->registro>=0)emitir(c,P_ZERAR_GLOBAL,(int32_t)i);
+        else{
+            if(c->global_valor[i]){exigir_tipo(c,expressao(c),s->tipo);exigir(c,";");if(c->p!=c->global_fim[i]&&!c->erro)erro(c,"GLO001: inicializador inválido");}
+            else emitir(c,P_VALOR,0);
+            guardar_refinamento(c,s,inicio);if(s->logico)emitir(c,P_BOOL,0);
+            emitir(c,P_GUARDAR_GLOBAL,(int32_t)i);
+        }
+        p_debug_var *d=&c->codigo->globais[i];copiar_texto(d->nome,s->nome,sizeof d->nome);d->base=(uint8_t)i;d->tipo=(uint8_t)s->tipo;d->n=(uint8_t)s->comprimento;d->movido=UINT16_MAX;d->flags=(s->logico?P_DEP_LOGICO:0)|(s->constante?P_DEP_CONST:0)|(s->vetor?P_DEP_VETOR:0)|(s->registro>=0?P_DEP_REGISTRO:0);
+        c->codigo->global_colunas[i]=(uint8_t)(s->registro>=0?0:s->colunas);
     }
     c->globais_visiveis=c->total_globais;c->em_global_init=false;if(!c->erro){c->p=retomar;c->inicio=fonte;c->unidade=unidade;}
 }

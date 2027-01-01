@@ -2404,7 +2404,7 @@ inicio() {
 }
 ~~~
 
-EXEMPLO textos2. tamanho_caracteres valida UTF-8 e conta pontos de código (não grafemas compostos); tamanho_texto continua contando bytes. trecho_texto(cadeia,inicio,quantidade) usa índice zero e preserva fronteiras UTF-8; intervalo inválido é erro. cadeia_para_inteiro e cadeia_para_real convertem texto com validação de sintaxe/faixa; falha é diagnóstico, não um resultado silencioso. contem_texto e substituir_texto fazem busca literal de bytes, sensível a caixa, sem regex; substituição troca ocorrências não sobrepostas e rejeita busca vazia. maiusculo/minusculo convertem letras ASCII e preservam outros bytes. Cada cadeia dinâmica continua limitada a 511 bytes; operações rejeitam trecho superior à capacidade e não cortam resultado. São extensões da VM nativa, sem alteração no frontend original hospedado. make testar-p-texto comprova Unicode, conversões, coleta e limites inclusive literais longos.
+EXEMPLO textos2. tamanho_caracteres valida UTF-8 e conta pontos de código (não grafemas compostos); tamanho_texto continua contando bytes. trecho_texto(cadeia,inicio,quantidade) usa índice zero e preserva fronteiras UTF-8; intervalo inválido é erro. cadeia_para_inteiro e cadeia_para_real convertem texto com validação de sintaxe/faixa; falha é diagnóstico, não um resultado silencioso. contem_texto e substituir_texto fazem busca literal de bytes, sensível a caixa, sem regex; substituição troca ocorrências não sobrepostas e rejeita busca vazia. maiusculo/minusculo convertem letras ASCII e acentos latino-1 comuns do português, preservando demais pontos de código válidos. Cada cadeia dinâmica continua limitada a 511 bytes; operações rejeitam trecho superior à capacidade e não cortam resultado. São extensões da VM nativa, sem alteração no frontend original hospedado. make testar-p-texto comprova Unicode, conversões, coleta e limites inclusive literais longos.
 
 
 ## 113 | Contratos refinados em funções P
@@ -2442,7 +2442,7 @@ Ctrl+= (ou Ctrl+mais) amplia o texto a 200%; Ctrl+- ou Ctrl+0 retorna aos 100%. 
 
 ## 118 | Configurações gráficas
 
-Clique Configurações no canto superior direito de qualquer aplicativo ou digite CONFIGURACOES no BRSH. O painel mostra prévias de Furya, Nebula e Âmbar; clique numa cor ou pressione 1/2/3. Tema real é aplicado e salvo no volume virtual quando persistente. Escolha teclado ABNT2 básico com 4 ou US com 5; teclado válido apenas na sessão (sem persistência). Esc, x ou clique fora fecham e retornam ao aplicativo anterior. Não modifica configurações do Nobara. make testar-configuracoes valida mouse, teclado, pixels, persistência e terminal intacto.
+Clique Configurações no canto superior direito de qualquer aplicativo ou digite CONFIGURACOES no BRSH. O painel mostra prévias de Furya, Nebula e Âmbar; clique numa cor ou pressione 1/2/3. Tema real é aplicado e salvo no volume virtual quando persistente. Escolha teclado ABNT2 básico com 4 ou US com 5; teclado salvo no volume virtual persistente se a preferência for válida e gravável (capítulo 144). Esc, x ou clique fora fecham e retornam ao aplicativo anterior. Não modifica configurações do Nobara. make testar-configuracoes valida mouse, teclado, pixels, persistência e terminal intacto.
 
 ## 119 | Símbolos do arquivo no Furya Code
 
@@ -2485,7 +2485,7 @@ inicio(){
 }
 ~~~
 
-EXEMPLO globais. Até 32 escalares globais (inteiro, real, lógico, cadeia) declarados em módulos e no fonte principal fora de funções e antes de inicio()/blood tests. Inicialização em ordem, literais/expressões e globais anteriores; sem chamadas de função no inicializador, sem referência a global posterior. Constantes/refinamentos exigem valor, e refinamentos são verificados também na atribuição. Funções e módulos podem acessar as globais; locais/parâmetros com mesmo nome as sombreiam. Cada PID recebe células próprias e cadeias participam do GC. Blood tests restauram as globais iniciais mesmo após falha, inclusive cadeias dinâmicas. Acesso global é efeito estado; funções explicitamente anotadas devem declará-lo (inclui propagação). DEP-VARS/DEP-VALOR mostram globais inicializadas não sombreadas. Não há globais agregadas, referência, mover/emprestar de global, ler direto ou para usando global como contador; use temporário local. make testar-p-globais.
+EXEMPLO globais. Até 32 nomes globais, inclusive escalares (inteiro, real, lógico, cadeia), declarados em módulos e no fonte principal fora de funções e antes de inicio()/blood tests. Inicialização em ordem, literais/expressões e globais anteriores; sem chamadas de função no inicializador, sem referência a global posterior. Constantes/refinamentos exigem valor, e refinamentos são verificados também na atribuição. Funções e módulos podem acessar as globais; locais/parâmetros com mesmo nome as sombreiam. Cada PID recebe células próprias e cadeias participam do GC. Blood tests restauram as globais iniciais mesmo após falha, inclusive cadeias dinâmicas. Acesso global é efeito estado; funções explicitamente anotadas devem declará-lo (inclui propagação). DEP-VARS/DEP-VALOR mostram globais inicializadas não sombreadas. Vetores, matrizes e registros globais são descritos nos capítulos 146–147; ler e para sobre globais mutáveis no capítulo 142. Não há referência global nem mover/emprestar de global. make testar-p-globais.
 
 ## 124 | CLI P no terminal
 
@@ -2550,8 +2550,49 @@ No Furya Web, Tab seleciona link e Ctrl+Enter resolve o endereço na página de 
 
 ## 139 | Globais em módulos P
 
-Além do fonte principal, módulos importados por usar podem declarar globais escalares. Dependências são ordenadas antes de seus importadores e deduplicadas; inicializadores leem só globais anteriores, não chamam funções. Limite total de 32 nomes por programa, sem namespaces ou globais agregadas; nomes repetidos são erro. Cada processo tem estado próprio, efeito estado e isolamento blood já existentes. Erros de inicialização identificam arquivo/linha do módulo correto. make testar-p-globais-modulos e testar-p-globais.
+Além do fonte principal, módulos importados por usar podem declarar globais escalares. Dependências são ordenadas antes de seus importadores e deduplicadas; inicializadores leem só globais anteriores, não chamam funções. Limite total de 32 nomes por programa, sem namespaces; globais agregadas nos capítulos 146–147; nomes repetidos são erro. Cada processo tem estado próprio, efeito estado e isolamento blood já existentes. Erros de inicialização identificam arquivo/linha do módulo correto. make testar-p-globais-modulos e testar-p-globais.
 
 ## 140 | Scrollback do BRSH
 
 Ctrl+PgUp mostra saída anterior, Ctrl+PgDn volta em direção à saída ao vivo. O terminal mantém até 256 linhas visuais em buffer circular em RAM, inclusive no terminal do editor. A barra superior da saída indica quantas linhas atrás; o prompt continua editável, Enter volta à saída ao vivo. Ao encher, as mais antigas são descartadas; LIMPAR zera o buffer e sai da revisão. Setas e PgUp sem Ctrl continuam acessando histórico de comandos. Não grava saída no disco. make testar-brsh-rolagem.
+
+
+## 141 | Sugestões de módulos no Furya Code
+
+Ctrl+Espaço no fim de um identificador P consulta primeiro tokens locais e símbolos declarados nas dependências reais de usar. A pesquisa percorre até 8 fontes/64 KiB, deduplica caminhos, considera buffers abertos não salvos e restringe a raiz BRFS tal como o compilador. Sugestões importadas exibem M; Enter ou Tab completam o nome (não executam). Não completa dentro de cadeias/comentários, não promete inferência de tipos ou sugestões completas de escopo. make testar-ide-modulo-auto.
+
+## 142 | Entrada e laços com globais P
+
+ler(global) aceita inteiro, real, lógico e cadeia mutáveis sem refinamento; a VM usa temporário local cooperativo e só grava a global após entrada válida, com ambos efeitos io e estado. Entrada cancelada encerra o processo sem publicar valor. para(contador de 1 ate 42) e para(contador=0;contador<42;contador++) usam global inteira mutável, não refinada. Constantes, referências e globais agregadas como contador continuam recusadas. ler de elemento/campo global é suportado após validação do índice. make testar-p-globais-entrada e testar-p-globais.
+
+## 143 | Arquivos P em blocos maiores
+
+anexar_arquivo(nome, cadeia) agora anexa até o limite lógico do volume BRFS (cada cadeia até 511 bytes), com validação prévia e proteção contra editor alterado; devolve tamanho total ou status negativo. tamanho_arquivo(nome) retorna bytes (-2 ausente, -22 inválido/binário). ler_trecho_arquivo(nome, deslocamento_em_bytes, maximo) retorna até 511 bytes, valida UTF-8 inteiro, deslocamento em início de ponto de código e evita cortar caracteres. Deslocamento no fim retorna cadeia vazia. Intervalo inválido ou tamanho incapaz de conter próximo caractere gera diagnóstico; use maximo >=4 para recortes UTF-8 genéricos. O próximo deslocamento é anterior + tamanho_texto(trecho). Dados somente da pasta privada do fonte principal, efeito fs. Em blood, provedor fs é usado como arquivo fictício, sem acesso ao volume. make testar-p-fs-blocos.
+
+## 144 | Preferência de teclado e prancheta privada
+
+TECLADO US / TECLADO ABNT2 ou teclas 4/5 do painel Configurações aplicam o layout virtual. A preferência pode ser persistida em /furya-teclado.txt (us ou abnt2); configuração inválida ou documento alterado é preservado e a mudança vale só na sessão. Boot lê somente dados válidos. PRANCHETA mostra número de bytes do clipboard sem expor texto; PRANCHETA --LIMPAR ou tecla 6 em Configurações limpa integralmente a área de transferência virtual. Não altera as preferências nem clipboard do Nobara. make testar-config-privacidade.
+
+## 145 | Cabeçalho inteligente do BRSH
+
+O terminal mostra diretório atual BRFS e código de saída real do último comando (0 em verde, erro em vermelho); estados SCRIPT, ENTRADA e AGUARDANDO indicam trabalho cooperativo real. Em painel integrado estreito/baixo, a faixa pode ser omitida para preservar o espaço de texto. Prompt e saída serial continuam compatíveis. make testar-brsh-status.
+
+## 146 | Vetores e matrizes globais P
+
+inteiro v[3]; cadeia nomes[2][2]; real taxa[2]; logico ativo[2]; são declarações globais válidas no módulo ou fonte principal. Zero inicial por célula (cadeia vazia), até 64 células por agregado e até 32 nomes globais no programa. Leitura/escrita por índice, limites por eixo, ler(elemento), funções com efeito estado, cadeias coletadas sem perder valores vivos; blood isola snapshot integral. Sem constante vetorial/refinamento do agregado nem inicialização/copiar o vetor inteiro; atribua por índices. DEP-VARS mostra agregados e número de células. make testar-p-globais-vetores.
+
+## 147 | Registros globais e funções por valor
+
+Declare registro Pessoa { cadeia nome; inteiro idade; } Pessoa p; Pessoa equipe[2][2]; fora das funções. Campos começam zerados, inclusive registros aninhados. Acesso por campo e índice, cópia por valor entre globais/locais ou subregistros, argumentos e retorno de funções por valor nominal; ler de campo escalar. Cada agregado ocupa até 64 células, efeito estado, GC e snapshot blood. Limites conservadores: sem constante/ponteiro global, sem inicialização agregada com = na declaração, sem cópia de vetor inteiro, atribuição indexada simples. make testar-p-registros-globais.
+
+## 148 | Biblioteca textual brasileira P
+
+aparar_texto(s) remove espaços, tabs e quebras ASCII apenas nas extremidades. comeca_com(s,prefixo) / termina_com(s,sufixo) comparam literalmente, vazio é verdadeiro. repetir_texto(s,n) limita resultado a 511 bytes, n inteiro não negativo. contar_partes(s,sep), parte_texto(s,sep,indice_zero) separam por literal não vazio, preservam partes vazias e delimitadores finais, erro para índice inexistente. maiusculo/minusculo validam UTF-8 e convertem ASCII/latino-1 dos acentos mais usados no português (ação, café, órgão); não é case folding Unicode completo. São funções puras. make testar-p-texto-br e testar-p-texto.
+
+## 149 | Menu Iniciar pesquisável
+
+Clique Iniciar ou Ctrl+Esc/Super no teclado virtual. Digite nome ou descrição do aplicativo, busca ignora maiúsculas e acentos latino-1; setas/Home/End escolhem, Enter abre, Esc cancela. Busca vazia lista os aplicativos reais, nenhuma seleção é enviada ao BRSH. F1–F11 continuam atalhos de aplicativos. Dashboard mostra total real de programas P e processos nativos ativos. make testar-menu-pesquisa.
+
+## 150 | Monitor de programas P e nativos
+
+F4 abre Monitor; 1 Nativos ou 2 Linguagem P, Tab alterna, setas/PgUp/PgDn revisam tabelas sem passar do rodapé. Nativos: PID, estado, programa, fatias, chamadas, IPC e pai conforme espaço. P: PID, estado/pausa, fonte, passos reais e retorno quando finalizado. Cartões mostram heap e quadros físicos ocupados, tempo e apps ativos; não simulam porcentagem de CPU. PARAR <pid> (P) e ENCERRAR <pid> (nativo) no terminal. make testar-monitor-vm.

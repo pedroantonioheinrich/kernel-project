@@ -496,3 +496,5 @@ P: globais escalares privadas e efeito estado, CLI P, data_hora() RTC real com m
 Furya OS: IPC P↔nativos real (texto/hex); Ctrl+Shift+G para definições P entre módulos; navegador offline brfs:/, código/tabelas/Unicode e JSON HTTP. P dispõe parser JSON puro e dados privados listar/anexar/renomear/remover. Capítulos 129–134.
 
 Experiência integrada: clipboard de texto em RAM, Ctrl+/ no editor P, perfil de atalhos BRSH, histórico limpo com HISTORICO --LIMPAR, links em nova aba e cópia de página Web, globais em módulos P e scrollback Ctrl+PgUp/PgDn. Capítulos 135–140.
+
+P: sugestões de módulos no Furya Code, ler/para global, arquivos privados em blocos, globais vetores/matrizes/registros por valor e biblioteca textual PT-BR. Furya OS: teclado persistente, prancheta limpa, cabeçalho BRSH, menu pesquisável Ctrl+Esc e monitor real P/nativos. Capítulos 141–150.

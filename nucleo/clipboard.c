@@ -8,3 +8,5 @@ bool clipboard_gravar(const char *texto,unsigned n){
     dados[n]=0;quantidade=n;return true;
 }
 const char *clipboard_ler(unsigned *n){if(n)*n=quantidade;return dados;}
+
+void clipboard_limpar(void){memset(dados,0,sizeof dados);quantidade=0;}

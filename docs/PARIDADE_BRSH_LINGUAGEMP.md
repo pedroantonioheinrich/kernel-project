@@ -138,7 +138,7 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 
 **Histórico:** Ctrl+R busca histórico BRSH, recupera para edição sem executar; Furya Web Ctrl+H navega/limpa a lista independente por aba, apenas em sessão.
 
-**Cadeias VM:** conversões inteira/real, comprimento e trecho UTF-8 por ponto de código, busca/substituição literal e caixa ASCII, limites e GC. Extensões nativas.
+**Cadeias VM:** conversões inteira/real, comprimento e trecho UTF-8 por ponto de código, busca/substituição literal e caixa ASCII/latino-1 PT-BR, divisão literal, prefixos, sufixos, repetição, limites e GC. Extensões nativas.
 
 **Contratos VM:** inteiro/real refinado em parâmetro e retorno, guarda antes da chamada e retorno, parâmetro mantém refinamento, falha se não retornar.
 
@@ -154,7 +154,7 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 
 **Aliases pessoais:** APELIDO/REMOVER-APELIDO, até 16 atalhos de sessão para comandos catalogados, sem cadeia ou expansão de código.
 
-**Globais escalares VM:** até 32 no total de módulos e fonte principal, privadas por PID, inicialização em ordem, efeito estado, isolamento de blood tests e GC. Sem globais agregadas ou referências globais.
+**Globais escalares VM:** até 32 no total de módulos e fonte principal, privadas por PID, inicialização em ordem, efeito estado, isolamento de blood tests e GC. Vetores/matrizes e registros globais por valor até 64 células, sem referências globais.
 
 **CLI P e data:** P --VERIFICAR/--DEPURAR e execução de fonte nativa; RTC real em DATA, barra superior e data_hora() com mock determinístico.
 
@@ -163,3 +163,5 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 **IPC VM:** comunicação real P↔P e P↔nativos, caixas separadas, texto/hex, sem efeitos reais em blood. **Editor:** definição de função/tipo em módulos BRFS, respeita ambiguidade e abas. **Web offline:** brfs:/ com links, leitura estruturada, entidades e JSON MIME. **P:** parser JSON puro e utilitários de arquivos privados (listar/anexar/renomear/remover).
 
 **Integração da experiência:** clipboard textual compartilhado, Ctrl+/ no editor P, perfis explícitos de aliases e limpeza do histórico BRSH, Ctrl+Enter em links/Ctrl+Shift+C na página Web, scrollback real de 256 linhas. Globais de módulos têm inicialização por dependência e diagnóstico da unidade correta.
+
+**Aprofundamento:** sugestões de módulos, ler/para global, dados privados P em blocos UTF-8, vetores/matrizes/registros globais e funções por valor. Preferências de teclado persistentes, limpar prancheta, cabeçalho BRSH, menu pesquisável e monitor real P/nativos.

@@ -105,15 +105,38 @@ int32_t p_fs_renomear(const char *fonte,const char *origem,const char *destino){
     if(!arquivos_mover(a,b))return -5;
     editor_atualizar_mudanca(a,b);return 0;
 }
+/* Buffer de trabalho do núcleo, usado somente durante a operação síncrona
+ * e limitado ao tamanho real do volume (nenhuma cópia parcial em disco). */
+static char anexar_buf[ARQ_BYTES];
 int32_t p_fs_anexar(const char *fonte,const char *nome,const char *dados,unsigned n){
-    char pasta[CAMINHO_MAX],arquivo[CAMINHO_MAX],buf[P_CADEIA_BYTES];
-    if(!dados||n>=sizeof buf||comprimento(dados)!=n||!montar(fonte,nome,pasta,arquivo))return -22;
-    const entrada_arquivo *e=arquivos_obter(arquivo);unsigned anterior=0;
+    char pasta[CAMINHO_MAX],arquivo[CAMINHO_MAX];
+    if(!dados||n>=P_CADEIA_BYTES||comprimento(dados)!=n||!montar(fonte,nome,pasta,arquivo))return -22;
+    const entrada_arquivo *e=arquivos_obter(arquivo);unsigned anterior=0,limite=arquivos_limite_bytes();
+    if(limite>=sizeof anexar_buf)limite=sizeof anexar_buf-1;
     if(e){
-        if(e->tipo!=1||e->tamanho>=sizeof buf||comprimento(e->dados)!=e->tamanho)return -28;
-        anterior=e->tamanho;memcpy(buf,e->dados,anterior);
+        if(e->tipo!=1||e->tamanho>limite||comprimento(e->dados)!=e->tamanho)return -28;
+        anterior=e->tamanho;
     }
-    if(n>=sizeof buf-anterior)return -28;
-    memcpy(buf+anterior,dados,n);buf[anterior+n]=0;
-    return p_fs_escrever(fonte,nome,buf,anterior+n);
+    if(n>limite-anterior)return -28;
+    if(!editor_pode_mover(0,arquivo))return -16;
+    if(e&&anterior)memcpy(anexar_buf,e->dados,anterior);
+    if(n)memcpy(anexar_buf+anterior,dados,n);
+    anexar_buf[anterior+n]=0;
+    if(!criar_pastas(pasta)||!arquivos_gravar(arquivo,anexar_buf,anterior+n))return -5;
+    editor_atualizar_mudanca(0,arquivo);return (int32_t)(anterior+n);
+}
+int32_t p_fs_tamanho(const char *fonte,const char *nome){
+    char pasta[CAMINHO_MAX],arquivo[CAMINHO_MAX];
+    if(!montar(fonte,nome,pasta,arquivo))return -22;
+    const entrada_arquivo *e=arquivos_obter(arquivo);
+    if(!e||e->tipo!=1)return -2;
+    if(comprimento(e->dados)!=e->tamanho)return -22;
+    return (int32_t)e->tamanho;
+}
+int32_t p_fs_ler_trecho(const char *fonte,const char *nome,unsigned off,unsigned max,char *saida,unsigned cap){
+    char pasta[CAMINHO_MAX],arquivo[CAMINHO_MAX];
+    if(!montar(fonte,nome,pasta,arquivo))return -22;
+    const entrada_arquivo *e=arquivos_obter(arquivo);
+    if(!e||e->tipo!=1)return -2;
+    return p_fs_texto_trecho(e->dados,e->tamanho,off,max,saida,cap);
 }

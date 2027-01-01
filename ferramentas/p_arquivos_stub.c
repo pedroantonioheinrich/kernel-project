@@ -8,3 +8,6 @@ int32_t p_fs_listar(const char *fonte,char *saida,unsigned cap){(void)fonte;if(s
 int32_t p_fs_remover(const char *fonte,const char *nome){(void)fonte;(void)nome;return -2;}
 int32_t p_fs_renomear(const char *fonte,const char *origem,const char *destino){(void)fonte;(void)origem;(void)destino;return -2;}
 int32_t p_fs_anexar(const char *fonte,const char *nome,const char *dados,unsigned n){(void)fonte;(void)nome;(void)dados;(void)n;return -5;}
+
+int32_t p_fs_tamanho(const char *fonte,const char *nome){(void)fonte;(void)nome;return -2;}
+int32_t p_fs_ler_trecho(const char *fonte,const char *nome,unsigned off,unsigned max,char *saida,unsigned cap){(void)fonte;(void)nome;(void)off;(void)max;(void)saida;(void)cap;return -2;}

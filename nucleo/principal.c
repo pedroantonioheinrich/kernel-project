@@ -38,7 +38,7 @@ void nucleo_principal(uint32_t magia,uint32_t endereco){
     serial_linha(mouse_ativo()?"MOUSE: PS/2 ativo":"MOUSE: indisponível; use teclado");introducao_etapa(3,"Processador e dispositivos de entrada prontos.");
     tarefas_iniciar();
     if(!tarefa_criar("Coleta do monitor",tarefa_monitor)||!tarefa_criar("Serviço de tempo",tarefa_auxiliar)){serial_linha("ERRO: tarefas");for(;;)__asm__ volatile("cli;hlt");}
-    arquivos_iniciar();tema_carregar();aplicativos_iniciar();area_iniciar();brsh_iniciar();drivers_iniciar();rede_iniciar();
+    arquivos_iniciar();tema_carregar();teclado_carregar();aplicativos_iniciar();area_iniciar();brsh_iniciar();drivers_iniciar();rede_iniciar();
     introducao_etapa(4,"Volumes, desktop e serviços inicializados.");
     interrupcoes_ativar();uint16_t primeira=introducao_final();serial_linha("SISTEMA: pronto");
     if(primeira&&primeira!=10&&primeira!=TECLA_ESC)area_tecla(primeira);

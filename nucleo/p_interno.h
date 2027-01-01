@@ -29,7 +29,7 @@ typedef enum {
     P_IGUAL,P_DIFERENTE,P_MENOR,P_MAIOR,P_MENOR_IGUAL,P_MAIOR_IGUAL,P_TEXTO_IGUAL,P_TEXTO_DIFERENTE,
     P_SALTO,P_SALTO_FALSO,P_SALTO_VERDADE,P_CHAMAR,P_DESCARTAR,
     P_EXIBIR,P_EXIBIR_TEXTO,P_RETORNAR,
-    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE, P_REAL_CONVERTER, P_REAL_TEXTO, P_EXIBIR_REAL, P_REAL_RAIZ, P_REAL_POTENCIA, P_REAL_ARREDONDAR, P_AGORA, P_ESPERAR, P_ALEATORIO, P_HTTP_GET, P_HTTP_TRECHO, P_GUARDA_REFINAMENTO, P_TESTE_INICIO, P_TESTE_FIM, P_TESTE_RESUMO, P_PROVER, P_AFIRMAR, P_MODELO_RELATORIO,P_ARG_CONTAR,P_ARG_OBTER,P_INDICE_LIMITE,P_COPIAR_REGISTRO,P_EMPILHAR_REGISTRO,P_GUARDAR_REGISTRO,P_RETORNAR_REGISTRO,P_FALHA_RETORNO,P_TEXTO_INT,P_TEXTO_REAL,P_TEXTO_CONTEM,P_TEXTO_CARACTERES,P_TEXTO_TRECHO,P_TEXTO_MAIUSC,P_TEXTO_MINUSC,P_TEXTO_TROCAR,P_FALHA_RETORNO_REFINADO,P_LER_REF,P_GUARDAR_REF,P_LER_GLOBAL,P_GUARDAR_GLOBAL,P_DATA_HORA,P_IPC_PUBLICAR,P_IPC_LOCALIZAR,P_IPC_ENVIAR,P_IPC_ENVIAR_HEX,P_IPC_RECEBER,P_IPC_RECEBER_HEX,P_IPC_STATUS,P_IPC_ORIGEM,P_IPC_FECHAR,P_JSON_VALIDAR,P_JSON_CONTAR,P_JSON_EXISTE,P_JSON_OBTER,P_JSON_INDICE,P_FS_LISTAR,P_FS_REMOVER,P_FS_RENOMEAR,P_FS_ANEXAR
+    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE, P_REAL_CONVERTER, P_REAL_TEXTO, P_EXIBIR_REAL, P_REAL_RAIZ, P_REAL_POTENCIA, P_REAL_ARREDONDAR, P_AGORA, P_ESPERAR, P_ALEATORIO, P_HTTP_GET, P_HTTP_TRECHO, P_GUARDA_REFINAMENTO, P_TESTE_INICIO, P_TESTE_FIM, P_TESTE_RESUMO, P_PROVER, P_AFIRMAR, P_MODELO_RELATORIO,P_ARG_CONTAR,P_ARG_OBTER,P_INDICE_LIMITE,P_COPIAR_REGISTRO,P_EMPILHAR_REGISTRO,P_GUARDAR_REGISTRO,P_RETORNAR_REGISTRO,P_FALHA_RETORNO,P_TEXTO_INT,P_TEXTO_REAL,P_TEXTO_CONTEM,P_TEXTO_CARACTERES,P_TEXTO_TRECHO,P_TEXTO_MAIUSC,P_TEXTO_MINUSC,P_TEXTO_TROCAR,P_FALHA_RETORNO_REFINADO,P_LER_REF,P_GUARDAR_REF,P_LER_GLOBAL,P_GUARDAR_GLOBAL,P_DATA_HORA,P_IPC_PUBLICAR,P_IPC_LOCALIZAR,P_IPC_ENVIAR,P_IPC_ENVIAR_HEX,P_IPC_RECEBER,P_IPC_RECEBER_HEX,P_IPC_STATUS,P_IPC_ORIGEM,P_IPC_FECHAR,P_JSON_VALIDAR,P_JSON_CONTAR,P_JSON_EXISTE,P_JSON_OBTER,P_JSON_INDICE,P_FS_LISTAR,P_FS_REMOVER,P_FS_RENOMEAR,P_FS_ANEXAR,P_FS_TAMANHO,P_FS_TRECHO,P_ZERAR_GLOBAL,P_LER_GLOBAL_INDICE,P_GUARDAR_GLOBAL_INDICE,P_EMPILHAR_GLOBAL_REGISTRO,P_GUARDAR_GLOBAL_REGISTRO,P_TEXTO_APARAR,P_TEXTO_COMECA,P_TEXTO_TERMINA,P_TEXTO_REPETIR,P_TEXTO_PARTES,P_TEXTO_PARTE
 } p_operacao;
 #define P_REAL_ESQ 1
 #define P_REAL_DIR 2
@@ -53,7 +53,7 @@ typedef struct {
     struct {char nome[24];unsigned fim;} testes[P_TESTES_MAX];unsigned total_testes;
     struct {char nome[24];uint8_t alcancaveis,total;} modelos[P_MODELOS_MAX];unsigned total_modelos;
     p_debug_var debug_vars[P_DEBUG_VARS_MAX];unsigned total_debug_vars;bool debug_incompleto;
-    p_debug_var globais[P_GLOBAIS_MAX];unsigned total_globais;
+    p_debug_var globais[P_GLOBAIS_MAX];uint8_t global_colunas[P_GLOBAIS_MAX];unsigned total_globais;
 } p_codigo;
 typedef struct {int32_t locais[P_CELULAS];unsigned retorno,base;} p_quadro;
 typedef struct {
@@ -63,6 +63,7 @@ typedef struct {
     struct {bool usada;char texto[P_CADEIA_BYTES];} cadeias[P_CADEIAS];
     unsigned coletas;
     int32_t globais[P_GLOBAIS_MAX],globais_teste[P_GLOBAIS_MAX];uint32_t globais_definidas;
+    int32_t globais_ag[P_GLOBAIS_MAX][P_CELULAS],globais_ag_teste[P_GLOBAIS_MAX][P_CELULAS];
     unsigned ipc_slot;bool ipc_valido;int32_t ipc_status;uint32_t ipc_origem;
     struct {uint16_t linha;uint8_t unidade;} pontos[P_PONTOS_MAX];
     uint16_t dep_ignorar_linha;uint8_t dep_ignorar_unidade;
@@ -83,6 +84,9 @@ int32_t p_fs_listar(const char *fonte,char *saida,unsigned cap);
 int32_t p_fs_remover(const char *fonte,const char *nome);
 int32_t p_fs_renomear(const char *fonte,const char *origem,const char *destino);
 int32_t p_fs_anexar(const char *fonte,const char *nome,const char *dados,unsigned n);
+int32_t p_fs_tamanho(const char *fonte,const char *nome);
+int32_t p_fs_ler_trecho(const char *fonte,const char *nome,unsigned off,unsigned max,char *saida,unsigned cap);
+int32_t p_fs_texto_trecho(const char *dados,unsigned n,unsigned off,unsigned max,char *saida,unsigned cap);
 uint32_t p_tempo_pulsos(void);
 bool p_data_hora(char saida[20]);
 /* O único transporte TCP é compartilhado; a posse é vinculada ao PID P.

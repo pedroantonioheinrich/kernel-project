@@ -488,7 +488,9 @@ static void executar_legado(char *comando,shell_palavras *palavras){
     }
     else if(iguais_sem_caixa(nome,"HISTORICO")){for(unsigned i=0;i<num_historico;i++){brsh_numero(i+1);brsh_escrever("  ");brsh_linha(historico[i]);}}
     else if(iguais_sem_caixa(nome,"TECLADO")){
-        if(iguais_sem_caixa(arg,"ABNT2"))teclado_layout(true);else if(iguais_sem_caixa(arg,"US"))teclado_layout(false);else if(*arg){brsh_linha("Uso: TECLADO US ou TECLADO ABNT2");return;}
+        int salvo=0;
+        if(iguais_sem_caixa(arg,"ABNT2"))salvo=teclado_configurar(true);else if(iguais_sem_caixa(arg,"US"))salvo=teclado_configurar(false);else if(*arg){brsh_linha("Uso: TECLADO US ou TECLADO ABNT2");return;}
+        if(salvo)brsh_linha(salvo==2?"Preferência do teclado salva.":"Teclado aplicado apenas nesta sessão.");
         brsh_linha(teclado_abnt()?"Teclado ABNT2 básico.":"Teclado US.");
     }
     else if(iguais_sem_caixa(nome,"EDITOR")){
@@ -621,7 +623,7 @@ static const ajuda_pt lista_pt[]={
     {"COPIAR-PARA","COPIAR-PARA origem destino - detecta arquivo ou pasta"},
     {"MOVER-PARA","MOVER-PARA origem destino - detecta arquivo ou pasta"},
     {"ORDENAR","ORDENAR - ordena linhas do fluxo"},
-    {"HISTORICO","HISTORICO [--LIMPAR] - últimos 500 comandos"},{"SAIR","SAIR [0..255] - oculta terminal"}
+    {"PRANCHETA","PRANCHETA [--LIMPAR] - área de transferência virtual"},{"HISTORICO","HISTORICO [--LIMPAR] - últimos 500 comandos"},{"SAIR","SAIR [0..255] - oculta terminal"}
 };
 /* Apelidos do BRSH original com operações realmente disponíveis no Furya.
  * Não simulam programas Linux externos nem traduzem opções não suportadas. */
@@ -892,7 +894,7 @@ static void script_terminar(unsigned codigo){
     brsh_escrever("BRSH: script finalizado, status ");brsh_numero(codigo);brsh_linha(".");
     memset(&script,0,sizeof script);area_sujar();
 }
-static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APELIDO", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONFIGURACOES", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DATA", "DEP-CONTINUAR", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEP-PONTO", "DEP-PONTOS", "DEP-REMOVER-PONTO", "DEP-VALOR", "DEP-VARS", "DEPURAR", "DHCP", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-APELIDO", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
+static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APELIDO", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONFIGURACOES", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DATA", "DEP-CONTINUAR", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEP-PONTO", "DEP-PONTOS", "DEP-REMOVER-PONTO", "DEP-VALOR", "DEP-VARS", "DEPURAR", "DHCP", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRANCHETA", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-APELIDO", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
 static bool comando_interno(const char *nome){
     nome=apelido_alvo(nome);
     for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++)if(iguais_sem_caixa(nome,nomes_internos[i]))return true;
@@ -1006,6 +1008,11 @@ static int executar_pt(shell_palavras *p){
     const char *cmd=apelido_alvo(v[0]);
     if(pt_nome(cmd,"P",0))return pt_p_cli(v,n);
     if(pt_nome(cmd,"APELIDO","REMOVER-APELIDO"))return pt_apelido(cmd,v,n);
+    if(iguais_sem_caixa(cmd,"PRANCHETA")){
+        if(n==1){unsigned bytes;clipboard_ler(&bytes);brsh_escrever("Área de transferência: ");brsh_numero(bytes);brsh_linha(" bytes na sessão.");return 0;}
+        if(n==2&&iguais_sem_caixa(v[1],"--LIMPAR")){clipboard_limpar();brsh_linha("Área de transferência limpa.");return 0;}
+        return pt_erro("Uso: PRANCHETA [--LIMPAR]",2);
+    }
     if(iguais_sem_caixa(cmd,"HISTORICO")&&n>1){
         if(n!=2||!iguais_sem_caixa(v[1],"--LIMPAR"))return pt_erro("Uso: HISTORICO [--LIMPAR]",2);
         memset(historico,0,sizeof historico);num_historico=0;pos_historico=-1;
@@ -1540,8 +1547,25 @@ void brsh_desenhar(int x,int y,int l,int a,bool ativo){
     const uint32_t fundo=TEMA_FUNDO,texto=TEMA_TEXTO,verde=TEMA_ACENTO,suave=TEMA_SUAVE;
     retangulo(x,y,l,a,fundo);int col=l/LARGURA_FONTE-2,rows=a/ALTURA_FONTE-2;if(col<10||rows<2)return;
     if(busca_historico&&rows>2)rows--;
-    pagina_saida=(unsigned)rows;
     int yy=y+8;
+    if(rows>=4&&col>=28){
+        /* Estado real do terminal, sem alterar prompt ou saída serial. */
+        retangulo(x,yy-4,l,ALTURA_FONTE+6,TEMA_SUPERFICIE2);
+        texto_grafico(x+8,yy,"BRSH",verde);
+        texto_limitado(x+56,yy,pasta_atual,texto,col-22);
+        char estado[24],num[12];
+        if(espera_pid)copiar_texto(estado,"AGUARDANDO",sizeof estado);
+        else if(script.ativo)copiar_texto(estado,"SCRIPT",sizeof estado);
+        else if(leitura_pendente)copiar_texto(estado,"ENTRADA",sizeof estado);
+        else{
+            copiar_texto(estado,"status ",sizeof estado);numero_texto(status_shell,num);
+            copiar_texto(estado+7,num,sizeof estado-7);
+        }
+        int ex=x+l-8-(int)comprimento(estado)*LARGURA_FONTE;
+        texto_grafico(ex,yy,estado,(espera_pid||script.ativo||leitura_pendente||!status_shell)?verde:TEMA_ERRO);
+        yy+=ALTURA_FONTE+4;rows--;
+    }
+    pagina_saida=(unsigned)rows;
     if(rolagem_saida&&rows>1){
         rows--;unsigned max=linha>(unsigned)rows-1?linha-((unsigned)rows-1):0;
         if(rolagem_saida>max)rolagem_saida=max;

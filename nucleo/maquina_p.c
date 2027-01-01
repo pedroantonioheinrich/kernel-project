@@ -71,8 +71,16 @@ static void coletar_cadeias(p_processo *p){
         if(p->provedores&P_EFX_REDE)marcar_cadeia(p,marcas,p->prov_rede);
     }
     for(unsigned i=0;i<p->codigo.total_globais&&i<P_GLOBAIS_MAX;i++){
-        if(p->globais_definidas&(1u<<i))marcar_cadeia(p,marcas,p->globais[i]);
-        if(p->em_teste)marcar_cadeia(p,marcas,p->globais_teste[i]);
+        if(p->codigo.globais[i].flags&(P_DEP_VETOR|P_DEP_REGISTRO)){
+            unsigned n=p->codigo.globais[i].n;if(n>P_CELULAS)n=P_CELULAS;
+            for(unsigned j=0;j<n;j++){
+                if(p->globais_definidas&(1u<<i))marcar_cadeia(p,marcas,p->globais_ag[i][j]);
+                if(p->em_teste)marcar_cadeia(p,marcas,p->globais_ag_teste[i][j]);
+            }
+        }else{
+            if(p->globais_definidas&(1u<<i))marcar_cadeia(p,marcas,p->globais[i]);
+            if(p->em_teste)marcar_cadeia(p,marcas,p->globais_teste[i]);
+        }
     }
     for(unsigned i=0;i<p->sp;i++)marcar_cadeia(p,marcas,p->pilha[i]);
     for(unsigned q=0;q<=p->profundidade;q++)for(unsigned i=0;i<P_CELULAS;i++)marcar_cadeia(p,marcas,p->quadros[q].locais[i]);
@@ -185,14 +193,14 @@ static void teste_resetar(p_processo *p){
 }
 static void teste_iniciar(p_processo *p,unsigned i){
     if(i>=p->codigo.total_testes||p->em_teste){falha(p,"Blood test inválido");return;}
-    memcpy(p->globais_teste,p->globais,sizeof p->globais);teste_resetar(p);p->em_teste=true;p->teste_atual=i;p->teste_falhas=0;
+    memcpy(p->globais_teste,p->globais,sizeof p->globais);memcpy(p->globais_ag_teste,p->globais_ag,sizeof p->globais_ag);teste_resetar(p);p->em_teste=true;p->teste_atual=i;p->teste_falhas=0;
 }
 static void teste_finalizar(p_processo *p,unsigned i){
     if(!p->em_teste||i!=p->teste_atual||i>=p->codigo.total_testes){falha(p,"Blood test inválido");return;}
     brsh_linha("");p_prefixo(p);brsh_escrever(p->teste_falhas?"BLOOD TEST [FALHOU]: ":"BLOOD TEST [PASSOU]: ");
     brsh_linha(p->codigo.testes[i].nome);
     if(p->teste_falhas)p->testes_falhos++;else p->testes_ok++;
-    memcpy(p->globais,p->globais_teste,sizeof p->globais);teste_resetar(p);p->em_teste=false;
+    memcpy(p->globais,p->globais_teste,sizeof p->globais);memcpy(p->globais_ag,p->globais_ag_teste,sizeof p->globais_ag);teste_resetar(p);p->em_teste=false;
 }
 static void teste_resumo(p_processo *p){
     p_prefixo(p);brsh_escrever("Blood tests: ");brsh_numero(p->testes_ok);brsh_escrever(" passaram, ");brsh_numero(p->testes_falhos);brsh_linha(" falharam.");
@@ -229,6 +237,21 @@ static unsigned utf8_passo(const char *s,unsigned n){
     if((a==0xe0&&b<0xa0)||(a==0xed&&b>=0xa0)||(a==0xf0&&b<0x90)||(a==0xf4&&b>=0x90))return 0;
     return k;
 }
+/* Recortes em bytes, sempre em fronteira UTF-8. Não lê além do tamanho
+ * declarado nem devolve um caractere parcial. Serve também aos mocks blood. */
+int32_t p_fs_texto_trecho(const char *dados,unsigned n,unsigned off,unsigned max,char *saida,unsigned cap){
+    if(!dados||!saida||!cap||off>n||max>=cap||max>=P_CADEIA_BYTES)return -22;
+    unsigned alvo=max>n-off?n:off+max,fim=off;bool fronteira=off==n;
+    for(unsigned p=0;p<n;){
+        if(!dados[p])return -22;
+        unsigned k=utf8_passo(dados+p,n-p);if(!k)return -22;
+        if(p==off)fronteira=true;
+        if(p>=off&&p+k<=alvo)fim=p+k;
+        p+=k;
+    }
+    if(!fronteira||(!max?false:off<n&&fim==off))return -22;
+    unsigned qtd=fim-off;if(qtd)memcpy(saida,dados+off,qtd);saida[qtd]=0;return (int32_t)qtd;
+}
 static bool texto_marcas(p_processo *p,const char *s,unsigned *marcas,unsigned *total){
     unsigned n=(unsigned)comprimento(s),pos=0,num=0;
     if(n>=P_CADEIA_BYTES){falha(p,"Cadeia excede 511 bytes");return false;}
@@ -238,6 +261,27 @@ static bool texto_marcas(p_processo *p,const char *s,unsigned *marcas,unsigned *
     }
     if(marcas)marcas[num]=pos;
     *total=num;return true;
+}
+static bool texto_branco(char c){return c==' '||c=='\t'||c=='\r'||c=='\n';}
+static bool texto_igual_n(const char *a,const char *b,unsigned n){
+    for(unsigned i=0;i<n;i++){if(a[i]!=b[i])return false;}
+    return true;
+}
+static void texto_particionar(p_processo *p,const char *s,const char *sep,int32_t indice,bool contar){
+    unsigned n=(unsigned)comprimento(s),m=(unsigned)comprimento(sep),validos;
+    if(!m||(!contar&&indice<0)){falha(p,"Separador vazio ou índice de parte inválido");return;}
+    if(!texto_marcas(p,s,0,&validos)||!texto_marcas(p,sep,0,&validos))return;
+    unsigned ini=0,partes=0;
+    for(unsigned i=0;;){
+        bool fim=i==n,delim=!fim&&m<=n-i&&texto_igual_n(s+i,sep,m);
+        if(fim||delim){
+            if(!contar&&partes==(unsigned)indice){
+                char dados[P_CADEIA_BYTES];unsigned k=i-ini;memcpy(dados,s+ini,k);dados[k]=0;criar_cadeia(p,dados);return;
+            }
+            partes++;if(fim)break;i+=m;ini=i;
+        }else i++;
+    }
+    if(contar)empilhar(p,(int32_t)partes);else falha(p,"Índice de parte fora do texto");
 }
 static bool texto_contem(const char *s,const char *termo){
     unsigned n=(unsigned)comprimento(s),m=(unsigned)comprimento(termo);
@@ -346,6 +390,26 @@ static void fs_util_vm(p_processo *p,p_operacao op){
     int32_t r=op==P_FS_REMOVER?p_fs_remover(raiz,nome):op==P_FS_RENOMEAR?p_fs_renomear(raiz,nome,outro):p_fs_anexar(raiz,nome,outro,(unsigned)comprimento(outro));
     empilhar(p,r);
 }
+static bool global_indice(p_processo *p,int32_t arg,unsigned *cel){
+    if(arg<0||(unsigned)arg>=p->codigo.total_globais||(unsigned)arg>=P_GLOBAIS_MAX||!(p->globais_definidas&(1u<<(unsigned)arg))){
+        falha(p,"GLO002: agregado global inválido");return false;}
+    const p_debug_var *d=&p->codigo.globais[arg];unsigned n=d->n,col=p->codigo.global_colunas[arg];
+    if(!(d->flags&(P_DEP_VETOR|P_DEP_REGISTRO))||!n||n>P_CELULAS||(col&&(col>n||n%col))){falha(p,"GLO002: dimensão global inválida");return false;}
+    int32_t linha,cc=0;
+    if(col&&!retirar(p,&cc))return false;
+    if(!retirar(p,&linha))return false;
+    if(linha<0||(unsigned)linha>=(col?n/col:n)||(col&&(cc<0||(unsigned)cc>=col))){
+        falha(p,"Índice fora do vetor/matriz global");return false;}
+    *cel=col?(unsigned)linha*col+(unsigned)cc:(unsigned)linha;return true;
+}
+static bool global_regiao(p_processo *p,unsigned g,int32_t off,unsigned n){
+    if(g>=p->codigo.total_globais||g>=P_GLOBAIS_MAX||!(p->globais_definidas&(1u<<g))){
+        falha(p,"GLO002: registro global inválido");return false;}
+    const p_debug_var *d=&p->codigo.globais[g];
+    if(!(d->flags&P_DEP_REGISTRO)||!n||n>P_CELULAS||d->n>P_CELULAS||n>d->n||off<0||(unsigned)off>d->n-n){
+        falha(p,"GLO002: região de registro global inválida");return false;}
+    return true;
+}
 void p_passo(p_processo *p){
     if(p->entrada_pendente){entrada_atualizar(p);return;}
     if(p->rede_pendente){rede_atualizar_p(p);return;}
@@ -374,21 +438,52 @@ void p_passo(p_processo *p){
         case P_LER:if(local(p,i.arg))empilhar(p,v[i.arg]);return;
         case P_LER_GLOBAL:
             if(i.arg<0||(unsigned)i.arg>=p->codigo.total_globais||(unsigned)i.arg>=P_GLOBAIS_MAX||!(p->globais_definidas&(1u<<(unsigned)i.arg))){falha(p,"GLO002: global ainda não inicializada ou inválida");return;}
+            if(p->codigo.globais[i.arg].flags&(P_DEP_VETOR|P_DEP_REGISTRO)){falha(p,"GLO002: use índice global");return;}
             empilhar(p,p->globais[i.arg]);return;
         case P_GUARDAR_GLOBAL:{
             if(i.arg<0||(unsigned)i.arg>=p->codigo.total_globais||(unsigned)i.arg>=P_GLOBAIS_MAX){falha(p,"GLO002: global inválida");return;}
             uint32_t bit=1u<<(unsigned)i.arg;
             if((p->globais_definidas&bit)&&(p->codigo.globais[i.arg].flags&P_DEP_CONST)){falha(p,"GLO002: global constante");return;}
+            if(p->codigo.globais[i.arg].flags&(P_DEP_VETOR|P_DEP_REGISTRO)){falha(p,"GLO002: use índice global");return;}
             if(retirar(p,&a)){p->globais[i.arg]=a;p->globais_definidas|=bit;}return;
         }
         case P_LER_REF:if(ref_celula(p,i.arg,&cel))empilhar(p,v[cel]);return;
         case P_GUARDAR_REF:if(retirar(p,&a)&&ref_celula(p,i.arg,&cel))v[cel]=a;return;
+        case P_ZERAR_GLOBAL:{
+            if(i.arg<0||(unsigned)i.arg>=p->codigo.total_globais||(unsigned)i.arg>=P_GLOBAIS_MAX){falha(p,"GLO002: agregado global inválido");return;}
+            unsigned bit=1u<<(unsigned)i.arg;const p_debug_var *d=&p->codigo.globais[i.arg];
+            if((p->globais_definidas&bit)||!(d->flags&(P_DEP_VETOR|P_DEP_REGISTRO))||!d->n||d->n>P_CELULAS){falha(p,"GLO002: inicialização global inválida");return;}
+            memset(p->globais_ag[i.arg],0,sizeof p->globais_ag[i.arg]);p->globais_definidas|=bit;return;
+        }
+        case P_LER_GLOBAL_INDICE:
+            if(global_indice(p,i.arg,&cel))empilhar(p,p->globais_ag[i.arg][cel]);
+            return;
+        case P_GUARDAR_GLOBAL_INDICE:
+            if(retirar(p,&a)&&global_indice(p,i.arg,&cel)){
+                if(p->codigo.globais[i.arg].flags&P_DEP_CONST){falha(p,"GLO002: global constante");return;}
+                p->globais_ag[i.arg][cel]=a;
+            }return;
         case P_LER_CONSOLE:entrada_iniciar(p,(uint32_t)i.arg&255u,(uint32_t)i.arg>>8);return;
         case P_LER_CONSOLE_VETOR:if(retirar(p,&a)&&vetor(p,i.arg&0xffff,a,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>16);return;
         case P_LER_CONSOLE_MATRIZ:if(retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg&0xffffffu,a,b,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>24);return;
         case P_GUARDAR:if(local(p,i.arg)&&retirar(p,&a))v[i.arg]=a;return;
         case P_ZERAR:if(vetor(p,i.arg,0,&cel))memset(v+cel,0,((uint32_t)i.arg&255)*sizeof *v);return;
         case P_INDICE_LIMITE:if(retirar(p,&a)){if(a<0||a>=i.arg)falha(p,"Índice fora do vetor");else empilhar(p,a);}return;
+        case P_EMPILHAR_GLOBAL_REGISTRO:{
+            unsigned g=(unsigned)i.arg>>8,n=(unsigned)i.arg&255u;
+            if(retirar(p,&a)&&global_regiao(p,g,a,n)){
+                if(n>P_PILHA-p->sp){falha(p,"Argumento de registro global excede pilha");return;}
+                memcpy(p->pilha+p->sp,p->globais_ag[g]+a,n*sizeof(int32_t));p->sp+=n;
+            }return;
+        }
+        case P_GUARDAR_GLOBAL_REGISTRO:{
+            unsigned g=(unsigned)i.arg>>8,n=(unsigned)i.arg&255u;
+            if(!n||n>P_CELULAS||p->sp-quadro(p)->base<=n){falha(p,"Resultado de registro global inválido");return;}
+            unsigned pos=p->sp-n-1;a=p->pilha[pos];
+            if(!global_regiao(p,g,a,n))return;
+            if(p->codigo.globais[g].flags&P_DEP_CONST){falha(p,"GLO002: registro global constante");return;}
+            memcpy(p->globais_ag[g]+a,p->pilha+pos+1,n*sizeof(int32_t));p->sp=pos;return;
+        }
         case P_EMPILHAR_REGISTRO:
             if(retirar(p,&a)){
                 if(a<0||i.arg<=0||i.arg>P_CELULAS||a>P_CELULAS-i.arg||(unsigned)i.arg>P_PILHA-p->sp){falha(p,"Argumento de registro inválido");return;}
@@ -471,6 +566,22 @@ void p_passo(p_processo *p){
         case P_IPC_FECHAR:ipc_resultado(p,p->em_teste?-13:p_ipc_fechar(p));return;
         case P_JSON_VALIDAR:case P_JSON_CONTAR:case P_JSON_EXISTE:case P_JSON_OBTER:case P_JSON_INDICE:json_vm(p,i.op);return;
         case P_FS_LISTAR:case P_FS_REMOVER:case P_FS_RENOMEAR:case P_FS_ANEXAR:fs_util_vm(p,i.op);return;
+        case P_FS_TAMANHO:case P_FS_TRECHO:{
+            int32_t off=0,max=0;
+            if(i.op==P_FS_TRECHO&&(!retirar(p,&max)||!retirar(p,&off)))return;
+            if(!retirar(p,&a))return;
+            const char *nome=texto(p,a);if(!nome)return;
+            const char *raiz=p->codigo.total_unidades?p->codigo.unidades[p->codigo.total_unidades-1]:"";
+            const char *mock=p->em_teste&&(p->provedores&P_EFX_FS)?texto(p,p->prov_fs):0;
+            if(i.op==P_FS_TAMANHO){empilhar(p,p->em_teste?(mock?(int32_t)comprimento(mock):-2):p_fs_tamanho(raiz,nome));return;}
+            char dados[P_CADEIA_BYTES];int32_t n=-22;
+            if(off>=0&&max>=0&&(unsigned)max<P_CADEIA_BYTES){
+                if(p->em_teste)n=mock?p_fs_texto_trecho(mock,(unsigned)comprimento(mock),(unsigned)off,(unsigned)max,dados,sizeof dados):-2;
+                else n=p_fs_ler_trecho(raiz,nome,(unsigned)off,(unsigned)max,dados,sizeof dados);
+            }
+            if(n<0){falha(p,"Trecho de arquivo P inválido ou indisponível");return;}
+            criar_cadeia(p,dados);return;
+        }
         case P_ESPERAR:
             if(retirar(p,&a)){
                 if(a<0||a>600000){falha(p,"esperar exige 0 a 600000 ms");return;}
@@ -512,11 +623,50 @@ void p_passo(p_processo *p){
         case P_TEXTO_MAIUSC:case P_TEXTO_MINUSC:
             if(retirar(p,&a)){const char *s=texto(p,a);if(!s)return;char dados[P_CADEIA_BYTES];unsigned n=(unsigned)comprimento(s);
                 if(n>=sizeof dados){falha(p,"Cadeia excede 511 bytes");return;}
-                for(unsigned j=0;j<n;j++){char ch=s[j];if(i.op==P_TEXTO_MAIUSC&&ch>='a'&&ch<='z')ch-=32;else if(i.op==P_TEXTO_MINUSC&&ch>='A'&&ch<='Z')ch+=32;dados[j]=ch;}
+                unsigned val;if(!texto_marcas(p,s,0,&val))return;
+                for(unsigned j=0;j<n;){
+                    unsigned k=utf8_passo(s+j,n-j);uint8_t ch=(uint8_t)s[j];memcpy(dados+j,s+j,k);
+                    if(k==1){
+                        if(i.op==P_TEXTO_MAIUSC&&ch>='a'&&ch<='z')dados[j]=(char)(ch-32);
+                        else if(i.op==P_TEXTO_MINUSC&&ch>='A'&&ch<='Z')dados[j]=(char)(ch+32);
+                    }else if(k==2&&ch==0xc3){
+                        uint8_t c=(uint8_t)s[j+1];
+                        if(i.op==P_TEXTO_MAIUSC&&c>=0xa0&&c<=0xbe&&c!=0xb7)dados[j+1]=(char)(c-32);
+                        else if(i.op==P_TEXTO_MINUSC&&c>=0x80&&c<=0x9e&&c!=0x97)dados[j+1]=(char)(c+32);
+                    }
+                    j+=k;
+                }
                 dados[n]=0;criar_cadeia(p,dados);
             }return;
         case P_TEXTO_TROCAR:{
             int32_t d;if(retirar(p,&d)&&retirar(p,&b)&&retirar(p,&a)){const char *s=texto(p,a),*t=texto(p,b),*u=texto(p,d);if(s&&t&&u)texto_trocar(p,s,t,u);}return;
+        }
+        case P_TEXTO_APARAR:
+            if(retirar(p,&a)){
+                const char *s=texto(p,a);if(!s)return;unsigned v;
+                if(!texto_marcas(p,s,0,&v))return;
+                unsigned ini=0,fim=(unsigned)comprimento(s);while(ini<fim&&texto_branco(s[ini]))ini++;while(fim>ini&&texto_branco(s[fim-1]))fim--;
+                char dados[P_CADEIA_BYTES];memcpy(dados,s+ini,fim-ini);dados[fim-ini]=0;criar_cadeia(p,dados);
+            }return;
+        case P_TEXTO_COMECA:case P_TEXTO_TERMINA:
+            if(retirar(p,&b)&&retirar(p,&a)){
+                const char *s=texto(p,a),*t=texto(p,b);unsigned v;
+                if(!s||!t||!texto_marcas(p,s,0,&v)||!texto_marcas(p,t,0,&v))return;
+                unsigned n=(unsigned)comprimento(s),m=(unsigned)comprimento(t);
+                empilhar(p,m<=n&&texto_igual_n(s+(i.op==P_TEXTO_TERMINA&&m<=n?n-m:0),t,m));
+            }return;
+        case P_TEXTO_REPETIR:
+            if(retirar(p,&b)&&retirar(p,&a)){
+                const char *s=texto(p,a);unsigned v;if(!s||!texto_marcas(p,s,0,&v))return;
+                unsigned n=(unsigned)comprimento(s);
+                if(b<0||(n&&(unsigned)b>(P_CADEIA_BYTES-1)/n)){falha(p,"Repetição de texto fora do limite");return;}
+                if(!n||!b){criar_cadeia(p,"");return;}
+                char dados[P_CADEIA_BYTES];for(unsigned j=0;j<(unsigned)b;j++)memcpy(dados+j*n,s,n);
+                dados[(unsigned)b*n]=0;criar_cadeia(p,dados);
+            }return;
+        case P_TEXTO_PARTES:case P_TEXTO_PARTE:{
+            int32_t ind=0;if(i.op==P_TEXTO_PARTE&&!retirar(p,&ind))return;
+            if(retirar(p,&b)&&retirar(p,&a)){const char *s=texto(p,a),*t=texto(p,b);if(s&&t)texto_particionar(p,s,t,ind,i.op==P_TEXTO_PARTES);}return;
         }
         case P_TAMANHO_TEXTO:if(retirar(p,&a)){const char *s=texto(p,a);if(s)empilhar(p,(int32_t)comprimento(s));}return;
         case P_INTEIRO_TEXTO:if(retirar(p,&a)){inteiro_texto(a,buf);criar_cadeia(p,buf);}return;
