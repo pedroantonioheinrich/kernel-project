@@ -308,3 +308,12 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - EXECUTAR literal e EXECUTAR-APP expandido, argumento(0) caminho e 1..9 argumentos, quantidade_argumentos(), cópia privada e limite de 95 bytes.
 - Proposta isolada QEMU passou execução pelo editor sem argumentos extras, aspas com espaços e vazio, variável expandida, limite e índice inválido. Captura 149, capítulo 95.
 - Testes focados integrados das etapas 42–45 saíram 0 (199 confirmações OK), argumentos e compatibilidade P/BRSH/ELF/PE também (87 confirmações OK), incluindo módulos, matrizes, registros, scripts, trabalhos, seleção e diagnósticos.
+
+
+## Etapas 47–52 — produtividade, BRSH e estruturas P
+- Ctrl+P abertura rápida, proteção das três abas modificadas (96); GET textual explícito no Furya Web, codificação e bloqueios de formulário (97).
+- BRSH PATH virtual, QUAL e prioridade de comandos internos (98); P registros aninhados e matrizes de registros, validação de eixos (99).
+- Ctrl+Shift+P paleta de 15 ações reais do Furya Code (100); Tab completa comandos/caminhos simples do BRSH (101).
+- Propostas isoladas passaram testes hospedados/QEMU, incluindo abas/busca do navegador, vetores/matrizes/registros/módulos P, abertura rápida e PATH. Capturas 150–159.
+- Regressão integral do checkpoint f4fe0c1 terminou às 08:10 BRT, exit 0 e 1179 confirmações OK. Nova regressão do conjunto 47–52 iniciada após esse resultado.
+- Regressão integral das etapas 47–52 terminou às 08:22 BRT, exit 0 e 1246 confirmações OK (não testes individuais).

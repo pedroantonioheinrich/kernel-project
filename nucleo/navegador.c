@@ -28,7 +28,7 @@ typedef struct {
     int link_selecionado;
     char consulta[64];
     unsigned busca_n,busca_ordem,busca_total,busca_linha,busca_coluna;
-    bool busca_aberta;
+    bool busca_aberta,form_aberto;unsigned form_id,form_n;char form_valor[64];
 } web_aba;
 static web_aba abas[WEB_ABAS],*aba=&abas[0];
 static unsigned aba_ativa,aba_rede=WEB_ABAS;
@@ -143,7 +143,7 @@ static bool navegar(const char *alvo,bool novo,bool redirecionado){
     if(novo)adicionar_hist(url);
     if(redirecionado&&n_hist)copiar_texto(historico[pos_hist],url,WEB_URL_MAX);
     if(!redirecionado)redirecoes=0;
-    memset(&doc,0,sizeof doc);aba->foto=(imagem_info){0};aba->busca_aberta=false;aba->consulta[0]=0;aba->busca_n=aba->busca_ordem=aba->busca_total=0;rolagem=0;link=-1;codigo_http=n_resposta=0;enviado=gateway_confirmado=false;
+    memset(&doc,0,sizeof doc);aba->foto=(imagem_info){0};aba->busca_aberta=aba->form_aberto=false;aba->form_n=0;aba->form_valor[0]=0;aba->consulta[0]=0;aba->busca_n=aba->busca_ordem=aba->busca_total=0;rolagem=0;link=-1;codigo_http=n_resposta=0;enviado=gateway_confirmado=false;
     int32_t d=rede_socket_abrir(DONO_WEB);
     if(d<0){
         erro(d==-100?"Rede indisponível. Inicie com REDE=1 ou REDE=2 e aguarde DHCP.":d==-16?"Rede ocupada por outro aplicativo. Tente novamente.":"Não foi possível conectar ao servidor.");
@@ -197,7 +197,29 @@ static void recarregar(void){if(*url)navegar(url,false,false);else navegar(inici
 static void voltar(void){if(n_hist&&pos_hist){pos_hist--;navegar(historico[pos_hist],false,false);}}
 static void avancar(void){if(pos_hist+1<n_hist){pos_hist++;navegar(historico[pos_hist],false,false);}}
 static void foco_endereco(void){aba->busca_aberta=false;editando=true;selecionar_tudo=true;cursor=(unsigned)comprimento(campo);area_sujar();}
-static void abrir_link(unsigned i){if(i<doc.total&&doc.linhas[i].estilo==WEB_LINK&&doc.linhas[i].href[0])navegar(doc.linhas[i].href,true,false);}
+static bool clicavel(const web_linha *l){return l->estilo==WEB_LINK||l->estilo==WEB_FORM;}
+static void abrir_link(unsigned i){
+    if(i>=doc.total)return;
+    if(doc.linhas[i].estilo==WEB_LINK&&doc.linhas[i].href[0])navegar(doc.linhas[i].href,true,false);
+    else if(doc.linhas[i].estilo==WEB_FORM&&doc.linhas[i].formulario<doc.total_forms){
+        unsigned id=doc.linhas[i].formulario;char u[WEB_URL_MAX];
+        if(!web_form_url(&doc.forms[id],url,"",u)){mensagem("Consulta bloqueada: destino inválido ou fora da origem.");serial_linha("NAVEGADOR: consulta bloqueada");return;}
+        aba->form_id=id;aba->form_aberto=true;aba->form_n=0;aba->form_valor[0]=0;aba->busca_aberta=false;editando=selecionar_tudo=false;
+        mensagem("Consulta GET: digite um termo público. Enter envia, Esc cancela.");serial_linha("NAVEGADOR: consulta GET aberta");
+    }
+}
+static void form_tecla(uint16_t t){
+    if(t==TECLA_ESC){aba->form_aberto=false;aba->form_n=0;aba->form_valor[0]=0;mensagem("Consulta cancelada.");return;}
+    if(t==10){
+        char u[WEB_URL_MAX];
+        if(aba->form_id>=doc.total_forms||!web_form_url(&doc.forms[aba->form_id],url,aba->form_valor,u)){mensagem("Consulta inválida ou longa demais.");return;}
+        aba->form_aberto=false;navegar(u,true,false);return;
+    }
+    if(t==8&&aba->form_n){do aba->form_n--;while(aba->form_n&&((uint8_t)aba->form_valor[aba->form_n]&0xc0)==0x80);aba->form_valor[aba->form_n]=0;}
+    else if(t>=32&&t<=126&&aba->form_n+1<sizeof aba->form_valor){aba->form_valor[aba->form_n++]=(char)t;aba->form_valor[aba->form_n]=0;}
+    else if(t>=160&&t<256&&aba->form_n+2<sizeof aba->form_valor){aba->form_valor[aba->form_n++]=(char)(0xc0|(t>>6));aba->form_valor[aba->form_n++]=(char)(0x80|(t&63));aba->form_valor[aba->form_n]=0;}
+    area_sujar();
+}
 static void atualizar_rede(void){
     if(!conectado)return;
     int32_t e=rede_socket_estado(DONO_WEB,1);
@@ -253,7 +275,7 @@ static void selecionar_link(void){
     if(!doc.total)return;
     for(unsigned i=1;i<=doc.total;i++){
         unsigned n=(unsigned)(link+1+i-1)%doc.total;
-        if(doc.linhas[n].estilo!=WEB_LINK)continue;
+        if(!clicavel(&doc.linhas[n]))continue;
         link=(int)n;if(n<rolagem||n>=rolagem+visiveis)rolagem=n;return;
     }
 }
@@ -311,6 +333,7 @@ void navegador_tecla(uint16_t t){
     if(t==TECLA_CTRL_T){nova_aba();return;}
     if(t==TECLA_CTRL_W){fechar_aba();return;}
     if(t==TECLA_CTRL_TAB){proxima_aba();return;}
+    if(aba->form_aberto){form_tecla(t);return;}
     if(t==TECLA_CTRL_L){painel_fav=false;foco_endereco();return;}
     if(t==TECLA_CTRL_R){recarregar();return;}
     if(t==TECLA_CTRL_F){busca_abrir();return;}
@@ -412,7 +435,7 @@ void navegador_desenhar(int x,int y,int l,int a){
     int yy=y+WEB_Y,lim=y+a-50;
     for(unsigned i=rolagem;i<doc.total;i++){
         const web_linha *linha=&doc.linhas[i];int h=altura_linha(linha);if(yy+h>lim)break;visiveis++;
-        bool destacado=linha->estilo==WEB_LINK&&link==(int)i;
+        bool destacado=clicavel(linha)&&link==(int)i;
         if(aba->busca_aberta&&aba->busca_total&&i==aba->busca_linha){
             retangulo_arredondado(x+10,yy,l-20,h-2,5,RGB(74,65,29));
             retangulo(x+12,yy+2,3,h-6,RGB(250,214,117));
@@ -421,12 +444,12 @@ void navegador_desenhar(int x,int y,int l,int a){
                 unsigned col=0,quant=0,off=aba->busca_coluna,n=aba->busca_n;
                 for(unsigned j=0;j<off;j++)if(((uint8_t)linha->texto[j]&0xc0)!=0x80)col++;
                 for(unsigned j=off;j<off+n;j++)if(((uint8_t)linha->texto[j]&0xc0)!=0x80)quant++;
-                int xx=x+(linha->estilo==WEB_LINK?36:18)+(int)col*8,w=(int)quant*8;
+                int xx=x+(clicavel(linha)?36:18)+(int)col*8,w=(int)quant*8;
                 if(xx<x+l-12){if(xx+w>x+l-12)w=x+l-12-xx;if(w>0)retangulo(xx,yy+1,w,h-4,RGB(113,91,32));}
             }
         }else if(destacado)retangulo_arredondado(x+10,yy,l-20,h-2,5,RGB(30,61,68));
         if(linha->estilo==WEB_TITULO&&h==36)texto_grande(x+18,yy+1,linha->texto,claro);
-        else if(linha->estilo==WEB_LINK){texto_grafico(x+18,yy+2,">",menta);texto_limitado(x+36,yy+2,linha->texto,menta,(l-54)/8);}
+        else if(clicavel(linha)){texto_grafico(x+18,yy+2,linha->estilo==WEB_FORM?"?":">",menta);texto_limitado(x+36,yy+2,linha->texto,menta,(l-54)/8);}
         else texto_limitado(x+18,yy+2,linha->texto,linha->estilo==WEB_TITULO?menta:claro,(l-36)/8);
         yy+=h;
     }
@@ -459,12 +482,18 @@ void navegador_desenhar(int x,int y,int l,int a){
         retangulo_arredondado(x+l-61,y+a-43,23,23,4,fundo);texto_grafico(x+l-54,y+a-39,"<",menta);
         retangulo_arredondado(x+l-33,y+a-43,23,23,4,fundo);texto_grafico(x+l-26,y+a-39,">",menta);
         texto_limitado(x+14,y+a-19,"Enter/baixo: próxima | cima: anterior | Esc: fechar",muted,(l-28)/8);
+    }else if(aba->form_aberto){
+        const web_form *f=&doc.forms[aba->form_id];texto_limitado(x+12,y+a-40,f->nome,menta,11);
+        int w=l-140;retangulo_arredondado(x+107,y+a-44,w,25,4,fundo);moldura(x+107,y+a-44,w,25,menta);
+        texto_limitado(x+113,y+a-39,aba->form_valor,claro,(w-12)/8);
+        texto_limitado(x+14,y+a-19,estado,muted,(l-28)/8);
     }else{
         texto_limitado(x+14,y+a-43,estado,claro,(l-28)/8);
         texto_limitado(x+14,y+a-22,"Ctrl+T: aba | Ctrl+Tab: alternar | Ctrl+F: buscar | F7: favoritos",muted,(l-28)/8);
     }
 }
 void navegador_clicar(int x,int y,int l,int a){
+    if(aba->form_aberto){if(y<a-46){aba->form_aberto=false;aba->form_n=0;aba->form_valor[0]=0;mensagem("Consulta cancelada.");}return;}
     if(painel_fav){
         if(y>=6&&y<36&&x>=l-90){painel_fav=false;}
         else if(y>=50&&y<80&&x>=12&&x<212)fav_adicionar();
@@ -498,7 +527,7 @@ void navegador_clicar(int x,int y,int l,int a){
         int yy=WEB_Y;
         for(unsigned i=rolagem;i<doc.total;i++){
             int h=altura_linha(&doc.linhas[i]);if(yy+h>a-50)break;
-            if(y>=yy&&y<yy+h){if(doc.linhas[i].estilo==WEB_LINK)abrir_link(i);break;}yy+=h;
+            if(y>=yy&&y<yy+h){if(clicavel(&doc.linhas[i]))abrir_link(i);break;}yy+=h;
         }
     }area_sujar();
 }

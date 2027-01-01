@@ -231,6 +231,7 @@ void p_passo(p_processo *p){
         case P_LER_CONSOLE_MATRIZ:if(retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg&0xffffffu,a,b,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>24);return;
         case P_GUARDAR:if(local(p,i.arg)&&retirar(p,&a))v[i.arg]=a;return;
         case P_ZERAR:if(vetor(p,i.arg,0,&cel))memset(v+cel,0,((uint32_t)i.arg&255)*sizeof *v);return;
+        case P_INDICE_LIMITE:if(retirar(p,&a)){if(a<0||a>=i.arg)falha(p,"Índice fora do vetor");else empilhar(p,a);}return;
         case P_LER_VETOR:if(retirar(p,&a)&&vetor(p,i.arg,a,&cel))empilhar(p,v[cel]);return;
         case P_GUARDAR_VETOR:if(retirar(p,&b)&&retirar(p,&a)&&vetor(p,i.arg,a,&cel))v[cel]=b;return;
         case P_LER_MATRIZ:if(retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg,a,b,&cel))empilhar(p,v[cel]);return;

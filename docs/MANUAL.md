@@ -1944,7 +1944,7 @@ inicio() {
 
 EXEMPLO registros abre um programa pronto no Furya Code. O ponto acessa um campo conhecido, cuja posição e tipo são resolvidos no compilador; a VM não usa ponteiros C para registros. Expressões, atribuições, concatenação, incrementos e ler(p.nome) operam sobre o campo escalar. Cadeias em campos são preservadas pela coleta de lixo. Registros locais em funções têm instâncias separadas.
 
-Campos inexistentes ou repetidos, incompatibilidade de tipo e acesso ao registro inteiro como valor são rejeitados. A VM ainda não aceita registros aninhados, arrays de registro, passagem/retorno de registros em função ou ponteiros; o frontend ELF oferece recursos mais amplos.
+Campos inexistentes ou repetidos, incompatibilidade de tipo e acesso ao registro inteiro como valor são rejeitados. Registros aninhados e matrizes de registros são descritos no capítulo 99. A VM ainda não aceita passagem/retorno de registros em função ou ponteiros; o frontend ELF oferece recursos mais amplos.
 
 make testar-p-registros verifica os campos, instâncias, coleta, entrada e recuperação após diagnóstico de compilação, no host e QEMU.
 
@@ -2219,7 +2219,7 @@ inicio() {
 }
 ~~~
 
-EXEMPLO regvetor demonstra vetores de registros planos em uma dimensão. A VM suporta membros escalares, leitura, atribuição simples e ler(grupo[i].campo). O limite é 64 células por vetor achatado; índices e multiplicação são verificados, cadeias coletadas pelo GC. Não há registros aninhados, matrizes de registros, passagem de registro por valor ou atribuição composta indexada. make testar-p-regvetor cobre os casos válidos e limites.
+EXEMPLO regvetor demonstra vetores de registros planos em uma dimensão. A VM suporta membros escalares, leitura, atribuição simples e ler(grupo[i].campo). O limite é 64 células por vetor achatado; índices e multiplicação são verificados, cadeias coletadas pelo GC. Registros aninhados e matrizes de registros também são suportados (capítulo 99); não há passagem de registro por valor ou atribuição composta indexada. make testar-p-regvetor cobre os casos válidos e limites.
 
 ## 93 | Controle de fluxo do BRSH
 
@@ -2253,3 +2253,49 @@ EXECUTAR-APP /exemplo-argumentos.lp "$nome"
 ~~~
 
 quantidade_argumentos() conta argumentos do usuário; argumento(0) é o caminho e argumento(1) até argumento(quantidade_argumentos()) são as cadeias recebidas. A execução do editor não recebe argumentos extras. EXECUTAR preserva o texto literal e interpreta aspas/escapes; EXECUTAR-APP usa os argumentos já expandidos pelo shell. São até nove argumentos de 95 bytes cada, inclusive vazios. Índice inválido interrompe o programa com diagnóstico. Cada processo tem sua cópia, não acessa argumentos de outros processos, e blood tests não recebem dados reais da linha de comando. Essas funções são extensões da VM nativa, não do frontend original hospedado. make testar-p-argumentos-vm verifica os dois modos, limites e recuperação.
+
+
+## 96 | Abertura rápida do Furya Code
+
+Ctrl+P lista arquivos editáveis de todo o BRFS, em ordem de caminho. Digite parte do nome ou caminho; setas escolhem, Enter ou clique abre, Esc cancela. Não cria arquivos ausentes nem lista executáveis/imagens. Se as três abas estiverem modificadas, abrir outro arquivo é recusado até salvar ou fechar uma aba. O filtro ignora caixa ASCII; os caminhos reais continuam sensíveis a caixa. make testar-ide-rapido verifica filtro, cancelamento e proteção contra perda de alterações.
+
+## 97 | Consultas GET no Furya Web
+
+Na página de teste /consulta, selecione [Consulta GET] com Tab e Enter ou mouse. Digite um termo público e Enter para enviar; Esc cancela e limpa a entrada. A consulta é codificada e enviada via GET pelo transporte HTTP existente. Aceita um campo text/search com nome simples, no máximo quatro formulários por página, endereço de ação inicialmente na mesma origem. Não envia automaticamente, não oferece POST, campos ocultos, senha, múltiplos campos, botão com valor nomeado, cookies, JavaScript ou autenticação. O campo possui 63 bytes e a URL continua limitada a 127 bytes (rota local 63). Não digite informações privadas em GET. make testar-web-form verifica consulta, cancelamento, codificação e resposta; testar-navegador testa parser e bloqueios.
+
+## 98 | PATH virtual e execução por nome no BRSH
+
+~~~text
+IMPRIMIR $PATH
+QUAL calculo
+INSTALAR calculo
+calculo
+VARIAVEIS PATH=/bin:/apps
+QUAL /bin/ola.lp
+EXECUTAR-APP ola "argumento expandido"
+~~~
+
+PATH começa exportado com /apps, pode receber diretórios BRFS absolutos canônicos separados por dois-pontos. Caminhos relativos ou componentes vazios são recusados; PATH vazio ou removido desativa busca. Comandos internos sempre têm prioridade. Um comando nu pesquisa os diretórios na ordem configurada, por extensões .brx, .elf, .exe e .lp; aplicativos nativos continuam restritos à instalação em /apps, P pode morar em outro diretório. Caminhos explícitos como ./ola.lp funcionam mesmo sem PATH. EXECUTAR e EXECUTAR-APP mantêm compatibilidade com caminhos relativos explícitos, buscam PATH se o arquivo não existe e preservam os modos literal/expandido. QUAL mostra comando interno ou a rota exata de um executável, status 127 se ausente. AJUDA enumera executáveis disponíveis. Não consulta o PATH do Nobara. make testar-shell-path verifica os modos, prioridade, rejeições e herança.
+
+## 99 | Estruturas aninhadas e matrizes de registros P
+
+~~~text
+registro Endereco { cadeia cidade; inteiro numero; }
+registro Pessoa { Endereco casa; logico ativa; }
+inicio() {
+    Pessoa equipe[2][2];
+    equipe[1][0].casa.cidade="Furya";
+    equipe[1][0].casa.numero=42;
+    exibir(equipe[1][0].casa.numero);
+}
+~~~
+
+EXEMPLO estruturas abre o exemplo completo. Um campo pode conter um registro declarado anteriormente, com até oito tipos e dezesseis campos por registro; não há tipos recursivos nem referência à frente. O armazenamento é achatado em células escalares no quadro de 64 células. Cada eixo começa em zero e é validado antes de acessar o campo ou pedir entrada; um índice de coluna fora do limite nunca redireciona para outra linha. Campos cadeia participam do coletor de lixo. Acesso, atribuição simples e ler funcionam em campos escalares aninhados. Sem cópia ou passagem de agregados por valor, ponteiros e matrizes com três dimensões. make testar-p-estruturas comprova estrutura, coleta, limites e entrada real, além dos testes de registros e vetores anteriores.
+
+## 100 | Paleta de comandos do Furya Code
+
+Ctrl+Shift+P abre a paleta. Digite uma ação ou parte de um atalho, escolha com setas ou mouse e Enter executa o comando real do editor. Disponíveis: abrir arquivo, salvar, executar/verificar P, localizar/substituir, ir para linha, alternar recuo/explorador, sugestões, próxima/fechar aba, desfazer/refazer e selecionar tudo. A busca aceita nomes sem acentos; Esc fecha sem alteração. A paleta não ignora proteção de abas e usa os mesmos comandos do teclado. make testar-ide-paleta comprova salvar, verificar, executar e abrir.
+
+## 101 | Completar comando e caminho por Tab
+
+Tab completa comandos internos, aplicativos do PATH virtual e caminhos BRFS. Quando há mais de uma opção, completa apenas o prefixo comum; pressione Tab novamente para mostrar até doze sugestões e digite mais letras. Diretórios recebem uma barra final, arquivos/comandos completos recebem espaço. A conclusão só atua no fim de uma linha simples; não altera entrada em modo LER, palavras com aspas, escapes, variáveis, curingas ou operadores de fluxo. Nunca executa um comando automaticamente. make testar-shell-completar comprova comandos, caminhos, opções, executáveis PATH e preservação de aspas.

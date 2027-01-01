@@ -73,7 +73,7 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 **Matrizes VM:** vetores e matrizes 2D de inteiro, cadeia e lógico, índices independentes, GC de elementos e ler(indexado). Limite do quadro de 64 células.
 
-**Registros VM:** até oito tipos declarados com campos escalares tipados, instâncias locais independentes, acesso estático por ponto, GC/ler/atribuições em campos. Sem registros aninhados ou passagem de registros como valores ainda.
+**Registros VM:** até oito tipos declarados com campos escalares tipados, instâncias locais independentes, acesso estático por ponto, GC/ler/atribuições em campos. Registros aninhados e matrizes agora suportados; passagem de registros como valores ainda não.
 
 
 **Módulos VM:** usar "biblioteca.lp" resolve fontes BRFS dentro da árvore do principal; deduplicação, ciclos/ausência/caminhos indevidos rejeitados, até oito fontes/64 KiB, registros e funções compartilhados, diagnóstico de arquivo/linha/coluna. Ctrl+J e F7 no Furya Code compilam os arquivos reais diretamente.
@@ -110,10 +110,17 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 **Modelos VM:** verificação BFS de grafo finito com guardas, invariantes e contraexemplo mínimo; fonte original modelo.lp executada no guest, sem prova geral de programas.
 
-**Vetores de registros VM:** registros planos em vetor unidimensional, campos escalares indexados e checagem de limites; não há agregados por valor ou registros aninhados.
+**Vetores de registros VM:** registros planos ou aninhados em vetor/matriz, campos escalares indexados e limites por eixo; não há passagem de agregados por valor.
 
 **BRSH:** scripts estruturados SE/SENAO, ENQUANTO, PARE/CONTINUE, TESTAR e CALCULAR complementam o shell original; orçamento de passos e validação prévia.
 
 **Editor:** Ctrl+H, substituição individual ou global com desfazer/refazer atômico e persistência BRFS; busca literal.
 
 **Argumentos VM:** EXECUTAR e EXECUTAR-APP suportam programas P; 9 argumentos de até 95 bytes, cópia isolada, quantidade_argumentos() e argumento(i). Extensão nativa sem alteração no frontend original hospedado.
+
+
+**Editor — abrir e paleta:** Ctrl+P filtra arquivos BRFS; Ctrl+Shift+P oferece 15 comandos reais, com proteção de abas.
+
+**BRSH — PATH e Tab:** PATH inicial /apps exportado, QUAL, chamada por nome com prioridade de built-ins, conclusão de comando/caminho sem execução automática. Sem PATH do host e sem simular permissões POSIX.
+
+**Estruturas VM:** registros aninhados de tipos já declarados e matrizes de registros; armazenamento plano, validação de cada eixo, coleta de cadeia e acesso/ler de campo. Limite de 64 células no quadro; sem registro por valor.

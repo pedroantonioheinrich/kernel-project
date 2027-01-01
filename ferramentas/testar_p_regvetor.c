@@ -23,7 +23,8 @@ int main(void){
     memset(&p,0,sizeof p);assert(p_compilar(&p.codigo,"registro d{inteiro n;cadeia s;}inicio(){d a[2];exibir(a[-1].s);}"));p.pc=p.codigo.entrada;p.info.estado=PROG_EXECUTANDO;while(p.info.estado==PROG_EXECUTANDO)p_passo(&p);assert(p.info.estado==PROG_FALHOU);
     memset(&p,0,sizeof p);assert(p_compilar(&p.codigo,"registro d{inteiro n;cadeia s;}inicio(){d a[2];a[2].n=9;}"));p.pc=p.codigo.entrada;p.info.estado=PROG_EXECUTANDO;while(p.info.estado==PROG_EXECUTANDO)p_passo(&p);assert(p.info.estado==PROG_FALHOU);
     assert(!p_compilar(&p.codigo,"registro d{inteiro n;cadeia s;}inicio(){d a[33];}"));
-    assert(!p_compilar(&p.codigo,"registro d{inteiro n;}inicio(){d a[2][2];}"));
+    rodar("registro d{inteiro n;}inicio(){d a[2][2];a[1][1].n=42;retorne a[1][1].n;}",42);
+    assert(!p_compilar(&p.codigo,"registro d{inteiro n;}inicio(){d a[2][2][2];}"));
     assert(!p_compilar(&p.codigo,"registro d{inteiro n;}inicio(){d a[2];a[0].s=2;}"));
     puts("OK P vetor de registros: campos tipados, real, GC, função, limites, diagnóstico.");
 }

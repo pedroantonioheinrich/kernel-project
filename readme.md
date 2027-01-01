@@ -453,3 +453,12 @@ Modelos finitos e vetores de registros nativos P: EXEMPLO modelo e EXEMPLO regve
 BRSH com scripts estruturados SE/SENAO/ENQUANTO, comando TESTAR e CALCULAR; Furya Code com Ctrl+H e substituição literal atômica. `make testar-shell-controle testar-ide-troca`, capítulos 93–94.
 
 Programas P nativos recebem argumentos literais ou expandidos: EXEMPLO argumentos, quantidade_argumentos() e argumento(i), capítulo 95 e `make testar-p-argumentos-vm`.
+
+
+Furya Code: Ctrl+P abertura rápida de arquivos BRFS e Ctrl+Shift+P paleta de 15 comandos reais, sem perda de abas modificadas. `make testar-ide-rapido testar-ide-paleta`, capítulos 96 e 100.
+
+Furya Web: consulta GET textual de um campo e ação na mesma origem, explícita, codificada e cancelável; não oferece login, POST, cookies ou JS. `make testar-web-form`, capítulo 97.
+
+BRSH: PATH virtual inicial /apps, QUAL, execução por nome, Tab de comandos/caminhos. `make testar-shell-path testar-shell-completar`, capítulos 98 e 101.
+
+LinguagemP: registros aninhados e matrizes de registros com limites por eixo, campo escalar e coleta. EXEMPLO estruturas, `make testar-p-estruturas`, capítulo 99.

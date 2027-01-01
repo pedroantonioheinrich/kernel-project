@@ -59,6 +59,17 @@ int main(void){
     assert(web_buscar(&d,"FuRyA",2,&linha,&col)==4&&linha==0&&col==6);
     assert(web_buscar(&d,"furya",4,&linha,&col)==4&&linha==1&&col==12);
     assert(web_buscar(&d,"inexistente",1,&linha,&col)==0&&linha==UINT32_MAX);
+    const char formulario[]="<form action='/resultado' method='GET'><input type='search' name='q'><button>Buscar</button></form><form method='post'><input name='x'></form><form><input type='password' name='segredo'></form><form><input name='a'><input name='b'></form><form><input name='a' disabled></form>";
+    web_resposta rf={.corpo=formulario,.tamanho=sizeof formulario-1,.html=true};
+    assert(web_documento_ler(&d,&rf)&&d.total_forms==1);
+    char saida[WEB_URL_MAX];
+    assert(web_form_url(&d.forms[0],"http://10.0.2.100:8080/consulta","a b&c",saida));
+    assert(!strcmp(saida,"http://10.0.2.100:8080/resultado?q=a+b%26c"));
+    assert(web_form_url(&d.forms[0],"https://example.com/consulta","a b&c",saida));
+    assert(!strcmp(saida,"https://example.com/resultado?q=a+b%26c"));
+    web_form outro={.acao="https://other.example/",.nome="q"};assert(!web_form_url(&outro,"https://example.com/","x",saida));
+    assert(!web_form_url(&d.forms[0],"https://example.com/consulta","\n",saida));
+    puts("OK formulários: GET textual, codificação, bloqueio de POST e campos sensíveis e mesma origem.");
     puts("OK HTTP/HTML: framing, links locais, entidades, cabeçalhos e conteúdo ativo descartado.");
     return 0;
 }

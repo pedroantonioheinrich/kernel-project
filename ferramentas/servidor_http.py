@@ -2,7 +2,7 @@
 """Servidor HTTP de laboratório: execução por conexão QEMU guestfwd, sem portas de escuta no host.
 A opção --internet ativa somente leitura pública pelo gateway seguro."""
 import os, signal, time, sys
-from urllib.parse import unquote
+from urllib.parse import unquote, unquote_plus
 import gateway_web
 internet = sys.argv[1:] == ["--internet"]
 signal.alarm(12 if internet else 6)
@@ -55,6 +55,10 @@ try:
         status=b"200 OK";tipo=b"image/x-portable-pixmap";corpo=b"P6\n9999 9999\n255\n\x00"
     elif linha==b"GET /web HTTP/1.0":
         status=b"200 OK";tipo=b"text/html";corpo=b"""<!doctype html><html><head><title>Furya Web</title><style>hidden</style></head><body><h1>Furya Web</h1><p>Uma nova maneira de explorar o Furya OS.</p><p>Esta pagina veio de um servidor HTTP real pela rede virtual.</p><h2>Explore</h2><a href="/guia">Guia de navegacao</a><a href="/sobre">Sobre o sistema</a><a href="/longo">Documento de texto</a><a href="/erro">Pagina de erro</a><a href="/redirecionar">Redirecionamento</a><script>NAO_RENDERIZAR_SCRIPT</script></body></html>"""
+    elif linha==b"GET /consulta HTTP/1.0":
+        status=b"200 OK";tipo=b"text/html";corpo=b'<html><head><title>Consulta Furya</title></head><body><h1>Consulta local</h1><form action="/resultado" method="get"><input name="q" type="search"><button type="submit">Buscar</button></form><form method="post" action="/resultado"><input name="segredo" type="password"></form><a href="/web">Inicio</a></body></html>'
+    elif linha.startswith(b"GET /resultado?q=") and linha.endswith(b" HTTP/1.0"):
+        status=b"200 OK";tipo=b"text/plain";corpo=("Resultado: "+unquote_plus(linha[len(b"GET /resultado?q="):-len(b" HTTP/1.0")].decode("ascii"))).encode()
     elif linha==b"GET /guia HTTP/1.0":
         status=b"200 OK";tipo=b"text/html";corpo=b"""<html><head><title>Guia Furya</title></head><body><h1>Guia Furya</h1><p>Navegue com o mouse ou Tab e Enter.</p><p>F6 abre o campo de endereco, F5 atualiza. Backspace volta.</p><a href="/web">Inicio</a><a href="/sobre">Conheca o sistema</a></body></html>"""
     elif linha==b"GET /sobre HTTP/1.0":

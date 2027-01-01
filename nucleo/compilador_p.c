@@ -7,8 +7,8 @@ typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO,REAL=
 #define P_CAMPOS_MAX 16u
 #define P_ESTADOS_MAX 64u
 #define P_TRANSICOES_MAX 256u
-typedef struct {char nome[24];tipo_p tipo;bool logico;} campo_p;
-typedef struct {char nome[24];unsigned n;campo_p campos[P_CAMPOS_MAX];} registro_p;
+typedef struct {char nome[24];tipo_p tipo;bool logico;int registro;unsigned offset;} campo_p;
+typedef struct {char nome[24];unsigned n,celulas;campo_p campos[P_CAMPOS_MAX];} registro_p;
 typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro,refinamento,origem_emprestimo;unsigned escopo,emprestimos;bool vetor,constante,logico,movido,alias_leitura,campo_indexado;} simbolo_p;
 typedef struct {unsigned inicio,primeiro_pare;} laco_p;
 typedef struct {uint8_t origem,destino;bool habilitada;} transicao_p;
@@ -135,21 +135,37 @@ static tipo_p expressao(compilador *c);
 static bool campo_ler(compilador *c,const simbolo_p *s,simbolo_p *out){
     if(s->registro<0||(unsigned)s->registro>=c->total_registros){erro(c,"Registro inválido");return false;}
     const registro_p *r=&c->registros[s->registro];
-    if(s->vetor){exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");}
-    exigir(c,".");char nome[24];if(!nome_ler(c,nome))return false;
-    for(unsigned i=0;i<r->n;i++)if(!strcmp(r->campos[i].nome,nome)){
+    unsigned passo=r->celulas,offset=0;
+    if(s->vetor){
+        unsigned colunas=s->colunas?s->colunas:1;
+        unsigned linhas=s->comprimento/(passo*colunas);
+        exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");
+        emitir(c,P_INDICE_LIMITE,(int32_t)linhas);
+        if(s->colunas){
+            emitir(c,P_VALOR,(int32_t)colunas);emitir(c,P_MULTIPLICAR,0);
+            exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");
+            emitir(c,P_INDICE_LIMITE,(int32_t)colunas);emitir(c,P_SOMAR,0);
+        }
+        emitir(c,P_VALOR,(int32_t)passo);emitir(c,P_MULTIPLICAR,0);
+    }
+    /* Cada campo aninhado é armazenado em células consecutivas. Busca o
+       escalar final e soma o deslocamento; cada eixo foi validado antes. */
+    for(unsigned nivel=0;nivel<P_REGISTROS_MAX&&!c->erro;nivel++){
+        exigir(c,".");char nome[24];if(!nome_ler(c,nome))return false;
+        const campo_p *f=0;
+        for(unsigned i=0;i<r->n;i++)if(!strcmp(r->campos[i].nome,nome)){f=&r->campos[i];break;}
+        if(!f){erro(c,"Campo não declarado no registro");return false;}
+        offset+=f->offset;
+        if(f->registro>=0){r=&c->registros[f->registro];continue;}
         memset(out,0,sizeof *out);copiar_texto(out->nome,nome,sizeof out->nome);
-        out->base=s->base+i;out->comprimento=1;out->registro=-1;out->refinamento=-1;out->origem_emprestimo=-1;
+        out->base=s->base+offset;out->comprimento=1;out->registro=-1;out->refinamento=-1;out->origem_emprestimo=-1;
         if(s->vetor){
-            // idx*passo+campo está no vetor de células equivalente. A VM
-            // verifica overflow, índice negativo e limite antes do acesso.
-            emitir(c,P_VALOR,(int32_t)r->n);emitir(c,P_MULTIPLICAR,0);
-            if(i){emitir(c,P_VALOR,(int32_t)i);emitir(c,P_SOMAR,0);}
+            if(offset){emitir(c,P_VALOR,(int32_t)offset);emitir(c,P_SOMAR,0);}
             out->base=s->base;out->comprimento=s->comprimento;out->vetor=true;out->campo_indexado=true;
         }
-        out->tipo=r->campos[i].tipo;out->logico=r->campos[i].logico;out->constante=s->constante;return !c->erro;
+        out->tipo=f->tipo;out->logico=f->logico;out->constante=s->constante;return !c->erro;
     }
-    erro(c,"Campo não declarado no registro");return false;
+    erro(c,"Caminho de campo aninhado inválido");return false;
 }
 
 static int32_t matriz_arg(const simbolo_p *s){return (int32_t)((s->base<<16)|((s->comprimento/s->colunas)<<8)|s->colunas);}
@@ -403,12 +419,15 @@ static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logic
 }
 static void declarar_registro(compilador *c,unsigned reg){
     char nome[24];if(!nome_ler(c,nome))return;
-    unsigned passo=c->registros[reg].n,n=1;bool vetor=simbolo(c,"[");
-    if(vetor){n=numero(c);exigir(c,"]");if(simbolo(c,"[")){erro(c,"Vetor de registros suporta uma dimensão");return;}}
+    unsigned passo=c->registros[reg].celulas,n=1,colunas=0;bool vetor=simbolo(c,"[");
+    if(vetor){n=numero(c);exigir(c,"]");
+        if(simbolo(c,"[")){colunas=numero(c);exigir(c,"]");if(!colunas){erro(c,"Matriz de registros exige coluna positiva");return;}}
+    }
     if(c->erro)return;
-    if(!n||!passo||n>P_CELULAS/passo){erro(c,"Vetor de registros excede 64 células");return;}
-    simbolo_p *s=declarar(c,nome,VAZIO,n*passo,vetor);if(!s)return;
-    s->registro=(int)reg;emitir(c,P_ZERAR,vetor_arg(s));
+    unsigned col=colunas?colunas:1;
+    if(!n||!passo||col>P_CELULAS/passo||n>P_CELULAS/(passo*col)){erro(c,"Vetor de registros excede 64 células");return;}
+    simbolo_p *s=declarar(c,nome,VAZIO,n*col*passo,vetor);if(!s)return;
+    s->registro=(int)reg;s->colunas=colunas;emitir(c,P_ZERAR,vetor_arg(s));
     if(simbolo(c,"=")){erro(c,"Inicialize o registro por campos");return;}
     exigir(c,";");
 }
@@ -672,7 +691,21 @@ static bool registro_ler(compilador *c,bool primeira){
     while(!c->erro&&!simbolo(c,"}")){
         if(r.n>=P_CAMPOS_MAX){erro(c,"Registro excede 16 campos");return false;}
         campo_p *f=&r.campos[r.n];
-        if(!ler_tipo(c,&f->tipo,&f->logico,false)||!nome_ler(c,f->nome))return false;
+        char tipo[24];if(!nome_ler(c,tipo))return false;
+        f->registro=-1;f->offset=r.celulas;
+        if(!strcmp(tipo,"inteiro"))f->tipo=INTEIRO;
+        else if(!strcmp(tipo,"real"))f->tipo=REAL;
+        else if(!strcmp(tipo,"logico")){f->tipo=INTEIRO;f->logico=true;}
+        else if(!strcmp(tipo,"cadeia")||!strcmp(tipo,"texto"))f->tipo=TEXTO;
+        else{
+            f->registro=procurar_registro(c,tipo);
+            if(f->registro<0||!strcmp(tipo,r.nome)){erro(c,"Tipo de campo deve ser escalar ou registro declarado antes");return false;}
+            f->tipo=VAZIO;
+        }
+        unsigned tamanho=f->registro<0?1:c->registros[f->registro].celulas;
+        if(!tamanho||tamanho>P_CELULAS-r.celulas){erro(c,"Registro excede 64 células");return false;}
+        r.celulas+=tamanho;
+        if(!nome_ler(c,f->nome))return false;
         for(unsigned i=0;i<r.n;i++)if(!strcmp(f->nome,r.campos[i].nome)){erro(c,"Campo repetido no registro");return false;}
         exigir(c,";");r.n++;
     }

@@ -173,6 +173,19 @@ static const exemplo exemplos[]={
      "inicio(){ inteiro i=1; exibir(\"Programa: \"); exibir(argumento(0));\n"
      "  exibir(\"\\nArgumentos: \"); exibir(quantidade_argumentos());\n"
      "  enquanto(i<=quantidade_argumentos()) { exibir(\"\\n> \"); exibir(argumento(i)); i=i+1; } retorne 0; }\n"},
+    {"estruturas","/exemplo-estruturas.lp",
+     "registro Endereco { cadeia cidade; inteiro numero; }\n"
+     "registro Pessoa { Endereco casa; logico ativa; }\n"
+     "inicio() {\n"
+     "    Pessoa equipe[2][2];\n"
+     "    equipe[1][0].casa.cidade=\"Furya\";\n"
+     "    equipe[1][0].casa.numero=42;\n"
+     "    equipe[1][0].ativa=verdadeiro;\n"
+     "    exibir(\"P ESTRUTURAS: \");\n"
+     "    exibir(equipe[1][0].casa.cidade);\n"
+     "    exibir(\" | \"); exibir(equipe[1][0].casa.numero);\n"
+     "    retorne 0;\n"
+     "}\n"},
     {"regvetor","/exemplo-regvetor.lp",
      "registro Pessoa { cadeia nome; inteiro idade; }\n"
      "inicio() {\n"

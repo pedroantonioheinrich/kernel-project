@@ -133,12 +133,12 @@ bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
     if(!r->imagem)for(unsigned i=0;i<tam;i++){uint8_t c=(uint8_t)d[pos+i];if(c<32&&c!='\n'&&c!='\r'&&c!='\t')return false;}
     r->corpo=d+pos;r->tamanho=tam;return true;
 }
-typedef struct {web_documento *doc;char atual[WEB_COLUNAS+1],href[WEB_URL_MAX];unsigned n,estilo;bool espaco;} editor_web;
+typedef struct {web_documento *doc;char atual[WEB_COLUNAS+1],href[WEB_URL_MAX];unsigned n,estilo,formulario;bool espaco;} editor_web;
 static void linha(editor_web *w){
     if(!w->n)return;
     if(w->doc->total>=WEB_LINHAS){w->doc->truncado=true;w->n=0;w->espaco=false;return;}
     web_linha *l=&w->doc->linhas[w->doc->total++];w->atual[w->n]=0;copiar_texto(l->texto,w->atual,sizeof l->texto);
-    copiar_texto(l->href,w->href,sizeof l->href);l->estilo=w->estilo;w->n=0;w->espaco=false;
+    copiar_texto(l->href,w->href,sizeof l->href);l->estilo=w->estilo;l->formulario=w->formulario;w->n=0;w->espaco=false;
 }
 static unsigned utf8_n(const char *p,unsigned n){
     unsigned c=(uint8_t)*p,k=c<128?1:c>=0xc2&&c<=0xdf?2:c>=0xe0&&c<=0xef?3:c>=0xf0&&c<=0xf4?4:1;
@@ -175,7 +175,7 @@ static void texto(editor_web *w,const char *p,unsigned n){
         }letra(w,p[i]);
     }
 }
-/* Parser de subconjunto estático: nenhum script, estilo ou formulário é executado. */
+/* Parser estático: script e estilo são descartados; consultas GET textuais são descritas, nunca enviadas pelo parser. */
 static void atributo(const char *p,unsigned n,const char *nome,char *saida,unsigned cap){
     unsigned i=0;
     while(i<n){
@@ -200,6 +200,56 @@ static void atributo(const char *p,unsigned n,const char *nome,char *saida,unsig
         if(com_aspas&&i<n)i++;
     }
 }
+/* Apenas consultas GET explícitas de um campo textual. Nenhuma credencial,
+ * campo oculto, submissão automática ou mudança de origem é suportada. */
+static bool form_nome(const char *s){
+    if(!*s)return false;
+    for(;*s;s++)if(!((*s>='a'&&*s<='z')||(*s>='A'&&*s<='Z')||(*s>='0'&&*s<='9')||*s=='_'||*s=='-'))return false;
+    return true;
+}
+static unsigned origem_n(const char *s){
+    unsigned i=comeca(s,"https://")?8:comeca(s,"http://")?7:0;if(!i)return 0;
+    while(s[i]&&s[i]!='/'&&s[i]!='?'&&s[i]!='#')i++;
+    return i;
+}
+bool web_form_url(const web_form *f,const char *base,const char *valor,char *saida){
+    if(!f||!base||!valor||!saida||!form_nome(f->nome))return false;
+    char normal[WEB_URL_MAX],rota[WEB_ROTA_MAX],alvo[WEB_URL_MAX];
+    if(f->acao[0]=='?'||f->acao[0]=='#'||!web_url(f->acao[0]?f->acao:base,base,normal,rota))return false;
+    unsigned a=origem_n(normal),b=origem_n(base);if(!a||a!=b||web_memcmp(normal,base,a))return false;
+    unsigned n=0;while(normal[n]&&normal[n]!='?'&&normal[n]!='#'){alvo[n]=normal[n];n++;}
+    if(n+comprimento(f->nome)+3>=sizeof alvo)return false;
+    alvo[n++]='?';memcpy(alvo+n,f->nome,comprimento(f->nome));n+=(unsigned)comprimento(f->nome);alvo[n++]='=';
+    static const char hex[]="0123456789ABCDEF";
+    for(unsigned i=0;valor[i];i++){
+        unsigned c=(uint8_t)valor[i];if(c<32||c==127)return false;
+        bool simples=(c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='.'||c=='-'||c==' ';
+        if(n+(simples?1:3)>=sizeof alvo)return false;
+        if(simples)alvo[n++]=c==' '?'+':(char)c;else{alvo[n++]='%';alvo[n++]=hex[c>>4];alvo[n++]=hex[c&15];}
+    }
+    alvo[n]=0;return web_url(alvo,base,saida,rota);
+}
+/* Presença e valor: distingue atributos booleanos, vazios e inválidos. */
+static int form_atributo(const char *p,unsigned n,const char *nome,char *saida,unsigned cap){
+    unsigned i=0;int achou=0;
+    while(i<n){
+        while(i<n&&branco(p[i]))i++;
+        if(i==n)break;
+        unsigned ini=i;while(i<n&&!branco(p[i])&&p[i]!='=')i++;
+        if(i==ini)return -1;
+        bool chave=igual_n(p+ini,i-ini,nome);
+        while(i<n&&branco(p[i]))i++;
+        unsigned a=i,z=i;
+        if(i<n&&p[i]=='='){
+            i++;while(i<n&&branco(p[i]))i++;if(i==n)return -1;
+            char q=p[i];bool aspas=q=='"'||q=='\'';if(aspas)i++;
+            a=i;while(i<n&&(aspas?p[i]!=q:!branco(p[i])))i++;z=i;
+            if(aspas){if(i==n)return -1;i++;}
+        }
+        if(chave){if(achou||z-a>=cap)return -1;memcpy(saida,p+a,z-a);saida[z-a]=0;achou=1;}
+    }
+    return achou;
+}
 bool web_documento_ler(web_documento *doc,const web_resposta *r){
     if(!doc||!r||!r->corpo||r->imagem||r->tamanho>WEB_CAP)return false;
     memset(doc,0,sizeof *doc);editor_web w={.doc=doc};
@@ -207,6 +257,7 @@ bool web_documento_ler(web_documento *doc,const web_resposta *r){
         for(unsigned i=0;i<r->tamanho;i++){char c=r->corpo[i];if(c=='\n')linha(&w);else if(c!='\r'){unsigned k=utf8_n(r->corpo+i,r->tamanho-i);grafema(&w,r->corpo+i,k);i+=k-1;}}linha(&w);return true;}
     const char *p=r->corpo;unsigned n=r->tamanho,i=0;
     bool em_titulo=false,em_head=false;unsigned titulo_n=0;char ignorar[8]="";
+    bool form_aberto=false,form_valido=false;web_form f={0};unsigned campos=0;
     while(i<n){
         if(p[i]!='<'){
             unsigned inicio=i;while(i<n&&p[i]!='<')i++;
@@ -228,6 +279,41 @@ bool web_documento_ler(web_documento *doc,const web_resposta *r){
         if(igual_n(tag,k,"title")){em_titulo=!fecha;continue;}
         if(igual_n(tag,k,"head")){em_head=!fecha;continue;}
         if(em_head||em_titulo)continue;
+        if(igual_n(tag,k,"form")){
+            linha(&w);
+            if(!fecha){
+                if(form_aberto){form_valido=false;continue;}
+                form_aberto=true;form_valido=true;campos=0;memset(&f,0,sizeof f);
+                char metodo[16]="";
+                int m=form_atributo(p+j,fim-j,"method",metodo,sizeof metodo);
+                int a=form_atributo(p+j,fim-j,"action",f.acao,sizeof f.acao);
+                if(m<0||a<0||(m>0&&!igual_n(metodo,(unsigned)comprimento(metodo),"get")))form_valido=false;
+            }else if(form_aberto){
+                if(form_valido&&campos==1&&doc->total_forms<WEB_FORMS){
+                    unsigned id=doc->total_forms++;doc->forms[id]=f;
+                    w.estilo=WEB_FORM;w.formulario=id;w.href[0]=0;
+                    texto(&w,"[Consulta GET] ",15);texto(&w,f.nome,(unsigned)comprimento(f.nome));linha(&w);w.estilo=WEB_TEXTO;
+                }else{w.estilo=WEB_TEXTO;w.href[0]=0;const char *msg="[Formulario nao suportado]";texto(&w,msg,(unsigned)comprimento(msg));linha(&w);}
+                form_aberto=false;
+            }
+            continue;
+        }
+        if(form_aberto&&!fecha&&(igual_n(tag,k,"input")||igual_n(tag,k,"button")||igual_n(tag,k,"select")||igual_n(tag,k,"textarea"))){
+            char tipo[24]="",nome[32]="",flag[2]="";
+            int t=form_atributo(p+j,fim-j,"type",tipo,sizeof tipo);
+            int m=form_atributo(p+j,fim-j,"name",nome,sizeof nome);
+            int d=form_atributo(p+j,fim-j,"disabled",flag,sizeof flag);
+            int a=form_atributo(p+j,fim-j,"formaction",flag,sizeof flag);
+            int fm=form_atributo(p+j,fim-j,"formmethod",flag,sizeof flag);
+            int fo=form_atributo(p+j,fim-j,"form",flag,sizeof flag);
+            if(t<0||m<0||d!=0||a!=0||fm!=0||fo!=0){form_valido=false;continue;}
+            bool entrada=igual_n(tag,k,"input");
+            bool botao=igual_n(tag,k,"button");
+            if((entrada||botao)&&(!m||!nome[0])&&((botao&&!t)||igual_n(tipo,(unsigned)comprimento(tipo),"submit")))continue;
+            if(!entrada||!form_nome(nome)||(t>0&&!igual_n(tipo,(unsigned)comprimento(tipo),"text")&&!igual_n(tipo,(unsigned)comprimento(tipo),"search"))||++campos>1)form_valido=false;
+            else copiar_texto(f.nome,nome,sizeof f.nome);
+            continue;
+        }
         if(igual_n(tag,k,"a")){
             linha(&w);w.href[0]=0;w.estilo=WEB_TEXTO;
             if(!fecha){atributo(p+j,fim-j,"href",w.href,sizeof w.href);if(w.href[0])w.estilo=WEB_LINK;}
