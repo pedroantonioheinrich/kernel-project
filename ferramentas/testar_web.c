@@ -71,5 +71,17 @@ int main(void){
     assert(!web_form_url(&d.forms[0],"https://example.com/consulta","\n",saida));
     puts("OK formulários: GET textual, codificação, bloqueio de POST e campos sensíveis e mesma origem.");
     puts("OK HTTP/HTML: framing, links locais, entidades, cabeçalhos e conteúdo ativo descartado.");
+    const char ancoras[]="<head><title>Índice</title></head><a href='#cap'>Capítulo</a><h2 id='cap'>Destino</h2><p id='cap'>Duplicado</p><a name='fim'></a><p>Última seção</p><script><div id='omitido'>Oculto</div></script>";
+    web_resposta ra={.corpo=ancoras,.tamanho=sizeof ancoras-1,.html=true};unsigned l;
+    assert(web_documento_ler(&d,&ra)&&d.total_ancoras==2);
+    assert(web_ancora_linha(&d,"cap",&l)&&!strcmp(d.linhas[l].texto,"Destino"));
+    assert(web_ancora_linha(&d,"fim",&l)&&!strcmp(d.linhas[l].texto,"Última seção"));
+    assert(web_ancora_linha(&d,"",&l)&&l==0);
+    assert(!web_ancora_linha(&d,"Cap",&l)&&!web_ancora_linha(&d,"omitido",&l));
+    assert(!web_ancora_valida("a\n")&&!web_ancora_valida("a/b")&&web_ancora_valida("secao-1"));
+    char utf[100];memset(utf,'x',63);strcpy(utf+63,"é conteúdo");
+    web_resposta ru={.corpo=utf,.tamanho=strlen(utf),.html=true};assert(web_documento_ler(&d,&ru)&&d.total==2);
+    assert(strlen(d.linhas[0].texto)==63&&!strcmp(d.linhas[1].texto,"é conteúdo"));
+    puts("OK HTML âncoras: id/nome, primeira duplicata, caso, topo, ocultos, inválidos e UTF-8 sem cortar bytes.");
     return 0;
 }

@@ -20,7 +20,7 @@ static unsigned doc_len,doc_cursor,editor_ancora=UINT32_MAX;
 static bool editor_mouse_selecionando;
 static int editor_colunas,editor_linhas_ocultas,editor_texto_x,editor_texto_y,editor_lado;
 static bool editor_painel=true,editor_busca,editor_ir,editor_recuo=true,editor_diag_visivel,editor_auto,editor_troca,troca_campo;
-static bool editor_rapido,rapido_comandos;
+static bool editor_rapido,rapido_comandos,rapido_simbolos;
 static bool editor_terminal,editor_terminal_foco,editor_pares;
 static int editor_terminal_altura;static char rapido_filtro[64];static unsigned rapido_n,rapido_len,rapido_sel,rapido_inicio,rapido_visiveis;
 static const entrada_arquivo *rapido_resultados[ARQ_MAX];
@@ -563,6 +563,7 @@ static const editor_comando paleta_comandos[]={
     {"Localizar texto", "localizar buscar ctrl+f", TECLA_CTRL_F},
     {"Substituir texto", "substituir trocar ctrl+h", TECLA_CTRL_H},
     {"Ir para linha", "ir para linha ctrl+g", TECLA_CTRL_G},
+    {"Símbolos do arquivo", "simbolos do arquivo ctrl+shift+o", TECLA_CTRL_SHIFT_O},
     {"Alternar recuo automático", "alternar recuo automatico ctrl+i", TECLA_CTRL_I},
     {"Alternar pares automáticos", "alternar pares automaticos ctrl+shift+b", TECLA_CTRL_SHIFT_B},
     {"Alternar explorador", "alternar explorador ctrl+b", TECLA_CTRL_B},
@@ -574,9 +575,79 @@ static const editor_comando paleta_comandos[]={
     {"Selecionar tudo", "selecionar tudo ctrl+a", TECLA_CTRL_A},
 };
 static unsigned rapido_acoes[sizeof paleta_comandos/sizeof *paleta_comandos];
+#define EDITOR_SIMBOLOS 64u
+typedef struct {char nome[24];const char *tipo;unsigned pos,linha;} editor_simbolo;
+static editor_simbolo simbolos_editor[EDITOR_SIMBOLOS];
+static unsigned simbolos_n,simbolos_resultados[EDITOR_SIMBOLOS];
+static bool simbolos_incompleto;
+typedef struct {unsigned p,linha;} editor_lex;
+typedef struct {const char *txt;unsigned n,pos,linha;bool nome;} editor_token;
+static editor_token simbolo_token(editor_lex *lex){
+    unsigned p=lex->p;
+    for(;;){
+        while(p<doc_len&&(doc[p]==' '||doc[p]=='\t'||doc[p]=='\r'||doc[p]=='\n')){
+            if(doc[p++]=='\n')lex->linha++;
+        }
+        if(p>=doc_len)break;
+        if(doc[p]=='#'||(p+1<doc_len&&doc[p]=='/'&&doc[p+1]=='/')){
+            while(p<doc_len&&doc[p]!='\n')p++;
+        }else if(p+1<doc_len&&doc[p]=='/'&&doc[p+1]=='*'){
+            p+=2;
+            while(p<doc_len&&!(p+1<doc_len&&doc[p]=='*'&&doc[p+1]=='/'))if(doc[p++]=='\n')lex->linha++;
+            if(p+1<doc_len)p+=2;
+        }else break;
+    }
+    editor_token t={doc+p,0,p,lex->linha,false};
+    if(p<doc_len){
+        unsigned ini=p;char ch=doc[p++];
+        if(letra_codigo(ch)){while(p<doc_len&&identificador_editor(doc[p]))p++;t.nome=true;}
+        else if(ch=='"'){
+            while(p<doc_len){char c=doc[p++];if(c=='\n')lex->linha++;if(c=='"')break;
+                if(c=='\\'&&p<doc_len){if(doc[p++]=='\n')lex->linha++;}
+            }
+        }
+        t.n=p-ini;
+    }
+    lex->p=p;return t;
+}
+static bool simbolo_igual(editor_token t,const char *s){
+    if(t.n!=comprimento(s))return false;
+    for(unsigned i=0;i<t.n;i++)if(t.txt[i]!=s[i])return false;
+    return true;
+}
+static void simbolo_registrar(const char *tipo,editor_token t){
+    if(!t.nome||!t.n||t.n>=24)return;
+    if(simbolos_n>=EDITOR_SIMBOLOS){simbolos_incompleto=true;return;}
+    editor_simbolo *s=&simbolos_editor[simbolos_n++];memcpy(s->nome,t.txt,t.n);s->nome[t.n]=0;
+    s->tipo=tipo;s->linha=t.linha;s->pos=t.pos;
+}
+static void simbolos_ler(void){
+    simbolos_n=0;simbolos_incompleto=false;editor_lex lex={0,1};unsigned nivel=0;
+    for(;;){
+        editor_token t=simbolo_token(&lex);if(!t.n)break;
+        if(simbolo_igual(t,"{")){nivel++;continue;}
+        if(simbolo_igual(t,"}")){if(nivel)nivel--;continue;}
+        if(nivel||!t.nome)continue;
+        if(simbolo_igual(t,"inicio")){simbolo_registrar("entrada",t);continue;}
+        const char *tipo=0;editor_token nome={0};
+        if(simbolo_igual(t,"funcao")){
+            tipo="função";editor_token retorno=simbolo_token(&lex);if(!retorno.nome)continue;
+            nome=simbolo_token(&lex);
+            if(simbolo_igual(nome,"{")){unsigned r=1;while(r){nome=simbolo_token(&lex);if(!nome.n)break;if(simbolo_igual(nome,"{"))r++;if(simbolo_igual(nome,"}"))r--;}
+                if(r)break;
+                nome=simbolo_token(&lex);
+            }
+        }else if(simbolo_igual(t,"registro")){tipo="registro";nome=simbolo_token(&lex);}
+        else if(simbolo_igual(t,"modelo")){tipo="modelo";nome=simbolo_token(&lex);}
+        else if(simbolo_igual(t,"blood")){editor_token teste=simbolo_token(&lex);if(simbolo_igual(teste,"test")){tipo="teste";nome=simbolo_token(&lex);}}
+        if(tipo)simbolo_registrar(tipo,nome);
+    }
+}
 static void rapido_atualizar(void){
     rapido_n=0;
-    if(rapido_comandos){
+    if(rapido_simbolos){
+        for(unsigned i=0;i<simbolos_n;i++)if(rapido_combina(simbolos_editor[i].nome,rapido_filtro)||rapido_combina(simbolos_editor[i].tipo,rapido_filtro))simbolos_resultados[rapido_n++]=i;
+    }else if(rapido_comandos){
         for(unsigned i=0;i<sizeof paleta_comandos/sizeof *paleta_comandos;i++)
             if(rapido_combina(paleta_comandos[i].nome,rapido_filtro)||rapido_combina(paleta_comandos[i].chave,rapido_filtro))rapido_acoes[rapido_n++]=i;
     }else for(unsigned i=0;i<ARQ_MAX;i++){
@@ -592,11 +663,24 @@ static void rapido_atualizar(void){
     if(rapido_visiveis&&rapido_sel>=rapido_inicio+rapido_visiveis)rapido_inicio=rapido_sel-rapido_visiveis+1;
 }
 static void rapido_abrir(bool comandos){
-    editor_rapido=!editor_rapido||rapido_comandos!=comandos;rapido_comandos=comandos;editor_busca=editor_ir=editor_troca=editor_auto=false;
+    editor_rapido=!editor_rapido||rapido_simbolos||rapido_comandos!=comandos;rapido_simbolos=false;rapido_comandos=comandos;editor_busca=editor_ir=editor_troca=editor_auto=false;
     if(editor_rapido){rapido_filtro[0]=0;rapido_len=rapido_sel=rapido_inicio=0;rapido_atualizar();estado_editor=comandos?"Paleta de comandos: digite uma ação":"Abrir arquivo: digite parte do caminho";}
+}
+static void rapido_abrir_simbolos(void){
+    if(!editor_e_codigo()){estado_editor="Símbolos disponíveis em fonte .lp.";return;}
+    if(editor_rapido&&rapido_simbolos){editor_rapido=false;return;}
+    editor_rapido=rapido_simbolos=true;rapido_comandos=editor_busca=editor_ir=editor_troca=editor_auto=false;
+    rapido_filtro[0]=0;rapido_len=rapido_sel=rapido_inicio=0;simbolos_ler();rapido_atualizar();
+    estado_editor=simbolos_incompleto?"Símbolos: limite de 64 entradas.":"Símbolos do documento atual";
+    serial_texto("EDITOR: símbolos ");serial_numero(simbolos_n);serial_linha("");
 }
 static void rapido_escolher(void){
     rapido_atualizar();if(!rapido_n)return;
+    if(rapido_simbolos){
+        editor_simbolo *s=&simbolos_editor[simbolos_resultados[rapido_sel]];
+        doc_cursor=s->pos;editor_ancora=UINT32_MAX;editor_rapido=rapido_simbolos=false;
+        estado_editor="Símbolo encontrado";serial_texto("EDITOR: símbolo ");serial_texto(s->nome);serial_texto(" linha ");serial_numero(s->linha);serial_linha("");return;
+    }
     if(rapido_comandos){
         const editor_comando *c=&paleta_comandos[rapido_acoes[rapido_sel]];
         editor_rapido=false;rapido_comandos=false;serial_texto("EDITOR: paleta ");serial_linha(c->nome);
@@ -622,17 +706,22 @@ static void rapido_desenhar(int x,int y,int l,int a){
     rapido_x=(l-rapido_l)/2;rapido_y=78;rapido_a=77+(int)linhas*24;
     int xx=x+rapido_x,yy=y+rapido_y;
     retangulo_arredondado(xx-3,yy-3,rapido_l+6,rapido_a+6,6,TEMA_FUNDO);retangulo_arredondado(xx,yy,rapido_l,rapido_a,6,TEMA_SUPERFICIE2);moldura(xx,yy,rapido_l,rapido_a,borda);
-    texto_grafico(xx+12,yy+7,rapido_comandos?"PALETA DE COMANDOS":"ABRIR ARQUIVO",verde);
+    texto_grafico(xx+12,yy+7,rapido_simbolos?"SÍMBOLOS DO ARQUIVO":rapido_comandos?"PALETA DE COMANDOS":"ABRIR ARQUIVO",verde);
     char cont[12];numero_texto(rapido_n,cont);texto_grafico(xx+rapido_l-42,yy+7,cont,muted);
     retangulo_arredondado(xx+9,yy+27,rapido_l-18,26,4,TEMA_FUNDO);moldura(xx+9,yy+27,rapido_l-18,26,verde);
-    texto_limitado(xx+16,yy+32,rapido_len?rapido_filtro:rapido_comandos?"Digite uma ação":"Digite parte do caminho",rapido_len?tinta:muted,(rapido_l-32)/8);
-    if(!rapido_n)texto_grafico(xx+16,yy+59,rapido_comandos?"Nenhum comando encontrado":"Nenhum arquivo encontrado",muted);
+    texto_limitado(xx+16,yy+32,rapido_len?rapido_filtro:rapido_simbolos?"Digite nome ou tipo":rapido_comandos?"Digite uma ação":"Digite parte do caminho",rapido_len?tinta:muted,(rapido_l-32)/8);
+    if(!rapido_n)texto_grafico(xx+16,yy+59,rapido_simbolos?"Nenhum símbolo encontrado":rapido_comandos?"Nenhum comando encontrado":"Nenhum arquivo encontrado",muted);
     for(unsigned i=rapido_inicio;i<rapido_n&&i<rapido_inicio+linhas;i++){
         int py=yy+56+(int)(i-rapido_inicio)*24;
         if(i==rapido_sel)retangulo_arredondado(xx+8,py,rapido_l-16,23,4,TEMA_DESTAQUE);
-        texto_limitado(xx+16,py+3,rapido_comandos?paleta_comandos[rapido_acoes[i]].nome:rapido_resultados[i]->caminho,i==rapido_sel?verde:tinta,(rapido_l-32)/8);
+        if(rapido_simbolos){
+            editor_simbolo *s=&simbolos_editor[simbolos_resultados[i]];
+            texto_limitado(xx+16,py+3,s->nome,i==rapido_sel?verde:tinta,(rapido_l-150)/8);
+            texto_limitado(xx+rapido_l-144,py+3,s->tipo,muted,10);
+            char ln[12];numero_texto(s->linha,ln);texto_grafico(xx+rapido_l-54,py+3,ln,muted);
+        }else texto_limitado(xx+16,py+3,rapido_comandos?paleta_comandos[rapido_acoes[i]].nome:rapido_resultados[i]->caminho,i==rapido_sel?verde:tinta,(rapido_l-32)/8);
     }
-    texto_limitado(xx+12,yy+rapido_a-17,rapido_comandos?"Enter: executar | setas: escolher | Esc: sair":"Enter: abrir | setas: escolher | Esc: sair",muted,(rapido_l-22)/8);
+    texto_limitado(xx+12,yy+rapido_a-17,rapido_simbolos?"Enter: ir ao símbolo | Esc: sair":rapido_comandos?"Enter: executar | setas: escolher | Esc: sair":"Enter: abrir | setas: escolher | Esc: sair",muted,(rapido_l-22)/8);
 }
 static int editor_painel_busca_altura(void){return editor_troca?58:(editor_busca||editor_ir)?30:0;}
 static void editor_arquivos_ler(void){
@@ -1312,13 +1401,14 @@ void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
             editor_rapido=editor_auto=editor_busca=editor_ir=editor_troca=false;
             serial_linha(editor_terminal?"EDITOR: terminal integrado aberto":"EDITOR: terminal integrado fechado");area_sujar();return;
         }
-        if((t==TECLA_CTRL_P||t==TECLA_CTRL_SHIFT_P)&&editor_terminal_foco)editor_terminal_foco=false;
+        if((t==TECLA_CTRL_P||t==TECLA_CTRL_SHIFT_P||t==TECLA_CTRL_SHIFT_O)&&editor_terminal_foco)editor_terminal_foco=false;
         if(t==TECLA_CTRL_TAB&&editor_terminal_foco){editor_terminal_foco=false;editor_proxima();area_sujar();return;}
         if(editor_terminal&&editor_terminal_altura&&editor_terminal_foco){
             if(t==TECLA_F7)editor_executar();else if(t==TECLA_CTRL_D)editor_executar_modo(true);
             else brsh_tecla(t);
             area_sujar();return;
         }
+        if(t==TECLA_CTRL_SHIFT_O){rapido_abrir_simbolos();area_sujar();return;}
         if(t==TECLA_CTRL_P||t==TECLA_CTRL_SHIFT_P){rapido_abrir(t==TECLA_CTRL_SHIFT_P);area_sujar();return;}
         if(editor_rapido){rapido_tecla(t);area_sujar();return;}
         if(editor_auto&&t!=TECLA_CTRL_ESPACO){

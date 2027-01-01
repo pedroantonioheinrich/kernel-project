@@ -71,7 +71,7 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 
 **Matrizes VM:** vetores e matrizes 2D de inteiro, cadeia e lógico, índices independentes, GC de elementos e ler(indexado). Limite do quadro de 64 células.
 
-**Registros VM:** até oito tipos declarados com campos escalares tipados, instâncias locais independentes, acesso estático por ponto, GC/ler/atribuições em campos. Registros aninhados e matrizes agora suportados; passagem e retorno por valor também suportados, sem ponteiros.
+**Registros VM:** até oito tipos declarados com campos escalares tipados, instâncias locais independentes, acesso estático por ponto, GC/ler/atribuições em campos. Registros aninhados e matrizes agora suportados; passagem e retorno por valor também suportados, sem ponteiros crus.
 
 
 **Módulos VM:** usar "biblioteca.lp" resolve fontes BRFS dentro da árvore do principal; deduplicação, ciclos/ausência/caminhos indevidos rejeitados, até oito fontes/64 KiB, registros e funções compartilhados, diagnóstico de arquivo/linha/coluna. Ctrl+J e F7 no Furya Code compilam os arquivos reais diretamente.
@@ -104,7 +104,7 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 **Blood tests VM:** até oito testes no principal, prover fs/rede/relogio/aleatorio, afirmar com mensagem opcional, execução antes de inicio, GC dos provedores, nenhum FS/rede/console real durante testes e bloqueio com retorno 1 em falha. Frontend ELF mantém sua implementação separada.
 
 
-**Ownership VM:** mover/emprestar no inicializador escalar, sombra lexical e origem por identidade, bloqueio pós-move/alias/emprestado, fuga conservadora, juntar mutável em comando. A fonte de ownership do frontend original executou diretamente. Sem ponteiros, ownership de agregado ou garantia geral de código.
+**Ownership VM:** mover/emprestar no inicializador escalar, sombra lexical e origem por identidade, bloqueio pós-move/alias/emprestado, fuga conservadora, juntar mutável em comando. A fonte de ownership do frontend original executou diretamente. Sem ponteiros crus, ownership de agregado ou garantia geral de código.
 
 **Modelos VM:** verificação BFS de grafo finito com guardas, invariantes e contraexemplo mínimo; fonte original modelo.lp executada no guest, sem prova geral de programas.
 
@@ -131,7 +131,7 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 **BRSH — apelidos:** LISTAR-DIRETORIO, CRIAR-DIRETORIO, REMOVER-DIRETORIO, FILTRAR, LISTAR-PROCESSOS, IMPRIMIR-TEXTO; COPIAR-PARA/MOVER-PARA detectam tipo e BUSCAR -I/-V. Sem fingir programas do host.
 
 
-**Funções de registro VM:** parâmetros e retorno por valor nominal, elementos/subregistros e resultado como argumento, recursão, coleta de cadeias e erro por falta de retorno. Sem passagem de vetor inteiro, ponteiro ou acesso a campo de retorno temporário.
+**Funções de registro VM:** parâmetros e retorno por valor nominal, elementos/subregistros e resultado como argumento, recursão, coleta de cadeias e erro por falta de retorno. Sem passagem de vetor inteiro, referência entre quadros ou acesso a campo de retorno temporário.
 
 
 **IDE:** terminal BRSH integrado (Ctrl+crase), execução e depuração no painel, e pares automáticos opcionais (Ctrl+Shift+B).
@@ -143,3 +143,13 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 **Contratos VM:** inteiro/real refinado em parâmetro e retorno, guarda antes da chamada e retorno, parâmetro mantém refinamento, falha se não retornar.
 
 **Inspeção BRFS:** ARVORE, ESPACO e BUSCAR-ARQUIVO; hierarquia, bytes lógicos, pesquisa por nome e pipes, sem acesso ao disco do host.
+
+**Depuração VM:** até oito pontos de parada por PID e inspeção tipada de nomes vivos no quadro lexical; sem acesso a memória do host.
+
+**Referências locais VM:** Tipo*/Tipo**, &nome e desreferência total por leitura/atribuição simples. Índices confinados ao quadro, inicialização obrigatória e validação de vida/tipos; sem aritmética ou passagem de referências entre quadros.
+
+**Experiência gráfica:** zoom de texto 100–200% por aba; painel Configurações real; símbolos de fonte P em memória com Ctrl+Shift+O.
+
+**Navegação de seções:** id/name HTML indexados até 32; fragmento local sem novo GET, destino entre páginas e quebra UTF-8 preservada.
+
+**Aliases pessoais:** APELIDO/REMOVER-APELIDO, até 16 atalhos de sessão para comandos catalogados, sem cadeia ou expansão de código.

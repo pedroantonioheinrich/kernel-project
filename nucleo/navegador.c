@@ -18,7 +18,7 @@ static const char inicio[]="http://10.0.2.100:8080/web";
  * até que outra aba inicie uma navegação. */
 #define WEB_ABAS 3u
 typedef struct {
-    bool usada;
+    bool usada,zoom,ancora_pendente;char ancora[WEB_ANCORA_MAX];
     web_documento documento;
     imagem_info foto;
     uint32_t foto_pixels[WEB_FOTO_PIXELS];
@@ -135,7 +135,7 @@ static void cancelar_outra_aba(void){
     aba=anterior;
 }
 
-static void erro(const char *s){cancelar();mensagem(s);serial_texto("NAVEGADOR: ");serial_linha(s);}
+static void erro(const char *s){aba->ancora_pendente=false;cancelar();mensagem(s);serial_texto("NAVEGADOR: ");serial_linha(s);}
 static void atualizar_campo(void){copiar_texto(campo,url,sizeof campo);cursor=(unsigned)comprimento(campo);editando=selecionar_tudo=false;}
 static void adicionar_hist(const char *u){
     if(n_hist&& !strcmp(historico[pos_hist],u))return;
@@ -143,9 +143,29 @@ static void adicionar_hist(const char *u){
     if(n_hist==HIST_MAX){memmove(historico,historico+1,(HIST_MAX-1)*WEB_URL_MAX);n_hist--;}
     copiar_texto(historico[n_hist],u,WEB_URL_MAX);pos_hist=n_hist++;
 }
+static bool ancora_ir(const char *nome){
+    unsigned l;
+    if(!web_ancora_linha(&doc,nome,&l)){
+        mensagem("Seção não encontrada no documento recebido.");serial_linha("NAVEGADOR: seção não encontrada");return false;
+    }
+    rolagem=l;link=-1;aba->busca_aberta=false;painel_fav=painel_hist=false;
+    atualizar_campo();mensagem("Seção do documento aberta.");
+    serial_texto("NAVEGADOR: seção ");serial_linha(*nome?nome:"início");return true;
+}
 static bool navegar(const char *alvo,bool novo,bool redirecionado){
-    char u[WEB_URL_MAX],r[WEB_ROTA_MAX];
-    if(!web_url(alvo,*url?url:inicio,u,r)){erro("Endereço inválido. Use HTTP ou HTTPS.");return false;}
+    char u[WEB_URL_MAX],r[WEB_ROTA_MAX],recurso[WEB_URL_MAX],anc[WEB_ANCORA_MAX]="";
+    unsigned f=0;while(alvo[f]&&alvo[f]!='#'&&f<WEB_URL_MAX-1)f++;
+    if(f==WEB_URL_MAX-1&&alvo[f]){mensagem("Endereço longo demais.");return false;}
+    bool fragmento=alvo[f]=='#';
+    if(fragmento){
+        if(!web_ancora_valida(alvo+f+1)){mensagem("Nome de seção inválido.");return false;}
+        copiar_texto(anc,alvo+f+1,sizeof anc);
+        if(!f){if(conectado||!doc.total){mensagem("Abra primeiro um documento.");return false;}return ancora_ir(anc);}
+    }
+    memcpy(recurso,alvo,f);recurso[f]=0;
+    if(!web_url(recurso,*url?url:inicio,u,r)){erro("Endereço inválido. Use HTTP ou HTTPS.");return false;}
+    if(fragmento&&!redirecionado&&!conectado&&doc.total&&!strcmp(u,url))return ancora_ir(anc);
+    if(!redirecionado||fragmento){aba->ancora_pendente=fragmento;copiar_texto(aba->ancora,anc,sizeof aba->ancora);}
     cancelar();cancelar_outra_aba();painel_fav=painel_hist=false;copiar_texto(url,u,sizeof url);copiar_texto(rota,r,sizeof rota);atualizar_campo();
     if(novo)adicionar_hist(url);
     if(redirecionado&&n_hist)copiar_texto(historico[pos_hist],url,WEB_URL_MAX);
@@ -266,6 +286,7 @@ static void atualizar_rede(void){
             }
             codigo_http=r.codigo;aba->parcial=doc.truncado||r.truncado_gateway;rolagem=0;link=-1;mensagem(r.imagem?"Imagem recebida. Backspace volta à página.":doc.truncado||r.truncado_gateway?"Página exibida parcialmente (limite de conteúdo).":"Página recebida e exibida.");
             serial_texto("NAVEGADOR: HTTP ");serial_numero(codigo_http);serial_texto(" | ");serial_linha(doc.titulo);
+            if(aba->ancora_pendente){aba->ancora_pendente=false;(void)ancora_ir(aba->ancora);}
             if(r.imagem){serial_texto("NAVEGADOR: imagem ");serial_numero(aba->foto.largura);serial_texto("x");serial_numero(aba->foto.altura);serial_linha("");}
             return;
         }
@@ -429,12 +450,19 @@ static void hist_tecla(uint16_t t){
     else if(t==10)hist_ir(aba->hist_sel);
     hist_ajustar();area_sujar();
 }
+static void zoom_definir(bool maior){
+    if(aba->zoom==maior)return;
+    aba->zoom=maior;visiveis=0;
+    mensagem(maior?"Texto ampliado 200% nesta aba.":"Texto normal 100% nesta aba.");
+    serial_linha(maior?"NAVEGADOR: zoom 200%":"NAVEGADOR: zoom 100%");
+}
 void navegador_tecla(uint16_t t){
     if(t==TECLA_CTRL_T){nova_aba();return;}
     if(t==TECLA_CTRL_W){fechar_aba();return;}
     if(t==TECLA_CTRL_TAB){proxima_aba();return;}
     if(aba->salvar_aberto){salvar_tecla(t);return;}
     if(aba->form_aberto){form_tecla(t);return;}
+    if(t==TECLA_CTRL_MAIS||t==TECLA_CTRL_MENOS||t==TECLA_CTRL_ZERO){zoom_definir(t==TECLA_CTRL_MAIS);return;}
     if(t==TECLA_CTRL_S){salvar_abrir();return;}
     if(t==TECLA_CTRL_H){hist_abrir();return;}
     if(t==TECLA_CTRL_L){painel_fav=painel_hist=false;foco_endereco();return;}
@@ -484,7 +512,28 @@ void navegador_tecla(uint16_t t){
 static void botao(int x,int y,int l,const char *s,bool ativo){
     retangulo_arredondado(x,y,l,30,6,ativo?tema_variar(RGB(35,66,76)):painel);texto_grafico(x+8,y+6,s,ativo?menta:muted);
 }
-static int altura_linha(const web_linha *l){return l->estilo==WEB_TITULO&&comprimento(l->texto)<=30?36:24;}
+/* Mesma divisão no desenho e no hit-test. O documento, pesquisa e URLs
+ * continuam intactos; zoom é propriedade visual de cada aba. */
+static bool linha_grande(const web_linha *l){return aba->zoom||(l->estilo==WEB_TITULO&&comprimento(l->texto)<=30);}
+static unsigned colunas_linha(const web_linha *l,int largura){
+    int passo=linha_grande(l)?16:8, n=(largura-(clicavel(l)?54:36))/passo;
+    return n>0?(unsigned)n:1u;
+}
+static const char *fragmento_web(const char *p,unsigned max){
+    const char *ini=p,*espaco=0;unsigned n=0;
+    while(*p&&n<max){const char *a=p;uint8_t g=ler_grafema(&p);n++;if(g==' '&&a!=ini)espaco=p;}
+    if(*p&&espaco)return espaco;
+    return p;
+}
+static int altura_linha(const web_linha *l,int largura){
+    unsigned n=0,max=colunas_linha(l,largura);const char *p=l->texto;
+    do{p=fragmento_web(p,max);n++;}while(*p);
+    return (int)n*(linha_grande(l)?(aba->zoom?42:36):24);
+}
+static unsigned colunas_ate(const char *p,const char *fim){
+    unsigned n=0;while(p<fim&&*p){(void)ler_grafema(&p);n++;}return n;
+}
+
 #define WEB_Y 130
 #define WEB_ABA_Y 43
 #define WEB_ABA_ALT 27
@@ -547,30 +596,39 @@ void navegador_desenhar(int x,int y,int l,int a){
     }
     if(xx+30<=x+l-4){bool disponivel=false;for(unsigned i=0;i<WEB_ABAS;i++)if(!abas[i].usada)disponivel=true;
         retangulo_arredondado(xx,y+WEB_ABA_Y,26,WEB_ABA_ALT-2,5,fundo);texto_grafico(xx+9,y+WEB_ABA_Y+4,"+",disponivel?menta:muted);}
-    texto_limitado(x+16,y+80,doc.titulo[0]?doc.titulo:"FURYA WEB",menta,(l-130)/8);
+    texto_limitado(x+16,y+80,doc.titulo[0]?doc.titulo:"FURYA WEB",menta,(l-202)/8);
+    retangulo_arredondado(x+l-169,y+75,62,24,4,aba->zoom?TEMA_DESTAQUE:painel);
+    texto_grafico(x+l-162,y+76,aba->zoom?"A 200%":"A 100%",menta);
     if(codigo_http){char b[12];numero_texto(codigo_http,b);texto_grafico(x+l-100,y+80,"HTTP",muted);texto_grafico(x+l-56,y+80,b,claro);}
     texto_limitado(x+16,y+103,web_url_externa(url)?(gateway_confirmado?(url[4]=='s'?"HTTPS | TLS verificado no host | gateway":"HTTP público | conexão sem TLS | gateway"):"Acesso público requer REDE=2 | gateway"):"Laboratório HTTP | conteúdo estático | sem TLS",muted,(l-32)/8);
     retangulo(x+12,y+122,l-24,1,contorno);
     visiveis=0;
     int yy=y+WEB_Y,lim=y+a-50;
     for(unsigned i=rolagem;i<doc.total;i++){
-        const web_linha *linha=&doc.linhas[i];int h=altura_linha(linha);if(yy+h>lim)break;visiveis++;
+        const web_linha *linha=&doc.linhas[i];int h=altura_linha(linha,l);if(yy+h>lim)break;visiveis++;
         bool destacado=clicavel(linha)&&link==(int)i;
-        if(aba->busca_aberta&&aba->busca_total&&i==aba->busca_linha){
-            retangulo_arredondado(x+10,yy,l-20,h-2,5,RGB(74,65,29));
-            retangulo(x+12,yy+2,3,h-6,RGB(250,214,117));
-            if(h==24&&aba->busca_coluna<WEB_COLUNAS){
-                /* Contar grafemas UTF-8 pelo byte inicial, como o renderer. */
-                unsigned col=0,quant=0,off=aba->busca_coluna,n=aba->busca_n;
-                for(unsigned j=0;j<off;j++)if(((uint8_t)linha->texto[j]&0xc0)!=0x80)col++;
-                for(unsigned j=off;j<off+n;j++)if(((uint8_t)linha->texto[j]&0xc0)!=0x80)quant++;
-                int xx=x+(clicavel(linha)?36:18)+(int)col*8,w=(int)quant*8;
-                if(xx<x+l-12){if(xx+w>x+l-12)w=x+l-12-xx;if(w>0)retangulo(xx,yy+1,w,h-4,RGB(113,91,32));}
+        bool achado=aba->busca_aberta&&aba->busca_total&&i==aba->busca_linha;
+        if(achado){retangulo_arredondado(x+10,yy,l-20,h-2,5,RGB(74,65,29));retangulo(x+12,yy+2,3,h-6,RGB(250,214,117));}
+        else if(destacado)retangulo_arredondado(x+10,yy,l-20,h-2,5,tema_variar(RGB(30,61,68)));
+        bool grande=linha_grande(linha);int passo=grande?16:8,alt=grande?(aba->zoom?42:36):24;
+        int texto_x=x+(clicavel(linha)?36:18),texto_y=yy;
+        if(clicavel(linha))texto_grafico(x+18,yy+2,linha->estilo==WEB_FORM?"?":">",menta);
+        const char *p=linha->texto;unsigned max=colunas_linha(linha,l);
+        do{
+            const char *fim=fragmento_web(p,max);char parte[WEB_COLUNAS+1];
+            unsigned n=(unsigned)(fim-p);memcpy(parte,p,n);parte[n]=0;
+            if(achado&&aba->busca_coluna<WEB_COLUNAS){
+                const char *ini_ach=linha->texto+aba->busca_coluna,*fim_ach=ini_ach+aba->busca_n;
+                const char *ini_vis=ini_ach>p?ini_ach:p,*fim_vis=fim_ach<fim?fim_ach:fim;
+                if(ini_vis<fim_vis){
+                    int px=texto_x+(int)colunas_ate(p,ini_vis)*passo,pw=(int)colunas_ate(ini_vis,fim_vis)*passo;
+                    if(pw>0)retangulo(px,texto_y+1,pw,alt-4,RGB(113,91,32));
+                }
             }
-        }else if(destacado)retangulo_arredondado(x+10,yy,l-20,h-2,5,tema_variar(RGB(30,61,68)));
-        if(linha->estilo==WEB_TITULO&&h==36)texto_grande(x+18,yy+1,linha->texto,claro);
-        else if(clicavel(linha)){texto_grafico(x+18,yy+2,linha->estilo==WEB_FORM?"?":">",menta);texto_limitado(x+36,yy+2,linha->texto,menta,(l-54)/8);}
-        else texto_limitado(x+18,yy+2,linha->texto,linha->estilo==WEB_TITULO?menta:claro,(l-36)/8);
+            uint32_t cor=clicavel(linha)?menta:linha->estilo==WEB_TITULO&&!grande?menta:claro;
+            if(grande)texto_grande(texto_x,texto_y+1,parte,cor);else texto_grafico(texto_x,texto_y+2,parte,cor);
+            p=fim;texto_y+=alt;
+        }while(*p);
         yy+=h;
     }
     if(aba->foto.tipo!=IMAGEM_NENHUMA){
@@ -616,7 +674,7 @@ void navegador_desenhar(int x,int y,int l,int a){
         texto_limitado(x+14,y+a-19,estado,muted,(l-28)/8);
     }else{
         texto_limitado(x+14,y+a-43,estado,claro,(l-28)/8);
-        texto_limitado(x+14,y+a-22,"Ctrl+T: aba | Ctrl+H: histórico | Ctrl+S: salvar | F7: favoritos",muted,(l-28)/8);
+        texto_limitado(x+14,y+a-22,"Ctrl+T: aba | Ctrl+H: histórico | Ctrl+S: salvar | Ctrl+ +/-: zoom",muted,(l-28)/8);
     }
 }
 void navegador_clicar(int x,int y,int l,int a){
@@ -655,11 +713,12 @@ void navegador_clicar(int x,int y,int l,int a){
         if(x>=xx&&x<xx+26)nova_aba();
         return;
     }
+    if(y>=75&&y<100&&x>=l-169&&x<l-107){zoom_definir(!aba->zoom);return;}
     editando=selecionar_tudo=false;
     if(y>=WEB_Y&&y<a-50){
         int yy=WEB_Y;
         for(unsigned i=rolagem;i<doc.total;i++){
-            int h=altura_linha(&doc.linhas[i]);if(yy+h>a-50)break;
+            int h=altura_linha(&doc.linhas[i],l);if(yy+h>a-50)break;
             if(y>=yy&&y<yy+h){if(clicavel(&doc.linhas[i]))abrir_link(i);break;}yy+=h;
         }
     }area_sujar();

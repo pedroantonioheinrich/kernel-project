@@ -8,4 +8,5 @@ void area_recolher(enum aplicativo_id app);
 void area_tecla(uint16_t tecla);
 void area_atualizar(void);
 void area_sujar(void);
+void area_configurar(void);
 #endif

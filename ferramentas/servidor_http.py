@@ -53,6 +53,10 @@ try:
         status=b"200 OK";tipo=b"image/x-portable-pixmap";corpo=b"P6\n96 64\n255\n"+pixels
     elif linha==b"GET /imagem-ruim HTTP/1.0":
         status=b"200 OK";tipo=b"image/x-portable-pixmap";corpo=b"P6\n9999 9999\n255\n\x00"
+    elif linha==b"GET /secoes HTTP/1.0":
+        status=b"200 OK";tipo=b"text/html";corpo=("<html><head><title>Seções Furya</title></head><body><h1>Índice</h1><a href=\"#capitulo\">Abrir capítulo</a><a href=\"#ausente\">Seção ausente</a><a href=\"/secoes2#destino\">Outro documento</a>"+"<p>Introdução com conteúdo antes da seção.</p>"*12+"<h2 id=\"capitulo\">Capítulo destacado</h2><p>"+"ação e sessão "*12+"</p><a href=\"#\">Voltar ao topo</a></body></html>").encode("utf-8")
+    elif linha==b"GET /secoes2 HTTP/1.0":
+        status=b"200 OK";tipo=b"text/html";corpo=("<html><head><title>Seções adicionais</title></head><body><h1>Outro índice</h1>"+"<p>Antes do alvo.</p>"*9+"<a name=\"destino\"></a><h2>Destino verificado</h2><a href=\"/secoes#capitulo\">Voltar ao capítulo</a></body></html>").encode("utf-8")
     elif linha==b"GET /web HTTP/1.0":
         status=b"200 OK";tipo=b"text/html";corpo=b"""<!doctype html><html><head><title>Furya Web</title><style>hidden</style></head><body><h1>Furya Web</h1><p>Uma nova maneira de explorar o Furya OS.</p><p>Esta pagina veio de um servidor HTTP real pela rede virtual.</p><h2>Explore</h2><a href="/guia">Guia de navegacao</a><a href="/sobre">Sobre o sistema</a><a href="/longo">Documento de texto</a><a href="/erro">Pagina de erro</a><a href="/redirecionar">Redirecionamento</a><script>NAO_RENDERIZAR_SCRIPT</script></body></html>"""
     elif linha==b"GET /consulta HTTP/1.0":

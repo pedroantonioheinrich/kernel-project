@@ -128,6 +128,16 @@ static const exemplo exemplos[]={
      "    exibir(\"P ESCOLHA: \"); exibir(resultado);\n"
      "    retorne 0;\n"
      "}\n"},
+    {"referencias","/exemplo-referencias.lp",
+     "inicio(){\n"
+     "    inteiro valor=10;\n"
+     "    inteiro* p=&valor;\n"
+     "    inteiro** pp=&p;\n"
+     "    *p=20;\n"
+     "    **pp=*p+22;\n"
+     "    exibir(\"P REF: \"); exibir(valor);\n"
+     "    retorne 0;\n"
+     "}\n"},
     {"ref-funcao","/exemplo-ref-funcao.lp",
      "funcao inteiro{1..12} mes(inteiro{1..12} n) { retorne n; }\n"
      "funcao real{0.0..10.0} nota(real{0.0..10.0} n) { retorne n; }\n"

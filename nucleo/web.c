@@ -172,7 +172,7 @@ static void texto(editor_web *w,const char *p,unsigned n){
                 size_t k=comprimento(ent[j].s);
                 if(k<=n-i-1&&!web_memcmp(p+i+1,ent[j].s,k)){letra(w,ent[j].c);i+=(unsigned)k;achou=true;break;}
             }if(achou)continue;
-        }letra(w,p[i]);
+        }unsigned k=utf8_n(p+i,n-i);grafema(w,p+i,k);i+=k-1;
     }
 }
 /* Parser estático: script e estilo são descartados; consultas GET textuais são descritas, nunca enviadas pelo parser. */
@@ -250,6 +250,27 @@ static int form_atributo(const char *p,unsigned n,const char *nome,char *saida,u
     }
     return achou;
 }
+bool web_ancora_valida(const char *nome){
+    if(!nome)return false;
+    unsigned n=0;for(;nome[n];n++){
+        char c=nome[n];if(n>=WEB_ANCORA_MAX-1||!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||c==':'))return false;
+    }
+    return true;
+}
+bool web_ancora_linha(const web_documento *doc,const char *nome,unsigned *l){
+    if(!doc||!l||!doc->total||!web_ancora_valida(nome))return false;
+    if(!*nome){*l=0;return true;}
+    for(unsigned i=0;i<doc->total_ancoras;i++)if(!strcmp(doc->ancoras[i].nome,nome)){
+        *l=doc->ancoras[i].linha<doc->total?doc->ancoras[i].linha:doc->total-1;return true;
+    }
+    return false;
+}
+static void ancora_registrar(editor_web *w,const char *nome){
+    if(!nome[0]||!web_ancora_valida(nome)||w->doc->total_ancoras>=WEB_ANCORAS)return;
+    for(unsigned i=0;i<w->doc->total_ancoras;i++)if(!strcmp(w->doc->ancoras[i].nome,nome))return;
+    linha(w);unsigned i=w->doc->total_ancoras++;
+    copiar_texto(w->doc->ancoras[i].nome,nome,sizeof w->doc->ancoras[i].nome);w->doc->ancoras[i].linha=w->doc->total;
+}
 bool web_documento_ler(web_documento *doc,const web_resposta *r){
     if(!doc||!r||!r->corpo||r->imagem||r->tamanho>WEB_CAP)return false;
     memset(doc,0,sizeof *doc);editor_web w={.doc=doc};
@@ -279,6 +300,12 @@ bool web_documento_ler(web_documento *doc,const web_resposta *r){
         if(igual_n(tag,k,"title")){em_titulo=!fecha;continue;}
         if(igual_n(tag,k,"head")){em_head=!fecha;continue;}
         if(em_head||em_titulo)continue;
+        if(!fecha&&!form_aberto){
+            char id[WEB_ANCORA_MAX]="";
+            int existe=form_atributo(p+j,fim-j,"id",id,sizeof id);
+            if(existe==1)ancora_registrar(&w,id);
+            else if(existe==0&&igual_n(tag,k,"a")&&form_atributo(p+j,fim-j,"name",id,sizeof id)==1)ancora_registrar(&w,id);
+        }
         if(igual_n(tag,k,"form")){
             linha(&w);
             if(!fecha){

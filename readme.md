@@ -484,3 +484,9 @@ LinguagemP: biblioteca textual com trecho/comprimento UTF-8, conversões e subst
 LinguagemP: contratos de parâmetros/retorno refinados, EXEMPLO ref-funcao, capítulo 113 e `make testar-p-ref-assinatura`.
 
 BRSH: ARVORE, ESPACO e BUSCAR-ARQUIVO para inspecionar a hierarquia e localizar arquivos BRFS, capítulo 114 e `make testar-shell-arquivos`.
+
+Depurador P: DEP-PONTO/DEP-PONTOS/DEP-REMOVER-PONTO e DEP-VARS/DEP-VALOR; capítulos 115–116. Furya Web: zoom visual 100–200% por aba; capítulo 117. Configurações gráficas para tema e teclado; capítulo 118. Furya Code: Ctrl+Shift+O para navegar por símbolos P; capítulo 119. LinguagemP: referências locais de até dois níveis, EXEMPLO referencias, capítulo 120.
+
+Furya Web: navegação para seções HTML (#nome) sem GET extra no documento atual, links entre documentos e correção UTF-8; capítulo 121, `make testar-web-ancoras`.
+
+BRSH: APELIDO e REMOVER-APELIDO definem atalhos de sessão para comandos catalogados; integram Tab, QUAL, AJUDA e pipes, capítulo 122.

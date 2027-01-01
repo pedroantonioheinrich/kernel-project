@@ -9,7 +9,7 @@ typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO,REAL=
 #define P_TRANSICOES_MAX 256u
 typedef struct {char nome[24];tipo_p tipo;bool logico;int registro;unsigned offset;} campo_p;
 typedef struct {char nome[24];unsigned n,celulas;campo_p campos[P_CAMPOS_MAX];} registro_p;
-typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro,refinamento,origem_emprestimo;unsigned escopo,emprestimos;bool vetor,constante,logico,movido,alias_leitura,campo_indexado;} simbolo_p;
+typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro,refinamento,origem_emprestimo;unsigned escopo,emprestimos,debug_ind,referencia;bool enderecado,vetor,constante,logico,movido,alias_leitura,campo_indexado;} simbolo_p;
 typedef struct {unsigned inicio,primeiro_pare;} laco_p;
 typedef struct {uint8_t origem,destino;bool habilitada;} transicao_p;
 typedef struct {
@@ -96,7 +96,24 @@ static bool mutavel_posse(compilador *c,const simbolo_p *s){
     if(s->alias_leitura||s->emprestimos){erro(c,"OWN002: mutação de alias ou origem emprestada");return false;}
     return true;
 }
+/* Intervalos de PC por declaração: não muda o bytecode executado.
+ * Uma declaração só passa a ser visível depois da sua inicialização. */
+static void debug_iniciar_var(compilador *c,simbolo_p *s){
+    if(c->erro||!s||s->debug_ind)return;
+    if(c->codigo->total_debug_vars==P_DEBUG_VARS_MAX){c->codigo->debug_incompleto=true;return;}
+    unsigned i=c->codigo->total_debug_vars++;s->debug_ind=i+1;
+    p_debug_var *d=&c->codigo->debug_vars[i];copiar_texto(d->nome,s->nome,sizeof d->nome);
+    d->inicio=d->fim=(uint16_t)c->codigo->tamanho;d->movido=UINT16_MAX;
+    d->base=(uint8_t)s->base;d->tipo=(uint8_t)s->tipo;d->n=(uint8_t)s->comprimento;
+    d->ref=(uint8_t)s->referencia;d->flags=(s->logico?P_DEP_LOGICO:0)|(s->registro>=0?P_DEP_REGISTRO:0)|
+             (s->vetor?P_DEP_VETOR:0)|(s->constante?P_DEP_CONST:0)|(s->alias_leitura?P_DEP_ALIAS:0);
+}
+static void debug_fechar_vars(compilador *c,unsigned vars){
+    for(unsigned i=vars;i<c->total_vars;i++)if(c->vars[i].debug_ind)
+        c->codigo->debug_vars[c->vars[i].debug_ind-1].fim=(uint16_t)c->codigo->tamanho;
+}
 static void sair_escopo(compilador *c,unsigned vars,unsigned celulas){
+    debug_fechar_vars(c,vars);
     for(unsigned i=c->total_vars;i>vars;i--){
         simbolo_p *s=&c->vars[i-1];
         if(s->alias_leitura&&s->origem_emprestimo>=0&&(unsigned)s->origem_emprestimo<i-1){
@@ -289,6 +306,45 @@ static tipo_p chamada_modo(compilador *c,const char *nome,int registro_esperado)
     return na?na->retorno:(tipo_p)f->retorno;
 }
 static tipo_p chamada(compilador *c,const char *nome){return chamada_modo(c,nome,-1);}
+/* Referências confinadas ao quadro atual. O valor armazenado é um índice
+ * de célula, nunca endereço físico/virtual. Não passam por expressões comuns. */
+static unsigned ref_nivel(compilador *c){
+    unsigned n=1;while(simbolo(c,"*")){if(++n>2){erro(c,"PTR001: referência suporta até dois níveis");return 0;}}
+    return n;
+}
+static int32_t ref_arg(const simbolo_p *s){return (int32_t)((s->base<<8)|s->referencia);}
+static simbolo_p *ref_desreferenciar(compilador *c,unsigned n){
+    char nome[24];if(!nome_ler(c,nome))return 0;
+    simbolo_p *s=procurar(c,nome);
+    if(!s||!n||s->referencia!=n){erro(c,"PTR001: desreferência exige todos os níveis de referência local");return 0;}
+    return s;
+}
+static void ref_valor(compilador *c,simbolo_p *dest){
+    bool endereco=simbolo(c,"&");char nome[24];if(!nome_ler(c,nome))return;
+    simbolo_p *o=procurar(c,nome);
+    if(!o||o->registro>=0||o->vetor||o->tipo!=dest->tipo||o->logico!=dest->logico||
+       o->referencia+(endereco?1u:0u)!=dest->referencia||!dest->referencia){
+        erro(c,"PTR002: tipos de referência incompatíveis");return;
+    }
+    if(o->escopo>dest->escopo){erro(c,"PTR003: referência não pode sobreviver ao alvo");return;}
+    if(o->constante||o->refinamento>=0||!mutavel_posse(c,o)){
+        if(!c->erro)erro(c,"PTR004: alvo exige variável mutável sem refinamento");
+        return;
+    }
+    if(endereco){o->enderecado=true;emitir(c,P_VALOR,(int32_t)o->base);}
+    else emitir(c,P_LER,(int32_t)o->base);
+    emitir(c,P_GUARDAR,(int32_t)dest->base);
+}
+static void declarar_ref(compilador *c,tipo_p tipo,bool constante,bool logico){
+    unsigned n=ref_nivel(c);if(!n||c->erro)return;
+    if(constante){erro(c,"PTR004: referência constante não suportada");return;}
+    char nome[24];if(!nome_ler(c,nome))return;
+    simbolo_p *s=declarar(c,nome,tipo,1,false);if(!s)return;
+    s->referencia=n;s->logico=logico;
+    exigir(c,"=");if(c->erro)return;
+    c->total_vars--;ref_valor(c,s);c->total_vars++;
+    exigir(c,";");debug_iniciar_var(c,s);
+}
 static tipo_p fator(compilador *c){
     if(c->erro)return INTEIRO;
     if(++c->prof>16){erro(c,"Expressão profunda demais");c->prof--;return INTEIRO;}
@@ -298,6 +354,7 @@ static tipo_p fator(compilador *c){
         else{t=fator(c);if(!numerico(t))erro(c,"Expressão numérica esperada");emitir(c,P_NEGAR,t==REAL?P_REAL_ESQ:0);}
     }
     else if(simbolo(c,"!")||palavra(c,"nao")||palavra(c,"NAO")){exigir_tipo(c,fator(c),INTEIRO);emitir(c,P_NAO,0);}
+    else if(simbolo(c,"*")){simbolo_p *s=ref_desreferenciar(c,ref_nivel(c));if(s){t=s->tipo;emitir(c,P_LER_REF,ref_arg(s));}}
     else if(simbolo(c,"(")){t=expressao(c);exigir(c,")");}
     else if(simbolo(c,"\"")){unsigned i=literal_texto(c);emitir(c,P_VALOR,(int32_t)i);t=TEXTO;}
     else if(digito(*c->p)){if(decimal_a_frente(c->p)){decimal_literal(c,false);t=REAL;}else emitir(c,P_VALOR,(int32_t)numero(c));}
@@ -312,6 +369,7 @@ static tipo_p fator(compilador *c){
                 simbolo_p *s=procurar(c,nome);
                 if(!s)erro(c,"Variável não declarada");
                 else if(s->movido)erro(c,"OWN001: uso após mover");
+                else if(s->referencia)erro(c,"PTR005: use desreferência; referência não é valor escalar");
                 else if(s->alias_leitura&&c->proibir_alias)erro(c,"OWN004: alias não pode escapar por atribuição, retorno ou chamada");
                 else if(s->registro>=0){
                     simbolo_p f;if(campo_ler(c,s,&f)){t=f.tipo;emitir(c,f.campo_indexado?P_LER_VETOR:P_LER,f.campo_indexado?vetor_arg(&f):(int32_t)f.base);}
@@ -416,6 +474,7 @@ static void guardar_refinamento(compilador *c,const simbolo_p *s,unsigned inicio
     emitir(c,P_GUARDA_REFINAMENTO,(int32_t)i);
 }
 static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logico){
+    if(simbolo(c,"*")){declarar_ref(c,tipo,constante,logico);return;}
     int ref=refinamento_ler(c,tipo,logico);if(c->erro)return;
     char nome[24];if(!nome_ler(c,nome))return;
     bool vetor=simbolo(c,"[");unsigned n=1,colunas=0;
@@ -444,7 +503,7 @@ static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logic
             if(mover||emprestar){
                 char nome_origem[24];if(!nome_ler(c,nome_origem)){c->total_vars++;return;}
                 simbolo_p *o=procurar(c,nome_origem);c->total_vars++;
-                if(!o||o->registro>=0||o->vetor||o->refinamento>=0||s->refinamento>=0||o->tipo!=s->tipo||o->logico!=s->logico){
+                if(!o||o->registro>=0||o->vetor||o->referencia||o->enderecado||o->refinamento>=0||s->refinamento>=0||o->tipo!=s->tipo||o->logico!=s->logico){
                     erro(c,"OWN003: posse exige origem escalar de mesmo tipo sem refinamento");return;
                 }
                 if(o->movido){erro(c,"OWN001: uso após mover");return;}
@@ -454,6 +513,7 @@ static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logic
                 emitir(c,P_LER,(int32_t)o->base);
                 if(mover){
                     o->movido=true;emitir(c,P_VALOR,0);emitir(c,P_GUARDAR,(int32_t)o->base);
+                    if(o->debug_ind)c->codigo->debug_vars[o->debug_ind-1].movido=(uint16_t)c->codigo->tamanho;
                 }else{
                     s->alias_leitura=true;s->origem_emprestimo=(int)(o-c->vars);o->emprestimos++;
                 }
@@ -468,7 +528,7 @@ static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logic
         if(logico)emitir(c,P_BOOL,0);
         emitir(c,P_GUARDAR,(int32_t)s->base);
     }
-    exigir(c,";");
+    exigir(c,";");debug_iniciar_var(c,s);
 }
 static void declarar_registro(compilador *c,unsigned reg){
     char nome[24];if(!nome_ler(c,nome))return;
@@ -482,7 +542,7 @@ static void declarar_registro(compilador *c,unsigned reg){
     simbolo_p *s=declarar(c,nome,VAZIO,n*col*passo,vetor);if(!s)return;
     s->registro=(int)reg;s->colunas=colunas;emitir(c,P_ZERAR,vetor_arg(s));
     if(simbolo(c,"=")){if(vetor){erro(c,"Inicialize os elementos do vetor por campos ou cópia");return;}registro_copiar(c,s,true);}
-    exigir(c,";");
+    exigir(c,";");debug_iniciar_var(c,s);
 }
 static void condicional(compilador *c){
     if(++c->prof>16){erro(c,"Condição profunda demais");c->prof--;return;}
@@ -518,6 +578,7 @@ static void sempre(compilador *c){
 static void atribuicao(compilador *c,simbolo_p *s){
     if(!mutavel_posse(c,s))return;
     if(s->constante){erro(c,"Constante não pode ser alterada");return;}
+    if(s->referencia){exigir(c,"=");if(!c->erro)ref_valor(c,s);return;}
     if(s->vetor){if(!s->campo_indexado)indices(c,s);exigir(c,"=");
         bool anterior=c->proibir_alias;c->proibir_alias=true;tipo_p recebido=expressao(c);c->proibir_alias=anterior;exigir_tipo(c,recebido,s->tipo);if(s->logico)emitir(c,P_BOOL,0);
         emitir(c,s->colunas?P_GUARDAR_MATRIZ:P_GUARDAR_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));return;}
@@ -547,10 +608,10 @@ static void para(compilador *c){
     exigir(c,"(");bool nova=palavra(c,"inteiro");char nome[24];
     if(!nome_ler(c,nome))return;
     simbolo_p *v=nova?declarar(c,nome,INTEIRO,1,false):procurar(c,nome);
-    if(!v||!mutavel_posse(c,v)||v->constante||v->vetor||v->logico||v->refinamento>=0||v->tipo!=INTEIRO){erro(c,"PARA exige variável inteira mutável");return;}
+    if(!v||!mutavel_posse(c,v)||v->constante||v->vetor||v->logico||v->referencia||v->refinamento>=0||v->tipo!=INTEIRO){erro(c,"PARA exige variável inteira mutável");return;}
     unsigned inicio,teste,corpo,incremento;
     if(palavra(c,"de")||palavra(c,"DE")){
-        exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);
+        exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);if(nova)debug_iniciar_var(c,v);
         if(!palavra(c,"ate")&&!palavra(c,"ATE")){erro(c,"Esperado ate");return;}
         if(c->celulas>=P_CELULAS){erro(c,"Limite de variáveis locais excedido");return;}
         unsigned limite=c->celulas++;
@@ -564,7 +625,7 @@ static void para(compilador *c){
         bloco(c);emitir(c,P_SALTO,(int32_t)incremento);unsigned fim=c->codigo->tamanho;
         corrigir(c,teste,fim);corrigir(c,fim_inc,fim);finalizar_laco(c,primeiro,fim);
     }else{
-        exigir(c,"=");exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);exigir(c,";");
+        exigir(c,"=");exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);if(nova)debug_iniciar_var(c,v);exigir(c,";");
         inicio=c->codigo->tamanho;exigir_tipo(c,expressao(c),INTEIRO);exigir(c,";");
         teste=emitir(c,P_SALTO_FALSO,0);corpo=emitir(c,P_SALTO,0);
         incremento=c->codigo->tamanho;char atual[24];
@@ -666,7 +727,7 @@ static void comando(compilador *c){
     }else if(palavra(c,"ler")){
         char nome[24];exigir(c,"(");if(!nome_ler(c,nome))return;
         simbolo_p *s=procurar(c,nome),campo;
-        if(!s||s->constante){erro(c,"ler exige variável mutável");return;}
+        if(!s||s->constante||s->referencia){erro(c,"ler exige variável mutável escalar ou indexada, sem referência");return;}
         if(!mutavel_posse(c,s))return;
         if(s->registro>=0){if(!campo_ler(c,s,&campo))return;s=&campo;}
         if(s->refinamento>=0){erro(c,"REF001: ler exige temporário sem refinamento");return;}
@@ -698,6 +759,12 @@ static void comando(compilador *c){
         unsigned i=c->total_lacos;while(i&&c->lacos[i-1].inicio==UINT32_MAX)i--;
         if(!i){erro(c,"Continue fora de um laço");return;}
         emitir(c,P_SALTO,(int32_t)c->lacos[i-1].inicio);exigir(c,";");
+    }else if(simbolo(c,"*")){
+        simbolo_p *s=ref_desreferenciar(c,ref_nivel(c));if(!s)return;
+        exigir(c,"=");bool anterior=c->proibir_alias;c->proibir_alias=true;
+        tipo_p t=expressao(c);c->proibir_alias=anterior;exigir_tipo(c,t,s->tipo);
+        if(s->logico)emitir(c,P_BOOL,0);
+        emitir(c,P_GUARDAR_REF,ref_arg(s));exigir(c,";");
     }else{
         char nome[24];if(!nome_ler(c,nome))return;
         if(simbolo(c,"(")){
@@ -706,7 +773,7 @@ static void comando(compilador *c){
                 // juntar(destino, origem); altera o destino identificável.
                 char alvo[24];if(!nome_ler(c,alvo))return;
                 simbolo_p *s=procurar(c,alvo);
-                if(!s||s->tipo!=TEXTO||s->vetor||s->registro>=0||s->constante){erro(c,"OWN005: juntar exige destino cadeia escalar mutável");return;}
+                if(!s||s->tipo!=TEXTO||s->vetor||s->referencia||s->registro>=0||s->constante){erro(c,"OWN005: juntar exige destino cadeia escalar mutável");return;}
                 if(!mutavel_posse(c,s))return;
                 exigir(c,",");emitir(c,P_LER,(int32_t)s->base);
                 exigir_tipo(c,expressao(c),TEXTO);exigir(c,")");exigir(c,";");
@@ -881,7 +948,7 @@ static bool assinatura(compilador *c,bool primeira){
             if(!tam||tam>P_CELULAS-celulas){erro(c,"Parâmetros excedem 64 células");return false;}
             celulas+=tam;
             if(primeira){f->tipos[n]=(uint8_t)t;f->registro_param[n]=(uint8_t)(reg+1);f->refinamento_param[n]=(uint8_t)(ref+1);if(l)f->logicos|=(uint8_t)(1u<<n);}
-            else{simbolo_p *v=declarar(c,nome,t,tam,false);if(!v)return false;v->logico=l;v->registro=reg;v->refinamento=ref;}
+            else{simbolo_p *v=declarar(c,nome,t,tam,false);if(!v)return false;v->logico=l;v->registro=reg;v->refinamento=ref;debug_iniciar_var(c,v);}
             n++;
         }while(!c->erro&&simbolo(c,","));
         exigir(c,")");
@@ -1052,7 +1119,7 @@ bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned tot
             if(palavra(&c,"modelo")){if(!modelo_definir(&c))break;}
             else if(palavra(&c,"verificar")){if(!modelo_verificar(&c))break;}
             else if(palavra(&c,"registro")){if(!registro_ler(&c,false))break;}
-            else if(palavra(&c,"funcao")){if(!assinatura(&c,false))break;bloco(&c);if(c.retorno_registro)emitir(&c,P_FALHA_RETORNO,0);else if(c.retorno_refinamento>=0)emitir(&c,P_FALHA_RETORNO_REFINADO,0);else{emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}}
+            else if(palavra(&c,"funcao")){if(!assinatura(&c,false))break;bloco(&c);if(c.retorno_registro)emitir(&c,P_FALHA_RETORNO,0);else if(c.retorno_refinamento>=0)emitir(&c,P_FALHA_RETORNO_REFINADO,0);else{emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}debug_fechar_vars(&c,0);}
             else break;
         }
         if(i+1<total){if(!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}continue;}

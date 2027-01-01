@@ -26,6 +26,9 @@ bool programa_debug_pausar(uint32_t pid);
 bool programa_debug_passo(uint32_t pid,bool linha);
 bool programa_debug_continuar(uint32_t pid);
 bool programa_debug_local(uint32_t pid,unsigned celula);
+bool programa_debug_ponto(uint32_t pid,unsigned linha,const char *unidade,bool remover);
+bool programa_debug_pontos(uint32_t pid);
+bool programa_debug_variaveis(uint32_t pid,const char *nome);
 uint32_t programas_ativos(void);
 uint32_t programa_ultimo_pid(void);
 #endif

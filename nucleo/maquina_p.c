@@ -20,6 +20,16 @@ static p_quadro *quadro(p_processo *p){return &p->quadros[p->profundidade];}
 static bool empilhar(p_processo *p,int32_t n){if(p->sp>=P_PILHA){falha(p,"Pilha de valores cheia");return false;}p->pilha[p->sp++]=n;return true;}
 static bool retirar(p_processo *p,int32_t *n){if(p->sp<=quadro(p)->base){falha(p,"Pilha de valores vazia");return false;}*n=p->pilha[--p->sp];return true;}
 static bool local(p_processo *p,int32_t i){if(i<0||i>=P_CELULAS){falha(p,"Local inválido");return false;}return true;}
+static bool ref_celula(p_processo *p,int32_t arg,unsigned *celula){
+    unsigned base=(unsigned)arg>>8,n=(unsigned)arg&255u;
+    if(n<1||n>2||base>=P_CELULAS){falha(p,"PTR001: referência inválida");return false;}
+    int32_t *v=quadro(p)->locais;
+    while(n--){
+        int32_t proximo=v[base];if(proximo<0||proximo>=P_CELULAS){falha(p,"PTR001: referência fora do quadro");return false;}
+        base=(unsigned)proximo;
+    }
+    *celula=base;return true;
+}
 static bool salto(p_processo *p,int32_t i){if(i<0||(unsigned)i>=p->codigo.tamanho){falha(p,"Salto inválido");return false;}p->pc=(unsigned)i;return true;}
 static bool vetor(p_processo *p,int32_t arg,int32_t indice,unsigned *celula){
     unsigned base=((uint32_t)arg>>8),n=(uint32_t)arg&255;
@@ -264,6 +274,8 @@ void p_passo(p_processo *p){
             }
             return;
         case P_LER:if(local(p,i.arg))empilhar(p,v[i.arg]);return;
+        case P_LER_REF:if(ref_celula(p,i.arg,&cel))empilhar(p,v[cel]);return;
+        case P_GUARDAR_REF:if(retirar(p,&a)&&ref_celula(p,i.arg,&cel))v[cel]=a;return;
         case P_LER_CONSOLE:entrada_iniciar(p,(uint32_t)i.arg&255u,(uint32_t)i.arg>>8);return;
         case P_LER_CONSOLE_VETOR:if(retirar(p,&a)&&vetor(p,i.arg&0xffff,a,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>16);return;
         case P_LER_CONSOLE_MATRIZ:if(retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg&0xffffffu,a,b,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>24);return;

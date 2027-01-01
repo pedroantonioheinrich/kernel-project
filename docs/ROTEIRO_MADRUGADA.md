@@ -342,3 +342,18 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - ARVORE, ESPACO e BUSCAR-ARQUIVO, caminhos BRFS, leitura apenas, árvore ordenada, contagem lógica sem falsos prefixos, busca por nome e integração com pipes. Capítulo 114, captura 180. Teste isolado 19 confirmações OK, exit 0.
 
 - Validação focada no checkout principal, etapas 59–65, encerrada às 08:38 BRT: 78 confirmações OK, exit 0.
+
+## Etapas 66–73
+- 66: pontos de parada por PC/linha/unidade, 32 confirmações focadas isoladas incluindo depurador anterior, captura 181.
+- 67: inspeção tipada por nome, escopo e quadro, 35 confirmações isoladas incluindo pontos, captura 182.
+- 68: zoom de leitura 100–200% por aba, reflow, pesquisa e clique de link, 27 confirmações isoladas com regressões de pesquisa/consulta, capturas 183–185.
+- 69: painel Configurações, temas e teclado reais, 36 confirmações isoladas incluindo desktop/tema, capturas 186–188.
+- 70: símbolos do buffer P Ctrl+Shift+O, 23 confirmações isoladas com paleta/terminal, captura 189.
+- 71: referências locais seguras Tipo*/Tipo**, vida lexical e tipos, testes host com UBSan trap aprovados, captura 190; QEMU e regressões de variáveis/ownership/refinamento aprovadas, 64 confirmações OK, exit 0. Teste inicial corrigido por foco F1 entre editores (não falha do compilador).
+
+- 72: âncoras HTML id/name, salto local/cross-documento, UTF-8 preservado, teste host UBSan trap e QEMU de navegação aprovados. Capturas 191–192; regressões de zoom/histórico também aprovadas: 26 confirmações OK, exit 0.
+
+- 73: aliases pessoais com catálogo, COMP/QUAL/AJUDA, pipes e comandos legados, captura 193; teste principal isolado 22 confirmações OK, regressões de aliases/completar aprovadas, 47 confirmações OK no conjunto, exit 0.
+- Checkpoint a0129cda087eda8205155f81f8a8fb8f35cd01e8 (59–65): regressão integral 1382 confirmações OK, exit 0 às 08:51 BRT. Integração isolada 66–72: 116 confirmações OK, exit 0.
+
+- Validação focada no checkout principal 66–73: 138 confirmações OK, exit 0 às 08:53 BRT.

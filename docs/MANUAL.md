@@ -2290,7 +2290,7 @@ inicio() {
 }
 ~~~
 
-EXEMPLO estruturas abre o exemplo completo. Um campo pode conter um registro declarado anteriormente, com até oito tipos e dezesseis campos por registro; não há tipos recursivos nem referência à frente. O armazenamento é achatado em células escalares no quadro de 64 células. Cada eixo começa em zero e é validado antes de acessar o campo ou pedir entrada; um índice de coluna fora do limite nunca redireciona para outra linha. Campos cadeia participam do coletor de lixo. Acesso, atribuição simples e ler funcionam em campos escalares aninhados. Cópias de registros por valor são descritas no capítulo 102. Passagem e retorno de registros por valor são descritos no capítulo 107; sem ponteiros e matrizes com três dimensões. make testar-p-estruturas comprova estrutura, coleta, limites e entrada real, além dos testes de registros e vetores anteriores.
+EXEMPLO estruturas abre o exemplo completo. Um campo pode conter um registro declarado anteriormente, com até oito tipos e dezesseis campos por registro; não há tipos recursivos nem referência à frente. O armazenamento é achatado em células escalares no quadro de 64 células. Cada eixo começa em zero e é validado antes de acessar o campo ou pedir entrada; um índice de coluna fora do limite nunca redireciona para outra linha. Campos cadeia participam do coletor de lixo. Acesso, atribuição simples e ler funcionam em campos escalares aninhados. Cópias de registros por valor são descritas no capítulo 102. Passagem e retorno de registros por valor são descritos no capítulo 107; sem campos de referência nem matrizes com três dimensões. make testar-p-estruturas comprova estrutura, coleta, limites e entrada real, além dos testes de registros e vetores anteriores.
 
 ## 100 | Paleta de comandos do Furya Code
 
@@ -2427,3 +2427,46 @@ EXEMPLO ref-funcao. Parâmetros e retornos escalares inteiro/real podem declarar
 ## 114 | Inspeção de arquivos pelo BRSH
 
 ARVORE [pasta] exibe a hierarquia BRFS com diretórios ordenados alfabeticamente por caminho e tamanho em bytes de cada arquivo. ESPACO [caminho] soma conteúdo lógico de arquivos e conta arquivos/pastas descendentes (não mede setores, metadados ou disco do hospedeiro). BUSCAR-ARQUIVO [-I] texto [pasta] procura a substring no nome final de arquivos ou pastas, incluindo descendentes; -I ignora caixa ASCII. Sem resultados, retorna 1; argumento inválido, 2. Podem enviar saída a pipe ou > arquivo, sujeitos ao limite de fluxo de 4096 bytes. Exemplos: ARVORE /apps, ESPACO /, BUSCAR-ARQUIVO -I .lp / | CONTAR LINHAS. Não altera arquivos nem diretório atual. make testar-shell-arquivos valida estas operações.
+
+## 115 | Pontos de parada na Linguagem P
+
+Inicie com DEPURAR arquivo.lp ou Ctrl+D no Furya Code, que pausa antes do primeiro passo. DEP-PONTO pid linha [fonte] registra até oito pontos por PID (fonte principal padrão; módulos por caminho canônico). A linha precisa corresponder a uma instrução do bytecode, não comentário/linha vazia. DEP-PONTOS [pid] lista; DEP-REMOVER-PONTO pid linha [fonte] remove enquanto pausado. DEP-CONTINUAR retoma até entrar em outra linha marcada, sem repausar em cada instrução da mesma linha. Na próxima passagem por essa linha após outra, pausa novamente. Pontos acabam com a execução, não persistem nem interferem em outros PIDs. DEP-PASSO e DEP-LINHA continuam disponíveis. make testar-p-pontos comprova isolamento, registro/remoção, ciclo e retomada.
+
+## 116 | Variáveis nomeadas durante depuração
+
+DEP-VARS [pid] lista variáveis visíveis no quadro atual após inicialização; DEP-VALOR pid nome consulta uma. Inteiro, real, lógico e cadeia aparecem com tipo e valor; cadeia dinâmica é lida com segurança e visualização limitada a 80 bytes, com escapes. Vetores/registros mostram tamanho em células; referência local mostra tipo e indicação, sem revelar endereço bruto. Variáveis movidas indicam <movido>. Escopo lexical, nomes sombreados, parâmetros, volta de função e coleta de cadeias são considerados. Somente durante pausa sem operação pendente; limite de 256 descrições por programa, sem alterar bytecode executado. DEP-LOCAL continua disponível para inspeção bruta. make testar-p-variaveis.
+
+## 117 | Zoom de leitura no Furya Web
+
+Ctrl+= (ou Ctrl+mais) amplia o texto a 200%; Ctrl+- ou Ctrl+0 retorna aos 100%. O botão A 100%/A 200% também alterna. A mudança é por aba, em memória, sem pedido HTTP. O texto é dividido visualmente por colunas e espaços; links e consultas continuam clicáveis com a área toda, e Ctrl+F realça o termo mesmo se ocupar mais de uma linha visual. O zoom não altera imagens, dados exportados, favoritos nem o documento original. make testar-web-zoom comprova renderização, pesquisa e navegação.
+
+## 118 | Configurações gráficas
+
+Clique Configurações no canto superior direito de qualquer aplicativo ou digite CONFIGURACOES no BRSH. O painel mostra prévias de Furya, Nebula e Âmbar; clique numa cor ou pressione 1/2/3. Tema real é aplicado e salvo no volume virtual quando persistente. Escolha teclado ABNT2 básico com 4 ou US com 5; teclado válido apenas na sessão (sem persistência). Esc, x ou clique fora fecham e retornam ao aplicativo anterior. Não modifica configurações do Nobara. make testar-configuracoes valida mouse, teclado, pixels, persistência e terminal intacto.
+
+## 119 | Símbolos do arquivo no Furya Code
+
+Ctrl+Shift+O (ou paleta Símbolos do arquivo) indexa o buffer .lp atual, inclusive sem salvar. Filtre por nome/tipo, setas e Enter saltam ao início do identificador; também pode clicar. Mostra linhas de funções, registros, modelos, testes blood e entrada inicio. Comentários/cadeias são ignorados e assinaturas refinadas reconhecidas. Até 64 entradas; análise lexical tolerante a edição incompleta, não substitui o compilador nem procura em todo o projeto. Ctrl+P/Ctrl+Shift+P alternam para arquivos/comandos e Esc fecha. make testar-ide-simbolos.
+
+## 120 | Referências locais de um e dois níveis P
+
+~~~text
+inicio() {
+    inteiro valor = 10;
+    inteiro* p = &valor;
+    inteiro** pp = &p;
+    *p = 20;
+    **pp = *p + 22;
+    exibir(valor);
+}
+~~~
+
+EXEMPLO referencias. Sintaxe original Tipo* e Tipo** para escalares inteiro/real/cadeia/lógico. A VM guarda índices de células no quadro atual; não são endereços físicos/virtuais. Inicialização obrigatória por &nome ou cópia de referência do mesmo tipo; reatribuição direta permitida a alvo de vida igual ou mais longa. Desreferencie todos os níveis para leitura ou atribuição simples. O compilador recusa saída de escopo, constantes, refinamentos, alvos movidos/emprestados, passar referência como valor, inicialização arbitrária, ler direto e parâmetros/retornos de referência. Endereçar um alvo impede mover/emprestar esse alvo pelo restante do escopo, conservadoramente. Não há ponteiros crus, aritmética de endereço, indireção de agregados, passagem entre quadros, desreferência parcial nem nível superior a dois. O modo hospedado mantém a sintaxe original e recursos legados, com limites distintos. make testar-p-referencias comprova tipos, vida lexical, reatribuição, isolamento, proteção e erros.
+
+## 121 | Seções e âncoras HTML
+
+O Furya Web indexa até 32 identificadores HTML id ou name de links, ignorando script/style/head e mantendo a primeira ocorrência. Um link #capitulo salta à seção recebida sem novo GET; # volta ao topo. Endereço /pagina#secao baixa a página uma vez e procura a seção; também funciona por link HTTP/HTTPS permitido pelo gateway. Um nome inexistente mostra aviso, e nomes longos ou caracteres fora de ASCII alfanumérico, hífen, sublinhado, ponto e dois-pontos são recusados. Âncoras são posição no documento, não entradas separadas de histórico; endereços canônicos e favoritos não incluem o fragmento. O parser HTML preserva unidades UTF-8 na quebra de texto. make testar-web-ancoras verifica salto, topo, ausência e navegação entre páginas; make testar-navegador inclui provas do parser.
+
+## 122 | Apelidos pessoais do BRSH
+
+APELIDO nome comando cria até 16 atalhos na sessão; APELIDO sozinho lista, REMOVER-APELIDO nome apaga. Exemplo: APELIDO diga IMPRIMIR, depois diga ola; APELIDO ache FILTRAR permite diga texto | ache texto. Nomes ASCII sem espaços, não podem sobrescrever comandos incorporados ou executável atualmente no PATH. Alvo deve ser comando catalogado, sem prefixo de argumentos, texto executável ou outro apelido pessoal. Apelidos aceitam argumentos normais, AJUDA e QUAL mostram o destino, Tab completa, pipes e redirecionamentos mantêm as regras existentes. As definições não persistem; para reutilizar numa próxima sessão, guarde as linhas APELIDO num script e rode explicitamente. make testar-shell-alias.
