@@ -108,6 +108,13 @@ amplo_testar:
     jne falha64
     jmp .raiz
 .elf:
+    cmp qword [rel amplo_passo],24
+    jne .elf_sem_thread
+    lea rdi,[rel amplo_thread]
+    mov rsi,amplo_thread_fim-amplo_thread
+    xor edx,edx
+    jmp .origem
+.elf_sem_thread:
 %ifdef BRFS_LOCAL64
     cmp qword [rel amplo_passo],20
     jne .elf_normal
@@ -272,6 +279,14 @@ amplo_testar:
     jne falha64
     cmp qword [rel amplo_plano+88],0
     jne falha64
+    cmp qword [rel amplo_passo],24
+    jne .grande_normal
+    cmp qword [rel amplo_plano+AMPLA_NSEG],2
+    jne falha64
+    cmp qword [rel amplo_plano+AMPLA_NPAG],4
+    jb falha64
+    jmp .raiz
+.grande_normal:
     cmp qword [rel amplo_plano+AMPLA_NSEG],4
     jne falha64
     cmp qword [rel amplo_plano+AMPLA_NPAG],512
@@ -626,6 +641,8 @@ amplo_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
+    cmp qword [rel amplo_passo],24
+    je .thread_retorno
     cmp qword [rel amplo_passo],23
     je .pe_retorno
     cmp qword [rel amplo_passo],22
@@ -813,6 +830,43 @@ amplo_retorno:
     call ipc_final
     jmp .liberar_raiz
 %endif
+.thread_retorno:
+    cmp qword [rel linux_exit_status],0
+    jne .thread_falha
+    cmp qword [rel linux_falta_vetor],0
+    jne .thread_falha
+    cmp byte [rel thread_atual],0
+    jne .thread_falha
+    cmp byte [rel thread_ativo],0
+    jne .thread_falha
+    cmp byte [rel thread_concluiu],1
+    jne .thread_falha
+    cmp qword [rel thread_status],0
+    jne .thread_falha
+    cmp qword [rel thread_trocas],4
+    jne .thread_falha
+    cmp qword [rel linux_child_tid],0
+    jne .thread_falha
+    call linux_recolher_recursos
+    call memoria_linux_final
+    call runtime_linux_final
+    call arquivos_linux_final
+    call ipc_final
+    call tempo_final
+    call thread_iniciar
+    jmp .liberar_raiz
+.thread_falha:
+    lea rsi,[rel msg_thread_falha]
+    call texto64
+    mov rax,[rel linux_exit_status]
+    call tempo_decimal
+    mov rax,[rel linux_falta_vetor]
+    call tempo_decimal
+    mov rax,[rel linux_falta_rip]
+    call tempo_decimal
+    mov rax,[rel thread_trocas]
+    call tempo_decimal
+    jmp falha64
 .pe_retorno:
     cmp qword [rel amplo_passo],22
     je .pe_iat_falta
@@ -1171,6 +1225,12 @@ amplo_retorno:
     call quadros_chamar
     cmp rax,4096
     jne falha64
+    cmp qword [rel amplo_passo],24
+    jne .nao_thread
+    lea rsi,[rel msg_thread]
+    call texto64
+    ret
+.nao_thread:
     cmp qword [rel amplo_passo],23
     jne .nao_pe_console
     lea rsi,[rel msg_pe_console]
@@ -2195,6 +2255,11 @@ amplo_pte_indice:
     pop rax
     ret
 
+align 16
+amplo_thread: incbin ARQUIVO_THREAD64
+amplo_thread_fim:
+msg_thread db "FURYA64: THREADS CLONE RING3 E 4096 QUADROS LIVRES OK",10,0
+msg_thread_falha db "FURYA64: THREADS FALHA STATUS VETOR RIP TROCAS",10,0
 align 16
 amplo_pe_planejar: incbin ARQUIVO_PE_PLANO64
 align 16

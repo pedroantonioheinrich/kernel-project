@@ -67,3 +67,7 @@ Além de identidade e finalização de processo, um PE64 real usa GetStdHandle e
 ## Compatibilidade Linux com utilitário externo (Marco 23)
 
 O cat genuíno do Nobara (GNU coreutils 9.10) executa sem recompilar no perfil x64 opt-in, usando ld.so/libc reais. Lê documento do namespace nativo do ramfs ou do volume persistente BRFS3; o mesmo utilitário fornece a saída de referência no host. A VFS ganhou ciclo de vida de descritores padrão, fstat, fcntl limitado e fadvise para arquivos de leitura. Sem redistribuir o executável original nem as bibliotecas. Sem gravação no BRFS e sem modificar dados pessoais. Próximo: fundação de threads concorrentes e sincronização reais.
+
+## Concorrência real inicial do kernel x64 (Marco 24)
+
+Duas threads no mesmo processo com clone Linux AMD64, pilha e TLS FS próprios, gettid distinto, troca cooperativa sched_yield, FPU/SSE e registradores preservados. Compartilham CR3, memória, descritores e posição de arquivo; exit da filha não encerra o pai, clear_child_tid é individual. A prova recupera 4096 quadros e rejeita flags, stack, TLS e excesso de threads. Ainda sem futex, preempção ou pthread real. Próxima etapa: espera/despertar futex cooperativos e pilhas dinâmicas protegidas.

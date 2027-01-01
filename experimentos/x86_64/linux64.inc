@@ -172,7 +172,11 @@ linux_syscall:
     cmp rax,39
     je .getpid
     cmp rax,186
-    je .getpid ; única thread do processo atual
+    je .gettid
+    cmp rax,56
+    je .clone
+    cmp rax,24
+    je .yield
     cmp rax,218
     je .set_tid
     cmp rax,302
@@ -186,7 +190,7 @@ linux_syscall:
     cmp rax,108 ; getegid
     je .gid
     cmp rax,60
-    je .exit
+    je .exit_thread
     cmp rax,231
     je .exit
     mov rax,-38
@@ -257,6 +261,20 @@ linux_syscall:
 .getpid:
     mov rax,[rel linux_pid]
     jmp .retorno
+.gettid:
+    call thread_tid
+    jmp .retorno
+.clone:
+    call thread_clone
+    jmp .retorno
+.yield:
+    jmp thread_yield
+.exit_thread:
+    cmp qword [rel amplo_passo],24
+    jne .exit
+    cmp byte [rel thread_atual],1
+    jne .exit
+    jmp thread_sair
 .set_tid:
     test rdi,rdi
     jz .tid_gravar
@@ -266,7 +284,7 @@ linux_syscall:
     jc .efault
 .tid_gravar:
     mov [rel linux_child_tid],rdi
-    mov rax,[rel linux_pid]
+    call thread_tid
     jmp .retorno
 .prlimit:
     ; Perfil de uma thread: consulta RLIMIT_STACK do próprio processo.
@@ -495,6 +513,8 @@ linux_syscall:
     jz .exit_ok
     cmp qword [rel modo_amplo],1
     jne falha64
+    cmp qword [rel amplo_passo],24
+    je .exit_ok
     cmp qword [rel amplo_passo],23
     je .exit_ok
     cmp qword [rel amplo_passo],21

@@ -200,6 +200,9 @@ modo64:
     call amplo_testar
     mov qword [rel amplo_passo],23
     call amplo_testar
+    mov qword [rel amplo_passo],24
+    call thread_iniciar
+    call amplo_testar
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64
@@ -327,6 +330,7 @@ pilha_topo:
 %include "processos.inc"
 %include "elf64.inc"
 %include "linux64.inc"
+%include "threads_linux.inc"
 %include "memoria_linux.inc"
 %include "runtime_linux.inc"
 %include "vm_linux.inc"
