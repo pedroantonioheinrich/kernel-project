@@ -13,6 +13,7 @@
 #include "fat.h"
 #include "midia_fat.h"
 #include "tema.h"
+#include "imagem.h"
 #define EDITOR_MAX ARQ_BYTES
 static char *doc;
 static unsigned doc_len,doc_cursor;
@@ -174,7 +175,10 @@ static void calc_desenhar(int x,int y,int l,int a){
 }
 static char pasta_visual[CAMINHO_MAX]="/",pasta_fat[CAMINHO_MAX]="/";
 static unsigned selecionado,rolagem;
-static bool externo,previa,limitado_fat;
+static bool externo,previa,limitado_fat,previa_imagem;
+static imagem_info imagem_atual;
+static uint8_t imagem_bruta[IMAGEM_MAX_BYTES];
+static uint32_t imagem_pixels[IMAGEM_MAX_PIXELS];
 static unsigned tipo_fat,n_fat,rolagem_previa,max_previa,linhas_previa;
 static uint32_t inicio_fat;
 static entrada_fat cache_fat[128];
@@ -223,17 +227,32 @@ static bool caminho_fat(char *p){
     return true;
 }
 static void explorador_subir(void){
-    if(previa){previa=false;estado("Mídia externa somente leitura.",false);return;}
+    if(previa){previa=previa_imagem=false;estado(externo?"Mídia externa somente leitura.":"Volume interno BRFS.",false);return;}
     if(externo){caminho_resolver(pasta_fat,"..",pasta_fat);atualizar_fat();}
     else{caminho_resolver(pasta_visual,"..",pasta_visual);selecionado=rolagem=0;estado("Volume interno BRFS.",false);}
 }
+static bool abrir_imagem(const char *p,const uint8_t *dados,unsigned tamanho){
+    if(!imagem_decodificar(dados,tamanho,imagem_pixels,IMAGEM_MAX_PIXELS,&imagem_atual)){
+        estado("Imagem inválida ou formato/dimensões não suportados (até 320x240).",true);return false;
+    }
+    copiar_texto(caminho_previa,p,sizeof caminho_previa);
+    previa=previa_imagem=true;rolagem_previa=max_previa=0;
+    estado("Visualização de imagem | sem alterar o arquivo.",false);
+    serial_texto("EXPLORADOR: imagem ");serial_linha(p);return true;
+}
 static void explorador_abrir(void){
-    if(previa){previa=false;return;}
+    if(previa){previa=previa_imagem=false;return;}
     if(externo){
         char p[CAMINHO_MAX];if(!caminho_fat(p))return;
         const entrada_fat *e=&cache_fat[selecionado];
         if(e->pasta){copiar_texto(pasta_fat,p,sizeof pasta_fat);atualizar_fat();return;}
         if(app_extensao(e->nome)){estado("Aplicativo externo: use Importar, depois abra no BRFS.",true);return;}
+        if(imagem_extensao(e->nome)){
+            entrada_fat f;
+            if(!fat_montar()||!fat_abrir(p,&f)||!fat_ler(&f,imagem_bruta,sizeof imagem_bruta)){estado(fat_erro(),true);return;}
+            abrir_imagem(p,imagem_bruta,f.tamanho);return;
+        }
+        previa_imagem=false;
         if(!midia_fat_texto(p,texto_previa,sizeof texto_previa)){estado(midia_fat_erro(),true);return;}
         copiar_texto(caminho_previa,p,sizeof caminho_previa);previa=true;rolagem_previa=max_previa=0;
         estado("Prévia de texto | sem edição ou gravação.",false);
@@ -243,6 +262,7 @@ static void explorador_abrir(void){
     const entrada_arquivo *e=lista[selecionado];
     if(e->tipo==2){copiar_texto(pasta_visual,e->caminho,sizeof pasta_visual);selecionado=rolagem=0;estado("Volume interno BRFS.",false);serial_texto("EXPLORADOR: ");serial_linha(pasta_visual);}
     else if(app_extensao(e->caminho)){area_abrir(APP_TERMINAL);nativo_iniciar_arquivo(e->caminho);}
+    else if(imagem_extensao(e->caminho))abrir_imagem(e->caminho,(const uint8_t*)e->dados,e->tamanho);
     else if(editor_caminho(e->caminho))area_abrir(APP_EDITOR);
     else estado("Guarde o documento atual antes de abrir outro.",false);
 }
@@ -280,6 +300,7 @@ static void explorador_tecla(uint16_t t){
     if(t==TECLA_F6){explorador_importar();return;}
     if(t==8||(t==TECLA_ESC&&previa)){explorador_subir();return;}
     if(previa){
+        if(previa_imagem){if(t==10)explorador_abrir();return;}
         if(t==TECLA_CIMA&&rolagem_previa)rolagem_previa--;
         else if(t==TECLA_BAIXO&&rolagem_previa<max_previa)rolagem_previa++;
         else if(t==TECLA_PGUP)rolagem_previa=rolagem_previa>linhas_previa?rolagem_previa-linhas_previa:0;
@@ -305,6 +326,21 @@ static void previa_desenhar(int x,int y,int l,int a){
     retangulo_arredondado(x+10,y+75,l-20,a-140,6,TEMA_SUPERFICIE);
     texto_limitado(x+20,y+82,caminho_previa,azul,(l-40)/8);
     retangulo(x+20,y+105,l-40,1,borda);
+    if(previa_imagem){
+        int w=(int)imagem_atual.largura,h=(int)imagem_atual.altura;
+        int maxw=l-52,maxh=a-210;
+        if(w<=0||h<=0||maxw<=0||maxh<=0)return;
+        int dw=maxw,dh=dw*h/w;if(dh>maxh){dh=maxh;dw=dh*w/h;}
+        if(dw<=0||dh<=0)return;
+        int xx=x+(l-dw)/2,yy=y+116+(maxh-dh)/2;
+        retangulo_arredondado(xx-4,yy-4,dw+8,dh+8,4,TEMA_BORDA);
+        for(int j=0;j<dh;j++)for(int k=0;k<dw;k++)
+            pixel(xx+k,yy+j,imagem_pixels[(j*h/dh)*w+(k*w/dw)]);
+        char b[12],c[12];numero_texto(imagem_atual.largura,b);numero_texto(imagem_atual.altura,c);
+        int by=y+a-87;texto_grafico(x+20,by,imagem_atual.tipo==IMAGEM_BMP?"BMP / RGB":"PPM / RGB",azul);
+        texto_grafico(x+144,by,b,tinta);texto_grafico(x+184,by,"x",muted);texto_grafico(x+200,by,c,tinta);
+        return;
+    }
     unsigned col=(unsigned)((l-40)/8),vis=(unsigned)((a-180)/ALTURA_FONTE);if(!col||!vis)return;
     linhas_previa=vis;
     for(int fase=0;fase<2;fase++){
@@ -344,12 +380,12 @@ static void explorador_desenhar(int x,int y,int l,int a){
             bool pasta;const char *nome;uint32_t tam;
             if(externo){pasta=cache_fat[i].pasta;nome=cache_fat[i].nome;tam=cache_fat[i].tamanho;}
             else{const entrada_arquivo *e=lista[i];pasta=e->tipo==2;nome=e->caminho+comprimento(pasta_visual);if(*nome=='/')nome++;tam=e->tamanho;}
-            bool app=!pasta&&app_extensao(nome);
+            bool app=!pasta&&app_extensao(nome),imagem=!pasta&&imagem_extensao(nome);
             retangulo_arredondado(x+10,yy,l-20,24,4,i==selecionado?TEMA_DESTAQUE:TEMA_SUPERFICIE);
-            uint32_t cor=pasta?RGB(235,190,96):app?RGB(177,155,242):azul;
+            uint32_t cor=pasta?RGB(235,190,96):app?RGB(177,155,242):imagem?verde:azul;
             retangulo_arredondado(x+18,yy+5,16,14,3,cor);
             if(pasta)retangulo(x+19,yy+3,8,4,cor);else retangulo(x+21,yy+8,10,2,RGB(255,255,255));
-            texto_grafico(x+42,yy+3,pasta?"PASTA":app?"APP":"ARQ",cor);
+            texto_grafico(x+42,yy+3,pasta?"PASTA":app?"APP":imagem?"IMG":"ARQ",cor);
             texto_limitado(x+103,yy+3,nome,tinta,(l-210)/8);
             if(!pasta){char b[12];numero_texto(tam,b);texto_grafico(x+l-92,yy+3,b,tinta);texto_grafico(x+l-29,yy+3,"B",muted);}
         }
@@ -372,7 +408,7 @@ static void explorador_desenhar(int x,int y,int l,int a){
     }
     texto_limitado(x+12,y+a-57,faixa,azul,(l-24)/8);
     texto_limitado(x+12,y+a-38,estado_visual,tinta,(l-24)/8);
-    texto_limitado(x+12,y+a-19,previa?"Setas/PgUp/PgDn: rolar | Esc: voltar":"Tab: volume | Enter: abrir | Backspace: subir",(uint32_t)muted,(l-24)/8);
+    texto_limitado(x+12,y+a-19,previa?(previa_imagem?"Enter/Esc: voltar | Imagem somente leitura":"Setas/PgUp/PgDn: rolar | Esc: voltar"):"Tab: volume | Enter: abrir | Backspace: subir",(uint32_t)muted,(l-24)/8);
 }
 static void explorador_clicar(int x,int y,int a){
     if(y>=6&&y<36){

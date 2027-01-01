@@ -1289,7 +1289,7 @@ Pressione F8 para abrir Arquivos. Clique em BRFS ou FAT, ou pressione Tab. O cam
 ### Navegar e visualizar
 Use as setas para selecionar um item, Enter ou Abrir para entrar na pasta, e Backspace ou Subir para retornar. Clique na linha para selecionar, e clique novamente para abrir. Atualizar (F5) relê o diretório externo; não há leitura contínua durante o desenho da tela.
 
-Um texto externo de até 4096 bytes abre uma prévia somente leitura. Use setas, Page Up, Page Down, Home e End para rolar. Esc ou Voltar fecha a prévia. Arquivos binários não são editados ou executados diretamente da mídia.
+Um texto externo de até 4096 bytes abre uma prévia somente leitura. Use setas, Page Up, Page Down, Home e End para rolar. Esc ou Voltar fecha a prévia. Arquivos binários não são editados ou executados diretamente da mídia. Imagens BMP e PPM compatíveis têm visualização própria (capítulo 54).
 
 ### Importar com segurança
 Selecione o arquivo externo e clique em Importar (F6). Antes da cópia, o rodapé indica o destino. Arquivo comum vai para a pasta do BRFS que você estava explorando, com nome em minúsculas. Para escolher outro destino, navegue primeiro na aba BRFS e volte à aba FAT.
@@ -1508,3 +1508,10 @@ Pressione F7 no navegador para abrir os favoritos. Use A ou o botão Salvar pág
 Os favoritos são gravados somente por ação explícita do usuário no arquivo /web-favoritos.txt, no volume BRFS. O histórico da sessão não é salvo no disco. Não guarde URLs com informações privadas em favoritos. Sem disco persistente, os favoritos duram apenas a sessão. Se o arquivo existente não tiver o formato esperado ou for modificado externamente com o painel aberto, o navegador recusa sobrescrevê-lo.
 
 make testar-favoritos usa um disco virtual descartável em três inicializações para validar gravação, duplicatas, abertura de um favorito depois de reiniciar e remoção persistente.
+
+## 54 | Visualizador de imagens
+O Explorador (F8) abre imagens BMP e PPM por Enter ou clique na entrada selecionada. Funciona no volume BRFS e nas mídias externas FAT16/FAT32. A imagem é decodificada pelo núcleo e exibida proporcionalmente à janela, sem modificar o arquivo. Enter, Esc ou Voltar retorna à lista. O botão Importar continua explícito para copiar a imagem externa ao BRFS, se couber no volume.
+
+Formatos: BMP não comprimido de 24 ou 32 bits, com linhas alinhadas e orientação normal ou de cima para baixo; PPM binário P6 com máximo de amostra entre 1 e 255. Dimensões de 1x1 até 320x240 e tamanho máximo de 311296 bytes para leitura. O BRFS tem seu próprio limite de tamanho por arquivo. BMP comprimido, PNG, JPEG, PPM textual e imagens maiores não são aceitos. O visualizador não interpreta comandos ou executa conteúdo.
+
+make testar-imagens verifica decodificação, limites e entradas inválidas no host; em QEMU, valida pixels reais de BMP e PPM, importação explícita, prévia BRFS e integridade do FAT temporário.

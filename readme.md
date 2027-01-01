@@ -319,3 +319,8 @@ Teste: `make testar-marca`, capítulo 51 do manual.
 F7 abre os favoritos do navegador. A salva a página atual, Enter abre e
 Delete remove o selecionado; a lista de até 12 endereços persiste no BRFS.
 O histórico de navegação não é salvo. Teste: `make testar-favoritos`, capítulo 53.
+
+### Visualizador de imagens
+F8 abre o Explorador. Selecione BMP RGB de 24/32 bits ou PPM P6 (até 320x240)
+no BRFS ou FAT e pressione Enter. Visualização proporcional e somente leitura.
+Teste: `make testar-imagens`, capítulo 54.

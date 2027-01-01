@@ -46,3 +46,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - F7 abre painel de favoritos; A salva uma página carregada, Enter/clique abre, Delete remove; 12 endereços. Persistência no BRFS, somente mediante ação explícita, sem histórico gravado automaticamente. Protege arquivos incompatíveis ou alterados desde a abertura.
 - Testes aprovados: testar-favoritos (três boots, disco descartável, persistência e remoção) e testar-navegador. Manual 53 capítulos. Capturas 75-web-favoritos.png e 76-web-favoritos-vazios.png.
 - Próximas prioridades: evoluir a usabilidade do desktop e explorador, visualizador de imagens locais (BMP/PPM), processos e SDK conforme estabilidade. Executar teste geral antes do encerramento.
+
+## Etapa 5 — visualizador de imagens locais
+- Favoritos publicados em bfc9733ae4afca3b4dd023f9475c13cbcf0d5fa0.
+- Explorador abre BMP 24/32-bit sem compressão e PPM P6 até 320x240, formato validado antes de exibir; suporte a FAT16/32 e BRFS, escala proporcional, sem gravação automática, ícone IMG.
+- Testes testar-imagens e testar-explorador-fat aprovados (pixels reais, importação explícita, arquivos inválidos, FAT preservado). Capturas 77-imagem-bmp.png, 78-imagem-ppm.png, 79-imagem-brfs.png. Manual 54 capítulos.
+- Próxima prioridade: ações de gerenciamento de arquivos no explorador gráfico, com proteção de diretórios do sistema, do editor e confirmação de exclusão.
