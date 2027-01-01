@@ -31,6 +31,7 @@ static char historico[MAX_HISTORICO][TAM_LINHA];
 static unsigned num_historico;
 static int pos_historico=-1;
 static char pasta_atual[CAMINHO_MAX]="/";
+bool brsh_pasta_em_uso(const char *caminho){return arquivos_subarvore(caminho,pasta_atual);}
 static void nova_linha(void){
     coluna=0;if(++linha>=LINHAS){memmove(saida[0],saida[1],(LINHAS-1)*COLUNAS);memset(saida[LINHAS-1],0,COLUNAS);linha=LINHAS-1;}
 }

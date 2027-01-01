@@ -1515,3 +1515,14 @@ O Explorador (F8) abre imagens BMP e PPM por Enter ou clique na entrada selecion
 Formatos: BMP não comprimido de 24 ou 32 bits, com linhas alinhadas e orientação normal ou de cima para baixo; PPM binário P6 com máximo de amostra entre 1 e 255. Dimensões de 1x1 até 320x240 e tamanho máximo de 311296 bytes para leitura. O BRFS tem seu próprio limite de tamanho por arquivo. BMP comprimido, PNG, JPEG, PPM textual e imagens maiores não são aceitos. O visualizador não interpreta comandos ou executa conteúdo.
 
 make testar-imagens verifica decodificação, limites e entradas inválidas no host; em QEMU, valida pixels reais de BMP e PPM, importação explícita, prévia BRFS e integridade do FAT temporário.
+
+## 55 | Gerenciamento gráfico de arquivos
+No Explorador (F8), selecione o volume BRFS e abra Ações (F7). O painel apresenta o caminho da pasta e o item selecionado. Os botões e atalhos permitem:
+- N: criar pasta; T: criar arquivo de texto vazio.
+- C: copiar arquivo para a prancheta; M: recortar arquivo ou pasta. Entre na pasta de destino e abra Ações, P: colar. O recorte só move o item quando a colagem é bem-sucedida.
+- R: renomear. Edite o nome, Enter confirma, Esc cancela.
+- Delete: solicitar exclusão. S ou Confirmar exclui; N ou Esc cancela. Pastas não vazias são recusadas.
+
+As operações não sobrescrevem nomes existentes. Nomes executáveis e pastas reservadas de aplicativos/dados são protegidos. A pasta atual do terminal não pode ser movida ou removida enquanto estiver em uso; documentos abertos no editor não podem ser excluídos. Renomeações/movimentos válidos atualizam o caminho do editor. Caso a seleção tenha sido modificada desde que o painel foi aberto ou o item colocado na prancheta, a operação é recusada. O FAT externo continua somente leitura; Importar é uma operação separada e explícita.
+
+make testar-gerencia testa o painel com mouse, criação, cópia, recorte, colagem, renomeação, exclusão confirmada/cancelada, recusa de conflitos e reinicialização em disco descartável.

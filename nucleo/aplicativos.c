@@ -184,6 +184,13 @@ static uint32_t inicio_fat;
 static entrada_fat cache_fat[128];
 static char texto_previa[4097],estado_visual[160]="Selecione um arquivo ou uma pasta.";
 static char caminho_previa[CAMINHO_MAX];
+enum gerencia_modo {GER_FECHADO,GER_MENU,GER_PASTA,GER_TEXTO,GER_RENOMEAR,GER_EXCLUIR};
+static enum gerencia_modo gerencia;
+static char gerencia_alvo[CAMINHO_MAX],gerencia_nome[CAMINHO_MAX],gerencia_pasta[CAMINHO_MAX],prancheta[CAMINHO_MAX];
+static bool prancheta_mover;
+static unsigned gerencia_cursor;
+static uint32_t gerencia_assinatura,prancheta_assinatura;
+
 #define LINHA_LISTA 94
 static void estado(const char *msg,bool log){
     copiar_texto(estado_visual,msg,sizeof estado_visual);
@@ -218,7 +225,7 @@ static void validar_brfs(void){
     if(!arquivos_diretorio(pasta_visual)){copiar_texto(pasta_visual,"/",sizeof pasta_visual);if(!externo)selecionado=rolagem=0;}
 }
 static void escolher_volume(bool fat){
-    externo=fat;previa=false;selecionado=rolagem=0;
+    externo=fat;previa=false;gerencia=GER_FECHADO;selecionado=rolagem=0;
     if(fat)atualizar_fat();else{validar_brfs();estado("Volume interno BRFS.",false);}
 }
 static bool caminho_fat(char *p){
@@ -294,7 +301,142 @@ static unsigned quantidade_visual(void){
 static void explorador_atualizar(void){
     if(externo)atualizar_fat();else{validar_brfs();estado("Volume interno atualizado.",false);}
 }
+static uint32_t assinatura_visual(const char *p){
+    uint32_t h=2166136261u;
+    if(!*p||!arquivos_obter(p))return 0;
+    for(unsigned i=0;i<ARQ_MAX;i++){
+        const entrada_arquivo *e=arquivos_indice(i);
+        if(!e||!arquivos_subarvore(p,e->caminho))continue;
+        for(unsigned k=0;e->caminho[k];k++)h=(h^(uint8_t)e->caminho[k])*16777619u;
+        h=(h^e->tipo)*16777619u;h=(h^e->tamanho)*16777619u;
+        for(unsigned k=0;k<e->tamanho;k++)h=(h^(uint8_t)e->dados[k])*16777619u;
+    }
+    return h?h:1;
+}
+static void gerencia_aviso(const char *msg){estado(msg,false);serial_texto("EXPLORADOR: ");serial_linha(msg);}
+static bool reservado_visual(const char *p){
+    return arquivos_subarvore(BRX_PASTA,p)||arquivos_subarvore(BRX_DADOS,p)||
+           arquivos_subarvore(ELF_DADOS,p)||arquivos_subarvore(PE_DADOS,p)||app_extensao(p);
+}
+static const char *nome_visual(const char *p){const char *n=p;for(;*p;p++)if(*p=='/')n=p+1;return n;}
+static void gerencia_abrir(void){
+    if(externo||previa){gerencia_aviso("Gerenciamento disponível apenas na lista do BRFS.");return;}
+    validar_brfs();gerencia=GER_MENU;
+    copiar_texto(gerencia_pasta,pasta_visual,sizeof gerencia_pasta);gerencia_alvo[0]=0;
+    const entrada_arquivo *lista[ARQ_MAX];unsigned n=filhos(lista);
+    if(selecionado<n)copiar_texto(gerencia_alvo,lista[selecionado]->caminho,sizeof gerencia_alvo);
+    gerencia_assinatura=assinatura_visual(gerencia_alvo);
+}
+static void gerencia_fechar(void){gerencia=GER_FECHADO;validar_brfs();}
+static void selecionar_caminho(const char *p){
+    const entrada_arquivo *lista[ARQ_MAX];unsigned n=filhos(lista);
+    for(unsigned i=0;i<n;i++)if(!strcmp(lista[i]->caminho,p)){selecionado=i;return;}
+}
+static bool gerencia_destino(char *p,const char *nome){
+    if(!*nome||!strcmp(nome,".")||!strcmp(nome,".."))return false;
+    for(unsigned i=0;nome[i];i++)if((uint8_t)nome[i]<33||nome[i]=='/'||nome[i]=='\\'||nome[i]==':')return false;
+    return arquivos_diretorio(gerencia_pasta)&&caminho_resolver(gerencia_pasta,nome,p)&&!reservado_visual(p);
+}
+static bool gerencia_origem(const char *p,bool mover){
+    if(!*p||!arquivos_obter(p)){gerencia_aviso("Selecione um arquivo ou pasta existente.");return false;}
+    if(reservado_visual(p)){gerencia_aviso("Operação indisponível para arquivos ou pastas do sistema.");return false;}
+    if(mover&&brsh_pasta_em_uso(p)){gerencia_aviso("Saia da pasta atual do terminal antes de movê-la.");return false;}
+    return true;
+}
+static void gerencia_status(const char *acao,const char *p){
+    char msg[160];copiar_texto(msg,acao,sizeof msg);unsigned n=(unsigned)comprimento(msg);
+    copiar_texto(msg+n,p,sizeof msg-n);estado(msg,false);
+    serial_texto("EXPLORADOR: ");serial_linha(msg);
+}
+static bool gerencia_transferir(const char *origem,const char *destino,bool mover){
+    if(!gerencia_origem(origem,mover))return false;
+    if(!editor_pode_mover(mover?origem:0,destino)){gerencia_aviso("Guarde o documento atual ou escolha outro destino.");return false;}
+    if(!(mover?arquivos_mover(origem,destino):arquivos_copiar(origem,destino))){gerencia_aviso(arquivos_erro());return false;}
+    editor_atualizar_mudanca(mover?origem:0,destino);
+    gerencia_status(mover?"Movido: ":"Copiado: ",destino);selecionar_caminho(destino);return true;
+}
+static void gerencia_colar(void){
+    if(prancheta[0]&&assinatura_visual(prancheta)!=prancheta_assinatura){gerencia_aviso("Item alterado desde a seleção. Copie ou recorte novamente.");return;}
+    if(!prancheta[0]){gerencia_aviso("Nenhum item copiado ou recortado.");return;}
+    char destino[CAMINHO_MAX];
+    if(!gerencia_destino(destino,nome_visual(prancheta))){gerencia_aviso("Destino indisponível ou protegido.");return;}
+    if(gerencia_transferir(prancheta,destino,prancheta_mover)){
+        if(prancheta_mover)prancheta[0]=0;
+        gerencia_fechar();
+    }
+}
+static void gerencia_confirmar_nome(void){
+    char destino[CAMINHO_MAX];
+    if(!gerencia_destino(destino,gerencia_nome)){gerencia_aviso("Nome inválido, longo ou reservado.");return;}
+    if(arquivos_obter(destino)){estado("Nome já existe; nenhuma sobrescrita.",false);return;}
+    if(gerencia==GER_RENOMEAR){
+        if(assinatura_visual(gerencia_alvo)!=gerencia_assinatura){gerencia_aviso("Item alterado. Reabra o painel.");return;}
+        if(!gerencia_transferir(gerencia_alvo,destino,true))return;
+    }
+    else{
+        if(gerencia==GER_TEXTO&&!editor_pode_mover(0,destino)){gerencia_aviso("Guarde o documento atual antes de criar.");return;}
+        bool ok=gerencia==GER_PASTA?arquivos_criar_pasta(destino):arquivos_gravar(destino,"",0);
+        if(!ok){gerencia_aviso(arquivos_erro());return;}
+        if(gerencia==GER_TEXTO)editor_atualizar_mudanca(0,destino);
+        gerencia_status(gerencia==GER_PASTA?"Pasta criada: ":"Arquivo criado: ",destino);selecionar_caminho(destino);
+    }
+    gerencia_fechar();
+}
+static void gerencia_excluir(void){
+    if(assinatura_visual(gerencia_alvo)!=gerencia_assinatura){gerencia_aviso("Item alterado. Reabra o painel.");return;}
+    if(!gerencia_origem(gerencia_alvo,true))return;
+    if(doc&&arquivos_subarvore(gerencia_alvo,caminho_doc)){
+        gerencia_aviso("Abra outro documento no editor antes de excluir.");return;
+    }
+    if(!arquivos_apagar(gerencia_alvo)){gerencia_aviso(arquivos_erro());return;}
+    if(prancheta[0]&&arquivos_subarvore(gerencia_alvo,prancheta))prancheta[0]=0;
+    gerencia_status("Removido: ",gerencia_alvo);gerencia_fechar();
+}
+static void gerencia_acao(uint16_t t){
+    if(t=='n'||t=='N'||t=='t'||t=='T'){
+        gerencia=(t=='n'||t=='N')?GER_PASTA:GER_TEXTO;
+        gerencia_nome[0]=0;gerencia_cursor=0;return;
+    }
+    if(t=='r'||t=='R'||t==TECLA_DELETE||t=='c'||t=='C'||t=='m'||t=='M'){
+        bool mover=t!='c'&&t!='C';
+        if(assinatura_visual(gerencia_alvo)!=gerencia_assinatura){gerencia_aviso("Item alterado. Reabra o painel.");return;}
+        if(!gerencia_origem(gerencia_alvo,mover))return;
+        if(t=='r'||t=='R'){
+            gerencia=GER_RENOMEAR;copiar_texto(gerencia_nome,nome_visual(gerencia_alvo),sizeof gerencia_nome);
+            gerencia_cursor=(unsigned)comprimento(gerencia_nome);return;
+        }
+        if(t==TECLA_DELETE){gerencia=GER_EXCLUIR;return;}
+        const entrada_arquivo *e=arquivos_obter(gerencia_alvo);
+        if(!mover&&e->tipo!=1){gerencia_aviso("Cópia disponível apenas para arquivos.");return;}
+        copiar_texto(prancheta,gerencia_alvo,sizeof prancheta);prancheta_mover=mover;prancheta_assinatura=gerencia_assinatura;
+        gerencia_aviso(mover?"Item recortado. Entre na pasta de destino e use Colar.":"Arquivo copiado. Entre na pasta de destino e use Colar.");gerencia_fechar();return;
+    }
+    if(t=='p'||t=='P')gerencia_colar();
+}
+static void gerencia_tecla(uint16_t t){
+    if(t==TECLA_ESC||t==TECLA_F7){gerencia_fechar();return;}
+    if(gerencia==GER_MENU){gerencia_acao(t);return;}
+    if(gerencia==GER_EXCLUIR){
+        if(t=='s'||t=='S')gerencia_excluir();
+        else if(t=='n'||t=='N')gerencia_fechar();
+        return;
+    }
+    if(t==10){gerencia_confirmar_nome();return;}
+    unsigned n=(unsigned)comprimento(gerencia_nome);
+    if(t==TECLA_ESQUERDA&&gerencia_cursor)gerencia_cursor--;
+    else if(t==TECLA_DIREITA&&gerencia_cursor<n)gerencia_cursor++;
+    else if(t==TECLA_HOME)gerencia_cursor=0;
+    else if(t==TECLA_END)gerencia_cursor=n;
+    else if(t==8&&gerencia_cursor){memmove(gerencia_nome+gerencia_cursor-1,gerencia_nome+gerencia_cursor,n-gerencia_cursor+1);gerencia_cursor--;}
+    else if(t==TECLA_DELETE&&gerencia_cursor<n)memmove(gerencia_nome+gerencia_cursor,gerencia_nome+gerencia_cursor+1,n-gerencia_cursor);
+    else if(t>=33&&t<=126&&t!='/'&&t!='\\'&&t!=':'&&n+1<sizeof gerencia_nome){
+        memmove(gerencia_nome+gerencia_cursor+1,gerencia_nome+gerencia_cursor,n-gerencia_cursor+1);
+        gerencia_nome[gerencia_cursor++]=(char)t;
+    }
+}
 static void explorador_tecla(uint16_t t){
+    if(gerencia!=GER_FECHADO){gerencia_tecla(t);return;}
+    if(t==TECLA_F7){gerencia_abrir();return;}
     if(t==9){escolher_volume(!externo);return;}
     if(t==TECLA_F5){explorador_atualizar();return;}
     if(t==TECLA_F6){explorador_importar();return;}
@@ -358,6 +500,36 @@ static void previa_desenhar(int x,int y,int l,int a){
     }
     if(!texto_previa[0])texto_grafico(x+20,y+113,"Arquivo vazio.",muted);
 }
+static void gerencia_desenhar(int x,int y,int l,int a){
+    const int bx=x+16,by=y+77,w=l-32;
+    retangulo_arredondado(bx,by,w,a-145,8,TEMA_SUPERFICIE);
+    texto_grafico(bx+16,by+12,"GERENCIAR ARQUIVOS",verde);
+    botao_explorador(bx+w-100,by+6,84,"Fechar",true);
+    texto_limitado(bx+16,by+40,gerencia_pasta,muted,(w-32)/8);
+    if(gerencia==GER_MENU){
+        texto_limitado(bx+16,by+64,gerencia_alvo[0]?gerencia_alvo:"Nenhum item selecionado",tinta,(w-32)/8);
+        const char *b[]={"N   Nova pasta","T   Novo texto","C   Copiar","M   Recortar","P   Colar","R   Renomear","Del Excluir"};
+        for(unsigned i=0;i<7;i++){
+            bool ativo=i<2||(i==4?prancheta[0]!=0:gerencia_alvo[0]!=0);
+            botao_explorador(bx+16+(int)(i%2)*260,by+91+(int)(i/2)*38,246,b[i],ativo);
+        }
+        texto_limitado(bx+16,by+249,prancheta[0]?prancheta:"Prancheta vazia",muted,(w-32)/8);
+    }else if(gerencia==GER_EXCLUIR){
+        texto_grafico(bx+16,by+75,"Excluir este item permanentemente?",RGB(248,125,136));
+        texto_limitado(bx+16,by+108,gerencia_alvo,tinta,(w-32)/8);
+        texto_grafico(bx+16,by+144,"Pastas não vazias não podem ser removidas.",muted);
+        botao_explorador(bx+16,by+184,180,"S   Confirmar",true);
+        botao_explorador(bx+208,by+184,160,"N   Cancelar",false);
+    }else{
+        texto_grafico(bx+16,by+75,gerencia==GER_PASTA?"Nome da nova pasta":gerencia==GER_TEXTO?"Nome do novo arquivo de texto":"Novo nome",tinta);
+        int fw=w-32;retangulo_arredondado(bx+16,by+108,fw,34,5,TEMA_FUNDO);moldura(bx+16,by+108,fw,34,verde);
+        unsigned col=(unsigned)((fw-16)/8),desloc=gerencia_cursor>=col?gerencia_cursor-col+1:0;
+        texto_limitado(bx+24,by+115,gerencia_nome+desloc,tinta,(int)col);
+        retangulo(bx+24+(int)(gerencia_cursor-desloc)*8,by+135,7,1,verde);
+        botao_explorador(bx+16,by+164,180,"Enter   Confirmar",true);
+        botao_explorador(bx+208,by+164,160,"Esc   Cancelar",false);
+    }
+}
 static void explorador_desenhar(int x,int y,int l,int a){
     validar_brfs();
     const entrada_arquivo *lista[ARQ_MAX];unsigned n=externo?n_fat:filhos(lista),visiveis=(unsigned)linhas_explorador(a);
@@ -369,10 +541,12 @@ static void explorador_desenhar(int x,int y,int l,int a){
     botao_explorador(x+176,y+6,64,"BRFS",!externo);botao_explorador(x+248,y+6,64,"FAT",externo);
     botao_explorador(x+320,y+6,112,"Importar F6",externo&&n&& !cache_fat[selecionado].pasta);
     botao_explorador(x+440,y+6,120,"Atualizar F5",true);
+    botao_explorador(x+568,y+6,102,"Ações F7",!externo&&!previa);
     retangulo_arredondado(x+10,y+47,l-20,24,5,TEMA_SUPERFICIE2);
     texto_grafico(x+17,y+50,externo?(tipo_fat==32?"FAT32":tipo_fat==16?"FAT16":"FAT"):"BRFS",azul);
     texto_limitado(x+76,y+50,externo?pasta_fat:pasta_visual,tinta,(l-90)/8);
-    if(previa)previa_desenhar(x,y,l,a);
+    if(gerencia!=GER_FECHADO)gerencia_desenhar(x,y,l,a);
+    else if(previa)previa_desenhar(x,y,l,a);
     else{
         texto_grafico(x+16,y+75,"NOME",muted);texto_grafico(x+l-100,y+75,"TAMANHO",muted);
         for(unsigned i=rolagem;i<n&&i<rolagem+visiveis;i++){
@@ -408,13 +582,27 @@ static void explorador_desenhar(int x,int y,int l,int a){
     }
     texto_limitado(x+12,y+a-57,faixa,azul,(l-24)/8);
     texto_limitado(x+12,y+a-38,estado_visual,tinta,(l-24)/8);
-    texto_limitado(x+12,y+a-19,previa?(previa_imagem?"Enter/Esc: voltar | Imagem somente leitura":"Setas/PgUp/PgDn: rolar | Esc: voltar"):"Tab: volume | Enter: abrir | Backspace: subir",(uint32_t)muted,(l-24)/8);
+    texto_limitado(x+12,y+a-19,gerencia!=GER_FECHADO?"F7/Esc: fechar | sem sobrescrita":previa?(previa_imagem?"Enter/Esc: voltar | Imagem somente leitura":"Setas/PgUp/PgDn: rolar | Esc: voltar"):"Tab: volume | Enter: abrir | Backspace: subir",(uint32_t)muted,(l-24)/8);
 }
-static void explorador_clicar(int x,int y,int a){
+static void explorador_clicar(int x,int y,int l,int a){
+    if(gerencia!=GER_FECHADO){
+        int rx=x-16,ry=y-77,w=l-32;
+        if((ry>=6&&ry<36&&rx>=w-100&&rx<w-16)||(y>=6&&y<36&&x>=568)){gerencia_fechar();return;}
+        if(gerencia==GER_MENU&&ry>=91&&ry<91+4*38){
+            unsigned linha=(unsigned)(ry-91)/38,col=rx>=276?1u:0u,i=linha*2+col;
+            static const uint16_t acoes[]={'n','t','c','m','p','r',TECLA_DELETE};
+            if(i<sizeof acoes/sizeof *acoes&&rx>=16&&rx<522&&(ry-91)%38<30)gerencia_acao(acoes[i]);
+        }else if(gerencia==GER_EXCLUIR&&ry>=184&&ry<214){
+            if(rx>=16&&rx<196)gerencia_excluir();else if(rx>=208&&rx<368)gerencia_fechar();
+        }else if(gerencia!=GER_MENU&&gerencia!=GER_EXCLUIR&&ry>=164&&ry<194){
+            if(rx>=16&&rx<196)gerencia_confirmar_nome();else if(rx>=208&&rx<368)gerencia_fechar();
+        }
+        return;
+    }
     if(y>=6&&y<36){
         if(x>=8&&x<84)explorador_subir();else if(x>=92&&x<168)explorador_abrir();
         else if(x>=176&&x<240)escolher_volume(false);else if(x>=248&&x<312)escolher_volume(true);
-        else if(x>=320&&x<432&&externo)explorador_importar();else if(x>=440&&x<560)explorador_atualizar();
+        else if(x>=320&&x<432&&externo)explorador_importar();else if(x>=440&&x<560)explorador_atualizar();else if(x>=568&&x<670)gerencia_abrir();
         return;
     }
     if(!previa&&y>=LINHA_LISTA&&y<LINHA_LISTA+26*linhas_explorador(a)){
@@ -496,7 +684,7 @@ void aplicativo_clicar(enum aplicativo_id id,int x,int y,int l,int a){
                 if(ch=='\n'){r++;c=0;}else c++;
             }
         }}
-    else if(id==APP_ARQUIVOS)explorador_clicar(x,y,a);
+    else if(id==APP_ARQUIVOS)explorador_clicar(x,y,l,a);
     else if(id==APP_CALCULADORA&&x>=12&&y>=77){int w=(l-28)/4,h=(a-84)/4;if(w>0&&h>0){int c=(x-12)/w,r=(y-77)/h;if(c>=0&&c<4&&r>=0&&r<4)calc_tecla(teclas[r*4+c]);}}
     area_sujar();
 }

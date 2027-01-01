@@ -52,3 +52,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Explorador abre BMP 24/32-bit sem compressão e PPM P6 até 320x240, formato validado antes de exibir; suporte a FAT16/32 e BRFS, escala proporcional, sem gravação automática, ícone IMG.
 - Testes testar-imagens e testar-explorador-fat aprovados (pixels reais, importação explícita, arquivos inválidos, FAT preservado). Capturas 77-imagem-bmp.png, 78-imagem-ppm.png, 79-imagem-brfs.png. Manual 54 capítulos.
 - Próxima prioridade: ações de gerenciamento de arquivos no explorador gráfico, com proteção de diretórios do sistema, do editor e confirmação de exclusão.
+
+## Etapa 6 — gerenciador gráfico BRFS
+- Visualizador de imagens publicado em 8bf5651f81f94f577150986054a529e70bce63d1.
+- Explorador F7/Ações: criar pasta/texto, copiar, recortar/colar, renomear, exclusão com confirmação. Proteção de arquivos existentes, volumes externos, pastas de sistema, editor, diretório atual do terminal e seleção alterada. Prancheta em RAM.
+- Testes testar-gerencia, testar-desktop e testar-explorador-fat aprovados; reinicialização persistente, conflitos e confirmação antiga bloqueada. Capturas 80-explorador-acoes.png e 81-explorador-confirmacao.png. Manual 55 capítulos.
+- Próxima prioridade: API de descritores de arquivos binários para aplicativos nativos, leitura/escrita em blocos, seek, commit explícito e isolamento da pasta de dados já existente.

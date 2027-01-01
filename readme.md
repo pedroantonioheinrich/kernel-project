@@ -324,3 +324,9 @@ O histórico de navegação não é salvo. Teste: `make testar-favoritos`, capí
 F8 abre o Explorador. Selecione BMP RGB de 24/32 bits ou PPM P6 (até 320x240)
 no BRFS ou FAT e pressione Enter. Visualização proporcional e somente leitura.
 Teste: `make testar-imagens`, capítulo 54.
+
+### Gerenciamento de arquivos
+No Explorador BRFS, F7 abre Ações: criar pasta/texto, copiar, recortar,
+colar, renomear e solicitar exclusão. Nenhuma sobrescrita automática;
+exclusão exige confirmação e pastas do sistema são protegidas.
+Teste: `make testar-gerencia`, capítulo 55.

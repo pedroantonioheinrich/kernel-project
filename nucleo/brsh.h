@@ -8,4 +8,5 @@ void brsh_escrever(const char *s);
 void brsh_linha(const char *s);
 void brsh_numero(uint32_t n);
 void brsh_limpar(void);
+bool brsh_pasta_em_uso(const char *caminho);
 #endif
