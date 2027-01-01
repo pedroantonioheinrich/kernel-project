@@ -1,7 +1,7 @@
 # Prova separada: não modifica a ISO, kernel ou disco principal.
 PASTA ?= ../../build/experimento-x64
 GERAR_ISO ?= ../../ferramentas/gerar_iso.sh
-.PHONY: all testar
+.PHONY: all testar testar-carregador
 all: $(PASTA)/furya64.iso
 $(PASTA):
 	mkdir -p "$(PASTA)"
@@ -11,12 +11,27 @@ $(PASTA)/carga64.elf: $(PASTA)/carga64.o carga64.ld
 	ld -m elf_x86_64 -T carga64.ld -o $@ $<
 $(PASTA)/carga64.bin: $(PASTA)/carga64.elf
 	objcopy -O binary $< $@
-$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc $(PASTA)/carga64.bin | $(PASTA)
-	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' $< -o $@
+CFLAGS64 = -m64 -ffreestanding -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only -fno-builtin -fno-tree-loop-distribute-patterns -O2 -Wall -Wextra -Werror
+$(PASTA)/carregador64.o: carregador64.c | $(PASTA)
+	gcc $(CFLAGS64) -fpie -c $< -o $@
+$(PASTA)/carregador64.elf: $(PASTA)/carregador64.o carregador64.ld
+	ld -m elf_x86_64 -T carregador64.ld -o $@ $<
+$(PASTA)/carregador64.bin: $(PASTA)/carregador64.elf
+	objcopy -O binary $< $@
+$(PASTA)/aplicativo64.o: aplicativo64.c | $(PASTA)
+	gcc $(CFLAGS64) -fno-pie -c $< -o $@
+$(PASTA)/aplicativo64.elf: $(PASTA)/aplicativo64.o aplicativo64.ld
+	ld -m elf_x86_64 -T aplicativo64.ld -o $@ $<
+$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc processos.inc elf64.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/aplicativo64.elf | $(PASTA)
+	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
 $(PASTA)/furya64.bin: $(PASTA)/inicio.o ligacao.ld
 	ld -m elf_i386 -T ligacao.ld -o $@ $<
 	grub2-file --is-x86-multiboot $@
 $(PASTA)/furya64.iso: $(PASTA)/furya64.bin
 	sh "$(GERAR_ISO)" "$<" "$@"
-testar: $(PASTA)/furya64.iso
+$(PASTA)/carregador-host.so: carregador64.c | $(PASTA)
+	gcc -shared -fPIC -O2 -Wall -Wextra -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error $< -o $@
+testar-carregador: $(PASTA)/carregador-host.so $(PASTA)/aplicativo64.elf
+	python3 testar_carregador.py "$(PASTA)/carregador-host.so" "$(PASTA)/aplicativo64.elf"
+testar: testar-carregador $(PASTA)/furya64.iso
 	python3 testar.py "$(PASTA)/furya64.iso"

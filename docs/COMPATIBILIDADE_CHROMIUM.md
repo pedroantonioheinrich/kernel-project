@@ -28,7 +28,15 @@ Testes QEMU TCG: qemu64 deve confirmar modo longo, registradores e função C; q
 
 A mesma ISO independente instala 256 entradas da IDT, confirma INT3 e UD2 com retorno, remapeia o PIC e recebe cinco IRQs reais do PIT (~100 Hz). Ativa NX e CR0.WP, instala TSS com pilha ring 0 e I/O negado e executa código em ring 3. Três páginas virtuais de 4 KiB separam código RX, pilha RW/NX e dados RW/NX. A prova confirma INT 80h própria (inclusive ENOSYS), três faltas #PF controladas por U/S, R/W e NX, e #GP por I/O direto negado. Uma falha não prevista para com segurança; o teste deliberado não é mecanismo de tratamento de faltas de aplicações gerais.
 
-**Testes:** qemu64 conclui todas as verificações, qemu32 recusa modo longo e qemu64,-nx recusa execução sem NX. Não há ainda carregador ELF64, processos simultâneos, memória dinâmica, drivers gerais ou ABI Linux.
+**Testes:** qemu64 conclui todas as verificações, qemu32 recusa modo longo e qemu64,-nx recusa execução sem NX. Não há ainda processos simultâneos, memória dinâmica, drivers gerais ou ABI Linux.
+
+## Marco 2: espaços separados e primeiro aplicativo ELF64 (01/01/2027)
+
+Dois espaços virtuais têm raízes PML4 distintas e páginas físicas de dados/pilha separadas, com a mesma VA e código RX compartilhado. A troca explícita de CR3 A-B-A comprova preservação de valores por espaço e repetição dos testes ring 3. Ainda não há escalonador nem múltiplos núcleos.
+
+Um carregador C freestanding valida ELF64 little-endian ET_EXEC/AMD64 com dois PT_LOAD (RX em 0x400000, RW/NX em 0x402000), limites, permissões e entrada. Rejeita PT_INTERP/PT_DYNAMIC e formatos fora do perfil. Só após validação completa copia os segmentos e zera a BSS. Um aplicativo C compilado e ligado como ELF64 real é carregado do arquivo embutido na ISO, executa no ring 3 e retorna pela ABI Furya. Não é ainda um carregador ELF64 geral, nem executa Chrome.
+
+**Testes:** 24 confirmações do parser no host com UBSan por trap, incluindo 10 truncamentos e 1000 mutações determinísticas; 3 perfis QEMU aprovados (qemu64, qemu32, qemu64,-nx).
 
 ## Ordem de execução e critérios de aceite
 

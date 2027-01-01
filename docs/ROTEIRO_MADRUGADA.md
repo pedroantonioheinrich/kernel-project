@@ -508,3 +508,4 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 
 ## Retomada 12:57 BRT — arquitetura x64
 - Marco 1: IDT 256 gates, INT3/UD2 recuperáveis, PIC/PIT com cinco IRQs reais, TSS/INT 80h ring 3; páginas 4 KiB RX e RW/NX, três #PF controladas e #GP por I/O negado. QEMU qemu64, qemu32 e qemu64,-nx: 3 OK, exit 0 às 13:00 BRT. ISO principal e disco pessoal intocados.
+- Marco 2: raízes CR3 A-B-A, dados/pilhas privados; carregador C de ELF64 ET_EXEC com PT_LOAD RX/RW, BSS zerada, aplicação C real ring 3. 24 confirmações host UBSan (incl. 10 truncamentos e 1000 mutações) + 3 perfis QEMU OK às 13:03 BRT.

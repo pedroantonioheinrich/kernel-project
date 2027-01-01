@@ -43,7 +43,11 @@ usuario_iniciar:
     ret
 
 usuario_testar:
+    mov qword [rel falhas_usuario],0
+    mov qword [rel chamadas_usuario],0
+    mov qword [rel faltas_io],0
     mov [rel pilha_kernel_salva],rsp
+    mov rdi,[rel semente_ativa]
     ; SS, RSP, RFLAGS, CS, RIP: frame completo de IRETQ.
     push qword U_SS
     push qword U_PILHA+4096
@@ -64,7 +68,9 @@ usuario_retorno:
     jne falha64
     cmp qword [rel chamadas_usuario],3
     jne falha64
-    cmp qword [rel usuario_dados],0x42
+    mov rax,[rel dados_ativos]
+    mov rdx,[rel resultado_ativo]
+    cmp [rax],rdx
     jne falha64
     lea rsi,[rel msg_usuario]
     call texto64
@@ -92,6 +98,8 @@ syscall_usuario:
 .sair:
     test rdi,rdi
     jnz falha64
+    cmp qword [rel modo_elf],1
+    je elf_retorno
     jmp usuario_retorno
 
 ; Somente as três faltas deliberadas de teste são recuperáveis.
@@ -189,6 +197,10 @@ usuario_texto:
     mov ax,U_SS
     mov ds,ax
     mov es,ax
+    cmp [abs U_DADOS],rdi
+    jne usuario_falha
+    inc rdi
+    mov [abs U_DADOS],rdi
     mov rdi,0x100000000
     mov eax,1
     int 0x80
@@ -199,7 +211,6 @@ usuario_texto:
     int 0x80
     cmp rax,-38
     jne usuario_falha
-    mov qword [abs U_DADOS],0x42
     push qword 123
     pop rax
     cmp rax,123
