@@ -149,3 +149,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Socket ABI permite pedido 512 bytes e leitura 256, validados. Runtime ELF reutiliza o validador do Furya Web; requisitar() obtém cadeia de texto/HTML, GET, limite 32 KiB, redirecionamento local, erro explícito e bloqueio de esquemas/destinos privados via gateway. Blood tests continuam simulados.
 - testar-p-rede-publica aprovado: laboratório, resposta longa, redirecionamento, 404, 403 no modo isolado, URL inválida, modo offline e HTTPS público real example.com em REDE=2. Quadros 8672/8672. testar-p-elf e testar-navegador também aprovados. Capturas 101–102, manual capítulo 69.
 - Próximo: ownership local conservador, recursos de linguagem ainda pendentes.
+
+
+## Etapa 21 — ownership local da LinguagemP
+- Rede P publicada em f7a3940f9c86b18e86e50b63b325645419bb1be6.
+- Na cópia incorporada ao Furya: inicializadores mover/emprestar para escalares locais, alias de leitura, origem protegida enquanto emprestada, transferência no mesmo escopo, endereço protegido antes/depois, devolução de empréstimos por identidade (não por nome).
+- testar-p-ownership aprovado no host/QEMU: leitura, sombra, fim de bloco, transferência, 11 diagnósticos negativos OWN001–OWN006 e 8672/8672 quadros. testar-p-elf e testar-p-entrada aprovados na rodada inicial. Original LinguagemP HEAD ea31e0e/status inalterados. Manual capítulo 70.
+- Próximo: verificação de modelos finitos por BFS com contraexemplos; manter honestas as limitações de ponteiros, VM e compilação nativa.

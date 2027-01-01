@@ -22,7 +22,7 @@ make testar-p-elf
 
 Verificação real em QEMU: registros, matrizes, números reais, módulos, biblioteca, efeitos de arquivo, GC em 300 concatenações, refinamento com erro em tempo de execução, rejeição de efeito não declarado e módulo fora da área autorizada. A memória do processo é devolvida ao kernel.
 
-Limites atuais: ainda não há compilação C completa dentro do guest. A biblioteca P usa o socket de leitura do laboratório e, em REDE=2, o gateway público opt-in. Blood tests agora estão integrados no parser e no runtime ELF, com provedores de FS, rede, relógio e aleatório. Ownership e modelos ainda não têm paridade comprovada. Não confundir especificação com funcionalidade implementada.
+Limites atuais: ainda não há compilação C completa dentro do guest. A biblioteca P usa o socket de leitura do laboratório e, em REDE=2, o gateway público opt-in. Blood tests agora estão integrados no parser e no runtime ELF, com provedores de FS, rede, relógio e aleatório. Ownership local conservador está implementado para valores escalares; a verificação geral de ponteiros/aliases e modelos ainda não têm paridade comprovada. Não confundir especificação com funcionalidade implementada.
 
 
 ## Blood tests
@@ -80,3 +80,24 @@ make testar-p-rede
 ```
 
 `make testar-p-rede-publica` é um teste opt-in com HTTPS real de example.com.
+
+
+## Ownership local
+
+Na cópia incorporada ao Furya, `cadeia leitura = emprestar origem;` cria
+um alias local estático de leitura. O original não pode ser mutado ou movido
+enquanto existir empréstimo ativo. O empréstimo termina ao sair do bloco,
+inclusive quando outro símbolo com o mesmo nome faz sombra no escopo.
+`cadeia destino = mover origem;` transfere o uso do valor; a origem torna-se
+inválida para uso posterior e ambos ficam protegidos contra exposição de endereço.
+
+Este é um subconjunto conservador, limitado a inicializadores de declarações
+locais (inteiro, real, lógico, cadeia), sem vetores, registros ou ponteiros.
+Mover exige a mesma região lexical. O alias emprestado não pode ser mutado,
+movido, retornado, copiado diretamente ou passado a função de usuário.
+Endereços anteriormente expostos impedem a operação. A coleta de lixo continua
+responsável pela memória; não é uma garantia geral de segurança de todos os
+ponteiros e aliases do frontend legado.
+
+`make testar-p-ownership` testa execução no Furya e onze casos negativos
+com códigos OWN001–OWN006. O repositório LinguagemP original não foi alterado.

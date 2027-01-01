@@ -34,13 +34,11 @@ typedef struct {
     int escopo;
     int linha;
     int qtd_emprestimos;
-    int movido;
+    int movido, gerenciado, endereco_exposto;
 } Simbolo;
 
 typedef struct {
-    char nome[128];
-    int escopo;
-    int linha;
+    int indice, escopo, linha;
 } Emprestimo;
 
 typedef struct {
@@ -387,6 +385,7 @@ void semantico_declarar(const char* nome, TipoInfo info, int linha) {
     tabela[qtd_simbolos].linha = linha > 0 ? linha : linha_atual;
     tabela[qtd_simbolos].qtd_emprestimos = 0;
     tabela[qtd_simbolos].movido = 0;
+    tabela[qtd_simbolos].gerenciado = tabela[qtd_simbolos].endereco_exposto = 0;
     qtd_simbolos++;
 
     #ifdef DEBUG
@@ -724,6 +723,8 @@ TipoInfo semantico_validar_chamada(const char* nome, int n_args, const TipoInfo*
                        "funcao '%s' espera %d argumento(s), mas recebeu %d", f->nome, f->n_params, n_args);
     } else {
         for (int i = 0; i < n_args && i < 16; i++) {
+            if(args[i].eh_emprestimo&&!f->eh_nativa)
+                semantico_erro(linha,0,"OWN004","alias emprestado nao pode ser passado a funcao de usuario");
             int promover = 1;
             if (f->eh_nativa &&
                 (strcmp(f->nome, "ligar") == 0 || strcmp(f->nome, "desligar") == 0 ||
@@ -780,6 +781,7 @@ int semantico_dentro_funcao(void) {
 }
 
 void semantico_validar_retorno(TipoInfo valor, int linha) {
+    if(valor.eh_emprestimo)semantico_erro(linha,0,"OWN004","alias emprestado nao pode retornar do escopo");
     if (!dentro_de_funcao) return;
     if (retorno_atual.tipo == TOKEN_VAZIO) {
         if (valor.tipo != TOKEN_ERRO && valor.tipo != TOKEN_VAZIO) {
@@ -981,65 +983,80 @@ void semantico_validar_mutacao_segura(const char* nome, int linha) {
     int idx = indice_simbolo_mutavel(nome);
     if (idx < 0) return;
     semantico_validar_uso_seguro(nome, linha);
-    if (tabela[idx].qtd_emprestimos > 0) {
+    if (tabela[idx].qtd_emprestimos > 0 || tabela[idx].info.eh_emprestimo)
         semantico_erro(linha > 0 ? linha : linha_atual, 0, "OWN002",
-                       "nao e permitido mutar '%s' enquanto existem %d emprestimo(s) ativo(s)",
-                       nome, tabela[idx].qtd_emprestimos);
+                       "nao e permitido mutar '%s' durante emprestimo ou como alias de leitura", nome);
+}
+
+void semantico_registrar_endereco(const char* nome,int linha){
+    int idx=indice_simbolo_mutavel(nome);
+    if(idx<0)return;
+    semantico_validar_uso_seguro(nome,linha);
+    if(tabela[idx].gerenciado||tabela[idx].info.eh_emprestimo){
+        semantico_erro(linha,0,"OWN006","endereco de '%s' gerenciado por mover/emprestar nao pode escapar",nome);return;
     }
+    tabela[idx].endereco_exposto=1;
+}
+
+void semantico_marcar_gerenciado(const char* nome){
+    int idx=indice_simbolo_mutavel(nome);if(idx>=0)tabela[idx].gerenciado=1;
+}
+void semantico_marcar_emprestado(const char* nome){
+    int idx=indice_simbolo_mutavel(nome);
+    if(idx>=0){tabela[idx].info.eh_emprestimo=1;tabela[idx].info.eh_constante=1;tabela[idx].gerenciado=1;}
+}
+
+static int ownership_local(int idx,const char *nome,int linha){
+    if(idx<0){semantico_erro(linha,0,"SEM003","identificador '%s' nao declarado",nome);return 0;}
+    TipoInfo t=tabela[idx].info;
+    if(!tabela[idx].escopo||t.dimensoes||t.nivel_ponteiro||
+       (t.tipo!=TOKEN_INTEIRO&&t.tipo!=TOKEN_REAL&&t.tipo!=TOKEN_LOGICO&&t.tipo!=TOKEN_CADEIA)){
+        semantico_erro(linha,0,"OWN005","mover/emprestar atualmente exige valor escalar local, sem ponteiro");return 0;
+    }
+    if(tabela[idx].endereco_exposto){
+        semantico_erro(linha,0,"OWN006","'%s' tem endereco previamente exposto",nome);return 0;
+    }
+    if(t.eh_emprestimo){
+        semantico_erro(linha,0,"OWN004","alias emprestado nao pode ser movido ou reemprestado");return 0;
+    }
+    semantico_validar_uso_seguro(nome,linha);
+    return !tabela[idx].movido;
 }
 
 void semantico_mover(const char* nome, int linha) {
     int idx = indice_simbolo_mutavel(nome);
-    if (idx < 0) {
-        semantico_erro(linha > 0 ? linha : linha_atual, 0, "SEM003",
-                       "identificador '%s' nao declarado", nome ? nome : "<desconhecido>");
-        return;
+    if(!ownership_local(idx,nome,linha))return;
+    if(tabela[idx].qtd_emprestimos>0){
+        semantico_erro(linha,0,"OWN003","nao e permitido mover '%s' enquanto existem emprestimos ativos",nome);return;
     }
-    semantico_validar_uso_seguro(nome, linha);
-    if (tabela[idx].info.eh_constante) {
-        semantico_erro(linha > 0 ? linha : linha_atual, 0, "SEM016",
-                       "nao e permitido mover a constante '%s'", nome);
-        return;
+    if(tabela[idx].escopo!=semantico_escopo_atual()){
+        semantico_erro(linha,0,"OWN005","mover requer origem declarada no mesmo escopo (transferencia conservadora)");return;
     }
-    if (tabela[idx].qtd_emprestimos > 0) {
-        semantico_erro(linha > 0 ? linha : linha_atual, 0, "OWN003",
-                       "nao e permitido mover '%s' enquanto existem emprestimo(s) ativo(s)", nome);
-        return;
+    if(tabela[idx].info.eh_constante){
+        semantico_erro(linha,0,"SEM016","nao e permitido mover constante '%s'",nome);return;
     }
-    tabela[idx].movido = 1;
+    tabela[idx].gerenciado=1;tabela[idx].movido=1;
 }
 
 void semantico_emprestar(const char* nome, int linha) {
     int idx = indice_simbolo_mutavel(nome);
-    if (idx < 0) {
-        semantico_erro(linha > 0 ? linha : linha_atual, 0, "SEM003",
-                       "identificador '%s' nao declarado", nome ? nome : "<desconhecido>");
-        return;
+    if(!ownership_local(idx,nome,linha))return;
+    if(tabela[idx].qtd_emprestimos>=64||qtd_emprestimos_ativos>=MAX_EMPRESTIMOS){
+        semantico_erro(linha,0,"OWN005","limite de emprestimos ativos excedido");return;
     }
-    semantico_validar_uso_seguro(nome, linha);
-    if (tabela[idx].qtd_emprestimos >= 64) return;
-    tabela[idx].qtd_emprestimos++;
-    if (qtd_emprestimos_ativos < MAX_EMPRESTIMOS) {
-        strncpy(emprestimos[qtd_emprestimos_ativos].nome, nome,
-                sizeof(emprestimos[qtd_emprestimos_ativos].nome) - 1);
-        emprestimos[qtd_emprestimos_ativos].nome[sizeof(emprestimos[qtd_emprestimos_ativos].nome) - 1] = '\0';
-        emprestimos[qtd_emprestimos_ativos].escopo = semantico_escopo_atual();
-        emprestimos[qtd_emprestimos_ativos].linha = linha > 0 ? linha : linha_atual;
-        qtd_emprestimos_ativos++;
-    }
+    tabela[idx].gerenciado=1;tabela[idx].qtd_emprestimos++;
+    emprestimos[qtd_emprestimos_ativos++]=(Emprestimo){idx,semantico_escopo_atual(),linha};
 }
 
 void semantico_devolver_emprestimos_do_escopo(int escopo) {
     int restante = 0;
     for (int i = 0; i < qtd_emprestimos_ativos; i++) {
         if (emprestimos[i].escopo == escopo) {
-            int idx = indice_simbolo_visivel(emprestimos[i].nome);
-            if (idx >= 0 && tabela[idx].qtd_emprestimos > 0) tabela[idx].qtd_emprestimos--;
-        } else {
-            emprestimos[restante++] = emprestimos[i];
-        }
+            int idx=emprestimos[i].indice;
+            if(idx>=0&&idx<qtd_simbolos&&tabela[idx].qtd_emprestimos>0)tabela[idx].qtd_emprestimos--;
+        } else emprestimos[restante++]=emprestimos[i];
     }
-    qtd_emprestimos_ativos = restante;
+    qtd_emprestimos_ativos=restante;
 }
 
 void semantico_validar_retorno_emprestimo(const char* nome, int linha) {

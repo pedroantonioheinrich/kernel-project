@@ -132,7 +132,24 @@ TipoInfo traduzir_declaracao_variavel_opcao(int eh_constante, int registrar_simb
         proximo();
         int guarda = info.tem_refinamento && semantico_escopo_atual() != 0 && !info.nivel_ponteiro && !info.dimensoes;
         if (guarda) gerador_escrever_formatado("(%s)lp_refinar_valor((double)(", tipo_c);
-        TipoInfo inicializador = traduzir_expressao_tipada(TOKEN_PONTO_VIRGULA);
+        TipoInfo inicializador;
+        if(token_atual.tipo==TOKEN_MOVER||token_atual.tipo==TOKEN_EMPRESTAR){
+            int emprestar=token_atual.tipo==TOKEN_EMPRESTAR;int l=token_atual.linha;
+            proximo();char origem[256];snprintf(origem,sizeof origem,"%s",token_atual.lexema);
+            consumir(TOKEN_IDENTIFICADOR,"mover/emprestar exige nome da origem");
+            if(!registrar_simbolo||semantico_escopo_atual()==0||info.nivel_ponteiro||info.dimensoes||
+               (info.tipo!=TOKEN_INTEIRO&&info.tipo!=TOKEN_REAL&&info.tipo!=TOKEN_LOGICO&&info.tipo!=TOKEN_CADEIA)||!strcmp(origem,nome_original))
+                semantico_erro(l,0,"OWN005","mover/emprestar exige destino escalar local diferente da origem");
+            inicializador=semantico_obter_info(origem);
+            if(emprestar){semantico_emprestar(origem,l);semantico_marcar_emprestado(nome_original);}
+            else{semantico_mover(origem,l);semantico_marcar_gerenciado(nome_original);}
+            gerador_escrever(origem);
+            if(token_atual.tipo!=TOKEN_PONTO_VIRGULA&&token_atual.tipo!=TOKEN_NOVA_LINHA&&token_atual.tipo!=TOKEN_FECHA_CHAVE)
+                semantico_erro(l,0,"OWN005","use mover/emprestar como inicializador inteiro da declaracao");
+        }else{
+            inicializador=traduzir_expressao_tipada(TOKEN_PONTO_VIRGULA);
+            if(inicializador.eh_emprestimo)semantico_erro(linha,0,"OWN004","alias emprestado nao pode escapar por inicializacao");
+        }
         if (guarda) gerador_escrever_formatado("), %g, %g, \"%s\", %d)", info.ref_min, info.ref_max, nome_original, linha);
         if (!semantico_tipos_compativeis(info, inicializador, 1)) {
             semantico_erro(linha, coluna_atual, "SEM012",
@@ -240,5 +257,10 @@ TipoInfo traduzir_acesso_identificador(const char* nome, int linha) {
         }
     }
 
+    if(nome&&*nome&&(token_atual.tipo==TOKEN_ATRIBUICAO||token_atual.tipo==TOKEN_MAIS_IGUAL||
+       token_atual.tipo==TOKEN_MENOS_IGUAL||token_atual.tipo==TOKEN_ASTERISCO_IGUAL||
+       token_atual.tipo==TOKEN_BARRA_IGUAL||token_atual.tipo==TOKEN_PERCENTUAL_IGUAL||
+       token_atual.tipo==TOKEN_MAIS_MAIS||token_atual.tipo==TOKEN_MENOS_MENOS))
+        semantico_validar_mutacao_segura(nome,linha);
     return tipo;
 }

@@ -63,3 +63,5 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 **Diagnósticos e sugestões:** Ctrl+J compila sem executar/salvar, painel PROBLEMAS com localização do primeiro erro da VM; Ctrl+Espaço completa palavras e identificadores locais, sem serviços externos.
 
 **Rede P ELF:** requisitar() usa socket e validador HTTP do Furya Web, REDE=1 laboratório, REDE=2 público opt-in, corpo de texto/HTML até 32 KiB, GET e mock de blood tests preservado. HTTPS real verificado no host e QEMU.
+
+**Ownership local:** mover e emprestar em inicializadores escalares, proteção de origem/alias, devolução por identidade lexical, diagnósticos OWN001–OWN006. Sem promessa de segurança geral dos ponteiros legados.

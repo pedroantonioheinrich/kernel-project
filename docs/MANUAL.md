@@ -1770,3 +1770,25 @@ Compile programas/p/avancado/rede.lp com make p-elf FONTE=programas/p/avancado/r
 A API de socket aceita pedido de 1 a 512 bytes e leitura de 1 a 256 bytes, com validação de endereços e posse. Apenas um socket por vez. A resposta deve ser HTTP de texto/HTML com tamanho explícito, até 32 KiB. O corpo é devolvido como cadeia bruta, sem execução de código. Erros, respostas não 2xx, truncamento e rede indisponível retornam cadeia vazia e diagnóstico. Redirecionamentos locais até três saltos; gateway controla destinos públicos. Blood tests continuam usando provedores simulados, sem rede real.
 
 make testar-p-rede executa laboratório, resposta em segmentos, redirecionamento, 404, bloqueio público em REDE=1 e offline. make testar-p-rede-publica faz adicionalmente GET a example.com via HTTPS em REDE=2.
+
+
+## 70 | Ownership local da LinguagemP
+
+O frontend ELF incorporado aceita mover e emprestar como inicializadores diretos de variáveis escalares locais. Emprestar é uma leitura protegida por escopo; mover torna a origem inválida após a transferência. O runtime continua usando coleta de lixo.
+
+~~~text
+inicio() {
+    cadeia origem = "Furya";
+    {
+        cadeia leitura = emprestar origem;
+        exibir(leitura);
+    }
+    cadeia destino = mover origem;
+    juntar(destino, " OS");
+    exibir(destino);
+}
+~~~
+
+OWN001: uso após mover. OWN002: mutação da origem emprestada ou alias. OWN003: mover com empréstimo ativo. OWN004: escape do alias (retorno, cópia direta, passagem a função de usuário). OWN005: operação fora do subconjunto; mover exige origem no mesmo escopo. OWN006: endereço previamente exposto ou tentativa de exposição após a operação.
+
+Este subconjunto não equivale a ownership geral de ponteiros e registros. Ele suporta inteiro, real, lógico e cadeia locais, preserva a análise de escopos e distingue variáveis homônimas; os ponteiros legados ainda exigem evolução de segurança. make testar-p-ownership demonstra transferência e empréstimo em QEMU e rejeita onze casos inválidos.

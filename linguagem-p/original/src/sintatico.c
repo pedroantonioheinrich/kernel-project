@@ -139,6 +139,8 @@ static void traduzir_blood(void) {
 }
 
 void comando() {
+    if (token_atual.tipo == TOKEN_MOVER || token_atual.tipo == TOKEN_EMPRESTAR)
+        erro_teste("mover/emprestar somente em declaracao local");
     if (token_atual.tipo == TOKEN_PROVER) { prover_teste(); return; }
     if (token_atual.tipo == TOKEN_AFIRMAR) { afirmar_teste(); return; }
     if (token_atual.tipo == TOKEN_BLOOD || token_atual.tipo == TOKEN_MODELO ||
@@ -167,6 +169,8 @@ void comando() {
         int linha_retorno = token_atual.linha;
         gerador_escrever("return ");
         proximo();
+        if(token_atual.tipo==TOKEN_EMPRESTAR)
+            semantico_erro(linha_retorno,0,"OWN004","nao e permitido retornar emprestimo");
         if (token_atual.tipo != TOKEN_PONTO_VIRGULA &&
             token_atual.tipo != TOKEN_FECHA_CHAVE &&
             token_atual.tipo != TOKEN_NOVA_LINHA) {
@@ -262,6 +266,7 @@ void comando() {
                     }
                 }
                 if (token_atual.tipo == TOKEN_ATRIBUICAO) {
+                    semantico_validar_mutacao_segura(nome,linha_nome);
                     if (semantico_eh_constante(nome)) {
                         semantico_erro(linha_expr, coluna_atual, "SEM016",
                                        "nao e permitido atribuir a constante '%s'", nome);
@@ -269,6 +274,7 @@ void comando() {
                     gerador_escrever(" = ");
                     proximo();
                     TipoInfo rhs = traduzir_expressao_tipada(TOKEN_PONTO_VIRGULA);
+                    if(rhs.eh_emprestimo)semantico_erro(linha_atual,0,"OWN004","alias emprestado nao pode escapar por atribuicao");
                     if (!semantico_tipos_compativeis(tipo, rhs, 1)) {
                         semantico_erro(linha_expr, coluna_atual, "SEM012",
                                        "atribuicao incompativel: esperado %s, obtido %s",
@@ -298,6 +304,7 @@ void comando() {
             linha_nome = token_atual.linha;
             proximo();
             semantico_validar_identificador(nome, linha_nome);
+            if(eh_endereco)semantico_registrar_endereco(nome,linha_nome);
             char estrelas[8];
             estrelas[0] = '\0';
             for (int i = 0; i < niveis && i < 7; i++) strcat(estrelas, "*");
@@ -322,6 +329,7 @@ void comando() {
                 gerador_escrever_formatado("%s%s%s", estrelas, eh_endereco ? "&" : "", nome);
             }
             if (token_atual.tipo == TOKEN_ATRIBUICAO) {
+                semantico_validar_mutacao_segura(nome,linha_nome);
                 if (semantico_eh_constante(nome)) {
                     semantico_erro(linha_expr, coluna_atual, "SEM016",
                                    "nao e permitido atribuir a constante '%s'", nome);
@@ -329,6 +337,7 @@ void comando() {
                 gerador_escrever(" = ");
                 proximo();
                 TipoInfo rhs = traduzir_expressao_tipada(TOKEN_PONTO_VIRGULA);
+                    if(rhs.eh_emprestimo)semantico_erro(linha_atual,0,"OWN004","alias emprestado nao pode escapar por atribuicao");
                 if (!semantico_tipos_compativeis(tipo, rhs, 1)) {
                     semantico_erro(linha_expr, coluna_atual, "SEM012",
                                    "atribuicao incompativel: esperado %s, obtido %s",
@@ -407,6 +416,8 @@ void comando() {
             Token t_var = token_atual;
             proximo();
             if (token_atual.tipo == TOKEN_DE) {
+                semantico_validar_mutacao_segura(t_var.lexema,t_var.linha);
+                if(semantico_eh_constante(t_var.lexema))semantico_erro(t_var.linha,0,"SEM016","variavel de para deve ser mutavel");
                 proximo();
                 char inicio[50], fim[50];
                 strcpy(inicio, token_atual.lexema); proximo();
@@ -437,6 +448,7 @@ void comando() {
                         traduzir_expressao_ate(TOKEN_PONTO_VIRGULA);
                     }
                 } else {
+                    semantico_validar_mutacao_segura(t_var.lexema,t_var.linha);
                     gerador_escrever(t_var.lexema);
                     traduzir_expressao_ate(TOKEN_PONTO_VIRGULA);
                 }
@@ -529,6 +541,7 @@ void comando() {
                     if (lhs.tem_refinamento)
                         gerador_escrever_formatado("(%s)lp_refinar_valor((double)(", lhs.tipo==TOKEN_INTEIRO?"int":"double");
                     TipoInfo rhs = traduzir_expressao_tipada(TOKEN_PONTO_VIRGULA);
+                    if(rhs.eh_emprestimo)semantico_erro(linha_atual,0,"OWN004","alias emprestado nao pode escapar por atribuicao");
                     if (lhs.tem_refinamento)
                         gerador_escrever_formatado("), %g, %g, \"%s\", %d)", lhs.ref_min, lhs.ref_max, nome, linha_nome);
                     semantico_validar_refinamento(lhs,rhs,nome,"REF001",linha_nome);
@@ -551,6 +564,7 @@ void comando() {
                     traduzir_operador(op);
                     proximo();
                     TipoInfo rhs = traduzir_expressao_tipada(TOKEN_PONTO_VIRGULA);
+                    if(rhs.eh_emprestimo)semantico_erro(linha_atual,0,"OWN004","alias emprestado nao pode escapar por atribuicao");
                     TipoInfo res = semantico_inferir_operacao(lhs, rhs, op, linha_nome);
                     if (!semantico_tipos_compativeis(lhs, res, 0))
                         semantico_erro(linha_nome, coluna_atual, "SEM012",

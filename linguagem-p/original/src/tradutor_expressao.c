@@ -72,6 +72,14 @@ void traduzir_operador(TipoToken tipo) {
 TipoInfo traduzir_chamada_funcao(const char* nome, int linha) {
     gerador_escrever("(");
     proximo(); /* consome '(' */
+    if(!strcmp(nome,"juntar")){
+        if(token_atual.tipo!=TOKEN_IDENTIFICADOR)semantico_erro(linha,0,"OWN005","juntar exige destino identificavel diretamente");
+        else{
+            semantico_validar_mutacao_segura(token_atual.lexema,linha);
+            if(semantico_eh_constante(token_atual.lexema))
+                semantico_erro(linha,0,"SEM016","juntar exige destino mutavel");
+        }
+    }
 
     TipoInfo tipos[16];
     int quantidade = 0;
@@ -119,6 +127,7 @@ static void traduzir_expressao_interna(TipoToken limitador, int parar_em_logico)
             TipoInfo res; \
             if (op == TOKEN_ATRIBUICAO || op == TOKEN_MAIS_IGUAL || op == TOKEN_MENOS_IGUAL || \
                 op == TOKEN_ASTERISCO_IGUAL || op == TOKEN_BARRA_IGUAL || op == TOKEN_PERCENTUAL_IGUAL) { \
+                if (dir.eh_emprestimo) semantico_erro(linha_operador,0,"OWN004","alias emprestado nao pode escapar por atribuicao"); \
                 if (!semantico_tipos_compativeis(esq, dir, 1)) \
                     semantico_erro(linha_operador, 0, "SEM012", "atribuicao incompativel: %s = %s", \
                                    semantico_tipo_para_texto(esq), semantico_tipo_para_texto(dir)); \
@@ -164,6 +173,7 @@ static void traduzir_expressao_interna(TipoToken limitador, int parar_em_logico)
                 int linha = token_atual.linha;
                 strcpy(nome, token_atual.lexema);
                 semantico_validar_identificador(nome, linha);
+                semantico_registrar_endereco(nome,linha);
                 gerador_escrever_formatado("*&%s", nome);
                 proximo();
                 EMPILHAR_VALOR(semantico_obter_info(nome));
@@ -214,6 +224,8 @@ static void traduzir_expressao_interna(TipoToken limitador, int parar_em_logico)
         if (token_atual.tipo == TOKEN_E_COMERCIAL) {
             gerador_escrever("&");
             proximo();
+            if(token_atual.tipo==TOKEN_IDENTIFICADOR)semantico_registrar_endereco(token_atual.lexema,token_atual.linha);
+            else semantico_erro(token_atual.linha,0,"OWN006","endereco exige identificador direto");
             unario_endereco = 1;
             esperando_operando = 1;
             continue;
@@ -275,6 +287,12 @@ static void traduzir_expressao_interna(TipoToken limitador, int parar_em_logico)
                 consumir(TOKEN_FECHA_PARENTESES, "Esperado ')' apos ler");
                 break;
             }
+
+            case TOKEN_MOVER:
+            case TOKEN_EMPRESTAR:
+                semantico_erro(token_atual.linha,0,"OWN005","mover/emprestar somente em inicializador de declaracao local");
+                proximo();if(token_atual.tipo==TOKEN_IDENTIFICADOR)proximo();
+                gerador_escrever("0");EMPILHAR_VALOR(semantico_tipo_erro());break;
 
             case TOKEN_IDENTIFICADOR: {
                 char nome[256];

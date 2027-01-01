@@ -10,6 +10,7 @@ typedef struct {
     char tipo_registro[100];    /* Nome do registro, quando tipo == TOKEN_REGISTRO */
     int dimensoes;              /* Quantidade de colchetes na declaracao */
     int nivel_ponteiro;         /* Quantidade de '*' na declaracao */
+    int eh_emprestimo;          /* alias local somente de leitura */
     int eh_constante;           /* Declarado com 'constante' */
     int tem_refinamento;        /* Restricao de intervalo {min..max} */
     double ref_min;
@@ -112,6 +113,9 @@ void semantico_sair_teste(void);
 int semantico_dentro_teste(void);
 
 /* --- Ownership e emprestimos (sem lifetimes, sem unsafe) --- */
+void semantico_registrar_endereco(const char* nome, int linha);
+void semantico_marcar_emprestado(const char* nome);
+void semantico_marcar_gerenciado(const char* nome);
 void semantico_mover(const char* nome, int linha);
 void semantico_emprestar(const char* nome, int linha);
 void semantico_validar_uso_seguro(const char* nome, int linha);
