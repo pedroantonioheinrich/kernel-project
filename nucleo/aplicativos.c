@@ -166,7 +166,7 @@ static void editor_verificar(void){
 }
 static void editor_executar(void){
     if(!editor_salvar())return;
-    editor_auto=false;area_abrir(APP_TERMINAL);programa_iniciar_detalhado(caminho_doc,doc,&editor_diag);editor_apontar_erro();
+    editor_auto=false;ambiente_processo ambiente;brsh_ambiente_exportar(&ambiente);area_abrir(APP_TERMINAL);programa_iniciar_detalhado_ambiente(caminho_doc,doc,&editor_diag,&ambiente);editor_apontar_erro();
 }
 static bool editor_e_codigo(void){size_t n=comprimento(caminho_doc);return n>3&&iguais_sem_caixa(caminho_doc+n-3,".lp");}
 static bool letra_codigo(char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';}
@@ -271,7 +271,7 @@ static void editor_auto_atualizar(void){
         }
         i=fim;
     }
-    const char *palavras[]={"inicio","funcao","inteiro","cadeia","logico","constante","vazio","exibir","retorne","se","senao","enquanto","para","de","ate","sempre","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","valor_absoluto"};
+    const char *palavras[]={"inicio","funcao","inteiro","cadeia","logico","constante","vazio","exibir","retorne","se","senao","enquanto","para","de","ate","sempre","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","valor_absoluto","ambiente"};
     for(unsigned i=0;i<sizeof palavras/sizeof *palavras;i++)sugestao_adicionar(palavras[i],(unsigned)comprimento(palavras[i]),doc+ini,sugestao_prefixo);
     if(!sugestoes_n){editor_auto=false;estado_editor="Nenhuma sugestão para o prefixo";}
     else{editor_auto=true;estado_editor="Sugestões: setas, Enter ou Tab";}

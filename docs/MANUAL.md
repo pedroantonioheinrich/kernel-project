@@ -1832,6 +1832,33 @@ TRABALHOS
 
 AGUARDAR sem argumento usa o último trabalho do shell. Também aceita PID numérico se não houver ambiguidade entre os dois espaços de PID. A espera é cooperativa: outras janelas, drivers, rede e processos continuam. Se a aplicação solicita entrada, o campo APP> permanece disponível. Ctrl+C ou Esc cancela só a espera com status 130, sem matar o processo (se APP> estiver ativo, o cancelamento de entrada tem prioridade). Use ENCERRAR para processos nativos e PARAR para a VM P quando desejar encerrá-los.
 
-O retorno do processo é refletido em $? (0 a 255; falha externa ou fora dessa faixa = 1; processo parado = 130). O registro do processo precisa ainda existir; slots antigos podem ser reutilizados. Uma sequência com AGUARDAR ou LER suspende o restante da linha e retoma após a espera ou entrada, com &&/|| avaliados sobre o status efetivo. Scripts também respeitam a espera. Não há ainda pipelines de processos assíncronos ou herança de variáveis EXPORTAR para nativos.
+O retorno do processo é refletido em $? (0 a 255; falha externa ou fora dessa faixa = 1; processo parado = 130). O registro do processo precisa ainda existir; slots antigos podem ser reutilizados. Uma sequência com AGUARDAR ou LER suspende o restante da linha e retoma após a espera ou entrada, com &&/|| avaliados sobre o status efetivo. Scripts também respeitam a espera. Não há ainda pipelines de processos assíncronos. A herança de variáveis EXPORTAR está descrita no capítulo 73.
 
 make testar-shell-trabalhos valida retorno P=7, nativo=0, falha nativa, condicionais, LER, scripts, troca de janelas e cancelamento sem matar o processo.
+
+
+## 73 | Ambiente privado dos processos e LinguagemP
+
+VARIAVEIS define variáveis do BRSH; EXPORTAR marca as variáveis que novos processos devem herdar. EXPORTAR sem argumentos lista somente o ambiente exportado, com HOME, PWD e OLDPWD virtuais. REMOVER-VARIAVEL remove do shell. O ambiente do computador que hospeda o QEMU nunca é importado.
+
+~~~sh
+VARIAVEIS MODO=teste
+EXPORTAR MODO
+EXPORTAR TITULO="Furya OS"
+EXECUTAR-APP /apps/app.elf
+~~~
+
+Cada EXECUTAR, EXECUTAR-APP ou NATIVO copia seu próprio ambiente no lançamento. Filhos nativos recebem a cópia do pai. Alterações no BRSH depois do lançamento não afetam instâncias anteriores; novos processos recebem o novo valor. O Furya Code (F7) e a VM P também usam a cópia do shell. São 24 variáveis do shell e três caminhos virtuais, nomes até 31 bytes e valores até 95. A cópia é descartada ao encerrar o processo.
+
+ABI 76 (sistema_ambiente): consulta nome, buffer e tamanho. Com capacidade zero retorna comprimento; valor vazio tem comprimento zero, ausente retorna -2, nome/capacidade inválidos -22, buffer pequeno -34, endereço inválido -14. Em PE, a ABI direta está disponível; ainda não há GetEnvironmentVariableA na camada Win32.
+
+Na LinguagemP VM e ELF, ambiente("MODO") devolve uma cadeia com a variável herdada ou cadeia vazia se ausente. Não usa variáveis do Linux hospedeiro.
+
+~~~text
+inicio() {
+    exibir(ambiente("MODO"));
+    retorne 0;
+}
+~~~
+
+make testar-ambiente comprova variáveis exportadas e ocultas, snapshot do pai, herança pelo filho, novo processo com valor alterado, validação dos ponteiros de usuário, VM/ELF P e F7. Não use segredos reais neste sistema experimental.

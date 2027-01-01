@@ -170,3 +170,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - EXECUTAR/NATIVO e EXECUTAR-APP registram $! (P:pid/N:pid); AGUARDAR espera sem bloquear kernel e retoma condições com retorno real, TRABALHOS lista processos. LER/AGUARDAR guardam continuação de sequência e scripts. Entrada APP> permanece utilizável, Esc/Ctrl+C cancela apenas a espera.
 - testar-shell-trabalhos, testar-shell-scripts e testar-argumentos aprovados: P retorna 7, sucesso/falha nativos, sequência, entrada, script, foco e processo continua ativo após cancelar espera. Manual capítulo 72, captura 105.
 - Próximo: variáveis EXPORTAR herdadas por processos e biblioteca P; entrada/recursos adicionais da VM nativa, integração toolchain.
+
+
+## Etapa 24 — ambiente isolado de processos e LinguagemP
+- Espera BRSH publicada em 06343b3a1e8884e34a40050635d68c72a8a0e918. Regressão completa desse checkpoint: make -j3 testar saiu 0, 832 confirmações OK, 72 capítulos.
+- EXPORTAR cria snapshot apenas de variáveis explícitas e HOME/PWD/OLDPWD virtuais. Filhos nativos herdam do pai; processo novo recebe valores atualizados. ABI 76 valida nome, comprimento, buffer e permissões; nada do ambiente do host.
+- ambiente() na VM P e ELF, F7 recebe snapshot. testar-ambiente, testar-p-cadeias e testar-argumentos aprovados. 8672/8672 quadros livres; pai preservado, filho herda, não exportadas invisíveis, novo processo com novo valor; manual capítulo 73, captura 106.
+- Próximo: ler() na VM nativa com console cooperativo, matrizes e módulos.

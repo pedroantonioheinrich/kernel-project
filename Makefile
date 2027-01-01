@@ -102,7 +102,7 @@ $(PASTA)/sdk/%_reloc.exe: $(PASTA)/sdk/%.reloc-link ferramentas/gerar_pe.py
 	objcopy -O binary --only-section=.text $< $(PASTA)/sdk/$*_reloc.text
 	objcopy -O binary --only-section=.data $< $(PASTA)/sdk/$*_reloc.data
 	python3 ferramentas/gerar_pe.py $(PASTA)/sdk/$*_reloc.text $(PASTA)/sdk/$*_reloc.data $@ $<
-sdk: $(PASTA)/sdk/elf_argumentos.elf $(PASTA)/sdk/win_argumentos.exe $(PASTA)/sdk/elf_arquivos.elf $(PASTA)/sdk/elf_lancador.elf $(PASTA)/sdk/win_memgrande.exe $(PASTA)/sdk/elf_fpu.elf $(PASTA)/sdk/win_fpu.exe $(PASTA)/sdk/elf_ipc.elf $(PASTA)/sdk/elf_ola.elf $(PASTA)/sdk/win_ola.exe $(PASTA)/sdk/win_janela.exe $(PASTA)/sdk/win_dinamico_reloc.exe $(PASTA)/sdk/elf_grande.elf $(PASTA)/sdk/win_grande_reloc.exe
+sdk: $(PASTA)/sdk/elf_ambiente.elf $(PASTA)/sdk/elf_argumentos.elf $(PASTA)/sdk/win_argumentos.exe $(PASTA)/sdk/elf_arquivos.elf $(PASTA)/sdk/elf_lancador.elf $(PASTA)/sdk/win_memgrande.exe $(PASTA)/sdk/elf_fpu.elf $(PASTA)/sdk/win_fpu.exe $(PASTA)/sdk/elf_ipc.elf $(PASTA)/sdk/elf_ola.elf $(PASTA)/sdk/win_ola.exe $(PASTA)/sdk/win_janela.exe $(PASTA)/sdk/win_dinamico_reloc.exe $(PASTA)/sdk/elf_grande.elf $(PASTA)/sdk/win_grande_reloc.exe
 aplicativo-win:
 	$(MAKE) $(PASTA)/sdk/$(NOME)_reloc.exe
 FORMATO ?= elf
@@ -259,6 +259,12 @@ testar-p-entrada: iso p-host
 .PHONY: testar-shell-fluxos
 testar-shell-fluxos: iso
 	python3 ferramentas/testar_shell_fluxos.py $(PASTA)/kernel.iso
+.PHONY: testar-ambiente
+testar-ambiente: iso p-host $(PASTA)/sdk/elf_ambiente.elf
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_ambiente.c -o $(PASTA)/teste_ambiente
+	$(PASTA)/teste_ambiente
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/ambiente.lp ambiente
+	python3 ferramentas/testar_ambiente.py $(PASTA)/kernel.iso
 .PHONY: testar-shell-trabalhos
 testar-shell-trabalhos: iso
 	python3 ferramentas/testar_shell_trabalhos.py $(PASTA)/kernel.iso
@@ -300,7 +306,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-ide testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-ambiente testar-ide testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:

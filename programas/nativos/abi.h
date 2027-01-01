@@ -82,6 +82,9 @@ static inline int32_t sistema_criar_processo_args(const char *p,uint32_t n,const
 static inline int32_t sistema_console_abrir(void){return sistema_chamada(73,0,0);}
 static inline int32_t sistema_console_ler(char *buf,uint32_t cap){return sistema_chamada(74,(uint32_t)(uintptr_t)buf,cap);}
 static inline int32_t sistema_console_fechar(void){return sistema_chamada(75,0,0);}
+/* Ambiente privado herdado: nome até 31 bytes, valor até 95. cap=0 consulta tamanho. */
+#define SISTEMA_AMBIENTE_VALOR_MAX 95u
+static inline int32_t sistema_ambiente(const char *nome,char *buf,uint32_t cap){return sistema_chamada3(76,(uint32_t)(uintptr_t)nome,(uint32_t)(uintptr_t)buf,cap);}
 static inline __attribute__((noreturn)) void sistema_sair(int32_t codigo){
     (void)sistema_chamada(0,(uint32_t)codigo,0);
     for(;;)__asm__ volatile("ud2");

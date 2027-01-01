@@ -18,6 +18,7 @@ void lp_exibir_alerta(const char* mensagem);
 double ler_numero(void);
 void ler_dados(char** destino);
 size_t tamanho_texto(const char* texto);
+char *ambiente(const char *nome);
 
 /* Matematica e conversoes */
 int valor_absoluto(int n);

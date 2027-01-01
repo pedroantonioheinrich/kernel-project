@@ -136,3 +136,7 @@ equivalência automática com qualquer programa P.
 
 `make testar-p-modelos` testa sucesso, contraexemplo mínimo de dois saltos,
 modelo inválido, estado desconhecido, limite de 64 estados e relatório no QEMU.
+
+## Ambiente privado
+
+A função `ambiente("NOME")` consulta apenas o snapshot exportado pelo BRSH ao lançar o programa (também na VM nativa). Ausente retorna cadeia vazia. Nunca lê variáveis do sistema hospedeiro. `make testar-ambiente`.

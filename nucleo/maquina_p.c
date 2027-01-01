@@ -3,7 +3,7 @@
 
 void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid);brsh_escrever("] ");}
 static void falha(p_processo *p,const char *s){
-    p->info.estado=PROG_FALHOU;p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
+    p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
     if(p->pc&&p->pc<=p->codigo.tamanho){const p_instrucao *i=&p->codigo.instrucoes[p->pc-1];
         brsh_escrever(" (linha ");brsh_numero(i->linha);brsh_escrever(", coluna ");brsh_numero(i->coluna);brsh_escrever(")");}
     brsh_linha("");
@@ -80,7 +80,7 @@ static void retornar(p_processo *p){
         if(salto(p,(int32_t)retorno))empilhar(p,n);
         return;
     }
-    p->info.retorno=n;p->info.estado=PROG_FINALIZADO;
+    p->info.retorno=n;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);
     char b[12];inteiro_texto(n,b);brsh_linha("");p_prefixo(p);brsh_escrever("Retorno: ");brsh_linha(b);
 }
 void p_passo(p_processo *p){
@@ -109,6 +109,7 @@ void p_passo(p_processo *p){
         case P_INTEIRO_TEXTO:if(retirar(p,&a)){inteiro_texto(a,buf);criar_cadeia(p,buf);}return;
         case P_ABSOLUTO:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,a<0?-a:a);}return;
         case P_JUNTAR:if(retirar(p,&b)&&retirar(p,&a))juntar(p,a,b);return;
+        case P_AMBIENTE:if(retirar(p,&a)){const char *n=texto(p,a);if(n){const char *v=ambiente_obter(&p->ambiente,n);criar_cadeia(p,v?v:"");}}return;
         default:break;
     }
     if(!retirar(p,&b)||!retirar(p,&a))return;

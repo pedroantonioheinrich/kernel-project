@@ -214,6 +214,12 @@ static bool var_definir(const char *n,const char *v,bool exportar){
     if(exportar)variaveis[i].exportada=true;
     return true;
 }
+void brsh_ambiente_exportar(ambiente_processo *ambiente){
+    memset(ambiente,0,sizeof *ambiente);
+    ambiente_definir(ambiente,"HOME","/");ambiente_definir(ambiente,"PWD",pasta_atual);ambiente_definir(ambiente,"OLDPWD",pasta_anterior);
+    for(unsigned i=0;i<VAR_MAX;i++)if(variaveis[i].nome[0]&&variaveis[i].exportada)
+        ambiente_definir(ambiente,variaveis[i].nome,variaveis[i].valor);
+}
 static int pt_erro(const char *s,int codigo){if(codigo){brsh_erro(s);brsh_erro("\n");}else brsh_linha(s);return codigo;}
 static bool pt_reservado(const char *p){
     return arquivos_subarvore(BRX_PASTA,p)||arquivos_subarvore(BRX_DADOS,p)||
@@ -263,6 +269,7 @@ static int pt_imprimir(char **v,unsigned n){
 }
 static int pt_variaveis(char **v,unsigned n,bool exportar){
     if(n==1){
+        if(exportar){ambiente_processo a;brsh_ambiente_exportar(&a);for(unsigned i=0;i<a.n;i++){brsh_escrever(a.itens[i].nome);brsh_escrever("=");brsh_linha(a.itens[i].valor);}return 0;}
         const char *fixas[]={"HOME","PWD","OLDPWD","PID"};
         for(unsigned i=0;i<sizeof fixas/sizeof *fixas;i++){brsh_escrever(fixas[i]);brsh_escrever("=");brsh_linha(var_obter(fixas[i],0));}
         for(unsigned i=0;i<VAR_MAX;i++)if(variaveis[i].nome[0]){
@@ -275,7 +282,7 @@ static int pt_variaveis(char **v,unsigned n,bool exportar){
         else if(exportar&&var_buscar(v[i])>=0)variaveis[var_buscar(v[i])].exportada=true;
         else return pt_erro("Uso: VARIAVEIS NOME=valor",2);
     }
-    if(exportar)brsh_linha("Variáveis marcadas; herança em processos ainda não disponível.");
+    if(exportar)brsh_linha("Variáveis exportadas para novos processos do Furya.");
     return 0;
 }
 static int pt_transferir(const char *nome,char **v,unsigned n){
@@ -310,13 +317,14 @@ static void trabalho_registrar(char tipo,uint32_t pid){
 }
 static int lancar_shell(const char *alvo,const char *args){
     char p[CAMINHO_MAX];if(!resolver(alvo,p))return 2;
+    ambiente_processo ambiente;brsh_ambiente_exportar(&ambiente);
     if(app_extensao(p)){
-        if(!nativo_iniciar_arquivo_args(p,args))return 1;
+        if(!nativo_iniciar_arquivo_args_ambiente(p,args,&ambiente))return 1;
         trabalho_registrar('N',nativo_ultimo_pid());return 0;
     }
     if(*args)return pt_erro("Argumentos disponíveis apenas para aplicativos BRX/ELF32/PE32.",2);
     const entrada_arquivo *e=arquivos_obter(p);if(!e||e->tipo!=1)return pt_erro("Arquivo não encontrado.",1);
-    if(!programa_iniciar(p,e->dados))return 1;
+    if(!programa_iniciar_detalhado_ambiente(p,e->dados,0,&ambiente))return 1;
     trabalho_registrar('P',programa_ultimo_pid());return 0;
 }
 static int trabalho_status(char tipo,uint32_t pid,unsigned *codigo){
@@ -447,7 +455,7 @@ static void executar_legado(char *comando){
     else if(iguais_sem_caixa(nome,"PROCESSOS"))listar_nativos();
     else if(iguais_sem_caixa(nome,"IPC"))nativos_ipc_status();
     else if(iguais_sem_caixa(nome,"FPU"))brsh_linha(!fpu_recursos()?"FPU: indisponível.":(fpu_recursos()&FPU_SSE2)?"FPU: x87, SSE, SSE2 | contexto privado por processo.":"FPU: x87, SSE | contexto privado por processo.");
-    else if(iguais_sem_caixa(nome,"JOGAR")){if(arquivos_obter("/apps/cobra.brx"))nativo_iniciar_arquivo("/apps/cobra.brx");else nativo_iniciar("cobra");}
+    else if(iguais_sem_caixa(nome,"JOGAR")){ambiente_processo a;brsh_ambiente_exportar(&a);bool ok=arquivos_obter("/apps/cobra.brx")?nativo_iniciar_arquivo_args_ambiente("/apps/cobra.brx","",&a):nativo_iniciar_ambiente("cobra",&a);if(ok)trabalho_registrar('N',nativo_ultimo_pid());else status_legado=1;}
     else if(iguais_sem_caixa(nome,"GRAFICOS"))area_abrir(APP_GRAFICO);
     else if(iguais_sem_caixa(nome,"PCI"))pci_listar();
     else if(iguais_sem_caixa(nome,"DRIVERS"))drivers_listar();
@@ -455,12 +463,12 @@ static void executar_legado(char *comando){
     else if(iguais_sem_caixa(nome,"PAGINAS")){brsh_escrever("Quadros livres: ");brsh_numero(paginacao_quadros_livres());brsh_escrever(" / ");brsh_numero(paginacao_quadros_total());brsh_linha(" (4 KiB por quadro)");}
     else if(iguais_sem_caixa(nome,"PROTECAO")){brsh_linha("Paginação x86 e modo usuário ativos.");brsh_linha("Núcleo supervisor; código RO, dados e pilha privados; página de guarda.");}
     else if(iguais_sem_caixa(nome,"NATIVO")){
-        uint32_t antes=nativo_ultimo_pid();
-        if(iguais_sem_caixa(arg,"DUPLA")){nativo_iniciar("isolamento");nativo_iniciar("isolamento");}
-        else if(iguais_sem_caixa(arg,"MEMDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("RAM: libere dois slots.");else if(nativo_iniciar("memgrande"))nativo_iniciar("memgrande");}
-        else if(iguais_sem_caixa(arg,"FPUDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("FPU: libere dois slots.");else if(nativo_iniciar("fpu_contexto"))nativo_iniciar("fpu_contexto");}
-        else if(iguais_sem_caixa(arg,"IPCDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("IPC: libere dois slots para a demonstração.");else if(nativo_iniciar("ipcreceptor"))nativo_iniciar("ipcemissor");}
-        else if(!*arg||!nativo_iniciar(arg))brsh_linha("NATIVO: ola, calculo, cobra, isolamento, dupla, falha, privilegio, ponteiro, guarda, codigo, teste_grafico");
+        uint32_t antes=nativo_ultimo_pid();ambiente_processo ambiente;brsh_ambiente_exportar(&ambiente);
+        if(iguais_sem_caixa(arg,"DUPLA")){nativo_iniciar_ambiente("isolamento",&ambiente);nativo_iniciar_ambiente("isolamento",&ambiente);}
+        else if(iguais_sem_caixa(arg,"MEMDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("RAM: libere dois slots.");else if(nativo_iniciar_ambiente("memgrande",&ambiente))nativo_iniciar_ambiente("memgrande",&ambiente);}
+        else if(iguais_sem_caixa(arg,"FPUDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("FPU: libere dois slots.");else if(nativo_iniciar_ambiente("fpu_contexto",&ambiente))nativo_iniciar_ambiente("fpu_contexto",&ambiente);}
+        else if(iguais_sem_caixa(arg,"IPCDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("IPC: libere dois slots para a demonstração.");else if(nativo_iniciar_ambiente("ipcreceptor",&ambiente))nativo_iniciar_ambiente("ipcemissor",&ambiente);}
+        else if(!*arg||!nativo_iniciar_ambiente(arg,&ambiente))brsh_linha("NATIVO: ola, calculo, cobra, isolamento, dupla, falha, privilegio, ponteiro, guarda, codigo, teste_grafico");
         if(nativo_ultimo_pid()!=antes)trabalho_registrar('N',nativo_ultimo_pid());else status_legado=1;
     }
     else if(iguais_sem_caixa(nome,"ENCERRAR")){uint32_t pid;if(pid_ler(arg,&pid)&&nativo_encerrar(pid))brsh_linha("Processo encerrado.");else brsh_linha("Processo ativo não encontrado.");}

@@ -606,6 +606,7 @@ void semantico_instalar_nativas(void) {
         {"esperar",        semantico_tipo_primitivo(TOKEN_VAZIO), 1, {semantico_tipo_inteiro()}, EFX_RELOGIO | EFX_HARDWARE},
         {"lp_exibir_alerta", semantico_tipo_primitivo(TOKEN_VAZIO), 1, {semantico_tipo_cadeia()}, EFX_IO},
         {"tamanho_texto",  semantico_tipo_inteiro(),              1, {semantico_tipo_cadeia()}, 0},
+        {"ambiente",      semantico_tipo_cadeia(),               1, {semantico_tipo_cadeia()}, 0},
         {"juntar",         semantico_tipo_cadeia(),              2, {semantico_tipo_cadeia(), semantico_tipo_cadeia()}, 0},
         {"iguais",         semantico_tipo_logico(),               2, {semantico_tipo_cadeia(), semantico_tipo_cadeia()}, 0},
         {"valor_absoluto", semantico_tipo_inteiro(),              1, {semantico_tipo_inteiro()}, 0},

@@ -45,3 +45,11 @@ void lp_verificar_refinamento(double v,double minimo,double maximo,const char *n
 double lp_refinar_valor(double valor,double minimo,double maximo,const char *nome,int linha){
     lp_verificar_refinamento(valor,minimo,maximo,nome,linha);return valor;
 }
+
+
+char *ambiente(const char *nome){
+    char buf[SISTEMA_AMBIENTE_VALOR_MAX+1];
+    int32_t n=sistema_ambiente(nome,buf,sizeof buf);
+    if(n<0){if(n!=-2)printf("P AMBIENTE: consulta invalida (%d).\n",n);return lp_gc_duplicar_texto("");}
+    return lp_gc_duplicar_texto(buf);
+}

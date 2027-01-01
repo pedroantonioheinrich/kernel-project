@@ -19,7 +19,7 @@ typedef enum {
     P_IGUAL,P_DIFERENTE,P_MENOR,P_MAIOR,P_MENOR_IGUAL,P_MAIOR_IGUAL,P_TEXTO_IGUAL,P_TEXTO_DIFERENTE,
     P_SALTO,P_SALTO_FALSO,P_SALTO_VERDADE,P_CHAMAR,P_DESCARTAR,
     P_EXIBIR,P_EXIBIR_TEXTO,P_RETORNAR,
-    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO
+    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE
 } p_operacao;
 typedef struct {p_operacao op;int32_t arg;uint16_t linha,coluna;} p_instrucao;
 typedef enum {P_TIPO_INTEIRO,P_TIPO_TEXTO,P_TIPO_VAZIO} p_tipo;
@@ -34,7 +34,7 @@ typedef struct {
 } p_codigo;
 typedef struct {int32_t locais[P_CELULAS];unsigned retorno,base;} p_quadro;
 typedef struct {
-    info_programa info;p_codigo codigo;
+    info_programa info;p_codigo codigo;ambiente_processo ambiente;
     p_quadro quadros[P_QUADROS];unsigned profundidade,pc,sp;
     int32_t pilha[P_PILHA];
     struct {bool usada;char texto[P_CADEIA_BYTES];} cadeias[P_CADEIAS];

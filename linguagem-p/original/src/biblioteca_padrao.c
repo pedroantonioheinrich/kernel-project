@@ -85,3 +85,6 @@ void lp_verificar_refinamento(double valor, double minimo, double maximo,
 double lp_refinar_valor(double valor,double minimo,double maximo,const char *nome,int linha){
     lp_verificar_refinamento(valor,minimo,maximo,nome,linha);return valor;
 }
+
+/* O frontend hospedado não consulta o ambiente do computador real. */
+char *ambiente(const char *nome){(void)nome;return lp_gc_duplicar_texto("");}

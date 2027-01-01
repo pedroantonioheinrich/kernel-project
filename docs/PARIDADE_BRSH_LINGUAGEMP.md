@@ -19,7 +19,7 @@ gramática para a ABI/BRFS próprios, testando cada comando.
   20 argumentos/512 B na expansão, saída 511 B.
 - Status de processos: AGUARDAR, $!, TRABALHOS, EXECUTAR-APP e retomada
   de sequências LER/AGUARDAR com status real.
-- Próximas etapas: integração de ambiente de processos (não fingir POSIX). Permissões/proprietários exigem evolução real do BRFS e segurança.
+- Ambiente de processos: EXPORTAR, snapshot no lançamento, filhos herdam cópia, ABI 76 e ambiente() na VM/ELF P. Nunca importa ambiente do host. Permissões/proprietários exigem evolução real do BRFS e segurança.
 - Sem acesso ao sistema de arquivos do Nobara ou execução de comandos do host.
 
 ## LinguagemP

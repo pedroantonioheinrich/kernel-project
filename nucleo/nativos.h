@@ -2,6 +2,7 @@
 #define NATIVOS_H
 #include "comum.h"
 #include "paginacao.h"
+#include "ambiente.h"
 typedef struct{
     uint32_t edi,esi,ebp,esp_ignorado,ebx,edx,ecx,eax;
     uint32_t eip,cs,eflags,esp,ss;
@@ -14,9 +15,11 @@ typedef struct{
     int32_t retorno;estado_nativo estado;const char *nome;
 } info_nativo;
 bool nativo_iniciar(const char *nome);
+bool nativo_iniciar_ambiente(const char *nome,const ambiente_processo *ambiente);
 bool nativo_instalar(const char *nome);
 bool nativo_iniciar_arquivo(const char *caminho);
 bool nativo_iniciar_arquivo_args(const char *caminho,const char *argumentos);
+bool nativo_iniciar_arquivo_args_ambiente(const char *caminho,const char *argumentos,const ambiente_processo *ambiente);
 void nativos_executar(void);
 void nativos_ipc_status(void);
 uint32_t nativos_ativos(void);
