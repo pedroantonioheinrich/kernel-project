@@ -100,3 +100,8 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - P: cadeias dinâmicas imutáveis, 64 slots privados de 511 bytes com coleta conservadora; +, juntar, tamanho_texto, iguais, inteiro_para_cadeia e valor_absoluto. Pré-análise de assinaturas, funções inteiro/logico/cadeia/vazio, chamadas futuras, parâmetros tipados, recursão preservada.
 - testar-p-cadeias, testar-p-fluxo e testar-manual aprovados; 200 concatenações reais e GC, P CADEIAS: Ola Pedro | Valor: 199. Manual 62 capítulos, capturas 91-p-cadeias-ide.png, 92-p-cadeias-terminal.png. Atualizado teste do manual para exemplos acrescentados.
 - Próxima prioridade: números reais e matriz/registro no P nativo, ou integração explícita do frontend hosted original com runtime ELF freestanding; evoluir o IDE para multi-buffer/diagnósticos.
+
+## Etapa 14 — frontend original LinguagemP e runtime ELF32
+- Cópia do frontend original ea31e0e, sem alteração no repositório fonte. Tradução P → C e compilação ELF32 freestanding no host; somente o Furya executa o programa. Runtime privado com GC, reais x87, console, biblioteca e arquivos.
+- make testar-p-elf aprovado em QEMU: registros, matriz, real, módulos, efeitos FS, 300 concatenações com GC, arquivo persistido, erro de refinamento, erro de efeito e módulo fora da área autorizada rejeitados; 8672/8672 quadros livres. Manual capítulo 63.
+- Entrada interativa, rede real, blood tests, ownership e modelos ainda pendentes. Próximas etapas: parser de testes e provedores, entrada nativa, editor e shell.

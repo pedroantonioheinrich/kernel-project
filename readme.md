@@ -372,3 +372,9 @@ Concatenação, `juntar`, `tamanho_texto`, `iguais`, conversão inteira e
 coleta limitada de cadeias privadas; funções inteiro/logico/cadeia/vazio
 com tipos verificados e chamadas futuras. `EXEMPLO cadeias`, F7.
 Teste: `make testar-p-cadeias`, capítulo 62.
+
+### Frontend original LinguagemP → ELF32
+Frontend incorporado de LinguagemP, compilação P → C → ELF32 freestanding
+e runtime executado no Furya, com registros, matrizes, reais x87, arquivos
+privados, GC, módulos e refinamentos. `make testar-p-elf`.
+Instruções e limites: [LinguagemP no Furya](linguagem-p/README.md).

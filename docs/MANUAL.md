@@ -1645,3 +1645,18 @@ Digite EXEMPLO cadeias e F7: a VM concatena 200 vezes, coleta cadeias temporári
 preserva a saudação e exibe P CADEIAS: Ola Pedro | Valor: 199.
 make testar-p-cadeias verifica coleta, chamadas futuras, recursão, tipos,
 limites e execução real. make testar-manual também valida os exemplos.
+
+## 63. LinguagemP original e aplicativos ELF32
+
+A LinguagemP tem dois ambientes: execução imediata no Furya Code/VM nativa e a ferramenta de compilação do frontend original no host, que produz aplicativos ELF32 isolados no próprio Furya. A segunda alternativa suporta registros, matrizes, números reais x87, módulos, arquivos privados, coleta de lixo e efeitos de arquivo declarados.
+
+No diretório do projeto:
+
+~~~sh
+make p-elf FONTE=programas/p/avancado/demonstracao.lp NOME=demonstracao
+make executar APP=build/linguagem-p/demonstracao.elf
+~~~
+
+Dentro do Furya com BRFS3, execute IMPORTAR e depois EXECUTAR /apps/demonstracao.elf. O programa P não executa no computador hospedeiro; somente a tradução e a compilação ocorrem nele. Se o seu disco estiver em BRFS2, faça a migração manual com backup descrita neste manual. O teste make testar-p-elf usa discos temporários e não modifica o disco pessoal.
+
+Refinamentos de inteiro são verificados na atribuição; efeitos de arquivo devem ser declarados. A biblioteca hosted ainda não oferece entrada interativa nem rede real dentro do Furya. Blood tests, ownership e modelos ainda não têm paridade comprovada. Consulte linguagem-p/README.md.

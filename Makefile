@@ -72,6 +72,18 @@ $(PASTA)/apps/diario.bin: $(PASTA)/apps/diario.o programas/nativos/usuario.ld
 $(PASTA)/apps/%.brx: $(PASTA)/apps/%.bin ferramentas/empacotar_brx.py
 	python3 ferramentas/empacotar_brx.py $< $@
 apps: $(PASTA)/apps/diario.brx
+# Frontend original da Linguagem P, incorporado como ferramenta de build
+# do host; saída ELF32 freestanding destinada exclusivamente ao Furya OS.
+P_HOST_DIR = linguagem-p/original
+P_HOST_SRCS = $(filter-out $(P_HOST_DIR)/src/tradutor_basico.c $(P_HOST_DIR)/src/tradutor_ponteiro.c,$(wildcard $(P_HOST_DIR)/src/*.c))
+.PHONY: p-host p-elf
+p-host: $(PASTA)/linguagem-p/hosted/lp
+$(PASTA)/linguagem-p/hosted/lp: $(P_HOST_SRCS) $(wildcard $(P_HOST_DIR)/include/*.h) Makefile
+	mkdir -p $(PASTA)/linguagem-p/hosted
+	$(CC) -std=gnu11 -g -Wall -Wextra -I $(P_HOST_DIR)/include $(P_HOST_SRCS) -lm -o $@
+FONTE ?= programas/p/avancado/demonstracao.lp
+p-elf: p-host
+	python3 ferramentas/compilar_p_elf.py "$(FONTE)" "$(if $(NOME),$(NOME),demonstracao)"
 # SDK: executáveis independentes, não incorporados ao catálogo BRX.
 $(PASTA)/sdk/%.o: sdk/aplicativos/%.c programas/nativos/abi.h sdk/aplicativos/win32.h | $(PASTA)
 	mkdir -p $(PASTA)/sdk
@@ -196,6 +208,16 @@ testar-p-fluxo: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_fluxo.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/exemplos_p.c -o $(PASTA)/teste_p_fluxo
 	$(PASTA)/teste_p_fluxo
 	python3 ferramentas/testar_p_fluxo_vm.py $(PASTA)/kernel.iso
+.PHONY: testar-p-elf
+testar-p-elf: iso p-host
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/demonstracao.lp demonstracao
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/servicos.lp servicos
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/refinamento_erro.lp refinamento
+	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/efeito_erro.lp efeito_erro > $(PASTA)/p-efeito-erro.log 2>&1
+	grep EFX001 $(PASTA)/p-efeito-erro.log
+	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/modulo_fora.lp modulo_fora > $(PASTA)/p-modulo-fora.log 2>&1
+	grep 'fora da area autorizada' $(PASTA)/p-modulo-fora.log
+	python3 ferramentas/testar_p_elf_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-shell-fluxos
 testar-shell-fluxos: iso
 	python3 ferramentas/testar_shell_fluxos.py $(PASTA)/kernel.iso
@@ -229,7 +251,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-p-cadeias testar-shell-fluxos testar-ide testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-p-elf testar-p-cadeias testar-shell-fluxos testar-ide testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:

@@ -44,3 +44,10 @@ arquivos, abas, estados salvo/alterado, realce sintático, numeração, barra de
 status, busca, desfazer/refazer, atalhos, diagnósticos e execução real de P.
 Não depender de Electron ou de navegador do host. Manter atalhos antigos
 (F5/F6/F7), proteger documento não salvo, e testar em QEMU temporário.
+
+**Frontend original integrado:** cópia auditável em linguagem-p/original, com
+runtime ELF32 próprio. Testes reais verificam registros, matrizes, reais x87,
+módulos, arquivos, coleta de lixo, refinamentos e efeitos. Tradução no host;
+execução do programa no Furya. Blood tests, ownership e modelos ainda não têm
+paridade comprovada (tokens existentes não bastam). Próxima etapa: integrar
+gramática/testes e entrada de console; manter a VM nativa como alternativa.
