@@ -3,11 +3,16 @@
 
 // Compilador de descida recursiva: pré-declara assinaturas e produz bytecode.
 typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO} tipo_p;
-typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;bool vetor,constante,logico;} simbolo_p;
+#define P_REGISTROS_MAX 8u
+#define P_CAMPOS_MAX 16u
+typedef struct {char nome[24];tipo_p tipo;bool logico;} campo_p;
+typedef struct {char nome[24];unsigned n;campo_p campos[P_CAMPOS_MAX];} registro_p;
+typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro;bool vetor,constante,logico;} simbolo_p;
 typedef struct {unsigned inicio,primeiro_pare;} laco_p;
 typedef struct {
     p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;
     simbolo_p vars[P_VARS];unsigned total_vars,celulas,prof;
+    registro_p registros[P_REGISTROS_MAX];unsigned total_registros;
     tipo_p retorno;bool retorno_logico;
     laco_p lacos[8];unsigned total_lacos;
     unsigned pares[64],total_pares;
@@ -38,7 +43,7 @@ static bool palavra(compilador *c,const char *s){
 }
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
-    const char *palavras[]={"inicio","funcao","inteiro","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
+    const char *palavras[]={"inicio","registro","funcao","inteiro","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
     for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
     return false;
 }
@@ -51,12 +56,16 @@ static int procurar_funcao(compilador *c,const char *nome){
     for(unsigned i=0;i<c->codigo->total_funcoes;i++)if(!strcmp(c->codigo->funcoes[i].nome,nome))return (int)i;
     return -1;
 }
+static int procurar_registro(compilador *c,const char *nome){
+    for(unsigned i=0;i<c->total_registros;i++)if(!strcmp(c->registros[i].nome,nome))return (int)i;
+    return -1;
+}
 static simbolo_p *declarar(compilador *c,const char *nome,tipo_p tipo,unsigned n,bool vetor){
-    if(reservada(nome)){erro(c,"Identificador reservado");return 0;}
+    if(reservada(nome)||procurar_registro(c,nome)>=0){erro(c,"Identificador reservado ou nome de registro");return 0;}
     if(procurar(c,nome)){erro(c,"Variável repetida");return 0;}
     if(!n||n>P_CELULAS-c->celulas||c->total_vars>=P_VARS){erro(c,"Limite de variáveis locais excedido");return 0;}
     simbolo_p *s=&c->vars[c->total_vars++];copiar_texto(s->nome,nome,sizeof s->nome);
-    s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->colunas=0;s->vetor=vetor;s->constante=s->logico=false;c->celulas+=n;return s;
+    s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->colunas=0;s->registro=-1;s->vetor=vetor;s->constante=s->logico=false;c->celulas+=n;return s;
 }
 static uint32_t emitir(compilador *c,p_operacao op,int32_t a){
     if(c->erro)return 0;
@@ -74,6 +83,18 @@ static void exigir_tipo(compilador *c,tipo_p recebido,tipo_p esperado){
 }
 static int32_t vetor_arg(const simbolo_p *s){return (int32_t)((s->base<<8)|s->comprimento);}
 static tipo_p expressao(compilador *c);
+static bool campo_ler(compilador *c,const simbolo_p *s,simbolo_p *out){
+    if(s->registro<0||(unsigned)s->registro>=c->total_registros){erro(c,"Registro inválido");return false;}
+    exigir(c,".");char nome[24];if(!nome_ler(c,nome))return false;
+    const registro_p *r=&c->registros[s->registro];
+    for(unsigned i=0;i<r->n;i++)if(!strcmp(r->campos[i].nome,nome)){
+        memset(out,0,sizeof *out);copiar_texto(out->nome,nome,sizeof out->nome);
+        out->base=s->base+i;out->comprimento=1;out->registro=-1;
+        out->tipo=r->campos[i].tipo;out->logico=r->campos[i].logico;out->constante=s->constante;return !c->erro;
+    }
+    erro(c,"Campo não declarado no registro");return false;
+}
+
 static int32_t matriz_arg(const simbolo_p *s){return (int32_t)((s->base<<16)|((s->comprimento/s->colunas)<<8)|s->colunas);}
 static void indices(compilador *c,const simbolo_p *s){
     exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");
@@ -146,7 +167,9 @@ static tipo_p fator(compilador *c){
             else{
                 simbolo_p *s=procurar(c,nome);
                 if(!s)erro(c,"Variável não declarada");
-                else if(s->vetor){
+                else if(s->registro>=0){
+                    simbolo_p f;if(campo_ler(c,s,&f)){t=f.tipo;emitir(c,P_LER,(int32_t)f.base);}
+                }else if(s->vetor){
                     indices(c,s);t=s->tipo;
                     emitir(c,s->colunas?P_LER_MATRIZ:P_LER_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));
                 }else{t=s->tipo;emitir(c,P_LER,(int32_t)s->base);}
@@ -228,6 +251,13 @@ static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logic
         if(logico)emitir(c,P_BOOL,0);
         emitir(c,P_GUARDAR,(int32_t)s->base);
     }
+    exigir(c,";");
+}
+static void declarar_registro(compilador *c,unsigned reg){
+    char nome[24];if(!nome_ler(c,nome))return;
+    simbolo_p *s=declarar(c,nome,VAZIO,c->registros[reg].n,false);if(!s)return;
+    s->registro=(int)reg;emitir(c,P_ZERAR,vetor_arg(s));
+    if(simbolo(c,"=")){erro(c,"Inicialize o registro por campos");return;}
     exigir(c,";");
 }
 static void condicional(compilador *c){
@@ -333,8 +363,9 @@ static void comando(compilador *c){
         exigir(c,"(");tipo_p t=expressao(c);if(t==VAZIO)erro(c,"Função vazia não produz valor");emitir(c,t==TEXTO?P_EXIBIR_TEXTO:P_EXIBIR,0);exigir(c,")");exigir(c,";");
     }else if(palavra(c,"ler")){
         char nome[24];exigir(c,"(");if(!nome_ler(c,nome))return;
-        simbolo_p *s=procurar(c,nome);
+        simbolo_p *s=procurar(c,nome),campo;
         if(!s||s->constante){erro(c,"ler exige variável mutável");return;}
+        if(s->registro>=0){if(!campo_ler(c,s,&campo))return;s=&campo;}
         if(s->vetor)indices(c,s);
         exigir(c,")");exigir(c,";");
         unsigned tipo=s->tipo==TEXTO?1u:s->logico?2u:0u;
@@ -358,7 +389,9 @@ static void comando(compilador *c){
     }else{
         char nome[24];if(!nome_ler(c,nome))return;
         if(simbolo(c,"(")){chamada(c,nome);emitir(c,P_DESCARTAR,0);exigir(c,";");return;}
-        simbolo_p *s=procurar(c,nome);if(!s){erro(c,"Comando ou variável desconhecida");return;}
+        int reg=procurar_registro(c,nome);if(reg>=0){declarar_registro(c,(unsigned)reg);return;}
+        simbolo_p *s=procurar(c,nome),campo;if(!s){erro(c,"Comando ou variável desconhecida");return;}
+        if(s->registro>=0){if(!campo_ler(c,s,&campo))return;s=&campo;}
         atribuicao(c,s);exigir(c,";");
     }
 }
@@ -376,6 +409,27 @@ static bool ler_tipo(compilador *c,tipo_p *tipo,bool *logico,bool aceita_vazio){
     else if(palavra(c,"cadeia")||palavra(c,"texto"))*tipo=TEXTO;
     else if(aceita_vazio&&palavra(c,"vazio"))*tipo=VAZIO;
     else{erro(c,"Tipo de função não suportado");return false;}
+    return !c->erro;
+}
+static bool registro_ler(compilador *c,bool primeira){
+    registro_p r;memset(&r,0,sizeof r);
+    if(!nome_ler(c,r.nome))return false;
+    if(primeira){
+        if(reservada(r.nome)||nativa_procurar(r.nome)||procurar_registro(c,r.nome)>=0||c->total_registros>=P_REGISTROS_MAX){
+            erro(c,"Registro repetido, reservado ou limite excedido");return false;
+        }
+    }else if(procurar_registro(c,r.nome)<0){erro(c,"Registro ausente na pré-análise");return false;}
+    exigir(c,"{");
+    while(!c->erro&&!simbolo(c,"}")){
+        if(r.n>=P_CAMPOS_MAX){erro(c,"Registro excede 16 campos");return false;}
+        campo_p *f=&r.campos[r.n];
+        if(!ler_tipo(c,&f->tipo,&f->logico,false)||!nome_ler(c,f->nome))return false;
+        for(unsigned i=0;i<r.n;i++)if(!strcmp(f->nome,r.campos[i].nome)){erro(c,"Campo repetido no registro");return false;}
+        exigir(c,";");r.n++;
+    }
+    if(!r.n){erro(c,"Registro exige campos");return false;}
+    (void)simbolo(c,";");
+    if(primeira&&!c->erro)c->registros[c->total_registros++]=r;
     return !c->erro;
 }
 static void pular_bloco(compilador *c){
@@ -396,7 +450,7 @@ static bool assinatura(compilador *c,bool primeira){
     if(!ler_tipo(c,&retorno,&logico,true)||!nome_ler(c,nome))return false;
     p_funcao *f;
     if(primeira){
-        if(reservada(nome)||nativa_procurar(nome)||procurar_funcao(c,nome)>=0||c->codigo->total_funcoes>=P_FUNCOES){erro(c,"Função repetida, reservada ou limite excedido");return false;}
+        if(reservada(nome)||nativa_procurar(nome)||procurar_registro(c,nome)>=0||procurar_funcao(c,nome)>=0||c->codigo->total_funcoes>=P_FUNCOES){erro(c,"Função repetida, reservada ou limite excedido");return false;}
         f=&c->codigo->funcoes[c->codigo->total_funcoes++];
         copiar_texto(f->nome,nome,sizeof f->nome);f->retorno=(uint8_t)retorno;f->retorno_logico=logico;
     }else{
@@ -423,10 +477,13 @@ bool p_compilar_detalhado(p_codigo *codigo,const char *fonte,p_diagnostico *d,bo
     if(!codigo||!fonte)return false;
     memset(codigo,0,sizeof *codigo);codigo->texto_usado=1;
     compilador c={.codigo=codigo,.p=fonte,.inicio=fonte};
+    // Registros são descritos antes das assinaturas e não ocupam bytecode.
+    while(!c.erro&&palavra(&c,"registro")){if(!registro_ler(&c,true))break;}
     // Primeira passagem permite chamadas futuras e recursivas com tipos conhecidos.
     while(!c.erro&&palavra(&c,"funcao")){if(!assinatura(&c,true))break;pular_bloco(&c);}
     if(!c.erro){
         c.p=fonte;
+        while(!c.erro&&palavra(&c,"registro")){if(!registro_ler(&c,false))break;}
         while(!c.erro&&palavra(&c,"funcao")){
             if(!assinatura(&c,false))break;
             bloco(&c);emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);

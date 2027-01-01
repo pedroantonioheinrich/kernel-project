@@ -422,7 +422,7 @@ A VM usa a pilha de operandos: coloca os números, retira dois operandos, calcul
 
 A VM não permite ponteiros, acesso arbitrário ao hardware ou chamadas ao sistema. Cada programa tem estado separado, mas o próprio interpretador executa no núcleo; isso não equivale a isolamento por hardware.
 
-O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Na VM nativa, funções tipadas, cadeias dinâmicas, lógicos, vetores/matrizes de inteiros, cadeias e lógicos, comparações, condições, leitura interativa e ambiente são suportados. Reais x87, registros, módulos e arquivos já funcionam na variante ELF compilada pelo frontend original no host; a VM nativa ainda não possui todos esses recursos. Consulte os capítulos 63–75 para a evolução e os limites precisos.
+O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Na VM nativa, funções tipadas, cadeias dinâmicas, lógicos, vetores/matrizes tipados, registros escalares locais, comparações, condições, leitura interativa e ambiente são suportados. Reais x87, módulos e arquivos já funcionam na variante ELF compilada pelo frontend original no host; a VM nativa ainda não possui todos esses recursos. Consulte os capítulos 63–75 para a evolução e os limites precisos.
 
 ## 17 | Funções P
 ### Parâmetros e retorno
@@ -1916,3 +1916,34 @@ inicio() {
 EXEMPLO matrizes abre a versão pronta no editor. Pressione F7. Elementos de cadeias participam da coleta de lixo da VM e lógicos são normalizados. ler(matriz[1][2]) ou ler(vetor[0]) solicita entrada para um único elemento válido; índice inválido falha antes de capturar o teclado. Inicialização de conjunto, mais de duas dimensões e constantes vetoriais não são suportadas; atribua elemento por elemento.
 
 make testar-p-matrizes comprova matriz tipada, concatenação, coleta de lixo, limites e entrada de elemento no QEMU.
+
+
+## 76 | Registros escalares na VM P
+
+Defina registros antes das funções e inicio(). Cada tipo contém até 16 campos de inteiro, cadeia ou lógico, sem ponteiros. A VM suporta até oito tipos de registros por programa; cada campo usa uma das 64 células do quadro local. Uma declaração cria uma instância independente, com campos inicializados em zero, cadeia vazia ou falso.
+
+~~~text
+registro Pessoa {
+    cadeia nome;
+    inteiro idade;
+    logico ativo;
+}
+inicio() {
+    Pessoa p;
+    Pessoa outra;
+    p.nome = "Pedro";
+    p.idade = 37;
+    p.idade++;
+    p.ativo = verdadeiro;
+    outra.nome = "Furya";
+    exibir(p.nome);
+    exibir(p.idade);
+    exibir(outra.nome);
+}
+~~~
+
+EXEMPLO registros abre um programa pronto no Furya Code. O ponto acessa um campo conhecido, cuja posição e tipo são resolvidos no compilador; a VM não usa ponteiros C para registros. Expressões, atribuições, concatenação, incrementos e ler(p.nome) operam sobre o campo escalar. Cadeias em campos são preservadas pela coleta de lixo. Registros locais em funções têm instâncias separadas.
+
+Campos inexistentes ou repetidos, incompatibilidade de tipo e acesso ao registro inteiro como valor são rejeitados. A VM ainda não aceita registros aninhados, arrays de registro, passagem/retorno de registros em função ou ponteiros; o frontend ELF oferece recursos mais amplos.
+
+make testar-p-registros verifica os campos, instâncias, coleta, entrada e recuperação após diagnóstico de compilação, no host e QEMU.

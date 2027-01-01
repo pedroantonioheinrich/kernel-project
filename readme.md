@@ -401,3 +401,5 @@ Ambiente privado: EXPORTAR, snapshots e herança por filhos, ABI 76, `ambiente("
 VM P nativa: `ler(variavel)` para cadeia, inteiro e lógico, com APP> cooperativo, foco e cancelamento; `make testar-p-vm-entrada`, capítulo 74.
 
 VM P: matrizes de duas dimensões e vetores de inteiro, cadeia e lógico; índices verificados, GC e ler de elemento. EXEMPLO matrizes, `make testar-p-matrizes`, capítulo 75.
+
+Registros escalares VM: declarações tipadas, instâncias locais, campos, GC e ler(campo). EXEMPLO registros, `make testar-p-registros`, capítulo 76.

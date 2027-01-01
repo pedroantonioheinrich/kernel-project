@@ -72,3 +72,5 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 **Entrada VM nativa:** ler(variavel) para cadeia, inteiro e lógico escalar; console compartilhado com ELF, espera cooperativa, validação, cancelamento, foco e exclusividade comprovados.
 
 **Matrizes VM:** vetores e matrizes 2D de inteiro, cadeia e lógico, índices independentes, GC de elementos e ler(indexado). Limite do quadro de 64 células.
+
+**Registros VM:** até oito tipos declarados com campos escalares tipados, instâncias locais independentes, acesso estático por ponto, GC/ler/atribuições em campos. Sem registros aninhados ou passagem de registros como valores ainda.

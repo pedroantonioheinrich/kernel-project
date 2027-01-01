@@ -191,3 +191,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Matriz 2D e vetor de inteiro, cadeia e lógico, limites por linha/coluna, normalização de lógico, coleta de lixo de cadeias em células, ler de elemento indexado. EXEMPLO matrizes.
 - testar-p-matrizes, testar-p-cadeias e testar-p-fluxo aprovados no host/QEMU. P MATRIZ: Furya OS | soma=42 | ativo=1; leitura 42 e índice inválido rejeitado antes da entrada. Manual capítulo 75, capturas 108–109.
 - Próximo: registros escalares na VM e módulos BRFS.
+
+
+## Etapa 27 — registros escalares da VM P
+- Matrizes VM publicadas em 4562c1dd88e7ae284f9ff5a8c08d4db9a7fa12e3.
+- Declarações registro antes de funções, até oito tipos/16 campos de inteiro, lógico e cadeia, instâncias locais independentes, offset e tipo resolvidos na compilação, campos inicializados, leitura e operadores de campo. Sem ponteiros ou registros aninhados na VM.
+- testar-p-registros, testar-p-matrizes e testar-p-cadeias aprovados. P REGISTRO: Pedro | idade=38 | ativo=1 | outra=Furya, entrada de campo, erro de campo inexistente, GC e escopo. Manual capítulo 76, capturas 110–111.
+- Próximo: usar módulos BRFS no compilador nativo; reais e serviços adicionais.

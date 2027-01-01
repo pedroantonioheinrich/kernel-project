@@ -90,6 +90,20 @@ static const exemplo exemplos[]={
      "    exibir(\" | soma=\"); exibir(m[0][1]+m[1][2]);\n"
      "    exibir(\" | ativo=\"); exibir(ativo[1]);\n"
      "    retorne 0;\n"
+     "}\n"},
+    {"registros","/exemplo-registros.lp",
+     "registro Pessoa {\n"
+     "    cadeia nome; inteiro idade; logico ativo;\n"
+     "}\n"
+     "inicio() {\n"
+     "    Pessoa p; Pessoa outra;\n"
+     "    p.nome=\"Pedro\"; p.idade=37; p.idade++; p.ativo=verdadeiro;\n"
+     "    outra.nome=\"Furya\"; outra.idade=1;\n"
+     "    exibir(\"P REGISTRO: \"+p.nome);\n"
+     "    exibir(\" | idade=\"); exibir(p.idade);\n"
+     "    exibir(\" | ativo=\"); exibir(p.ativo);\n"
+     "    exibir(\" | outra=\"+outra.nome);\n"
+     "    retorne 0;\n"
      "}\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){

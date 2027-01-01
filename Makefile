@@ -250,6 +250,11 @@ testar-p-rede: iso p-host
 testar-p-rede-publica: iso p-host
 	python3 ferramentas/compilar_p_elf.py programas/p/avancado/rede.lp rede
 	python3 ferramentas/testar_p_rede.py $(PASTA)/kernel.iso --internet
+.PHONY: testar-p-registros
+testar-p-registros: iso
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_registros.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/exemplos_p.c ferramentas/console_p_stub.c -o $(PASTA)/teste_p_registros
+	$(PASTA)/teste_p_registros
+	python3 ferramentas/testar_p_registros_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-matrizes
 testar-p-matrizes: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_matrizes.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/exemplos_p.c ferramentas/console_p_stub.c -o $(PASTA)/teste_p_matrizes
@@ -314,7 +319,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-vm-entrada testar-p-matrizes testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-ambiente testar-ide testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-vm-entrada testar-p-matrizes testar-p-registros testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-ambiente testar-ide testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:
