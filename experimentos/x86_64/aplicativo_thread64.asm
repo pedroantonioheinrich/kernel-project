@@ -118,9 +118,25 @@ _start:
     mov edx,1
     mov r10d,1
     syscalln 202
-    checar -38
-    futex fase,128,1 ; pai espera até filho acordar
-    checar 0
+    checar -14
+    lea rdi,[rel fase]
+    mov esi,128
+    mov edx,1
+    lea r10,[rel tempo_invalido]
+    syscalln 202
+    checar -22
+    lea rdi,[rel fase]
+    mov esi,128
+    mov edx,1
+    lea r10,[rel tempo_zero]
+    syscalln 202
+    checar -110
+    lea rdi,[rel fase]
+    mov esi,128
+    mov edx,1
+    lea r10,[rel tempo_longo]
+    syscalln 202
+    checar 0 ; filho acorda antes do prazo relativo de um segundo
     cmp qword [rel fase],2
     jne falha
     cmp dword [rel ctid_filha],0x22222222
@@ -141,6 +157,31 @@ _start:
     checar -9
     syscalln 24
     checar 0
+    futex fase,128,2 ; nenhuma thread ou prazo para acordar
+    checar -35
+    mov edi,1
+    lea rsi,[rel tempo_inicio]
+    syscalln 228
+    checar 0
+    lea rdi,[rel fase]
+    mov esi,128
+    mov edx,2
+    lea r10,[rel tempo_curto]
+    syscalln 202
+    checar -110 ; sem outra thread, expira no PIT
+    mov edi,1
+    lea rsi,[rel tempo_fim]
+    syscalln 228
+    checar 0
+    mov rax,[rel tempo_fim]
+    sub rax,[rel tempo_inicio]
+    imul rax,1000000000
+    add rax,[rel tempo_fim+8]
+    sub rax,[rel tempo_inicio+8]
+    cmp rax,30000000
+    jb falha
+    cmp rax,1000000000
+    ja falha
     mov edi,1
     lea rsi,[rel msg]
     mov edx,msg_fim-msg
@@ -205,8 +246,6 @@ filho:
     mov rdi,[rel fd]
     syscalln 3
     checar 0
-    futex fase,128,1 ; pai bloqueado: não há segundo executor para nos acordar
-    checar -35
     syscalln 24 ; não troca para pai enquanto bloqueado
     checar 0
     futex fase,1,1 ; chave não privada não acorda espera privada
@@ -229,7 +268,7 @@ falha:
     ud2
 section .rodata
 caminho: db "/usuarios/sessao/documentos/furya-fixture.txt",0
-msg: db "FURYA64: CLONE YIELD THREADS TLS SSE PILHA FD COMPARTILHADO OK",10,"FURYA64: FUTEX WAIT WAKE CLEAR_CHILD_TID REAIS OK",10
+msg: db "FURYA64: CLONE YIELD THREADS TLS SSE PILHA FD COMPARTILHADO OK",10,"FURYA64: FUTEX WAIT WAKE CLEAR_CHILD_TID REAIS OK",10,"FURYA64: FUTEX RELATIVO WAKE ANTES PRAZO E TIMEOUT PIT OK",10
 msg_fim:
 section .data
 tls_pai: dq 0x13579bdf
@@ -242,6 +281,12 @@ fase: dq 0
 fd: dq 0
 buf_pai: times 8 db 0
 buf_filha: times 8 db 0
+tempo_invalido: dq 0,1000000000
+tempo_zero: dq 0,0
+tempo_longo: dq 1,0
+tempo_curto: dq 0,30000000
+tempo_inicio: dq 0,0
+tempo_fim: dq 0,0
 section .bss align=4096
 pilha_filha: resb 8192
 pilha_filha_fim:

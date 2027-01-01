@@ -924,7 +924,9 @@ amplo_retorno:
 .thread_estatico:
     cmp qword [rel thread_trocas],6
     jne .thread_falha
-    cmp qword [rel thread_waits],2
+    cmp qword [rel thread_waits],3
+    jne .thread_falha
+    cmp qword [rel thread_timeouts],2
     jne .thread_falha
     cmp qword [rel thread_wakes],1
     jne .thread_falha
@@ -1396,7 +1398,9 @@ amplo_retorno:
     jne falha64
     cmp qword [rel thread_auto_wakes],4
     jne falha64
-    cmp qword [rel thread_waits],6
+    cmp qword [rel thread_waits],8
+    jne falha64
+    cmp qword [rel thread_timeouts],2
     jne falha64
     cmp qword [rel thread_wakes],2
     jne falha64
@@ -1407,6 +1411,9 @@ amplo_retorno:
     xor ecx,ecx
 .pthread_sem_vazamento:
     lea rbx,[rel thread_wait_addr]
+    cmp qword [rbx+rcx*8],0
+    jne falha64
+    lea rbx,[rel thread_deadline]
     cmp qword [rbx+rcx*8],0
     jne falha64
     lea rbx,[rel thread_guard_inf]

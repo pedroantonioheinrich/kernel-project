@@ -103,3 +103,7 @@ A transação BRFS3 agora tem uma prova de WRITE/FLUSH ATA PIO de verdade no ker
 ## Concorrência de quatro slots (Marco 32)
 
 O x64 passa a executar três filhas simultaneamente no mesmo processo com round-robin cooperativo, futex wake de múltiplos waiters e barreira pthread genuína; cada stack/guard/TLS protegida separadamente. A quarta filha concorrente é recusada de forma transacional, e os slots finalizados têm seus contextos e identificadores limpos. Ainda sem escalonamento preemptivo ou compatibilidade pthread geral.
+
+## Esperas com prazos reais (Marco 33)
+
+Futex WAIT relativo e WAIT_BITSET absoluto em monotônico/realtime: o kernel mantém deadlines por thread e, sem outra runnable, aguarda os ticks PIT. A glibc executa pthread_cond_timedwait real, mede 40 ms e retorna ETIMEDOUT nos dois relógios. Wake antes do prazo e limpeza do deadline testados. Ainda sem preempção, sinais ou pthread geral; próximo clock_nanosleep cooperativo.

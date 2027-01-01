@@ -32,6 +32,7 @@ thread_iniciar:
     mov qword [rel thread_waits],0
     mov qword [rel thread_wakes],0
     mov qword [rel thread_auto_wakes],0
+    mov qword [rel thread_timeouts],0
     lea rdi,[rel thread_ctx]
     xor eax,eax
     mov ecx,T_SIZE*THREAD_MAX/8
@@ -93,6 +94,7 @@ thread_publicar:
 ; Round-robin: escolhe próximo slot ativo sem futex bloqueado.
 ; Retorna índice em EAX ou -1; não modifica parâmetros em R12..R15.
 thread_buscar_runnable:
+    call thread_expirar
     movzx eax,byte [rel thread_atual]
     mov ecx,THREAD_MAX-1
 .loop:
@@ -484,6 +486,149 @@ thread_salvar:
     mov [rbx+T_TRACE],rax
 %endif
     mov al,[rel thread_destino]
+    cmp al,0xff
+    je thread_aguardar_temporizador
+    mov [rel thread_atual],al
+    jmp thread_restaurar
+
+; Calcula deadline em ticks PIT de 10 ms. RDI timespec usuário.
+; tipo 0 relativo, 1 absoluto monotônico, 2 absoluto realtime. Até 10 s
+; de horizonte no laboratório. CF=1 com errno quando inválido.
+thread_timeout_converter:
+    mov esi,16
+    mov edx,5
+    call linux_validar_buffer
+    jc .efault
+    mov r8,[rdi]
+    mov rdx,[rdi+8]
+    test r8,r8
+    js .invalido
+    cmp rdx,1000000000
+    jae .invalido
+    mov rax,rdx
+    add rax,9999999
+    xor edx,edx
+    mov ecx,10000000
+    div rcx
+    cmp byte [rel thread_timeout_tipo],0
+    jne .absoluto
+    cmp r8,10
+    ja .invalido
+    imul r8,100
+    add rax,r8
+    cmp rax,1000
+    ja .invalido
+    test rax,rax
+    jz .relativo_zero
+    inc rax ; não expira cedo se tick atual estiver prestes a ocorrer
+.relativo_zero:
+    add rax,[rel ticks64]
+    jc .invalido
+    clc
+    ret
+.absoluto:
+    cmp byte [rel thread_timeout_tipo],2
+    jne .monotono
+    cmp qword [rel rtc_disponivel],1
+    jne .sem_rtc
+    cmp r8,[rel rtc_epoch]
+    jb .expirado
+    sub r8,[rel rtc_epoch]
+.monotono:
+    cmp r8,0x10000000
+    ja .invalido
+    imul r8,100
+    add rax,r8
+    cmp rax,[rel ticks64]
+    jbe .ok
+    mov rdx,rax
+    sub rdx,[rel ticks64]
+    cmp rdx,1000
+    ja .invalido
+.ok:
+    clc
+    ret
+.expirado:
+    xor eax,eax
+    clc
+    ret
+.sem_rtc:
+    mov rax,-5
+    stc
+    ret
+.efault:
+    mov rax,-14
+    stc
+    ret
+.invalido:
+    mov rax,-22
+    stc
+    ret
+
+; Expira somente uma espera realmente enfileirada e seu contexto salvo.
+thread_expirar:
+    mov rax,[rel ticks64]
+    xor ecx,ecx
+.loop:
+    lea rbx,[rel thread_deadline]
+    mov rdx,[rbx+rcx*8]
+    test rdx,rdx
+    jz .proximo
+    cmp rax,rdx
+    jb .proximo
+    mov qword [rbx+rcx*8],0
+    lea rbx,[rel thread_wait_addr]
+    mov qword [rbx+rcx*8],0
+    lea rbx,[rel thread_wait_flags]
+    mov dword [rbx+rcx*4],0
+    imul rdx,rcx,T_SIZE
+    lea rbx,[rel thread_ctx]
+    mov qword [rbx+rdx+T_RET],-110
+    inc qword [rel thread_timeouts]
+.proximo:
+    inc ecx
+    cmp ecx,THREAD_MAX
+    jb .loop
+    ret
+
+thread_ha_prazo:
+    xor eax,eax
+    lea rbx,[rel thread_deadline]
+    xor ecx,ecx
+.loop:
+    cmp qword [rbx+rcx*8],0
+    jne .sim
+    inc ecx
+    cmp ecx,THREAD_MAX
+    jb .loop
+    ret
+.sim:
+    mov eax,1
+    ret
+
+; Nenhuma thread pronta: o PIT acorda o kernel até que o prazo de uma
+; espera expire. Não conta como troca se o mesmo contexto voltar.
+thread_aguardar_temporizador:
+    cli
+    call thread_expirar
+    movzx eax,byte [rel thread_atual]
+    lea rbx,[rel thread_slots]
+    cmp byte [rbx+rax],1
+    jne .outro
+    lea rbx,[rel thread_wait_addr]
+    cmp qword [rbx+rax*8],0
+    je thread_restaurar_mesmo
+.outro:
+    call thread_buscar_runnable
+    test eax,eax
+    jns .destino
+    call thread_ha_prazo
+    test eax,eax
+    jz falha64 ; prazos só desaparecem quando uma thread fica pronta
+    sti
+    hlt
+    jmp thread_aguardar_temporizador
+.destino:
     mov [rel thread_atual],al
     jmp thread_restaurar
 
@@ -500,12 +645,19 @@ thread_futex:
     mov r13d,esi
     mov r14d,edx
     mov r15,r10
+    mov byte [rel thread_timeout_tipo],0
+    mov byte [rel thread_timeout_presente],0
     mov eax,r13d
     and eax,~384
-    cmp eax,9 ; FUTEX_WAIT_BITSET (todos os bits, sem prazo)
+    cmp eax,9 ; FUTEX_WAIT_BITSET, máscara integral
     jne .sem_bitset
     cmp r9d,-1
     jne .nao_suportado
+    mov byte [rel thread_timeout_tipo],1
+    test r13d,256
+    jz .bitset_clock
+    mov byte [rel thread_timeout_tipo],2
+.bitset_clock:
     and r13d,128
     jmp .op_pronta
 .sem_bitset:
@@ -523,6 +675,11 @@ thread_futex:
     jb .efault
     cmp rax,[rel linux_brk_base]
     jbe .futex_ptr
+    cmp r12,[rel amplo_pilha_inf]
+    jb .outros_grupos
+    cmp rax,[rel amplo_pilha_sup]
+    jbe .futex_ptr
+.outros_grupos:
     mov ecx,1
 .varrer_guard:
     lea rbx,[rel thread_guard_inf]
@@ -549,12 +706,31 @@ thread_futex:
     test r13d,1
     jnz .acordar
     test r15,r15
-    jnz .nao_suportado
+    jz .comparar
+    mov rdi,r15
+    call thread_timeout_converter
+    jc linux_syscall.retorno
+    mov r15,rax
+    mov byte [rel thread_timeout_presente],1
+.comparar:
     cmp [r12],r14d
     jne .novamente
+    cmp byte [rel thread_timeout_presente],1
+    jne .agendar
+    cmp r15,[rel ticks64]
+    jbe .timeout_imediato
+.agendar:
     call thread_buscar_runnable
     test eax,eax
-    js .sem_outro
+    jns .destino_pronto
+    cmp byte [rel thread_timeout_presente],1
+    je .dormir
+    call thread_ha_prazo
+    test eax,eax
+    jz .sem_outro
+.dormir:
+    mov eax,0xff
+.destino_pronto:
     mov [rel thread_destino],al
     movzx eax,byte [rel thread_atual]
     lea rbx,[rel thread_wait_addr]
@@ -563,10 +739,13 @@ thread_futex:
     mov [rbx+rax*8],r12
     lea rbx,[rel thread_wait_flags]
     mov [rbx+rax*4],r13d
+    lea rbx,[rel thread_deadline]
+    mov [rbx+rax*8],r15
     inc qword [rel thread_waits]
     ; Nenhum retorno até a outra thread executar WAKE ou clear_child_tid.
     jmp thread_salvar
 .acordar:
+    call thread_expirar
     test r14d,r14d
     js .invalido
     jz .zero
@@ -582,6 +761,8 @@ thread_futex:
     jne .wake_proximo
     mov qword [rbx+rcx*8],0
     mov dword [rdx+rcx*4],0
+    lea rdx,[rel thread_deadline]
+    mov qword [rdx+rcx*8],0
     inc eax
     cmp eax,r14d
     jae .wake_fim
@@ -601,6 +782,10 @@ thread_futex:
 .efault:
     mov rax,-14
     jmp linux_syscall.retorno
+.timeout_imediato:
+    inc qword [rel thread_timeouts]
+    mov rax,-110
+    jmp linux_syscall.retorno
 .novamente:
     mov rax,-11
     jmp linux_syscall.retorno
@@ -619,6 +804,7 @@ thread_sair:
     mov r12,[rel linux_child_tid]
     movzx r13d,byte [rel thread_atual]
     call linux_tid_limpar
+    call thread_expirar
     test r12,r12
     jz .encerrar
     xor ecx,ecx
@@ -634,6 +820,8 @@ thread_sair:
     jne falha64
     mov qword [rbx+rcx*8],0
     mov dword [rdx+rcx*4],0
+    lea rdx,[rel thread_deadline]
+    mov qword [rdx+rcx*8],0
     inc qword [rel thread_auto_wakes]
     jmp .encerrar
 .wake_proximo:
@@ -655,6 +843,8 @@ thread_sair:
     mov qword [rbx+r13*8],0
     lea rbx,[rel thread_wait_flags]
     mov dword [rbx+r13*4],0
+    lea rbx,[rel thread_deadline]
+    mov qword [rbx+r13*8],0
     imul rax,r13,T_SIZE
     lea rdi,[rel thread_ctx]
     add rdi,rax
@@ -665,6 +855,9 @@ thread_sair:
     call thread_buscar_runnable
     test eax,eax
     jns .destino
+    call thread_ha_prazo
+    test eax,eax
+    jnz thread_aguardar_temporizador
     ; Não inventa despertar bem-sucedido quando todos os pares bloquearam.
     xor eax,eax
 .resgatar:
@@ -675,6 +868,8 @@ thread_sair:
     mov qword [rbx+rax*8],0
     lea rbx,[rel thread_wait_flags]
     mov dword [rbx+rax*4],0
+    lea rbx,[rel thread_deadline]
+    mov qword [rbx+rax*8],0
     imul rdx,rax,T_SIZE
     lea rbx,[rel thread_ctx]
     mov qword [rbx+rdx+T_RET],-35
@@ -690,6 +885,7 @@ thread_sair:
 
 thread_restaurar:
     inc qword [rel thread_trocas]
+thread_restaurar_mesmo:
     movzx eax,byte [rel thread_atual]
     imul rax,T_SIZE
     lea rbx,[rel thread_ctx]
@@ -731,6 +927,8 @@ thread_ativo: resb 1
 thread_concluiu: resb 1
 thread_novo_slot: resb 1
 thread_destino: resb 1
+thread_timeout_tipo: resb 1
+thread_timeout_presente: resb 1
 alignb 8
 thread_trocas: resq 1
 thread_status: resq 1
@@ -738,9 +936,11 @@ thread_criados: resq 1
 thread_waits: resq 1
 thread_wakes: resq 1
 thread_auto_wakes: resq 1
+thread_timeouts: resq 1
 thread_tids: resq THREAD_MAX
 thread_wait_addr: resq THREAD_MAX
 thread_wait_flags: resd THREAD_MAX
+thread_deadline: resq THREAD_MAX
 thread_guard_inf: resq THREAD_MAX
 thread_guard_sup: resq THREAD_MAX
 thread_slots: resb THREAD_MAX

@@ -93,6 +93,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "CLONE YIELD THREADS TLS SSE PILHA FD COMPARTILHADO OK" in texto
                 assert "THREADS CLONE RING3 E 4096 QUADROS LIVRES OK" in texto
                 assert "FUTEX WAIT WAKE CLEAR_CHILD_TID REAIS OK" in texto
+                assert "FUTEX RELATIVO WAKE ANTES PRAZO E TIMEOUT PIT OK" in texto
                 assert "CLONE3 STACK MMAP GUARDA TID FUTEX E BLOQUEIOS OK" in texto
                 assert "THREADS CLONE3 RING3 E 4096 QUADROS LIVRES OK" in texto
                 print("OK clone3 real, stack mmap e guard protegidos durante vida da thread")
@@ -141,6 +142,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                             assert "PTHREAD TRES TIDS E REUSO SEQUENCIAL OK" in pt_texto
                             assert "PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK" in pt_texto
                             assert "PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK" in pt_texto
+                            assert "PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK" in pt_texto
                             print("OK pthread_create/join genuínos, TLS e retorno da thread",pt_calls)
                         assert "APP GLIBC RECUSADO SEM ENTROPIA REAL" not in texto
                         print("OK aplicativo real via glibc -- exit0, três RELRO, syscalls",calls)

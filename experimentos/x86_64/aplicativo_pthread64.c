@@ -7,6 +7,7 @@
 #include <sys/syscall.h>
 #include <stdatomic.h>
 #include <errno.h>
+#include <time.h>
 static _Thread_local int local=17;
 static volatile int compartilhado;
 static pid_t pai,filho;
@@ -32,6 +33,23 @@ static void *concorrente(void *arg){
     if((r!=0&&r!=PTHREAD_BARRIER_SERIAL_THREAD)||atomic_load(&chegaram)!=3||local!=70+(int)i)
         return (void*)(uintptr_t)2;
     return (void*)(uintptr_t)(200+i);
+}
+static int prova_timeout(clockid_t relogio){
+    pthread_mutex_t mutex=PTHREAD_MUTEX_INITIALIZER;
+    pthread_cond_t cv;
+    pthread_condattr_t attr;
+    struct timespec ini,fim,prazo;
+    if(pthread_condattr_init(&attr)||pthread_condattr_setclock(&attr,relogio)||
+       pthread_cond_init(&cv,&attr)||pthread_condattr_destroy(&attr))return 86;
+    if(pthread_mutex_lock(&mutex)||clock_gettime(CLOCK_MONOTONIC,&ini)||clock_gettime(relogio,&prazo))return 87;
+    prazo.tv_nsec+=40000000;
+    if(prazo.tv_nsec>=1000000000){++prazo.tv_sec;prazo.tv_nsec-=1000000000;}
+    int r=pthread_cond_timedwait(&cv,&mutex,&prazo);
+    if(clock_gettime(CLOCK_MONOTONIC,&fim)||pthread_mutex_unlock(&mutex)||
+       pthread_cond_destroy(&cv)||pthread_mutex_destroy(&mutex)||r!=ETIMEDOUT)return 88;
+    int64_t ns=(int64_t)(fim.tv_sec-ini.tv_sec)*1000000000+fim.tv_nsec-ini.tv_nsec;
+    if(ns<40000000||ns>1000000000)return 89;
+    return 0;
 }
 int main(int argc,char **argv){
     int host=argc==2&&!strcmp(argv[1],"--host");
@@ -72,7 +90,9 @@ int main(int argc,char **argv){
         for(unsigned j=0;j<i;j++)if(simultaneos[i]==simultaneos[j])return 82;
     }
     if(atomic_load(&serial_barreira)!=1||pthread_barrier_destroy(&barreira)||pthread_attr_destroy(&attr))return 74;
-    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\n";
+    int timeout=prova_timeout(CLOCK_REALTIME);if(timeout)return timeout;
+    timeout=prova_timeout(CLOCK_MONOTONIC);if(timeout)return timeout;
+    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\nFURYA64: PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK\n";
     if(write(1,msg,sizeof msg-1)!=(ssize_t)(sizeof msg-1))return 77;
     if(!host){
         static const char limite[]="FURYA64: PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK\n";
