@@ -2176,3 +2176,25 @@ EXEMPLO testes abre a demonstração no Furya Code. Ctrl+J apenas verifica o pro
 prover fs/rede recebe uma cadeia, relogio/aleatorio recebe um inteiro. Os serviços reais são substituídos apenas durante cada teste: FS não lê nem grava o volume, rede não abre socket, relógio/aleatório usam o valor fornecido ou zero, esperar não dorme, ambiente é vazio. Provedores são descartados entre testes e protegidos pela coleta de lixo enquanto ativos. Ler do console não abre entrada real: é uma falha do teste. Uma falha de afirmação ou de execução isolada marca o teste como falho; os testes restantes ainda são executados, e inicio() é bloqueado com retorno 1 caso haja falha. O limite geral de passos da VM continua valendo.
 
 make testar-p-blood-vm comprova testes hospedados e QEMU sem rede, provedores limpos, nenhuma gravação real, nenhuma captura do console, falhas e execução apenas após sucesso.
+
+
+## 90 | Posse local (ownership) na VM LinguagemP
+
+~~~text
+inicio() {
+    cadeia origem = "Furya";
+    {
+        cadeia leitura = emprestar origem;
+        exibir(leitura);
+    }
+    cadeia destino = mover origem;
+    juntar(destino, " OS");
+    exibir(destino);
+}
+~~~
+
+EXEMPLO posse demonstra empréstimo e transferência na VM. mover e emprestar são permitidos somente em inicializador de escalar de tipo igual (inteiro, lógico, real ou cadeia), sem refinamento, registro, vetor ou ponteiro. mover exige origem mutável no mesmo escopo, sem empréstimos ativos; marca a origem indisponível e limpa sua célula. emprestar cria alias de leitura, que mantém a origem inacessível para mutação até sair do bloco. Blocos com chaves permitem sombreamento lexical; empréstimo se refere à variável original, não só ao nome.
+
+O compilador recusa uso após mover, alteração da origem emprestada ou do alias, transferência entre escopos, empréstimo de alias e fuga por atribuição, retorno ou argumento de função do usuário. As regras de fuga são conservadoras; ponteiros e propriedade de objetos compostos ainda não fazem parte da VM. juntar(destino, origem) como comando altera uma cadeia escalar mutável, respeitando a posse; em expressão, juntar(a,b) continua produzindo uma cadeia nova, como nas versões anteriores. Cadeias são imutáveis abaixo da referência e coletadas pela VM.
+
+make testar-p-ownership-vm comprova a fonte de ownership do frontend original executada diretamente no Furya, sombra e quatro diagnósticos; o teste hospedado cobre 12 recusas.

@@ -104,3 +104,6 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Blood tests VM:** até oito testes no principal, prover fs/rede/relogio/aleatorio, afirmar com mensagem opcional, execução antes de inicio, GC dos provedores, nenhum FS/rede/console real durante testes e bloqueio com retorno 1 em falha. Frontend ELF mantém sua implementação separada.
+
+
+**Ownership VM:** mover/emprestar no inicializador escalar, sombra lexical e origem por identidade, bloqueio pós-move/alias/emprestado, fuga conservadora, juntar mutável em comando. A fonte de ownership do frontend original executou diretamente. Sem ponteiros, ownership de agregado ou garantia geral de código.

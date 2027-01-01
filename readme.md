@@ -444,3 +444,6 @@ Refinamentos escalares na VM: inteiro{1..12}, real{0.0..10.0}, checagem de liter
 
 
 Blood tests na VM P: provedores de FS/rede/relógio/aleatório simulados, assertivas, falhas isoladas e início condicionado ao sucesso. EXEMPLO testes, `make testar-p-blood-vm`, capítulo 89.
+
+
+Ownership local VM: mover/emprestar escalares, sombra lexical, alias de leitura, proteção da origem e juntar mutável como comando; EXEMPLO posse, `make testar-p-ownership-vm`, capítulo 90.

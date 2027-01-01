@@ -289,3 +289,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Blood tests do principal compilados para VM e executados antes de inicio. Prover de FS/rede/relógio/aleatório, afirmar com mensagem, provedores limpos, GC, falha de execução isolada e retorno 1 bloqueando inicio. Não lê/grava BRFS, abre socket ou console durante teste; relógio e esperar simulados.
 - Proposta isolada passou host, manual e QEMU sem NIC; exemplo de serviços simulados, ocultação de gravação, afirmação falha, leitura real proibida, segundo teste ainda executado e EXEMPLO testes. Manual capítulo 89, capturas 138–139.
 - Próximo: ownership escalar e modelos da VM, depois biblioteca e recursos de sistema.
+
+
+## Etapa 41 — ownership local na VM nativa
+- Blood tests publicados em 866a8ab548c96d2cae50090e99c631584cf9c5a2. Regressão integral saiu 0 com 1090 confirmações OK (não testes distintos).
+- mover/emprestar escalares, empréstimos liberados por identidade lexical, sombra, mutação protegida, fonte movida indisponível e fuga conservadora. juntar como comando altera destino mutável, expressão continua pura.
+- Proposta isolada passou 12 recusas host, testar-manual/testar-p-cadeias e QEMU com fonte original de ownership: Furya | sombra | Furya OS e OWN001/002/004/005. EXEMPLO posse, manual capítulo 90, capturas 140–141.
+- Próximo: modelos e vetores de registros, já aprovados isoladamente.

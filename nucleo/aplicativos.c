@@ -201,7 +201,7 @@ static uint32_t cor_token(unsigned i,unsigned *fim){
         while(*fim<doc_len&&(letra_codigo(doc[*fim])||digito_codigo(doc[*fim]))) (*fim)++;
         unsigned n=*fim-i;if(n>=24)return tinta;
         char nome[24];memcpy(nome,doc+i,n);nome[n]=0;
-        const char *keywords[]={"inicio","funcao","inteiro","texto","exibir","ler","retorne","enquanto","se","senao","pare","continue","verdadeiro","falso","cadeia","logico","constante","para","de","ate","sempre","escolha","caso","padrao","retorno","e","ou","nao","E","OU","NAO","real","vazio","registro","usar","efeitos","blood","test","prover","afirmar"};
+        const char *keywords[]={"inicio","funcao","inteiro","texto","exibir","ler","retorne","enquanto","se","senao","pare","continue","verdadeiro","falso","cadeia","logico","constante","para","de","ate","sempre","escolha","caso","padrao","retorno","e","ou","nao","E","OU","NAO","real","vazio","registro","usar","efeitos","blood","test","prover","afirmar","mover","emprestar"};
         for(unsigned k=0;k<sizeof keywords/sizeof keywords[0];k++)if(!strcmp(nome,keywords[k]))return palavra;
     }return tinta;
 }
@@ -422,7 +422,7 @@ static void editor_auto_atualizar(void){
         }
         i=fim;
     }
-    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","real","cadeia","logico","constante","vazio","exibir","ler","retorne","se","senao","enquanto","para","de","ate","sempre","escolha","caso","padrao","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","valor_absoluto","ambiente","ler_arquivo","escrever_arquivo","arquivo_existe","real_para_cadeia","arredondar","raiz","potencia","efeitos","agora","esperar","aleatorio","requisitar","requisitar_trecho","blood","test","prover","afirmar"};
+    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","real","cadeia","logico","constante","vazio","exibir","ler","retorne","se","senao","enquanto","para","de","ate","sempre","escolha","caso","padrao","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","valor_absoluto","ambiente","ler_arquivo","escrever_arquivo","arquivo_existe","real_para_cadeia","arredondar","raiz","potencia","efeitos","agora","esperar","aleatorio","requisitar","requisitar_trecho","blood","test","prover","afirmar","mover","emprestar"};
     for(unsigned i=0;i<sizeof palavras/sizeof *palavras;i++)sugestao_adicionar(palavras[i],(unsigned)comprimento(palavras[i]),doc+ini,sugestao_prefixo);
     if(!sugestoes_n){editor_auto=false;estado_editor="Nenhuma sugestão para o prefixo";}
     else{editor_auto=true;estado_editor="Sugestões: setas, Enter ou Tab";}

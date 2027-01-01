@@ -145,7 +145,19 @@ static const exemplo exemplos[]={
      "    prover fs=\"ficticio\";\n"
      "    afirmar(ler_arquivo(\"nota.txt\")==\"ficticio\");\n"
      "}\n"
-     "inicio() { exibir(\"P APOS TESTES\"); retorne 0; }\n"}
+     "inicio() { exibir(\"P APOS TESTES\"); retorne 0; }\n"},
+    {"posse","/exemplo-posse.lp",
+     "inicio() {\n"
+     "    cadeia origem=\"Furya\";\n"
+     "    {\n"
+     "        cadeia leitura=emprestar origem;\n"
+     "        exibir(\"Leitura: \"); exibir(leitura);\n"
+     "    }\n"
+     "    cadeia destino=mover origem;\n"
+     "    juntar(destino,\" OS\");\n"
+     "    exibir(\" | P POSSE: \"); exibir(destino);\n"
+     "    retorne 0;\n"
+     "}\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){
     for(unsigned i=0;i<sizeof exemplos/sizeof exemplos[0];i++)if(iguais_sem_caixa(nome,exemplos[i].nome)){
