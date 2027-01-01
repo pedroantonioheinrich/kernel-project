@@ -177,6 +177,8 @@ linux_syscall:
     je .clone
     cmp rax,24
     je .yield
+    cmp rax,202
+    je .futex
     cmp rax,218
     je .set_tid
     cmp rax,302
@@ -269,6 +271,8 @@ linux_syscall:
     jmp .retorno
 .yield:
     jmp thread_yield
+.futex:
+    jmp thread_futex
 .exit_thread:
     cmp qword [rel amplo_passo],24
     jne .exit

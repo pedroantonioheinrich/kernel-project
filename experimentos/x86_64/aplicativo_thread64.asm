@@ -16,6 +16,15 @@ global _start
     xor r10d,r10d
     lea r8,[rel tls_filha]
 %endmacro
+%macro futex 3
+    lea rdi,[rel %1]
+    mov esi,%2
+    mov edx,%3
+    xor r10d,r10d
+    xor r8d,r8d
+    xor r9d,r9d
+    syscalln 202
+%endmacro
 section .text
 _start:
     syscalln 39
@@ -86,10 +95,38 @@ _start:
     jne falha
     cmp byte [rel buf_pai+4],'a'
     jne falha
-    syscalln 24
+    futex fase,129,1
+    checar 0
+    futex fase,128,2
+    checar -11
+    futex fase,129,-1
+    checar -22
+    lea rdi,[rel fase+1]
+    mov esi,128
+    mov edx,1
+    syscalln 202
+    checar -22
+    mov edi,0x100000
+    mov esi,128
+    mov edx,1
+    syscalln 202
+    checar -14
+    futex fase,130,1
+    checar -38
+    lea rdi,[rel fase]
+    mov esi,128
+    mov edx,1
+    mov r10d,1
+    syscalln 202
+    checar -38
+    futex fase,128,1 ; pai espera até filho acordar
     checar 0
     cmp qword [rel fase],2
     jne falha
+    cmp dword [rel ctid_filha],0x22222222
+    jne falha
+    futex ctid_filha,0,0x22222222 ; espera compartilhada para clear_child_tid
+    checar 0
     cmp dword [rel ctid_filha],0
     jne falha
     cmp dword [rel ctid_pai],0x11111111
@@ -168,7 +205,21 @@ filho:
     mov rdi,[rel fd]
     syscalln 3
     checar 0
+    futex fase,128,1 ; pai bloqueado: não há segundo executor para nos acordar
+    checar -35
+    syscalln 24 ; não troca para pai enquanto bloqueado
+    checar 0
+    futex fase,1,1 ; chave não privada não acorda espera privada
+    checar 0
+    futex fase,129,0
+    checar 0
     mov qword [rel fase],2
+    futex fase,129,1
+    checar 1
+    futex fase,129,1
+    checar 0
+    syscalln 24
+    checar 0
     xor edi,edi
     syscalln 60
     ud2
@@ -178,7 +229,7 @@ falha:
     ud2
 section .rodata
 caminho: db "/usuarios/sessao/documentos/furya-fixture.txt",0
-msg: db "FURYA64: CLONE YIELD THREADS TLS SSE PILHA FD COMPARTILHADO OK",10
+msg: db "FURYA64: CLONE YIELD THREADS TLS SSE PILHA FD COMPARTILHADO OK",10,"FURYA64: FUTEX WAIT WAKE CLEAR_CHILD_TID REAIS OK",10
 msg_fim:
 section .data
 tls_pai: dq 0x13579bdf

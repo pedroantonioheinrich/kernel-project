@@ -22,6 +22,12 @@ thread_iniciar:
     mov byte [rel thread_concluiu],0
     mov qword [rel thread_trocas],0
     mov qword [rel thread_status],0
+    mov qword [rel thread_wait_addr],0
+    mov qword [rel thread_wait_addr+8],0
+    mov qword [rel thread_wait_flags],0
+    mov qword [rel thread_waits],0
+    mov qword [rel thread_wakes],0
+    mov qword [rel thread_auto_wakes],0
     lea rdi,[rel thread_ctx]
     xor eax,eax
     mov ecx,T_SIZE*2/8
@@ -126,6 +132,17 @@ thread_yield:
     jne .sem_troca
     cmp byte [rel thread_ativo],1
     jne .sem_troca
+    movzx eax,byte [rel thread_atual]
+    xor eax,1
+    lea rbx,[rel thread_wait_addr]
+    cmp qword [rbx+rax*8],0
+    jne .sem_troca
+    jmp thread_salvar
+.sem_troca:
+    xor eax,eax
+    jmp linux_syscall.retorno
+
+thread_salvar:
     lea rbx,[rel thread_ctx]
     cmp byte [rel thread_atual],0
     je .salvar
@@ -154,15 +171,125 @@ thread_yield:
     fxsave64 [rbx+T_FX]
     xor byte [rel thread_atual],1
     jmp thread_restaurar
-.sem_troca:
+
+; FUTEX_WAIT=0, FUTEX_WAKE=1, PRIVATE_FLAG=128.
+; A operação ocorre em kernel sem preempção: comparar e enfileirar é atômico
+; em relação às duas threads. Aceita apenas palavras RW na imagem estática.
+; Sem timeout, PI, bitset, robust list ou compartilhamento interprocessos.
+thread_futex:
+    cmp qword [rel modo_amplo],1
+    jne .nao_suportado
+    cmp qword [rel amplo_passo],24
+    jne .nao_suportado
+    mov r12,rdi
+    mov r13d,esi
+    mov r14d,edx
+    mov r15,r10
+    mov eax,r13d
+    and eax,~128
+    cmp eax,1
+    ja .nao_suportado
+    test r12,3
+    jnz .invalido
+    cmp r12,U_CODIGO
+    jb .efault
+    lea rax,[r12+4]
+    cmp rax,r12
+    jb .efault
+    cmp rax,[rel linux_brk_base]
+    ja .efault
+    mov rdi,r12
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    test r13d,1
+    jnz .acordar
+    test r15,r15
+    jnz .nao_suportado
+    cmp [r12],r14d
+    jne .novamente
+    cmp byte [rel thread_ativo],1
+    jne .sem_outro
+    movzx eax,byte [rel thread_atual]
+    mov edx,eax
+    xor edx,1
+    lea rbx,[rel thread_wait_addr]
+    cmp qword [rbx+rdx*8],0
+    jne .sem_outro
+    cmp qword [rbx+rax*8],0
+    jne falha64
+    mov [rbx+rax*8],r12
+    lea rbx,[rel thread_wait_flags]
+    mov [rbx+rax*4],r13d
+    inc qword [rel thread_waits]
+    ; Nenhum retorno até a outra thread executar WAKE ou clear_child_tid.
+    jmp thread_salvar
+.acordar:
+    test r14d,r14d
+    js .invalido
+    jz .zero
+    cmp byte [rel thread_ativo],1
+    jne .zero
+    movzx eax,byte [rel thread_atual]
+    xor eax,1
+    lea rbx,[rel thread_wait_addr]
+    cmp [rbx+rax*8],r12
+    jne .zero
+    lea rdx,[rel thread_wait_flags]
+    and r13d,128
+    cmp [rdx+rax*4],r13d
+    jne .zero
+    mov qword [rbx+rax*8],0
+    mov dword [rdx+rax*4],0
+    inc qword [rel thread_wakes]
+    mov eax,1
+    jmp linux_syscall.retorno
+.zero:
     xor eax,eax
+    jmp linux_syscall.retorno
+.invalido:
+    mov rax,-22
+    jmp linux_syscall.retorno
+.efault:
+    mov rax,-14
+    jmp linux_syscall.retorno
+.novamente:
+    mov rax,-11
+    jmp linux_syscall.retorno
+.sem_outro:
+    ; Limite explícito da prova: não dormir sem thread capaz de despertar.
+    mov rax,-35
+    jmp linux_syscall.retorno
+.nao_suportado:
+    mov rax,-38
     jmp linux_syscall.retorno
 
 ; Somente exit(60) da thread filha. A saída de grupo encerra o processo.
 thread_sair:
     mov edi,edi
     mov [rel thread_status],rdi
+    mov r12,[rel linux_child_tid]
     call linux_tid_limpar
+    cmp qword [rel thread_wait_addr],0
+    je .pai_pronto
+    cmp [rel thread_wait_addr],r12
+    jne .pai_sem_despertador
+    cmp dword [rel thread_wait_flags],0
+    jne .pai_sem_despertador
+    ; clear_child_tid zera a palavra e desperta um waiter compartilhado.
+    cmp dword [r12],0
+    jne falha64
+    mov qword [rel thread_wait_addr],0
+    mov dword [rel thread_wait_flags],0
+    inc qword [rel thread_auto_wakes]
+    jmp .pai_pronto
+.pai_sem_despertador:
+    ; Não inventa um wake bem-sucedido quando o único par terminou.
+    mov qword [rel thread_wait_addr],0
+    mov dword [rel thread_wait_flags],0
+    mov qword [rel thread_ctx+T_RET],-35
+.pai_pronto:
     mov byte [rel thread_ativo],0
     mov byte [rel thread_atual],0
     mov byte [rel thread_concluiu],1
@@ -207,3 +334,8 @@ thread_concluiu: resb 1
 alignb 8
 thread_trocas: resq 1
 thread_status: resq 1
+thread_wait_addr: resq 2
+thread_wait_flags: resd 2
+thread_waits: resq 1
+thread_wakes: resq 1
+thread_auto_wakes: resq 1

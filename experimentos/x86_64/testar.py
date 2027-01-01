@@ -90,7 +90,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 print("OK PE32+ importa duas APIs Win64 próprias, ExitProcess 37, IAT RO/NX e módulo RX")
                 assert "CLONE YIELD THREADS TLS SSE PILHA FD COMPARTILHADO OK" in texto
                 assert "THREADS CLONE RING3 E 4096 QUADROS LIVRES OK" in texto
-                print("OK clone real, quatro trocas cooperativas, TLS/SSE/pilha e FD compartilhado")
+                assert "FUTEX WAIT WAKE CLEAR_CHILD_TID REAIS OK" in texto
+                print("OK clone real, seis trocas cooperativas, TLS/SSE/pilha, FD e futex wait/wake")
                 assert "PE32+ IAT RO PF ESCRITA RING3 IMPORTS INTACTOS E 4096 QUADROS LIVRES OK" in texto
                 print("OK PE32+ escrita IAT causa page fault real e não altera imports")
                 assert texto.count("WIN64 STDOUT WRITEFILE REAL")==1 and texto.count("WIN64 STDERR WRITEFILE REAL")==1

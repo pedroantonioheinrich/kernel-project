@@ -71,3 +71,7 @@ O cat genuíno do Nobara (GNU coreutils 9.10) executa sem recompilar no perfil x
 ## Concorrência real inicial do kernel x64 (Marco 24)
 
 Duas threads no mesmo processo com clone Linux AMD64, pilha e TLS FS próprios, gettid distinto, troca cooperativa sched_yield, FPU/SSE e registradores preservados. Compartilham CR3, memória, descritores e posição de arquivo; exit da filha não encerra o pai, clear_child_tid é individual. A prova recupera 4096 quadros e rejeita flags, stack, TLS e excesso de threads. Ainda sem futex, preempção ou pthread real. Próxima etapa: espera/despertar futex cooperativos e pilhas dinâmicas protegidas.
+
+## Sincronização de threads (Marco 25)
+
+WAIT/WAKE futex reais no mesmo processo: a thread bloqueia e cede o executor, WAKE a torna runnable, clear_child_tid no encerramento da filha acorda o pai. Prova seis trocas, dois bloqueios e dois despertares, mantém contextos e 4096 quadros. Sem futex temporizado/multiprocesso ou pthread geral. Próximo: clone3 com pilha dinâmica guardada e recusa de alterações de memória de thread viva.

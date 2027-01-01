@@ -843,7 +843,17 @@ amplo_retorno:
     jne .thread_falha
     cmp qword [rel thread_status],0
     jne .thread_falha
-    cmp qword [rel thread_trocas],4
+    cmp qword [rel thread_trocas],6
+    jne .thread_falha
+    cmp qword [rel thread_waits],2
+    jne .thread_falha
+    cmp qword [rel thread_wakes],1
+    jne .thread_falha
+    cmp qword [rel thread_auto_wakes],1
+    jne .thread_falha
+    cmp qword [rel thread_wait_addr],0
+    jne .thread_falha
+    cmp qword [rel thread_wait_addr+8],0
     jne .thread_falha
     cmp qword [rel linux_child_tid],0
     jne .thread_falha
