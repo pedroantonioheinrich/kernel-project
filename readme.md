@@ -314,3 +314,8 @@ com acento verde-menta e uma introdução que acompanha as etapas reais do
 boot. Pressione Enter ou aguarde a abertura automática. A mesma paleta
 é usada no desktop, terminal, manual, aplicativos e Furya Web.
 Teste: `make testar-marca`, capítulo 51 do manual.
+
+### Favoritos
+F7 abre os favoritos do navegador. A salva a página atual, Enter abre e
+Delete remove o selecionado; a lista de até 12 endereços persiste no BRFS.
+O histórico de navegação não é salvo. Teste: `make testar-favoritos`, capítulo 53.

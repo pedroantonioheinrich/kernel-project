@@ -40,3 +40,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Testes aprovados: testar-navegador, testar-rede, testar-tcp, testar-marca e testar-internet (real, HTTPS example.com e www.iana.org/domains/reserved, HTTP 200; destino privado HTTP 403). Segurança do gateway tem testes unitários sem tráfego externo.
 - Capturas reais: 72-web-https-publica.png, 73-web-destino-bloqueado.png, 74-web-iana.png em build/diagnostico. Manual 52 capítulos.
 - Próximas prioridades: favoritos persistentes (salvar somente por ação explícita, sem histórico privado enviado ao Git), melhorar navegação e gerenciamento de arquivos, suporte a imagens locais e recursos de sistema. Continuar com etapas pequenas e testes temporários, preservando compatibilidade e isolamento.
+
+## Etapa 4 — favoritos do navegador
+- Navegação HTTPS pública publicada em dd592e46a1726a364daed95d09612ecb7457bb35.
+- F7 abre painel de favoritos; A salva uma página carregada, Enter/clique abre, Delete remove; 12 endereços. Persistência no BRFS, somente mediante ação explícita, sem histórico gravado automaticamente. Protege arquivos incompatíveis ou alterados desde a abertura.
+- Testes aprovados: testar-favoritos (três boots, disco descartável, persistência e remoção) e testar-navegador. Manual 53 capítulos. Capturas 75-web-favoritos.png e 76-web-favoritos-vazios.png.
+- Próximas prioridades: evoluir a usabilidade do desktop e explorador, visualizador de imagens locais (BMP/PPM), processos e SDK conforme estabilidade. Executar teste geral antes do encerramento.

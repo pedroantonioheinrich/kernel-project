@@ -6,6 +6,7 @@
 #include "tema.h"
 #include "area_trabalho.h"
 #include "arquitetura.h"
+#include "arquivos.h"
 
 #define DONO_WEB 0x10000u
 #define HIST_MAX 16u
@@ -16,8 +17,67 @@ static char historico[HIST_MAX][WEB_URL_MAX];
 static unsigned n_hist,pos_hist,cursor,n_resposta,rolagem,visiveis,redirecoes,codigo_http;
 static bool inicializado,editando,selecionar_tudo,conectado,enviado,gateway_confirmado;
 static int link=-1;
+#define FAV_MAX 12u
+static const char arquivo_fav[]="/web-favoritos.txt",marca_fav[]="FURYA-WEB-FAVORITOS 1\n";
+static char fav[FAV_MAX][WEB_URL_MAX],fav_anterior[sizeof marca_fav+FAV_MAX*WEB_URL_MAX];
+static unsigned n_fav,sel_fav,fav_anterior_n;
+static bool painel_fav,fav_valido,fav_existente;
 static const uint32_t fundo=TEMA_FUNDO,painel=TEMA_SUPERFICIE,claro=TEMA_TEXTO,menta=TEMA_ACENTO,muted=TEMA_SUAVE,contorno=TEMA_BORDA;
 static void mensagem(const char *s){copiar_texto(estado,s,sizeof estado);area_sujar();}
+static void fav_ler(void){
+    const entrada_arquivo *e=arquivos_obter(arquivo_fav);
+    n_fav=sel_fav=fav_anterior_n=0;fav_valido=true;fav_existente=e!=0;
+    if(!e)return;
+    if(e->tipo!=1||e->tamanho<sizeof marca_fav-1||e->tamanho>=sizeof fav_anterior){fav_valido=false;return;}
+    for(unsigned i=0;i<sizeof marca_fav-1;i++)if(e->dados[i]!=marca_fav[i]){fav_valido=false;return;}
+    memcpy(fav_anterior,e->dados,e->tamanho);fav_anterior_n=e->tamanho;
+    unsigned p=sizeof marca_fav-1;
+    while(p<e->tamanho){
+        unsigned ini=p;while(p<e->tamanho&&e->dados[p]!='\n')p++;
+        if(p==e->tamanho||p==ini||p-ini>=WEB_URL_MAX||n_fav>=FAV_MAX){fav_valido=false;return;}
+        char candidato[WEB_URL_MAX],normal[WEB_URL_MAX],rota_fav[WEB_ROTA_MAX];
+        for(unsigned i=ini;i<p;i++)if((uint8_t)e->dados[i]<33||(uint8_t)e->dados[i]>126){fav_valido=false;return;}
+        memcpy(candidato,e->dados+ini,p-ini);candidato[p-ini]=0;p++;
+        if(!web_url(candidato,0,normal,rota_fav)||strcmp(candidato,normal)){fav_valido=false;return;}
+        for(unsigned i=0;i<n_fav;i++)if(!strcmp(fav[i],normal)){fav_valido=false;return;}
+        copiar_texto(fav[n_fav++],normal,WEB_URL_MAX);
+    }
+}
+static bool fav_gravar(void){
+    const entrada_arquivo *e=arquivos_obter(arquivo_fav);
+    if(!fav_valido||(e!=0)!=fav_existente||(e&&(e->tipo!=1||e->tamanho!=fav_anterior_n))){
+        mensagem("Arquivo de favoritos alterado ou inválido. Reabra o painel.");return false;
+    }
+    if(e)for(unsigned i=0;i<fav_anterior_n;i++)if(e->dados[i]!=fav_anterior[i]){
+        mensagem("Arquivo de favoritos alterado. Reabra o painel.");return false;
+    }
+    char dados[sizeof fav_anterior];unsigned n=sizeof marca_fav-1;memcpy(dados,marca_fav,n);
+    for(unsigned i=0;i<n_fav;i++){unsigned k=(unsigned)comprimento(fav[i]);memcpy(dados+n,fav[i],k);n+=k;dados[n++]='\n';}
+    if(!arquivos_gravar(arquivo_fav,dados,n)){mensagem("Não foi possível gravar favoritos. Consulte o volume.");return false;}
+    fav_existente=true;fav_anterior_n=n;memcpy(fav_anterior,dados,n);return true;
+}
+static void fav_adicionar(void){
+    if(!fav_valido){mensagem("Arquivo de favoritos inválido; preservado sem alterações.");return;}
+    if(codigo_http<200||codigo_http>=300||(web_url_externa(url)&&!gateway_confirmado)){
+        mensagem("Carregue uma página válida antes de salvá-la.");return;
+    }
+    for(unsigned i=0;i<n_fav;i++)if(!strcmp(url,fav[i])){sel_fav=i;mensagem("Esta página já está nos favoritos.");return;}
+    if(n_fav>=FAV_MAX){mensagem("Limite de 12 favoritos atingido.");return;}
+    copiar_texto(fav[n_fav],url,WEB_URL_MAX);n_fav++;
+    if(!fav_gravar()){n_fav--;return;}
+    sel_fav=n_fav-1;mensagem(arquivos_persistentes()?"Favorito salvo no disco virtual.":"Favorito salvo nesta sessão.");
+    serial_linha("NAVEGADOR: favorito salvo");
+}
+static void fav_remover(void){
+    if(!fav_valido||sel_fav>=n_fav)return;
+    char antigo[WEB_URL_MAX];copiar_texto(antigo,fav[sel_fav],sizeof antigo);
+    memmove(fav+sel_fav,fav+sel_fav+1,(n_fav-sel_fav-1)*WEB_URL_MAX);n_fav--;
+    if(!fav_gravar()){
+        memmove(fav+sel_fav+1,fav+sel_fav,(n_fav-sel_fav)*WEB_URL_MAX);copiar_texto(fav[sel_fav],antigo,WEB_URL_MAX);n_fav++;return;
+    }
+    if(sel_fav>=n_fav&&sel_fav)sel_fav--;
+    mensagem("Favorito removido.");serial_linha("NAVEGADOR: favorito removido");
+}
 static void cancelar(void){if(conectado)rede_socket_fechar(DONO_WEB,1);conectado=enviado=false;}
 static void erro(const char *s){cancelar();mensagem(s);serial_texto("NAVEGADOR: ");serial_linha(s);}
 static void atualizar_campo(void){copiar_texto(campo,url,sizeof campo);cursor=(unsigned)comprimento(campo);editando=selecionar_tudo=false;}
@@ -30,7 +90,7 @@ static void adicionar_hist(const char *u){
 static bool navegar(const char *alvo,bool novo,bool redirecionado){
     char u[WEB_URL_MAX],r[WEB_ROTA_MAX];
     if(!web_url(alvo,*url?url:inicio,u,r)){erro("Endereço inválido. Use HTTP ou HTTPS.");return false;}
-    cancelar();copiar_texto(url,u,sizeof url);copiar_texto(rota,r,sizeof rota);atualizar_campo();
+    cancelar();painel_fav=false;copiar_texto(url,u,sizeof url);copiar_texto(rota,r,sizeof rota);atualizar_campo();
     if(novo)adicionar_hist(url);
     if(redirecionado&&n_hist)copiar_texto(historico[pos_hist],url,WEB_URL_MAX);
     if(!redirecionado)redirecoes=0;
@@ -46,7 +106,7 @@ static bool navegar(const char *alvo,bool novo,bool redirecionado){
 void navegador_abrir(void){
     if(!inicializado){inicializado=true;navegar(inicio,true,false);}
 }
-void navegador_fechar(void){cancelar();if(!doc.total)mensagem("Navegação interrompida. F5 para atualizar.");}
+void navegador_fechar(void){painel_fav=false;cancelar();if(!doc.total)mensagem("Navegação interrompida. F5 para atualizar.");}
 static void recarregar(void){if(*url)navegar(url,false,false);else navegar(inicio,true,false);}
 static void voltar(void){if(n_hist&&pos_hist){pos_hist--;navegar(historico[pos_hist],false,false);}}
 static void avancar(void){if(pos_hist+1<n_hist){pos_hist++;navegar(historico[pos_hist],false,false);}}
@@ -99,6 +159,16 @@ static void selecionar_link(void){
     }
 }
 void navegador_tecla(uint16_t t){
+    if(t==TECLA_F7){painel_fav=!painel_fav;if(painel_fav){fav_ler();atualizar_campo();}area_sujar();return;}
+    if(painel_fav){
+        if(t==TECLA_ESC){painel_fav=false;}
+        else if(t=='a'||t=='A')fav_adicionar();
+        else if(t==TECLA_DELETE)fav_remover();
+        else if(t==TECLA_CIMA&&sel_fav)sel_fav--;
+        else if(t==TECLA_BAIXO&&sel_fav+1<n_fav)sel_fav++;
+        else if(t==10&&fav_valido&&sel_fav<n_fav){navegar(fav[sel_fav],true,false);}
+        area_sujar();return;
+    }
     if(t==TECLA_F6){foco_endereco();return;}
     if(t==TECLA_F5){recarregar();return;}
     if(t==TECLA_ESC){if(editando)atualizar_campo();else if(conectado){cancelar();mensagem("Navegação cancelada.");}area_sujar();return;}
@@ -135,6 +205,24 @@ static int altura_linha(const web_linha *l){return l->estilo==WEB_TITULO&&compri
 #define WEB_Y 100
 void navegador_desenhar(int x,int y,int l,int a){
     retangulo(x,y,l,a,fundo);retangulo(x,y,l,43,painel);
+    if(painel_fav){
+        texto_grafico(x+16,y+12,"FURYA WEB / FAVORITOS",menta);
+        botao(x+l-90,y+6,82,"Fechar",true);
+        botao(x+12,y+50,200,"A  Salvar página",fav_valido);
+        botao(x+222,y+50,156,"Del  Remover",fav_valido&&n_fav);
+        texto_limitado(x+16,y+87,"Somente páginas salvas por você. Histórico não é persistido.",muted,(l-32)/8);
+        if(!fav_valido)texto_limitado(x+16,y+116,"Arquivo inválido. Seus dados foram preservados.",claro,(l-32)/8);
+        else if(!n_fav)texto_grafico(x+16,y+116,"Nenhum favorito. Salve a página atual com A.",muted);
+        unsigned inicio_fav=sel_fav>=12?sel_fav-11:0;
+        for(unsigned i=inicio_fav;fav_valido&&i<n_fav;i++){
+            int yy=y+111+(int)(i-inicio_fav)*25;if(yy+24>y+a-46)break;
+            if(i==sel_fav)retangulo_arredondado(x+10,yy,l-20,24,5,TEMA_DESTAQUE);
+            texto_grafico(x+16,yy+3,">",menta);texto_limitado(x+36,yy+3,fav[i],claro,(l-52)/8);
+        }
+        retangulo(x,y+a-46,l,46,painel);texto_limitado(x+14,y+a-43,estado,claro,(l-28)/8);
+        texto_limitado(x+14,y+a-22,"Enter: abrir | A: salvar | Del: remover | F7/Esc: fechar",muted,(l-28)/8);
+        return;
+    }
     botao(x+8,y+6,32,"<",n_hist&&pos_hist);botao(x+44,y+6,32,">",pos_hist+1<n_hist);
     botao(x+80,y+6,32,"R",true);botao(x+116,y+6,60,"Início",true);
     int w=l-238;if(w<80)return;
@@ -161,9 +249,19 @@ void navegador_desenhar(int x,int y,int l,int a){
     }
     if(!doc.total){texto_grafico(x+18,yy+8,conectado?"Carregando...":"Nenhum documento carregado.",muted);}
     retangulo(x,y+a-46,l,46,painel);texto_limitado(x+14,y+a-43,estado,claro,(l-28)/8);
-    texto_limitado(x+14,y+a-22,"F6: endereço | F5: atualizar | Tab: link | Esc: cancelar",muted,(l-28)/8);
+    texto_limitado(x+14,y+a-22,"F6: endereço | F5: atualizar | F7: favoritos | Tab: link",muted,(l-28)/8);
 }
 void navegador_clicar(int x,int y,int l,int a){
+    if(painel_fav){
+        if(y>=6&&y<36&&x>=l-90){painel_fav=false;}
+        else if(y>=50&&y<80&&x>=12&&x<212)fav_adicionar();
+        else if(y>=50&&y<80&&x>=222&&x<378)fav_remover();
+        else if(y>=111&&y<a-46&&fav_valido){
+            unsigned i=(unsigned)(y-111)/25;
+            if(i<n_fav){sel_fav=i;navegar(fav[i],true,false);}
+        }
+        area_sujar();return;
+    }
     if(y>=6&&y<36){
         if(x>=8&&x<40)voltar();else if(x>=44&&x<76)avancar();else if(x>=80&&x<112)recarregar();else if(x>=116&&x<176)navegar(inicio,true,false);
         else if(x>=182&&x<l-56)foco_endereco();else if(x>=l-50&&x<l-8)navegar(campo,true,false);

@@ -1501,3 +1501,10 @@ O Furya Web é um navegador experimental de leitura estática. Não é um navega
 
 ### Testes
 make testar-navegador valida parser, isolamento, HTTP e segurança do gateway sem tráfego externo. make testar-internet faz requisições reais HTTPS aos domínios públicos example.com e www.iana.org e verifica que endereços privados são bloqueados. Esse teste é opcional e depende de conectividade pública.
+
+## 53 | Favoritos do Furya Web
+Pressione F7 no navegador para abrir os favoritos. Use A ou o botão Salvar página para adicionar a página atualmente carregada com sucesso. Até 12 endereços podem ser guardados. Setas selecionam, Enter ou clique abre, Delete ou Remover exclui o item selecionado. F7 ou Esc fecha o painel. Endereços duplicados não são adicionados.
+
+Os favoritos são gravados somente por ação explícita do usuário no arquivo /web-favoritos.txt, no volume BRFS. O histórico da sessão não é salvo no disco. Não guarde URLs com informações privadas em favoritos. Sem disco persistente, os favoritos duram apenas a sessão. Se o arquivo existente não tiver o formato esperado ou for modificado externamente com o painel aberto, o navegador recusa sobrescrevê-lo.
+
+make testar-favoritos usa um disco virtual descartável em três inicializações para validar gravação, duplicatas, abertura de um favorito depois de reiniciar e remoção persistente.
