@@ -22,7 +22,7 @@ make testar-p-elf
 
 Verificação real em QEMU: registros, matrizes, números reais, módulos, biblioteca, efeitos de arquivo, GC em 300 concatenações, refinamento com erro em tempo de execução, rejeição de efeito não declarado e módulo fora da área autorizada. A memória do processo é devolvida ao kernel.
 
-Limites atuais: ainda não há compilação C completa dentro do guest nem rede real na biblioteca P. Blood tests agora estão integrados no parser e no runtime ELF, com provedores de FS, rede, relógio e aleatório. Ownership e modelos ainda não têm paridade comprovada. Não confundir especificação com funcionalidade implementada.
+Limites atuais: ainda não há compilação C completa dentro do guest. A biblioteca P usa o socket de leitura do laboratório e, em REDE=2, o gateway público opt-in. Blood tests agora estão integrados no parser e no runtime ELF, com provedores de FS, rede, relógio e aleatório. Ownership e modelos ainda não têm paridade comprovada. Não confundir especificação com funcionalidade implementada.
 
 
 ## Blood tests
@@ -58,3 +58,25 @@ blood test é recusada.
 
 Execute `make testar-p-entrada` para comprovar a leitura de texto, inteiro,
 real, foco entre janelas, cancelamento e recuperação de memória.
+
+
+## Rede de leitura
+
+`requisitar("/web")` obtém o corpo de uma resposta HTTP de laboratório em
+REDE=1. Com REDE=2, `requisitar("https://example.com/")` usa exatamente a
+validação de URL, HTTP e gateway público do Furya Web. O TLS e DNS públicos
+são verificados no host; o guest recebe texto/HTML pela rede virtual isolada.
+Somente GET, sem autenticação, cookies ou transmissão de segredos. Endereços
+privados e esquemas não HTTP são bloqueados. O corpo é uma cadeia bruta;
+não executa HTML ou JavaScript. Um socket por vez, pedido ≤512 bytes e
+resposta ≤32 KiB; erro, ausência de rede ou resposta parcial retornam cadeia
+vazia com diagnóstico. Até três redirecionamentos locais, gateway controla
+redirecionamentos externos. Em blood tests a rede permanece simulada.
+
+```sh
+make p-elf FONTE=programas/p/avancado/rede.lp NOME=rede
+make executar REDE=1 APP=build/linguagem-p/rede.elf
+make testar-p-rede
+```
+
+`make testar-p-rede-publica` é um teste opt-in com HTTPS real de example.com.

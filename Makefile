@@ -222,6 +222,13 @@ testar-p-elf: iso p-host
 	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/modulo_fora.lp modulo_fora > $(PASTA)/p-modulo-fora.log 2>&1
 	grep 'fora da area autorizada' $(PASTA)/p-modulo-fora.log
 	python3 ferramentas/testar_p_elf_vm.py $(PASTA)/kernel.iso
+.PHONY: testar-p-rede testar-p-rede-publica
+testar-p-rede: iso p-host
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/rede.lp rede
+	python3 ferramentas/testar_p_rede.py $(PASTA)/kernel.iso
+testar-p-rede-publica: iso p-host
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/rede.lp rede
+	python3 ferramentas/testar_p_rede.py $(PASTA)/kernel.iso --internet
 .PHONY: testar-p-entrada
 testar-p-entrada: iso p-host
 	python3 ferramentas/compilar_p_elf.py programas/p/avancado/entrada.lp entrada
@@ -269,7 +276,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-p-elf testar-p-entrada testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-ide testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-p-elf testar-p-rede testar-p-entrada testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-ide testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:

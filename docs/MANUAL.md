@@ -1659,7 +1659,7 @@ make executar APP=build/linguagem-p/demonstracao.elf
 
 Dentro do Furya com BRFS3, execute IMPORTAR e depois EXECUTAR /apps/demonstracao.elf. O programa P não executa no computador hospedeiro; somente a tradução e a compilação ocorrem nele. Se o seu disco estiver em BRFS2, faça a migração manual com backup descrita neste manual. O teste make testar-p-elf usa discos temporários e não modifica o disco pessoal.
 
-Refinamentos de inteiro são verificados na atribuição; efeitos de arquivo devem ser declarados. A biblioteca hosted oferece entrada interativa e ainda não oferece rede real dentro do Furya. Blood tests foram integrados; ownership e modelos ainda não têm paridade comprovada. Consulte linguagem-p/README.md.
+Refinamentos de inteiro são verificados na atribuição; efeitos de arquivo devem ser declarados. A biblioteca hosted oferece entrada interativa e leitura HTTP/HTTPS pelo gateway do Furya (capítulo 69). Blood tests foram integrados; ownership e modelos ainda não têm paridade comprovada. Consulte linguagem-p/README.md.
 
 
 ## 64 | Testes automatizados da LinguagemP
@@ -1748,3 +1748,25 @@ F7 mantém o fluxo de salvar, compilar e executar no terminal. Quando há falha 
 Ctrl+Espaço abre sugestões de palavras da LinguagemP nativa e identificadores do documento, filtrados pelo prefixo no cursor. Use setas e Enter/Tab para completar a palavra, Esc para fechar. As sugestões não dependem de internet, serviços externos ou execução. Posicione o cursor no fim de um identificador; comentários e literais não são alvo de sugestões. Os caracteres inseridos participam de desfazer/refazer.
 
 make testar-ide-diagnosticos verifica sugestão de variável, compilação de documento ainda não salvo, erro real em linha e coluna, execução e recuperação do compilador. Capturas em build/diagnostico.
+
+
+## 69 | Requisitar páginas com LinguagemP
+
+O runtime ELF32 oferece requisitar(url) usando o mesmo socket protegido e o mesmo parser/validador de URL e HTTP do Furya Web. A declaração de efeito rede é obrigatória nas funções que requisitam páginas.
+
+~~~text
+funcao cadeia consultar(cadeia url) efeitos rede {
+    retorne requisitar(url);
+}
+inicio() {
+    cadeia resposta = consultar("/");
+    exibir(resposta);
+    retorne 0;
+}
+~~~
+
+Compile programas/p/avancado/rede.lp com make p-elf FONTE=programas/p/avancado/rede.lp NOME=rede e inicie make executar REDE=1 APP=build/linguagem-p/rede.elf. No Furya com BRFS3, IMPORTAR e EXECUTAR /apps/rede.elf. REDE=1 é laboratório isolado. REDE=2 permite HTTP e HTTPS públicos via gateway verificado no host; REDE=0 não tem placa virtual. Não use credenciais ou dados privados. Não há TLS nativo no guest.
+
+A API de socket aceita pedido de 1 a 512 bytes e leitura de 1 a 256 bytes, com validação de endereços e posse. Apenas um socket por vez. A resposta deve ser HTTP de texto/HTML com tamanho explícito, até 32 KiB. O corpo é devolvido como cadeia bruta, sem execução de código. Erros, respostas não 2xx, truncamento e rede indisponível retornam cadeia vazia e diagnóstico. Redirecionamentos locais até três saltos; gateway controla destinos públicos. Blood tests continuam usando provedores simulados, sem rede real.
+
+make testar-p-rede executa laboratório, resposta em segmentos, redirecionamento, 404, bloqueio público em REDE=1 e offline. make testar-p-rede-publica faz adicionalmente GET a example.com via HTTPS em REDE=2.

@@ -387,3 +387,5 @@ Entrada interativa P ELF: `ler(nome)`, `ler(idade)`, `ler(altura)`; campo APP> p
 RODAR-SCRIPT/FONTE com argumentos e status, snapshot e execução cooperativa; curingas * e ? no último componente; IMPRIMIR --FORMATO S/D/U/O/X/F/E/G. `make testar-shell-scripts`, manual capítulo 67.
 
 Furya Code: Ctrl+J verifica a VM P sem salvar/executar; painel PROBLEMAS com linha e coluna. Ctrl+Espaço abre sugestões locais de código junto ao cursor. `make testar-ide-diagnosticos`, capítulo 68.
+
+LinguagemP ELF `requisitar(url)`: HTTP laboratório e HTTPS público opt-in por gateway, com texto/HTML, limites e efeitos; `make testar-p-rede`, capítulo 69.

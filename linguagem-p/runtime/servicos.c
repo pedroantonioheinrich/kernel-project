@@ -90,10 +90,10 @@ void lp_escrever_arquivo(const char *nome,const char *s){
     int32_t r=sistema_arquivo_fechar(fd);
     if(r<0){sistema_arquivo_abortar(fd);printf("P FS: commit recusado (%d).\n",r);}
 }
+extern char *furya_lp_http_get(const char *url);
 char *lp_requisitar(const char *url){
-    (void)url;if(estado.rede)return lp_gc_duplicar_texto(estado.rede);
+    if(estado.rede)return lp_gc_duplicar_texto(estado.rede);
     if(estado.em_teste)return lp_gc_duplicar_texto("");
-    printf("P REDE: serviço externo ainda não disponível no runtime ELF.\n");
-    return lp_gc_duplicar_texto("");
+    return furya_lp_http_get(url);
 }
 int lp_aleatorio(void){return estado.tem_aleatorio?estado.aleatorio:estado.em_teste?0:rand()%100000;}

@@ -142,3 +142,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Ctrl+Espaço abre sugestões locais junto ao cursor, setas/Enter/Tab, palavras da VM e identificadores do documento. Cada aba preserva o resultado da verificação, edição invalida diagnóstico antigo.
 - testar-ide-diagnosticos, testar-ide e testar-p-fluxo aprovados, capturas 98–100. Manual capítulo 68.
 - Próximos: rede de leitura do runtime P no gateway existente, ownership local, recursos restantes da VM.
+
+
+## Etapa 20 — LinguagemP com leitura HTTP/HTTPS
+- Furya Code diagnóstico/autocomplete publicado em a46506158bb6d012258ef39aeccd337da95d06a7.
+- Socket ABI permite pedido 512 bytes e leitura 256, validados. Runtime ELF reutiliza o validador do Furya Web; requisitar() obtém cadeia de texto/HTML, GET, limite 32 KiB, redirecionamento local, erro explícito e bloqueio de esquemas/destinos privados via gateway. Blood tests continuam simulados.
+- testar-p-rede-publica aprovado: laboratório, resposta longa, redirecionamento, 404, 403 no modo isolado, URL inválida, modo offline e HTTPS público real example.com em REDE=2. Quadros 8672/8672. testar-p-elf e testar-navegador também aprovados. Capturas 101–102, manual capítulo 69.
+- Próximo: ownership local conservador, recursos de linguagem ainda pendentes.
