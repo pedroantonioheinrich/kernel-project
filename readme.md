@@ -455,7 +455,7 @@ BRSH com scripts estruturados SE/SENAO/ENQUANTO, comando TESTAR e CALCULAR; Fury
 Programas P nativos recebem argumentos literais ou expandidos: EXEMPLO argumentos, quantidade_argumentos() e argumento(i), capítulo 95 e `make testar-p-argumentos-vm`.
 
 
-Furya Code: Ctrl+P abertura rápida de arquivos BRFS e Ctrl+Shift+P paleta de 16 comandos reais, sem perda de abas modificadas. `make testar-ide-rapido testar-ide-paleta`, capítulos 96 e 100.
+Furya Code: Ctrl+P abertura rápida de arquivos BRFS e Ctrl+Shift+P paleta de 18 comandos reais, sem perda de abas modificadas. `make testar-ide-rapido testar-ide-paleta`, capítulos 96 e 100.
 
 Furya Web: consulta GET textual de um campo e ação na mesma origem, explícita, codificada e cancelável; não oferece login, POST, cookies ou JS. `make testar-web-form`, capítulo 97.
 
@@ -473,3 +473,14 @@ Personalização: TEMA furya / nebula / ambar, preferência persistente no BRFS.
 Apelidos do BRSH original com comandos nativos efetivos, COPIAR-PARA/MOVER-PARA e FILTRAR -I/-V. `make testar-shell-apelidos`, capítulo 106.
 
 LinguagemP: funções recebem/retornam registros por valor, com quadro independente e coleta de cadeias; EXEMPLO funcoes-registro, capítulo 107 e `make testar-p-funcoes-registro`.
+
+
+Furya Code: terminal BRSH integrado Ctrl+crase, execução/debug no painel, pares P opcionais Ctrl+Shift+B. `make testar-ide-terminal testar-ide-pares`, capítulos 108 e 111.
+
+Histórico: Ctrl+H do Furya Web e Ctrl+R no BRSH (recupera comando sem executar). `make testar-web-historico testar-shell-busca-hist`, capítulos 109–110.
+
+LinguagemP: biblioteca textual com trecho/comprimento UTF-8, conversões e substituição. EXEMPLO textos2, `make testar-p-texto`, capítulo 112.
+
+LinguagemP: contratos de parâmetros/retorno refinados, EXEMPLO ref-funcao, capítulo 113 e `make testar-p-ref-assinatura`.
+
+BRSH: ARVORE, ESPACO e BUSCAR-ARQUIVO para inspecionar a hierarquia e localizar arquivos BRFS, capítulo 114 e `make testar-shell-arquivos`.

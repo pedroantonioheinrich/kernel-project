@@ -25,7 +25,7 @@ typedef struct {
     p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;unsigned unidade;
     simbolo_p vars[P_VARS];unsigned total_vars,celulas,prof,escopo;bool proibir_alias;
     registro_p registros[P_REGISTROS_MAX];unsigned total_registros;
-    tipo_p retorno;unsigned retorno_registro;bool retorno_logico,em_teste;
+    tipo_p retorno;unsigned retorno_registro;int retorno_refinamento;bool retorno_logico,em_teste;
     laco_p lacos[8];unsigned total_lacos;
     unsigned pares[64],total_pares;
     const char *assinaturas[P_FUNCOES];uint8_t unidades_assinatura[P_FUNCOES];char erro_efeito[120],erro_modelo[120];unsigned modelos_n;bool mostrar;
@@ -182,6 +182,7 @@ static void registro_endereco(compilador *c,const simbolo_p *s){
     if(s->campo_indexado)emitir(c,P_SOMAR,0);
 }
 static tipo_p chamada_modo(compilador *c,const char *nome,int registro_esperado);
+static void guardar_refinamento(compilador *c,const simbolo_p *s,unsigned inicio);
 static bool registro_valor(compilador *c,int tipo,unsigned proibir_base){
     char nome[24];if(!nome_ler(c,nome))return false;
     if(simbolo(c,"(")){chamada_modo(c,nome,tipo);return !c->erro;}
@@ -224,12 +225,20 @@ static unsigned literal_texto(compilador *c){
     if(c->erro)return 0;
     c->codigo->textos[c->codigo->texto_usado++]=0;return inicio;
 }
-typedef struct {const char *nome;tipo_p retorno;unsigned n;tipo_p args[2];p_operacao op;} nativa_p;
+typedef struct {const char *nome;tipo_p retorno;unsigned n;tipo_p args[3];p_operacao op;} nativa_p;
 static const nativa_p nativas[]={
     {"juntar",TEXTO,2,{TEXTO,TEXTO},P_JUNTAR},
     {"tamanho_texto",INTEIRO,1,{TEXTO},P_TAMANHO_TEXTO},
     {"iguais",INTEIRO,2,{TEXTO,TEXTO},P_TEXTO_IGUAL},
     {"inteiro_para_cadeia",TEXTO,1,{INTEIRO},P_INTEIRO_TEXTO},
+    {"cadeia_para_inteiro",INTEIRO,1,{TEXTO},P_TEXTO_INT},
+    {"cadeia_para_real",REAL,1,{TEXTO},P_TEXTO_REAL},
+    {"contem_texto",INTEIRO,2,{TEXTO,TEXTO},P_TEXTO_CONTEM},
+    {"tamanho_caracteres",INTEIRO,1,{TEXTO},P_TEXTO_CARACTERES},
+    {"trecho_texto",TEXTO,3,{TEXTO,INTEIRO,INTEIRO},P_TEXTO_TRECHO},
+    {"maiusculo",TEXTO,1,{TEXTO},P_TEXTO_MAIUSC},
+    {"minusculo",TEXTO,1,{TEXTO},P_TEXTO_MINUSC},
+    {"substituir_texto",TEXTO,3,{TEXTO,TEXTO,TEXTO},P_TEXTO_TROCAR},
     {"valor_absoluto",INTEIRO,1,{INTEIRO},P_ABSOLUTO},
     {"ambiente",TEXTO,1,{TEXTO},P_AMBIENTE},
     {"quantidade_argumentos",INTEIRO,0,{0},P_ARG_CONTAR},
@@ -264,10 +273,11 @@ static tipo_p chamada_modo(compilador *c,const char *nome,int registro_esperado)
             if(f&&f->registro_param[n]){
                 if(!registro_valor(c,(int)f->registro_param[n]-1,UINT32_MAX))return INTEIRO;
             }else{
-                bool anterior=c->proibir_alias;if(f)c->proibir_alias=true;
+                unsigned inicio=c->codigo->tamanho;bool anterior=c->proibir_alias;if(f)c->proibir_alias=true;
                 tipo_p recebido=expressao(c);c->proibir_alias=anterior;
                 exigir_tipo(c,recebido,na?na->args[n]:(tipo_p)f->tipos[n]);
                 if(f&&(f->logicos&(1u<<n)))emitir(c,P_BOOL,0);
+                if(f&&f->refinamento_param[n]){simbolo_p guarda={.tipo=(tipo_p)f->tipos[n],.refinamento=(int)f->refinamento_param[n]-1};guardar_refinamento(c,&guarda,inicio);}
             }
             n++;
         }while(!c->erro&&simbolo(c,","));
@@ -384,7 +394,9 @@ static int refinamento_ler(compilador *c,tipo_p tipo,bool logico){
     if(!limite_refinamento(c,tipo,&min))return -1;
     exigir(c,"..");if(c->erro||!limite_refinamento(c,tipo,&max))return -1;
     exigir(c,"}");if(c->erro)return -1;
-    if(min>max||c->codigo->total_refinamentos>=P_REFINAMENTOS){erro(c,"REF001: intervalo vazio ou limite de refinamentos");return -1;}
+    if(min>max){erro(c,"REF001: intervalo vazio ou limite de refinamentos");return -1;}
+    for(unsigned j=0;j<c->codigo->total_refinamentos;j++)if(c->codigo->refinamentos[j].min==min&&c->codigo->refinamentos[j].max==max)return (int)j;
+    if(c->codigo->total_refinamentos>=P_REFINAMENTOS){erro(c,"REF001: intervalo vazio ou limite de refinamentos");return -1;}
     unsigned i=c->codigo->total_refinamentos++;
     c->codigo->refinamentos[i].min=min;c->codigo->refinamentos[i].max=max;
     return (int)i;
@@ -672,7 +684,7 @@ static void comando(compilador *c){
             return;
         }
         if(c->retorno==VAZIO){exigir(c,";");emitir(c,P_VALOR,0);}
-        else{bool anterior=c->proibir_alias;c->proibir_alias=true;tipo_p recebido=expressao(c);c->proibir_alias=anterior;exigir_tipo(c,recebido,c->retorno);if(c->retorno_logico)emitir(c,P_BOOL,0);exigir(c,";");}
+        else{unsigned inicio=c->codigo->tamanho;bool anterior=c->proibir_alias;c->proibir_alias=true;tipo_p recebido=expressao(c);c->proibir_alias=anterior;exigir_tipo(c,recebido,c->retorno);if(c->retorno_logico)emitir(c,P_BOOL,0);simbolo_p guarda={.tipo=c->retorno,.refinamento=c->retorno_refinamento};guardar_refinamento(c,&guarda,inicio);exigir(c,";");}
         emitir(c,P_RETORNAR,0);
     }else if(palavra(c,"enquanto"))enquanto(c);
     else if(palavra(c,"sempre"))sempre(c);
@@ -845,29 +857,31 @@ static bool ler_tipo_assinatura(compilador *c,tipo_p *tipo,bool *logico,bool ace
 static bool assinatura(compilador *c,bool primeira){
     espaco(c);const char *pos_assinatura=c->p;
     tipo_p retorno;bool logico;char nome[24];int reg_retorno;
-    if(!ler_tipo_assinatura(c,&retorno,&logico,true,&reg_retorno)||!nome_ler(c,nome))return false;
+    if(!ler_tipo_assinatura(c,&retorno,&logico,true,&reg_retorno))return false;
+    int ref_retorno=refinamento_ler(c,retorno,logico);if(c->erro||!nome_ler(c,nome))return false;
     p_funcao *f;
     if(primeira){
         if(reservada(nome)||nativa_procurar(nome)||procurar_registro(c,nome)>=0||procurar_funcao(c,nome)>=0||c->codigo->total_funcoes>=P_FUNCOES){erro(c,"Função repetida, reservada ou limite excedido");return false;}
         unsigned i=c->codigo->total_funcoes++;c->assinaturas[i]=pos_assinatura;c->unidades_assinatura[i]=(uint8_t)c->unidade;
         f=&c->codigo->funcoes[i];
-        copiar_texto(f->nome,nome,sizeof f->nome);f->retorno=(uint8_t)retorno;f->retorno_logico=logico;f->registro_retorno=(uint8_t)(reg_retorno+1);
+        copiar_texto(f->nome,nome,sizeof f->nome);f->retorno=(uint8_t)retorno;f->retorno_logico=logico;f->registro_retorno=(uint8_t)(reg_retorno+1);f->refinamento_retorno=(uint8_t)(ref_retorno+1);
     }else{
         int ind=procurar_funcao(c,nome);if(ind<0){erro(c,"Assinatura de função ausente");return false;}
         f=&c->codigo->funcoes[ind];f->entrada=(uint16_t)c->codigo->tamanho;
-        c->total_vars=c->celulas=c->escopo=0;c->proibir_alias=false;c->retorno=retorno;c->retorno_logico=logico;c->retorno_registro=(unsigned)(reg_retorno+1);
+        c->total_vars=c->celulas=c->escopo=0;c->proibir_alias=false;c->retorno=retorno;c->retorno_logico=logico;c->retorno_registro=(unsigned)(reg_retorno+1);c->retorno_refinamento=ref_retorno;
     }
     unsigned n=0,celulas=0;exigir(c,"(");
     if(!simbolo(c,")")){
         do{
             if(n>=P_PARAMS){erro(c,"Parâmetros demais");return false;}
             tipo_p t;bool l;int reg;
-            if(!ler_tipo_assinatura(c,&t,&l,false,&reg)||!nome_ler(c,nome))return false;
+            if(!ler_tipo_assinatura(c,&t,&l,false,&reg))return false;
+            int ref=refinamento_ler(c,t,l);if(c->erro||!nome_ler(c,nome))return false;
             unsigned tam=reg>=0?c->registros[reg].celulas:1;
             if(!tam||tam>P_CELULAS-celulas){erro(c,"Parâmetros excedem 64 células");return false;}
             celulas+=tam;
-            if(primeira){f->tipos[n]=(uint8_t)t;f->registro_param[n]=(uint8_t)(reg+1);if(l)f->logicos|=(uint8_t)(1u<<n);}
-            else{simbolo_p *v=declarar(c,nome,t,tam,false);if(!v)return false;v->logico=l;v->registro=reg;}
+            if(primeira){f->tipos[n]=(uint8_t)t;f->registro_param[n]=(uint8_t)(reg+1);f->refinamento_param[n]=(uint8_t)(ref+1);if(l)f->logicos|=(uint8_t)(1u<<n);}
+            else{simbolo_p *v=declarar(c,nome,t,tam,false);if(!v)return false;v->logico=l;v->registro=reg;v->refinamento=ref;}
             n++;
         }while(!c->erro&&simbolo(c,","));
         exigir(c,")");
@@ -1038,11 +1052,11 @@ bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned tot
             if(palavra(&c,"modelo")){if(!modelo_definir(&c))break;}
             else if(palavra(&c,"verificar")){if(!modelo_verificar(&c))break;}
             else if(palavra(&c,"registro")){if(!registro_ler(&c,false))break;}
-            else if(palavra(&c,"funcao")){if(!assinatura(&c,false))break;bloco(&c);if(c.retorno_registro)emitir(&c,P_FALHA_RETORNO,0);else{emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}}
+            else if(palavra(&c,"funcao")){if(!assinatura(&c,false))break;bloco(&c);if(c.retorno_registro)emitir(&c,P_FALHA_RETORNO,0);else if(c.retorno_refinamento>=0)emitir(&c,P_FALHA_RETORNO_REFINADO,0);else{emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}}
             else break;
         }
         if(i+1<total){if(!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}continue;}
-        c.total_vars=c.celulas=c.escopo=0;c.proibir_alias=false;c.retorno=INTEIRO;c.retorno_logico=false;c.retorno_registro=0;
+        c.total_vars=c.celulas=c.escopo=0;c.proibir_alias=false;c.retorno=INTEIRO;c.retorno_logico=false;c.retorno_registro=0;c.retorno_refinamento=-1;
         codigo->entrada=codigo->tamanho;
         for(unsigned m=0;m<codigo->total_modelos;m++)emitir(&c,P_MODELO_RELATORIO,(int32_t)m);
         while(!c.erro&&palavra(&c,"blood"))if(!compilar_teste(&c))break;

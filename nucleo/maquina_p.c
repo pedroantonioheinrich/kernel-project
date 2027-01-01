@@ -200,6 +200,44 @@ static void entrada_iniciar(p_processo *p,unsigned base,unsigned tipo){
     if(!local(p,(int32_t)base))return;
     p->entrada_base=base;p->entrada_tipo=tipo;p->entrada_pendente=true;p->entrada_aberta=false;
 }
+/* Decodifica somente para validar limites de ponto de código UTF-8.
+ * O índice é de caractere, não de grafema composto; preserva os bytes. */
+static unsigned utf8_passo(const char *s,unsigned n){
+    if(!n)return 0;
+    uint8_t a=(uint8_t)s[0];if(a<128)return 1;
+    unsigned k=a>=0xc2&&a<=0xdf?2:a>=0xe0&&a<=0xef?3:a>=0xf0&&a<=0xf4?4:0;
+    if(!k||k>n)return 0;
+    for(unsigned i=1;i<k;i++)if(((uint8_t)s[i]&0xc0)!=0x80)return 0;
+    uint8_t b=(uint8_t)s[1];
+    if((a==0xe0&&b<0xa0)||(a==0xed&&b>=0xa0)||(a==0xf0&&b<0x90)||(a==0xf4&&b>=0x90))return 0;
+    return k;
+}
+static bool texto_marcas(p_processo *p,const char *s,unsigned *marcas,unsigned *total){
+    unsigned n=(unsigned)comprimento(s),pos=0,num=0;
+    if(n>=P_CADEIA_BYTES){falha(p,"Cadeia excede 511 bytes");return false;}
+    while(pos<n){unsigned k=utf8_passo(s+pos,n-pos);if(!k){falha(p,"Cadeia UTF-8 inválida");return false;}
+        if(marcas)marcas[num]=pos;
+        pos+=k;num++;
+    }
+    if(marcas)marcas[num]=pos;
+    *total=num;return true;
+}
+static bool texto_contem(const char *s,const char *termo){
+    unsigned n=(unsigned)comprimento(s),m=(unsigned)comprimento(termo);
+    if(m>n)return false;
+    for(unsigned i=0;i+m<=n;i++){unsigned j=0;while(j<m&&s[i+j]==termo[j])j++;if(j==m)return true;}return false;
+}
+static void texto_trocar(p_processo *p,const char *s,const char *antes,const char *depois){
+    unsigned n=(unsigned)comprimento(s),m=(unsigned)comprimento(antes),k=(unsigned)comprimento(depois);
+    if(!m){falha(p,"Substituição exige busca não vazia");return;}
+    char saida[P_CADEIA_BYTES];unsigned w=0;
+    for(unsigned i=0;i<n;){
+        unsigned j=0;while(j<m&&i+j<n&&s[i+j]==antes[j])j++;
+        if(j==m){if(k>=sizeof saida-w){falha(p,"Substituição excede 511 bytes");return;}memcpy(saida+w,depois,k);w+=k;i+=m;}
+        else{if(w+1>=sizeof saida){falha(p,"Substituição excede 511 bytes");return;}saida[w++]=s[i++];}
+    }
+    saida[w]=0;criar_cadeia(p,saida);
+}
 void p_passo(p_processo *p){
     if(p->entrada_pendente){entrada_atualizar(p);return;}
     if(p->rede_pendente){rede_atualizar_p(p);return;}
@@ -251,6 +289,7 @@ void p_passo(p_processo *p){
             salto(p,(int32_t)retorno);return;
         }
         case P_FALHA_RETORNO:falha(p,"Função de registro terminou sem retorno");return;
+        case P_FALHA_RETORNO_REFINADO:falha(p,"REF001: função refinada terminou sem retorno");return;
         case P_COPIAR_REGISTRO:
             if(retirar(p,&b)&&retirar(p,&a)){
                 if(a<0||b<0||i.arg<=0||i.arg>P_CELULAS||a>P_CELULAS-i.arg||b>P_CELULAS-i.arg){falha(p,"Cópia de registro inválida");return;}
@@ -321,6 +360,32 @@ void p_passo(p_processo *p){
         case P_EXIBIR:if(retirar(p,&a)){inteiro_texto(a,buf);brsh_escrever(buf);}return;
         case P_EXIBIR_TEXTO:if(retirar(p,&a)){const char *s=texto(p,a);if(s)brsh_escrever(s);}return;
         case P_RETORNAR:retornar(p);return;
+        case P_TEXTO_INT:
+        case P_TEXTO_REAL:
+            if(retirar(p,&a)){const char *s=texto(p,a);int32_t v0;if(!s)return;
+                bool ok=i.op==P_TEXTO_INT?entrada_inteiro(s,&v0):p_real_ler(s,&v0);
+                if(!ok)falha(p,"Conversão de cadeia inválida ou fora do limite");else empilhar(p,v0);
+            }return;
+        case P_TEXTO_CONTEM:
+            if(retirar(p,&b)&&retirar(p,&a)){const char *s=texto(p,a),*t=texto(p,b);if(s&&t)empilhar(p,texto_contem(s,t));}return;
+        case P_TEXTO_CARACTERES:
+            if(retirar(p,&a)){const char *s=texto(p,a);unsigned n;if(s&&texto_marcas(p,s,0,&n))empilhar(p,(int32_t)n);}return;
+        case P_TEXTO_TRECHO:{
+            int32_t qtd;if(retirar(p,&qtd)&&retirar(p,&b)&&retirar(p,&a)){
+                const char *s=texto(p,a);unsigned marcas[P_CADEIA_BYTES],n;if(!s||!texto_marcas(p,s,marcas,&n))return;
+                if(b<0||qtd<0||(unsigned)b>n||(unsigned)qtd>n-(unsigned)b){falha(p,"Trecho de texto fora do limite");return;}
+                unsigned inicio=marcas[b],fim=marcas[(unsigned)b+(unsigned)qtd];char dados[P_CADEIA_BYTES];memcpy(dados,s+inicio,fim-inicio);dados[fim-inicio]=0;criar_cadeia(p,dados);
+            }return;
+        }
+        case P_TEXTO_MAIUSC:case P_TEXTO_MINUSC:
+            if(retirar(p,&a)){const char *s=texto(p,a);if(!s)return;char dados[P_CADEIA_BYTES];unsigned n=(unsigned)comprimento(s);
+                if(n>=sizeof dados){falha(p,"Cadeia excede 511 bytes");return;}
+                for(unsigned j=0;j<n;j++){char ch=s[j];if(i.op==P_TEXTO_MAIUSC&&ch>='a'&&ch<='z')ch-=32;else if(i.op==P_TEXTO_MINUSC&&ch>='A'&&ch<='Z')ch+=32;dados[j]=ch;}
+                dados[n]=0;criar_cadeia(p,dados);
+            }return;
+        case P_TEXTO_TROCAR:{
+            int32_t d;if(retirar(p,&d)&&retirar(p,&b)&&retirar(p,&a)){const char *s=texto(p,a),*t=texto(p,b),*u=texto(p,d);if(s&&t&&u)texto_trocar(p,s,t,u);}return;
+        }
         case P_TAMANHO_TEXTO:if(retirar(p,&a)){const char *s=texto(p,a);if(s)empilhar(p,(int32_t)comprimento(s));}return;
         case P_INTEIRO_TEXTO:if(retirar(p,&a)){inteiro_texto(a,buf);criar_cadeia(p,buf);}return;
         case P_ABSOLUTO:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,a<0?-a:a);}return;

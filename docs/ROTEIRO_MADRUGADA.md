@@ -329,3 +329,16 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Assinaturas aceitam registros nominais de tipos previamente declarados, cópia de argumentos e retorno, chamadas recursivas, coletor de cadeias e diagnóstico de retorno ausente. EXEMPLO funcoes-registro, capítulo 107; capturas 169–170.
 - Publicado checkpoint 47–52 em 41d9651f9f7022604c057b5507777b272958f60e: regressão integral terminou 08:22 BRT, 1246 confirmações OK, exit 0. Etapas 53–57 passaram 137 confirmações focadas integradas; polimento dos temas e funções de registro testados isoladamente (exit 0). Iniciada validação final conjunta.
 - Validação final focada das etapas 53–58 concluída 08:24 BRT, exit 0, 124 confirmações OK; funções P, depuração, exportação, temas, aliases, manual, registros, paleta e ambiente verificados em conjunto.
+
+
+## Etapas 59–63
+- Terminal BRSH integrado ao editor, execução/debug no painel (108); histórico local do navegador (109); pesquisa reversa BRSH (110); pares automáticos opcionais P (111); operações de texto UTF-8, conversão, caixa e substituição da VM (112).
+- Propostas isoladas com testes reais. Capturas 171–178. Validação isolada combinada: 97 confirmações OK (59–63) e 46 OK (59–64), exit 0. Regressão integral d0b19e5 concluída às 08:37 BRT: 1317 confirmações OK, exit 0.
+
+## Etapa 64 — contratos de função P
+- Refinamentos escalares nos parâmetros/retorno, guarda estática/dinâmica, mutações protegidas e retorno obrigatório. Capítulo 113, captura 179.
+
+## Etapa 65 — utilitários de arquivos BRSH
+- ARVORE, ESPACO e BUSCAR-ARQUIVO, caminhos BRFS, leitura apenas, árvore ordenada, contagem lógica sem falsos prefixos, busca por nome e integração com pipes. Capítulo 114, captura 180. Teste isolado 19 confirmações OK, exit 0.
+
+- Validação focada no checkout principal, etapas 59–65, encerrada às 08:38 BRT: 78 confirmações OK, exit 0.

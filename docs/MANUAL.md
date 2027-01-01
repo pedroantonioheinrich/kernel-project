@@ -2374,3 +2374,56 @@ inicio() {
 ~~~
 
 EXEMPLO funcoes-registro mostra parâmetros e retorno de registros do mesmo tipo nominal. O valor passa como células copiadas para o quadro da função; mudanças no parâmetro não mudam o argumento original. Retorno de registro pode inicializar/atribuir variável, subregistro, elemento ou ser argumento de outra função de tipo correspondente. O coletor conserva cadeias retornadas e os limites são verificados em cada quadro/pilha. Até oito parâmetros e 64 células totais de parâmetros; profundidade de doze quadros e 128 valores de pilha continuam valendo. Tipos incompatíveis são recusados; uma função de registro que chega ao fim sem retorno explícito falha com diagnóstico. Não há passagem de vetor inteiro, ponteiros, acesso direto a campo de resultado temporário ou descarte implícito de retorno agregado. make testar-p-funcoes-registro comprova tipo, cópia, retorno, recursão, cadeia dinâmica, matriz/subregistro e falha sem retorno.
+
+
+## 108 | Terminal integrado do Furya Code
+
+Ctrl+crase (tecla grave ao lado do 1) ou a paleta Terminal integrado abre/fecha um painel BRSH dentro do editor. Clique na área de código ou terminal para escolher o foco. O painel usa a sessão real do shell (mesmas variáveis, histórico e processos), não um simulador separado. F7 e Ctrl+D executam/depuram P mantendo o editor aberto quando o painel está visível; DEP-* pode ser usado no painel. Ctrl+P, Ctrl+Shift+P e Ctrl+Tab retornam o foco ao editor. Se a janela não tiver altura suficiente, o painel fica oculto e F1 continua disponível. Fechar o painel não encerra o shell nem processos. make testar-ide-terminal confirma execução, depuração e fechamento.
+
+## 109 | Histórico do Furya Web
+
+Ctrl+H abre histórico de navegação da aba atual; setas/Home/End selecionam, Enter ou clique abre a entrada sem acrescentar duplicata. Delete limpa o histórico da aba, mantendo somente a página atual; Esc fecha. As três abas têm até 16 URLs cada, sem arquivo de histórico em disco. Fechar uma aba descarta sua lista. Favoritos continuam separados e persistentes por F7. make testar-web-historico comprova salto, retorno, limpeza e independência entre abas.
+
+## 110 | Pesquisa reversa de histórico no BRSH
+
+Ctrl+R inicia pesquisa de texto no histórico de até 500 comandos da sessão. Digite parte do comando para achar a ocorrência mais recente (caixa ASCII ignorada). Ctrl+R recua para ocorrência anterior, Ctrl+S avança, Backspace edita a consulta. Enter recupera a linha para edição, sem executar; confirme com outro Enter apenas se desejar. Esc/Ctrl+C cancela e preserva a linha anterior. Não pesquisa dados do host e não cria histórico persistente. make testar-shell-busca-hist comprova seleção sem execução, recuperação e cancelamento.
+
+## 111 | Pares automáticos de delimitadores P
+
+Ctrl+Shift+B ou paleta Alternar pares automáticos liga/desliga a inserção de parênteses, colchetes, chaves e aspas em fontes .lp. Desativado inicialmente para manter o modo anterior. Ao digitar um delimitador de abertura com espaço livre, o fechamento é inserido junto, como uma operação de desfazer. Digitar o fechamento imediatamente existente avança o cursor; Backspace entre um par vazio remove os dois juntos. Selecione texto e digite abertura para envolvê-lo. A análise léxica evita abertura de pares em cadeias e comentários; Enter entre chaves mantém o recuo automático existente. Não é um verificador sintático; use Ctrl+J. make testar-ide-pares comprova código executado, fechamento, undo e seleção.
+
+## 112 | Biblioteca de cadeias da VM P
+
+~~~text
+inicio() {
+    cadeia palavra="ação";
+    exibir(tamanho_caracteres(palavra));
+    exibir(trecho_texto(palavra,1,2));
+    exibir(cadeia_para_inteiro("42"));
+    exibir(substituir_texto("FURYA OS","OS","P"));
+}
+~~~
+
+EXEMPLO textos2. tamanho_caracteres valida UTF-8 e conta pontos de código (não grafemas compostos); tamanho_texto continua contando bytes. trecho_texto(cadeia,inicio,quantidade) usa índice zero e preserva fronteiras UTF-8; intervalo inválido é erro. cadeia_para_inteiro e cadeia_para_real convertem texto com validação de sintaxe/faixa; falha é diagnóstico, não um resultado silencioso. contem_texto e substituir_texto fazem busca literal de bytes, sensível a caixa, sem regex; substituição troca ocorrências não sobrepostas e rejeita busca vazia. maiusculo/minusculo convertem letras ASCII e preservam outros bytes. Cada cadeia dinâmica continua limitada a 511 bytes; operações rejeitam trecho superior à capacidade e não cortam resultado. São extensões da VM nativa, sem alteração no frontend original hospedado. make testar-p-texto comprova Unicode, conversões, coleta e limites inclusive literais longos.
+
+
+## 113 | Contratos refinados em funções P
+
+~~~text
+funcao inteiro{1..12} mes(inteiro{1..12} n) {
+    retorne n;
+}
+funcao real{0.0..10.0} nota(real{0.0..10.0} n) {
+    retorne n;
+}
+inicio() {
+    exibir(mes(7));
+    exibir(nota(8.5));
+}
+~~~
+
+EXEMPLO ref-funcao. Parâmetros e retornos escalares inteiro/real podem declarar intervalo fechado. O compilador rejeita literais fora do intervalo e emite guarda dinâmica no argumento antes de entrar na função e no valor de retorno antes de entregá-lo ao chamador. A variável de parâmetro permanece refinada dentro do corpo, incluindo atribuição simples; operações compostas e ler direto continuam recusados para evitar violar a restrição. Função refinada que chega ao fim sem retorno falha, em vez de retornar zero implícito. Intervalos idênticos reutilizam a guarda. Não há análise simbólica geral de contratos, refinamento de registros/arrays/ponteiros ou prova automática de invariantes arbitrários. make testar-p-ref-assinatura verifica tipos, parâmetros, retorno, real e diagnósticos.
+
+## 114 | Inspeção de arquivos pelo BRSH
+
+ARVORE [pasta] exibe a hierarquia BRFS com diretórios ordenados alfabeticamente por caminho e tamanho em bytes de cada arquivo. ESPACO [caminho] soma conteúdo lógico de arquivos e conta arquivos/pastas descendentes (não mede setores, metadados ou disco do hospedeiro). BUSCAR-ARQUIVO [-I] texto [pasta] procura a substring no nome final de arquivos ou pastas, incluindo descendentes; -I ignora caixa ASCII. Sem resultados, retorna 1; argumento inválido, 2. Podem enviar saída a pipe ou > arquivo, sujeitos ao limite de fluxo de 4096 bytes. Exemplos: ARVORE /apps, ESPACO /, BUSCAR-ARQUIVO -I .lp / | CONTAR LINHAS. Não altera arquivos nem diretório atual. make testar-shell-arquivos valida estas operações.

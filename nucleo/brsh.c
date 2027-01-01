@@ -33,6 +33,7 @@ static size_t tamanho,cursor;
 static char historico[MAX_HISTORICO][TAM_LINHA];
 static unsigned num_historico;
 static int pos_historico=-1;
+static bool busca_historico;static char hist_consulta[64];static unsigned hist_tam;static int hist_encontrado=-1;
 static char pasta_atual[CAMINHO_MAX]="/",pasta_anterior[CAMINHO_MAX]="/";
 static unsigned status_shell,status_legado;
 #define VAR_MAX 24u
@@ -528,7 +529,7 @@ static void executar_legado(char *comando,shell_palavras *palavras){
     else if(iguais_sem_caixa(nome,"APLICATIVOS")){if(arquivos_diretorio(BRX_PASTA))listar(BRX_PASTA);else brsh_linha("Nenhum aplicativo instalado. Use INSTALAR ou IMPORTAR.");}
     else if(iguais_sem_caixa(nome,"EXEMPLO")){
         const char *caminho,*fonte=programa_exemplo(arg,&caminho);
-        if(!fonte){brsh_linha("Exemplos: funcoes, vetores, textos, fluxo, cadeias, matrizes, registros.");brsh_linha("reais, escolha, refinamento, testes, posse, modelo, regvetor, argumentos, estruturas, copia, funcoes-registro.");return;}
+        if(!fonte){brsh_linha("Exemplos: funcoes, vetores, textos, fluxo, cadeias, matrizes, registros.");brsh_linha("reais, escolha, refinamento, testes, posse, modelo, regvetor, argumentos, estruturas, copia, funcoes-registro, textos2, ref-funcao.");return;}
         if(!arquivos_obter(caminho)){if(!arquivos_gravar(caminho,fonte,comprimento(fonte))){brsh_linha(arquivos_erro());return;}brsh_escrever("Exemplo criado: ");brsh_linha(caminho);}
         else brsh_linha("Exemplo já existe; abrindo a versão guardada.");
         if(editor_caminho(caminho))area_abrir(APP_EDITOR);else brsh_linha("Salve uma aba ou verifique o arquivo antes de abrir o exemplo.");
@@ -570,7 +571,8 @@ typedef struct {const char *nome,*uso;} ajuda_pt;
 static const ajuda_pt lista_pt[]={
     {"IR-PARA","IR-PARA [pasta|-] - muda pasta, HOME ou OLDPWD"},{"VOLTAR-DIR","VOLTAR-DIR - sobe um nível"},
     {"SALTAR-PARA","SALTAR-PARA <pasta>"},{"CRIAR-PASTA","CRIAR-PASTA <nome>"},{"REMOVER-PASTA","REMOVER-PASTA <pasta vazia>"},
-    {"LISTAR-PASTA","LISTAR-PASTA [pasta]"},{"COPIAR-PASTA","COPIAR-PASTA <origem> <destino>"},
+    {"LISTAR-PASTA","LISTAR-PASTA [pasta]"},
+    {"ARVORE","ARVORE [pasta] - árvore de diretórios BRFS"},{"ESPACO","ESPACO [caminho] - tamanho lógico e contagem"},{"BUSCAR-ARQUIVO","BUSCAR-ARQUIVO [-I] texto [pasta] - busca por nome"},{"COPIAR-PASTA","COPIAR-PASTA <origem> <destino>"},
     {"MOVER-PASTA","MOVER-PASTA <origem> <destino>"},{"RENOMEAR-PASTA","RENOMEAR-PASTA <origem> <destino>"},
     {"CRIAR-ARQUIVO","CRIAR-ARQUIVO <arquivo>"},{"REMOVER-ARQUIVO","REMOVER-ARQUIVO <arquivo>"},
     {"COPIAR-ARQUIVO","COPIAR-ARQUIVO <origem> <destino>"},{"MOVER-ARQUIVO","MOVER-ARQUIVO <origem> <destino>"},
@@ -628,6 +630,55 @@ static bool contem_linha(const char *p,unsigned n,const char *busca,bool sem_cai
         unsigned j=0;while(j<m&&(sem_caixa?ascii_minusculo(p[i+j])==ascii_minusculo(busca[j]):p[i+j]==busca[j]))j++;
         if(j==m)return true;
     }return false;
+}
+/* Somente leitura: BRFS fornece caminhos canônicos e entradas limitadas. */
+static const char *pt_nome_fim(const char *p){const char *n=p;for(;*p;p++)if(*p=='/')n=p+1;return n;}
+static void pt_arvore(const char *p,unsigned nivel){
+    const entrada_arquivo *anterior=0;
+    for(unsigned k=0;k<ARQ_MAX;k++){
+        const entrada_arquivo *melhor=0;
+        for(unsigned i=0;i<ARQ_MAX;i++){
+            const entrada_arquivo *e=arquivos_indice(i);
+            if(!e||!arquivos_filho(p,e->caminho)||!strcmp(p,e->caminho))continue;
+            if(anterior&&strcmp(e->caminho,anterior->caminho)<=0)continue;
+            if(!melhor||strcmp(e->caminho,melhor->caminho)<0)melhor=e;
+        }
+        if(!melhor)break;
+        for(unsigned d=0;d<nivel;d++)brsh_escrever("  ");
+        brsh_escrever(pt_nome_fim(melhor->caminho));
+        if(melhor->tipo==2){brsh_linha("/");pt_arvore(melhor->caminho,nivel+1);}
+        else {brsh_escrever("  (");brsh_numero(melhor->tamanho);brsh_linha(" B)");}
+        anterior=melhor;
+    }
+}
+static int pt_inspecionar(const char *cmd,char **v,unsigned n){
+    bool busca=iguais_sem_caixa(cmd,"BUSCAR-ARQUIVO"),arvore=iguais_sem_caixa(cmd,"ARVORE"),sem_caixa=false;
+    unsigned i=1;const char *parte=0,*alvo=pasta_atual;
+    if(busca){
+        if(i<n&&iguais_sem_caixa(v[i],"-I")){sem_caixa=true;i++;}
+        if(i==n||!v[i][0])return pt_erro("Uso: BUSCAR-ARQUIVO [-I] texto [pasta]",2);
+        parte=v[i++];
+    }
+    if(i<n)alvo=v[i++];
+    if(i<n)return pt_erro(busca?"Uso: BUSCAR-ARQUIVO [-I] texto [pasta]":arvore?"Uso: ARVORE [pasta]":"Uso: ESPACO [caminho]",2);
+    char p[CAMINHO_MAX];if(!caminho_resolver(pasta_atual,alvo,p))return pt_erro("Caminho inválido.",2);
+    const entrada_arquivo *e=arquivos_obter(p);bool pasta=arquivos_diretorio(p);
+    if(!pasta&&(busca||arvore||!e))return pt_erro("Caminho inexistente ou não é pasta.",1);
+    if(arvore){brsh_linha(p);pt_arvore(p,1);return 0;}
+    unsigned arquivos=0,pastas=0,total=0;
+    if(!pasta){arquivos=1;total=e->tamanho;}
+    else for(unsigned j=0;j<ARQ_MAX;j++){
+        e=arquivos_indice(j);if(!e||!arquivos_subarvore(p,e->caminho)||!strcmp(p,e->caminho))continue;
+        if(busca){
+            const char *nome=pt_nome_fim(e->caminho);
+            if(contem_linha(nome,(unsigned)comprimento(nome),parte,sem_caixa)) {brsh_linha(e->caminho);arquivos++;}
+        }else if(e->tipo==2)pastas++;
+        else {arquivos++;total+=e->tamanho;}
+    }
+    if(busca)return arquivos?0:1;
+    brsh_escrever("Caminho: ");brsh_linha(p);brsh_escrever("Arquivos: ");brsh_numero(arquivos);
+    brsh_escrever(" | Pastas: ");brsh_numero(pastas);brsh_linha("");
+    brsh_escrever("Conteúdo lógico: ");brsh_numero(total);brsh_linha(" bytes");return 0;
 }
 static void exibir_linha_fluxo(const char *p,unsigned n){
     // Um único buffer limitado, sem cortar a linha ao renderizar.
@@ -801,7 +852,7 @@ static void script_terminar(unsigned codigo){
     brsh_escrever("BRSH: script finalizado, status ");brsh_numero(codigo);brsh_linha(".");
     memset(&script,0,sizeof script);area_sujar();
 }
-static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APLICATIVOS", "ARQUIVOS", "BAIXAR", "BUSCAR", "CALCULADORA", "CALCULAR", "CAMINHO", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DEP-CONTINUAR", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEPURAR", "DHCP", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
+static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DEP-CONTINUAR", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEPURAR", "DHCP", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
 static bool comando_interno(const char *nome){
     nome=apelido_alvo(nome);
     for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++)if(iguais_sem_caixa(nome,nomes_internos[i]))return true;
@@ -819,7 +870,7 @@ static int executar_pt(shell_palavras *p){
         ajuda();brsh_linha("BRSH PT-BR | comandos adicionais:");
         for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)brsh_linha(lista_pt[i].uso);
         for(unsigned i=0;i<sizeof apelidos_pt/sizeof *apelidos_pt;i++){brsh_escrever(apelidos_pt[i].nome);brsh_escrever(" -> ");brsh_linha(apelidos_pt[i].alvo);}
-        brsh_linha("Gramática: aspas, variáveis, ; && || | < > >> 2> 2>> 2>&1 (texto síncrono).");brsh_linha("Tab: completar comando ou caminho simples.");listar_path();return 0;
+        brsh_linha("Gramática: aspas, variáveis, ; && || | < > >> 2> 2>> 2>&1 (texto síncrono).");brsh_linha("Tab: completar comando ou caminho simples. Ctrl+R: buscar histórico.");listar_path();return 0;
     }
     if(pt_nome(cmd,"DEPURAR",0)){
         if(n<2)return pt_erro("Uso: DEPURAR arquivo.lp [args]",2);
@@ -862,6 +913,7 @@ static int executar_pt(shell_palavras *p){
     if(pt_nome(cmd,"RODAR-SCRIPT","FONTE")||pt_nome(cmd,"SCRIPT",0))return script_iniciar(v,n);
     if(pt_nome(cmd,"IMPRIMIR",0))return pt_imprimir(v,n);
     if(pt_nome(cmd,"CONTAR","BUSCAR")||pt_nome(cmd,"ORDENAR",0))return pt_filtro(cmd,v,n);
+    if(pt_nome(cmd,"ARVORE","ESPACO")||pt_nome(cmd,"BUSCAR-ARQUIVO",0))return pt_inspecionar(cmd,v,n);
     if(pt_nome(cmd,"IMPRIMA",0))return pt_erro("Use IMPRIMIR --AJUDA.",2);
     if(pt_nome(cmd,"IR-PARA","ENTRAR"))return n<=2?pt_ir(n==2?v[1]:"/"):pt_erro("Uso: IR-PARA [pasta|-]",2);
     if(pt_nome(cmd,"VOLTAR-DIR",0))return n==1?pt_ir(".."):pt_erro("Uso: VOLTAR-DIR",2);
@@ -970,7 +1022,8 @@ static bool comando_fluxo(const shell_palavras *p,bool tem_entrada){
     if(pt_nome(n,"VARIAVEIS",0))return p->argc==1;
     if(pt_nome(n,"LER",0))return tem_entrada;
     return pt_nome(n,"IMPRIMIR","LER-ARQUIVO")||pt_nome(n,"CONTAR","BUSCAR")||pt_nome(n,"ORDENAR",0)||
-           pt_nome(n,"LISTAR","LISTAR-PASTA")||pt_nome(n,"MOSTRAR-DIR","PRINTAR-DIR");
+           pt_nome(n,"LISTAR","LISTAR-PASTA")||pt_nome(n,"MOSTRAR-DIR","PRINTAR-DIR")||
+           (!tem_entrada&&(pt_nome(n,"ARVORE","ESPACO")||pt_nome(n,"BUSCAR-ARQUIVO",0)));
 }
 static bool carregar_fluxo(const char *p){
     const entrada_arquivo *e=arquivos_obter(p);
@@ -1154,7 +1207,7 @@ static void restaurar_historico(int pos){
     if(pos<0||pos>=(int)num_historico)return;
     copiar_texto(entrada,historico[pos],TAM_LINHA);tamanho=comprimento(entrada);cursor=tamanho;
 }
-bool brsh_console_disponivel(void){return !tamanho&&!leitura_pendente&&!fluxo_capturando;}
+bool brsh_console_disponivel(void){return !tamanho&&!leitura_pendente&&!fluxo_capturando&&!busca_historico;}
 /* Tab simples: somente palavras sem aspas/escapes, no fim da linha.
  * Candidatos vêm do registro de comandos e do BRFS, nunca do host. */
 #define COMPLETAR_MAX 160u
@@ -1229,6 +1282,25 @@ static void completar_terminal(void){
     for(unsigned i=0;i<limite;i++)brsh_linha(completar_lista[i]);
     if(completar_n>limite)brsh_linha("Digite mais letras para restringir.");
 }
+/* Pesquisa reversa de histórico sem executar a seleção automaticamente. */
+static void hist_buscar(int inicio,int direcao){
+    hist_encontrado=-1;
+    for(int i=inicio;i>=0&&i<(int)num_historico;i+=direcao){
+        if(contem_linha(historico[i],(unsigned)comprimento(historico[i]),hist_consulta,true)){hist_encontrado=i;return;}
+    }
+}
+static void hist_tecla(uint16_t tecla){
+    if(tecla==TECLA_ESC||tecla==TECLA_CTRL_C){busca_historico=false;area_sujar();return;}
+    if(tecla==10){
+        if(hist_encontrado>=0){restaurar_historico(hist_encontrado);pos_historico=hist_encontrado;serial_linha("BRSH: histórico recuperado para edição");}
+        busca_historico=false;area_sujar();return;
+    }
+    if(tecla==TECLA_CTRL_R)hist_buscar(hist_encontrado>=0?hist_encontrado-1:(int)num_historico-1,-1);
+    else if(tecla==TECLA_CTRL_S)hist_buscar(hist_encontrado>=0?hist_encontrado+1:0,1);
+    else if(tecla==8&&hist_tam){hist_consulta[--hist_tam]=0;hist_buscar((int)num_historico-1,-1);}
+    else if(tecla>=32&&tecla<256&&hist_tam+1<sizeof hist_consulta){hist_consulta[hist_tam++]=(char)tecla;hist_consulta[hist_tam]=0;hist_buscar((int)num_historico-1,-1);}
+    area_sujar();
+}
 void brsh_tecla(uint16_t tecla){
     if(console_usuario_tecla(tecla))return;
     if(script.ativo&&(tecla==TECLA_ESC||tecla==TECLA_CTRL_C)){
@@ -1239,6 +1311,10 @@ void brsh_tecla(uint16_t tecla){
         return;
     }
     if(script.ativo&&!leitura_pendente)return;
+    if(busca_historico){hist_tecla(tecla);return;}
+    if(tecla==TECLA_CTRL_R&&!leitura_pendente){
+        busca_historico=true;hist_tam=0;hist_consulta[0]=0;hist_buscar((int)num_historico-1,-1);area_sujar();return;
+    }
     if(tecla==10){
         entrada[tamanho]=0;
         if(leitura_pendente){
@@ -1271,11 +1347,19 @@ void brsh_tecla(uint16_t tecla){
 void brsh_desenhar(int x,int y,int l,int a,bool ativo){
     const uint32_t fundo=TEMA_FUNDO,texto=TEMA_TEXTO,verde=TEMA_ACENTO,suave=TEMA_SUAVE;
     retangulo(x,y,l,a,fundo);int col=l/LARGURA_FONTE-2,rows=a/ALTURA_FONTE-2;if(col<10||rows<2)return;
+    if(busca_historico&&rows>2)rows--;
     int inicio_l=(int)linha-rows+1;if(inicio_l<0)inicio_l=0;
     int yy=y+8;for(unsigned r=(unsigned)inicio_l;r<=linha;r++){for(int i=0;i<col&&i<(int)COLUNAS&&saida[r][i];i++)caractere_grafico(x+8+i*LARGURA_FONTE,yy,saida[r][i],texto);yy+=ALTURA_FONTE;}
-    const char *app=console_usuario_edicao(),*edicao=app?app:entrada;
-    size_t tam=app?comprimento(app):tamanho,pos=app?tam:cursor;
-    int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,app?" APP> ":leitura_pendente?"ler > ":espera_pid?"espera":script.ativo?"script":"brsh> ",verde);
+    const char *app=console_usuario_edicao(),*edicao=app?app:busca_historico?hist_consulta:entrada;
+    size_t tam=app?comprimento(app):busca_historico?hist_tam:tamanho,pos=app?tam:busca_historico?hist_tam:cursor;
+    int base=y+a-ALTURA_FONTE-7;
+    if(busca_historico&&!app){
+        int candidato=base-ALTURA_FONTE-4;
+        retangulo(x,candidato-2,l,ALTURA_FONTE+2,TEMA_DESTAQUE);
+        texto_grafico(x+8,candidato,"Hist: ",verde);
+        texto_limitado(x+56,candidato,hist_encontrado>=0?historico[hist_encontrado]:"Nenhum resultado",texto,col-6);
+    }
+    retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,app?" APP> ":busca_historico?"busca>":leitura_pendente?"ler > ":espera_pid?"espera":script.ativo?"script":"brsh> ",verde);
     int max=col-6;size_t off=pos>(size_t)(max-1)?pos-(size_t)(max-1):0;
     for(int i=0;i<max&&off+(size_t)i<tam;i++)caractere_grafico(x+8+(i+6)*LARGURA_FONTE,base,(uint8_t)edicao[off+i],texto);
     if(ativo&&(relogio_pulsos()/50)%2==0)retangulo(x+8+(6+(int)(pos-off))*LARGURA_FONTE,base+15,LARGURA_FONTE,2,verde);

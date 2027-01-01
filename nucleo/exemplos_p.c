@@ -128,6 +128,13 @@ static const exemplo exemplos[]={
      "    exibir(\"P ESCOLHA: \"); exibir(resultado);\n"
      "    retorne 0;\n"
      "}\n"},
+    {"ref-funcao","/exemplo-ref-funcao.lp",
+     "funcao inteiro{1..12} mes(inteiro{1..12} n) { retorne n; }\n"
+     "funcao real{0.0..10.0} nota(real{0.0..10.0} n) { retorne n; }\n"
+     "inicio() {\n"
+     "    exibir(\"P CONTRATO: mes=\"); exibir(mes(7));\n"
+     "    exibir(\" | nota=\"); exibir(nota(8.5)); retorne 0;\n"
+     "}\n"},
     {"refinamento","/exemplo-refinamento.lp",
      "funcao inteiro obter() { retorne 7; }\n"
      "inicio() {\n"
@@ -173,6 +180,15 @@ static const exemplo exemplos[]={
      "inicio(){ inteiro i=1; exibir(\"Programa: \"); exibir(argumento(0));\n"
      "  exibir(\"\\nArgumentos: \"); exibir(quantidade_argumentos());\n"
      "  enquanto(i<=quantidade_argumentos()) { exibir(\"\\n> \"); exibir(argumento(i)); i=i+1; } retorne 0; }\n"},
+    {"textos2","/exemplo-textos2.lp",
+     "inicio() {\n"
+     "    cadeia palavra=\"ação\";\n"
+     "    exibir(\"P TEXTO: \"); exibir(tamanho_caracteres(palavra));\n"
+     "    exibir(\" | \"); exibir(trecho_texto(palavra,1,2));\n"
+     "    exibir(\" | \"); exibir(cadeia_para_inteiro(\"42\"));\n"
+     "    exibir(\" | \"); exibir(substituir_texto(\"FURYA OS\",\"OS\",\"P\"));\n"
+     "    retorne 0;\n"
+     "}\n"},
     {"funcoes-registro","/exemplo-funcoes-registro.lp",
      "registro Dado { cadeia nome; inteiro valor; }\n"
      "funcao Dado criar(inteiro valor) {\n"

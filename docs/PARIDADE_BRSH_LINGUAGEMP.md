@@ -16,7 +16,7 @@ gramática para a ABI/BRFS próprios, testando cada comando.
   redirecionamentos transacionais e filtros BUSCAR/CONTAR/ORDENAR.
 - Scripts cooperativos com argumentos e status, curingas no último componente
   e IMPRIMIR --FORMATO S/D/U/O/X/F/E/G. Limites de 8192 B/128 linhas,
-  20 argumentos/512 B na expansão, saída 511 B.
+  20 argumentos/512 B na expansão, 4096 B por fluxo de texto.
 - Status de processos: AGUARDAR, $!, TRABALHOS, EXECUTAR-APP e retomada
   de sequências LER/AGUARDAR com status real.
 - Ambiente de processos: EXPORTAR, snapshot no lançamento, filhos herdam cópia, ABI 76 e ambiente() na VM/ELF P. Nunca importa ambiente do host. Permissões/proprietários exigem evolução real do BRFS e segurança.
@@ -51,11 +51,9 @@ Não depender de Electron ou de navegador do host. Manter atalhos antigos
 **Frontend original integrado:** cópia auditável em linguagem-p/original, com
 runtime ELF32 próprio. Testes reais verificam registros, matrizes, reais x87,
 módulos, arquivos, coleta de lixo, refinamentos e efeitos. Tradução no host;
-execução do programa no Furya. Blood tests, ownership e modelos ainda não têm
-paridade comprovada (tokens existentes não bastam). Próxima etapa: integrar
-gramática/testes e entrada de console; manter a VM nativa como alternativa.
+execução do programa no Furya. Blood tests, ownership e modelos já têm cobertura de testes do frontend/ELF e implementações nativas próprias. Não há compilador C completo dentro do guest.
 
-**Blood tests:** parser e runtime ELF integrados, provedores por teste, afirmar com mensagem opcional e erro bloqueando inicio; leitura/escrita FS simulada e retorno 1 comprovados. Ownership/model checking permanecem pendentes.
+**Blood tests:** parser e runtime ELF integrados, provedores por teste, afirmar com mensagem opcional e erro bloqueando inicio; leitura/escrita FS simulada e retorno 1 comprovados. Ownership/model checking foram integrados e comprovados separadamente nos testes próprios.
 
 **Entrada ELF:** ABI 73–75, campo APP> por processo, entrada de cadeia/inteiro/real, erro e cancelamento, foco de outras janelas independente. Testado em QEMU.
 
@@ -100,7 +98,7 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 **Escolha VM:** escolha/caso/padrao com seletor inteiro ou lógico avaliado uma vez, casos literais distintos, padrão final, escopo por ramo, saída implícita e pare; continue busca laço externo.
 
 
-**Refinamento VM:** intervalo inclusivo literal de inteiro ou real decimal em escalar local, inicialização obrigatória, checagem de literal e guarda de toda atribuição simples. Mutação composta/ler direto/array de tipo refinado recusados. Sem análise de refinamento geral ou assinaturas refinadas nesta variante.
+**Refinamento VM:** intervalo inclusivo literal de inteiro ou real decimal em escalar local e assinatura de função, inicialização obrigatória, checagem de literal e guarda de toda atribuição simples. Mutação composta/ler direto/array de tipo refinado recusados. Parâmetro e retorno refinados têm guarda estática/dinâmica; sem análise geral de contratos.
 
 
 **Blood tests VM:** até oito testes no principal, prover fs/rede/relogio/aleatorio, afirmar com mensagem opcional, execução antes de inicio, GC dos provedores, nenhum FS/rede/console real durante testes e bloqueio com retorno 1 em falha. Frontend ELF mantém sua implementação separada.
@@ -134,3 +132,14 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Funções de registro VM:** parâmetros e retorno por valor nominal, elementos/subregistros e resultado como argumento, recursão, coleta de cadeias e erro por falta de retorno. Sem passagem de vetor inteiro, ponteiro ou acesso a campo de retorno temporário.
+
+
+**IDE:** terminal BRSH integrado (Ctrl+crase), execução e depuração no painel, e pares automáticos opcionais (Ctrl+Shift+B).
+
+**Histórico:** Ctrl+R busca histórico BRSH, recupera para edição sem executar; Furya Web Ctrl+H navega/limpa a lista independente por aba, apenas em sessão.
+
+**Cadeias VM:** conversões inteira/real, comprimento e trecho UTF-8 por ponto de código, busca/substituição literal e caixa ASCII, limites e GC. Extensões nativas.
+
+**Contratos VM:** inteiro/real refinado em parâmetro e retorno, guarda antes da chamada e retorno, parâmetro mantém refinamento, falha se não retornar.
+
+**Inspeção BRFS:** ARVORE, ESPACO e BUSCAR-ARQUIVO; hierarquia, bytes lógicos, pesquisa por nome e pipes, sem acesso ao disco do host.

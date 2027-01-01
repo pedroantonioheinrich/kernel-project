@@ -20,7 +20,9 @@ static unsigned doc_len,doc_cursor,editor_ancora=UINT32_MAX;
 static bool editor_mouse_selecionando;
 static int editor_colunas,editor_linhas_ocultas,editor_texto_x,editor_texto_y,editor_lado;
 static bool editor_painel=true,editor_busca,editor_ir,editor_recuo=true,editor_diag_visivel,editor_auto,editor_troca,troca_campo;
-static bool editor_rapido,rapido_comandos;static char rapido_filtro[64];static unsigned rapido_n,rapido_len,rapido_sel,rapido_inicio,rapido_visiveis;
+static bool editor_rapido,rapido_comandos;
+static bool editor_terminal,editor_terminal_foco,editor_pares;
+static int editor_terminal_altura;static char rapido_filtro[64];static unsigned rapido_n,rapido_len,rapido_sel,rapido_inicio,rapido_visiveis;
 static const entrada_arquivo *rapido_resultados[ARQ_MAX];
 static int rapido_x,rapido_y,rapido_l,rapido_a;
 static char troca_editor[64],troca_status[80];static unsigned troca_len;
@@ -184,7 +186,8 @@ static void editor_verificar(void){
 }
 static void editor_executar_modo(bool depurar){
     if(!editor_salvar())return;
-    editor_auto=false;ambiente_processo ambiente;brsh_ambiente_exportar(&ambiente);area_abrir(APP_TERMINAL);if(programa_iniciar_detalhado_ambiente(caminho_doc,doc,&editor_diag,&ambiente)&&depurar)programa_debug_pausar(programa_ultimo_pid());editor_apontar_erro();
+    editor_auto=false;ambiente_processo ambiente;brsh_ambiente_exportar(&ambiente);
+    if(editor_terminal&&editor_terminal_altura)editor_terminal_foco=true;else area_abrir(APP_TERMINAL);if(programa_iniciar_detalhado_ambiente(caminho_doc,doc,&editor_diag,&ambiente)&&depurar)programa_debug_pausar(programa_ultimo_pid());editor_apontar_erro();
 }
 static void editor_executar(void){editor_executar_modo(false);}
 static bool editor_e_codigo(void){size_t n=comprimento(caminho_doc);return n>3&&iguais_sem_caixa(caminho_doc+n-3,".lp");}
@@ -335,8 +338,54 @@ static void editor_nova_linha(void){
     }
     if(editor_substituir(ini,fim-ini,bloco,n))doc_cursor=cursor_novo;
 }
+static char editor_par_fechamento(char ch){return ch=='('?')':ch=='['?']':ch=='{'?'}':ch=='"'?'"':0;}
+/* Estado léxico em um ponto do fonte, sem tratar texto/comentários como código. */
+static unsigned editor_contexto_lexico(unsigned pos){
+    bool cadeia=false,linha=false,bloco=false;
+    for(unsigned i=0;i<pos;i++){
+        char c=doc[i],prox=i+1<pos?doc[i+1]:0;
+        if(linha){if(c=='\n')linha=false;continue;}
+        if(bloco){if(c=='*'&&prox=='/'){bloco=false;i++;}continue;}
+        if(cadeia){if(c=='\\'&&prox){i++;continue;}if(c=='"')cadeia=false;continue;}
+        if(c=='"')cadeia=true;
+        else if(c=='#'||(c=='/'&&prox=='/')){linha=true;if(c=='/')i++;}
+        else if(c=='/'&&prox=='*'){bloco=true;i++;}
+    }
+    return cadeia?1u:linha?2u:bloco?3u:0u;
+}
+static bool editor_contexto_codigo(unsigned pos){return editor_contexto_lexico(pos)==0;}
+static bool editor_digitar_par(char ch){
+    if(!editor_pares||!editor_e_codigo())return false;
+    unsigned ini=doc_cursor,fim=doc_cursor;bool sel=editor_selecao(&ini,&fim);
+    char fecha=editor_par_fechamento(ch);
+    if(!sel&&doc_cursor<doc_len&&doc[doc_cursor]==ch&&(ch==')'||ch==']'||ch=='}'||ch=='"')){
+        unsigned ctx=editor_contexto_lexico(doc_cursor),escapes=0,p=doc_cursor;
+        while(p&&doc[p-1]=='\\'){escapes++;p--;}
+        if((ch=='"'&&ctx==1&&!(escapes&1u))||(ch!='"'&&ctx==0)){doc_cursor++;editor_ancora=UINT32_MAX;return true;}
+    }
+    if(!fecha||!editor_contexto_codigo(ini))return false;
+    if(sel){
+        unsigned n=fim-ini;if(n+2>sizeof indentacao_trabalho){estado_editor="Seleção grande demais para emparelhar";return true;}
+        indentacao_trabalho[0]=ch;memcpy(indentacao_trabalho+1,doc+ini,n);indentacao_trabalho[n+1]=fecha;
+        if(editor_substituir(ini,n,indentacao_trabalho,n+2)){editor_ancora=ini+1;doc_cursor=ini+n+1;}
+        return true;
+    }
+    char prox=doc_cursor<doc_len?doc[doc_cursor]:0;
+    if(prox&&prox!=' '&&prox!='\n'&&prox!='\t'&&prox!=';'&&prox!=','&&prox!=')'&&prox!=']'&&prox!='}')return false;
+    char par[2]={ch,fecha};if(editor_substituir(doc_cursor,0,par,2))doc_cursor--;
+    return true;
+}
+static void editor_apagar_antes(void){
+    unsigned a,z;
+    if(editor_pares&&editor_e_codigo()&&!editor_selecao(&a,&z)&&doc_cursor&&doc_cursor<doc_len&&
+       editor_par_fechamento(doc[doc_cursor-1])==doc[doc_cursor]&&editor_contexto_codigo(doc_cursor-1)){
+        editor_substituir(doc_cursor-1,2,0,0);return;
+    }
+    remover_editor(doc_cursor?doc_cursor-1:doc_len);
+}
 static void editor_digitar(char ch){
     if(ch=='\n'){editor_nova_linha();return;}
+    if(editor_digitar_par(ch))return;
     if(ch=='}'&&editor_e_codigo()&&editor_recuo){
         unsigned a,z;
         if(!editor_selecao(&a,&z)){
@@ -431,7 +480,7 @@ static void editor_auto_atualizar(void){
         }
         i=fim;
     }
-    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","real","cadeia","logico","constante","vazio","exibir","ler","retorne","se","senao","enquanto","para","de","ate","sempre","escolha","caso","padrao","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","valor_absoluto","ambiente","quantidade_argumentos","argumento","ler_arquivo","escrever_arquivo","arquivo_existe","real_para_cadeia","arredondar","raiz","potencia","efeitos","agora","esperar","aleatorio","requisitar","requisitar_trecho","blood","test","prover","afirmar","mover","emprestar","modelo","estado","transicao","quando","invariante","verificar"};
+    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","real","cadeia","logico","constante","vazio","exibir","ler","retorne","se","senao","enquanto","para","de","ate","sempre","escolha","caso","padrao","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","cadeia_para_inteiro","cadeia_para_real","contem_texto","tamanho_caracteres","trecho_texto","maiusculo","minusculo","substituir_texto","valor_absoluto","ambiente","quantidade_argumentos","argumento","ler_arquivo","escrever_arquivo","arquivo_existe","real_para_cadeia","arredondar","raiz","potencia","efeitos","agora","esperar","aleatorio","requisitar","requisitar_trecho","blood","test","prover","afirmar","mover","emprestar","modelo","estado","transicao","quando","invariante","verificar"};
     for(unsigned i=0;i<sizeof palavras/sizeof *palavras;i++)sugestao_adicionar(palavras[i],(unsigned)comprimento(palavras[i]),doc+ini,sugestao_prefixo);
     if(!sugestoes_n){editor_auto=false;estado_editor="Nenhuma sugestão para o prefixo";}
     else{editor_auto=true;estado_editor="Sugestões: setas, Enter ou Tab";}
@@ -509,11 +558,13 @@ static const editor_comando paleta_comandos[]={
     {"Salvar documento", "salvar guardar ctrl+s", TECLA_CTRL_S},
     {"Executar programa P", "executar rodar f7", TECLA_F7},
     {"Depurar programa P", "depurar debug ctrl+d", TECLA_CTRL_D},
+    {"Terminal integrado", "terminal integrado ctrl+grave", TECLA_CTRL_GRAVE},
     {"Verificar código P", "verificar codigo diagnostico ctrl+j", TECLA_CTRL_J},
     {"Localizar texto", "localizar buscar ctrl+f", TECLA_CTRL_F},
     {"Substituir texto", "substituir trocar ctrl+h", TECLA_CTRL_H},
     {"Ir para linha", "ir para linha ctrl+g", TECLA_CTRL_G},
     {"Alternar recuo automático", "alternar recuo automatico ctrl+i", TECLA_CTRL_I},
+    {"Alternar pares automáticos", "alternar pares automaticos ctrl+shift+b", TECLA_CTRL_SHIFT_B},
     {"Alternar explorador", "alternar explorador ctrl+b", TECLA_CTRL_B},
     {"Sugestões de código", "sugestoes autocomplete ctrl+espaco", TECLA_CTRL_ESPACO},
     {"Próxima aba", "proxima aba ctrl+tab", TECLA_CTRL_TAB},
@@ -1241,9 +1292,33 @@ static void monitor_desenhar(int x,int y,int l,int a){
         texto_limitado(x+16,y+a-24,"PROCESSOS / ENCERRAR <pid> no brsh",muted,(l-32)/8);
     }
 }
-void aplicativo_desenhar(enum aplicativo_id id,int x,int y,int l,int a){if(id==APP_EDITOR)editor_desenhar(x,y,l,a);else if(id==APP_CALCULADORA)calc_desenhar(x,y,l,a);else if(id==APP_MONITOR)monitor_desenhar(x,y,l,a);else if(id==APP_ARQUIVOS)explorador_desenhar(x,y,l,a);}
+void aplicativo_desenhar(enum aplicativo_id id,int x,int y,int l,int a){
+    if(id==APP_EDITOR){
+        editor_terminal_altura=editor_terminal&&a>=300?a/3:0;
+        if(editor_terminal_altura){
+            int topo=a-editor_terminal_altura;
+            editor_desenhar(x,y,l,topo);
+            retangulo(x,y+topo,l,editor_terminal_altura,TEMA_SUPERFICIE);
+            retangulo(x,y+topo,l,2,TEMA_BORDA);
+            texto_grafico(x+9,y+topo+4,"TERMINAL BRSH",editor_terminal_foco?TEMA_ACENTO:TEMA_SUAVE);
+            texto_limitado(x+l-202,y+topo+4,"Ctrl+` fecha | clique",TEMA_SUAVE,24);
+            brsh_desenhar(x+2,y+topo+24,l-4,editor_terminal_altura-26,editor_terminal_foco);
+        }else editor_desenhar(x,y,l,a);
+    }else if(id==APP_CALCULADORA)calc_desenhar(x,y,l,a);else if(id==APP_MONITOR)monitor_desenhar(x,y,l,a);else if(id==APP_ARQUIVOS)explorador_desenhar(x,y,l,a);}
 void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
     if(id==APP_EDITOR&&doc){
+        if(t==TECLA_CTRL_GRAVE){
+            editor_terminal=!editor_terminal;editor_terminal_foco=editor_terminal;
+            editor_rapido=editor_auto=editor_busca=editor_ir=editor_troca=false;
+            serial_linha(editor_terminal?"EDITOR: terminal integrado aberto":"EDITOR: terminal integrado fechado");area_sujar();return;
+        }
+        if((t==TECLA_CTRL_P||t==TECLA_CTRL_SHIFT_P)&&editor_terminal_foco)editor_terminal_foco=false;
+        if(t==TECLA_CTRL_TAB&&editor_terminal_foco){editor_terminal_foco=false;editor_proxima();area_sujar();return;}
+        if(editor_terminal&&editor_terminal_altura&&editor_terminal_foco){
+            if(t==TECLA_F7)editor_executar();else if(t==TECLA_CTRL_D)editor_executar_modo(true);
+            else brsh_tecla(t);
+            area_sujar();return;
+        }
         if(t==TECLA_CTRL_P||t==TECLA_CTRL_SHIFT_P){rapido_abrir(t==TECLA_CTRL_SHIFT_P);area_sujar();return;}
         if(editor_rapido){rapido_tecla(t);area_sujar();return;}
         if(editor_auto&&t!=TECLA_CTRL_ESPACO){
@@ -1258,6 +1333,7 @@ void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
         if(t==TECLA_CTRL_J){editor_busca=editor_ir=editor_troca=false;editor_verificar();}
         else if(t==TECLA_CTRL_ESPACO){if(editor_auto)editor_auto=false;else{editor_busca=editor_ir=editor_troca=false;editor_auto_atualizar();}}
         else if(t==TECLA_CTRL_G)editor_ir_abrir();
+        else if(t==TECLA_CTRL_SHIFT_B){editor_pares=!editor_pares;estado_editor=editor_pares?"Pares automáticos P ativados":"Pares automáticos P desativados";serial_linha(estado_editor);}
         else if(t==TECLA_CTRL_I){editor_recuo=!editor_recuo;estado_editor=editor_recuo?"Recuo automático P ativado":"Recuo automático P desativado";serial_linha(estado_editor);}
         else if(t==TECLA_ESC&&!editor_busca&&!editor_ir){if(editor_ancora!=UINT32_MAX)editor_ancora=UINT32_MAX;else editor_diag_visivel=false;}
         else if(t==TECLA_CTRL_H)editor_abrir_troca();
@@ -1290,7 +1366,7 @@ void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
         else if(t==TECLA_SHIFT_HOME)editor_movimento(TECLA_HOME,true);
         else if(t==TECLA_SHIFT_END)editor_movimento(TECLA_END,true);
         else if(t==TECLA_ESQUERDA||t==TECLA_DIREITA||t==TECLA_HOME||t==TECLA_END||t==TECLA_CIMA||t==TECLA_BAIXO)editor_movimento(t,false);
-        else if(t==8)remover_editor(doc_cursor?doc_cursor-1:doc_len);
+        else if(t==8)editor_apagar_antes();
         else if(t==TECLA_DELETE)remover_editor(doc_cursor);
         else if(t==9)editor_indentar(false);
         else if(t==TECLA_SHIFT_TAB)editor_indentar(true);
@@ -1314,10 +1390,14 @@ static unsigned editor_posicao_mouse(int x,int y,int a){
 }
 void editor_arrastar(int x,int y,int a,bool ativo){
     if(!ativo){editor_mouse_selecionando=false;return;}
-    if(editor_mouse_selecionando&&doc&&editor_colunas>0){doc_cursor=editor_posicao_mouse(x,y,a);area_sujar();}
+    if(editor_mouse_selecionando&&doc&&editor_colunas>0){doc_cursor=editor_posicao_mouse(x,y,a-editor_terminal_altura);area_sujar();}
 }
 void aplicativo_clicar(enum aplicativo_id id,int x,int y,int l,int a){
     if(id==APP_EDITOR){editor_mouse_selecionando=false;
+        if(editor_terminal_altura&&y>=a-editor_terminal_altura){
+            editor_terminal_foco=true;editor_rapido=editor_auto=false;area_sujar();return;
+        }
+        editor_terminal_foco=false;a-=editor_terminal_altura;
         if(editor_rapido){
             if(x>=rapido_x&&x<rapido_x+rapido_l&&y>=rapido_y+56&&y<rapido_y+rapido_a-17){
                 unsigned i=rapido_inicio+(unsigned)(y-rapido_y-56)/24;
