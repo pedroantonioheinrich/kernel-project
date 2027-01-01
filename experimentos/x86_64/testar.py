@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Prova x64 exclusivamente QEMU, sem disco, sem rede."""
-import pathlib,subprocess,sys,tempfile,time
+import pathlib,subprocess,sys,tempfile,time,re,datetime
 iso=pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
-    for cpu,mem,esperado in (("qemu64","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA")):
+    for cpu,mem,esperado in (("qemu64,-rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu64,+rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA")):
         log=pathlib.Path(tmp)/(cpu+"-"+mem+".txt")
-        vm=subprocess.Popen(["qemu-system-x86_64","-cpu",cpu,"-m",mem,"-accel","tcg","-boot","d","-cdrom",str(iso),"-nic","none","-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        vm=subprocess.Popen(["qemu-system-x86_64","-cpu",cpu,"-m",mem,"-accel","tcg","-boot","d","-cdrom",str(iso),"-rtc","base=2027-01-01T00:00:00,clock=vm","-nic","none","-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
             ate=time.monotonic()+20
             while time.monotonic()<ate:
@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 if vm.poll() is not None:raise RuntimeError("VM saiu: "+texto)
                 time.sleep(.1)
             else:raise RuntimeError("Tempo limite: "+texto)
-            if cpu=="qemu64" and mem=="64M":
+            if cpu in ("qemu64,-rdrand","qemu64,+rdrand") and mem=="64M":
                 assert "FURYA64: LONG MODE ATIVO (LMA/PG/PAE)" in texto
                 assert "FURYA64: registradores 64 bits OK" in texto
                 assert "C FREESTANDING AMD64 ABI OK" in texto
@@ -32,6 +32,14 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "4096 QUADROS FISICOS ALOCAR ZERAR REUSAR LIBERAR OK" in texto
                 assert "MMAP E BRK DEVOLVERAM TODOS OS 4096 QUADROS OK" in texto
                 assert "EXAUSTAO REAL MMAP BRK ROLLBACK E 4096 LIVRES OK" in texto
+                assert "CLOCK_GETTIME RTC UTC PIT E NANOSLEEP REAIS OK" in texto
+                assert "OPENAT READ FSTAT LSEEK CLOSE RAMFS SEM FD VAZADO OK" in texto
+                assert "PIPE2 READ WRITE POLL EAGAIN EOF HUP OK" in texto
+                ep=int(re.search(r"FURYA64: RTC EPOCH (\d+)",texto).group(1))
+                base=int(datetime.datetime(2027,1,1,tzinfo=datetime.timezone.utc).timestamp())
+                assert base<=ep<base+30,(base,ep)
+                if cpu=="qemu64,+rdrand": assert "GETRANDOM RDRAND 32 BYTES OK" in texto
+                else: assert "GETRANDOM SEM RDRAND ENOSYS OK" in texto
                 assert "EXCECAO INESPERADA" not in texto
                 assert "falha na validacao" not in texto
             elif mem=="24M":

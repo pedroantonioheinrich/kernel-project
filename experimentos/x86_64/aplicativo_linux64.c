@@ -71,5 +71,41 @@ int furya_linux_main(u64 argc, const char *const *argv, const char *const *envp,
     if(syscall3(12,(u64)base,0,0)!=base) erro=20;
     if(syscall3(12,(u64)base+4096,0,0)!=base+4096 || *v) erro=21;
     if(syscall3(12,(u64)base,0,0)!=base) erro=22;
+    struct {long s,ns;} antes={0},depois={0},real={0},pedido={0,20000000};
+    if(syscall3(228,1,(u64)&antes,0)!=0 || syscall3(35,(u64)&pedido,0,0)!=0 ||
+       syscall3(228,1,(u64)&depois,0)!=0 || (depois.s-antes.s)*1000000000L+depois.ns-antes.ns<20000000L) erro=25;
+    if(syscall3(228,0,(u64)&real,0)!=0 || real.s<1700000000L || real.ns<0 || real.ns>=1000000000L) erro=26;
+    u64 alea[2]={0},alea2[2]={0};
+    long r1=syscall3(318,(u64)alea,16,0),r2=syscall3(318,(u64)alea2,16,0);
+    if(!((r1==16 && r2==16 && (alea[0]!=alea2[0] || alea[1]!=alea2[1])) || (r1==-38 && r2==-38))) erro=27;
+    static const char caminho[]="furya-fixture.txt", ausente[]="furya-nao-existe";
+    static const char esperado[]="Furya OS: arquivo de teste.\n";
+    unsigned char a[sizeof esperado],b[5];
+    u64 st[18]={0};
+    long fd1=syscall3(257,(u64)-100,(u64)caminho,0x80000);
+    long fd2=syscall3(257,(u64)-100,(u64)caminho,0);
+    if(fd1<3 || fd2<3 || fd1==fd2) syscall3(60,28,0,0);
+    if(syscall3(0,fd1,(u64)a,5)!=5 || syscall3(0,fd2,(u64)b,5)!=5) erro=29;
+    for(unsigned i=0;i<5;++i)if(a[i]!=b[i] || a[i]!=(unsigned char)esperado[i]) erro=30;
+    if(syscall3(5,fd1,(u64)st,0)!=0 || st[6]!=sizeof esperado-1 || (st[3]&0xf000)!=0x8000) erro=31;
+    if(syscall3(8,fd1,0,0)!=0 || syscall3(0,fd1,(u64)a,sizeof esperado-1)!=(long)sizeof esperado-1) erro=32;
+    for(unsigned i=0;i<sizeof esperado-1;++i)if(a[i]!=(unsigned char)esperado[i]) erro=33;
+    if(syscall3(0,fd1,(u64)a,1)!=0 || syscall3(8,fd1,0,0)!=0) erro=34;
+    if(syscall3(0,fd1,0x100000,1)!=-14 || syscall3(0,fd1,(u64)a,1)!=1 || a[0]!=(unsigned char)esperado[0]) erro=35;
+    if(syscall3(3,fd1,0,0)!=0 || syscall3(3,fd2,0,0)!=0 ||
+       syscall3(0,fd1,(u64)a,1)!=-9 || syscall3(257,(u64)-100,(u64)ausente,0)!=-2) erro=36;
+    int pipefd[2]={-1,-1};
+    struct {int fd; short eventos,reventos;} pol={0,1,0};
+    if(syscall3(293,(u64)pipefd,0x80800,0)!=0) syscall3(60,37,0,0);
+    pol.fd=pipefd[0];
+    if(syscall3(0,pipefd[0],(u64)a,1)!=-11) erro=38;
+    if(syscall3(7,(u64)&pol,1,0)!=0 || pol.reventos) erro=39;
+    if(syscall3(1,pipefd[1],(u64)esperado,5)!=5) erro=40;
+    if(syscall3(7,(u64)&pol,1,0)!=1 || !(pol.reventos&1)) erro=41;
+    if(syscall3(0,pipefd[0],(u64)a,5)!=5) erro=42;
+    for(unsigned i=0;i<5;++i)if(a[i]!=(unsigned char)esperado[i]) erro=43;
+    if(syscall3(3,pipefd[1],0,0)!=0) erro=44;
+    if(syscall3(7,(u64)&pol,1,0)!=1 || !(pol.reventos&0x10)) erro=45;
+    if(syscall3(0,pipefd[0],(u64)a,1)!=0 || syscall3(3,pipefd[0],0,0)!=0) erro=46;
     return (int)erro;
 }

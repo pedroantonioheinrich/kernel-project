@@ -54,6 +54,14 @@ mmap/brk agora usam quadros reais em vez das reservas estáticas de dados. Prote
 
 **Testes:** parser ELF host 24 confirmações; alocador host UBSan 4 confirmações (4096 alocações únicas, exaustão, reuso, double-free, 6 mapas inválidos); 4 perfis QEMU, incluindo 24 MiB que para com segurança. O mesmo ELF estático Linux permanece aprovado.
 
+## Marco 5: tempo, entropia inicial, arquivos e IPC (01/01/2027)
+
+O PIT entrega ticks ao processo Linux; clock_gettime monotônico e nanosleep usam interrupções reais. O RTC CMOS fornece UTC, com duas amostras estáveis, validação de BCD/binário, 12/24h, ano bissexto e faixa 1970–2099; erro se não disponível. QEMU usa uma data determinística para provar conversão em epoch. **Não é ainda relógio confiável para produção/TLS**, nem sincronização NTP. getrandom usa RDRAND somente quando CPUID informa suporte, com tentativas limitadas e erros explícitos; sem hardware retorna ENOSYS, sem simular dados aleatórios. Necessita política de entropia/CSPRNG antes de TLS.
+
+Uma ramfs de laboratório contém um único arquivo sintético imutável, com oito descritores independentes, openat/read/fstat/lseek/close e buffers verificados. Nenhuma leitura de arquivos do host pelo Furya. Pipe2 não bloqueante (um pipe de 4 KiB, sem escalonador) e poll com timeout zero confirmam transferência, EAGAIN, readiness, EOF, HUP e fechamento. Sinais, IPC multiprocesso real, arquivos gerais e chamadas bloqueantes ainda faltam.
+
+**Teste:** mesmo ELF64 freestanding no host e guest, 55 chamadas Linux verificadas em cada execução positiva. Build limpo sem avisos, 30 confirmações host UBSan (24 ELF, 4 quadros, 2 RTC) e 5 perfis QEMU OK, incluindo RDRAND presente/ausente e rejeição segura de CPU/RAM insuficiente. Todos os quadros e descritores recuperados. A ISO estável não foi alterada.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.

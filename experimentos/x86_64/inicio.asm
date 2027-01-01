@@ -238,4 +238,8 @@ pilha_topo:
 %include "memoria_linux.inc"
 %include "runtime_linux.inc"
 %include "quadros.inc"
+%include "tempo_linux.inc"
+%include "aleatorio_linux.inc"
+%include "arquivos_linux.inc"
+%include "ipc_linux.inc"
 section .note.GNU-stack noalloc noexec nowrite progbits

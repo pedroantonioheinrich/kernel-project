@@ -29,6 +29,8 @@ linux_iniciar:
 
 linux_testar:
     call linux_iniciar
+    call tempo_iniciar
+    call aleatorio_iniciar
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -81,7 +83,7 @@ linux_testar:
     mov [rel pilha_kernel_salva],rsp
     push qword U_SS
     push qword U_PILHA+4096-256
-    push qword 2
+    push qword 0x202
     push qword U_CS
     push qword [rel elf_entrada]
     iretq
@@ -104,8 +106,22 @@ linux_syscall:
     push r14
     push r15
     inc qword [rel chamadas_linux]
+    cmp rax,0
+    je .read
     cmp rax,1
     je .write
+    cmp rax,3
+    je .close
+    cmp rax,5
+    je .fstat
+    cmp rax,7
+    je .poll
+    cmp rax,293
+    je .pipe2
+    cmp rax,8
+    je .lseek
+    cmp rax,257
+    je .openat
     cmp rax,9
     je .mmap
     cmp rax,10
@@ -116,6 +132,12 @@ linux_syscall:
     je .brk
     cmp rax,158
     je .arch_prctl
+    cmp rax,228
+    je .clock
+    cmp rax,35
+    je .sleep
+    cmp rax,318
+    je .random
     cmp rax,39
     je .getpid
     cmp rax,60
@@ -123,6 +145,27 @@ linux_syscall:
     cmp rax,231
     je .exit
     mov rax,-38
+    jmp .retorno
+.read:
+    call linux_read
+    jmp .retorno
+.close:
+    call linux_close
+    jmp .retorno
+.fstat:
+    call linux_fstat
+    jmp .retorno
+.poll:
+    call linux_poll
+    jmp .retorno
+.pipe2:
+    call linux_pipe2
+    jmp .retorno
+.lseek:
+    call linux_lseek
+    jmp .retorno
+.openat:
+    call linux_openat
     jmp .retorno
 .mmap:
     call linux_mmap
@@ -139,6 +182,15 @@ linux_syscall:
 .arch_prctl:
     call linux_arch_prctl
     jmp .retorno
+.clock:
+    call linux_clock_gettime
+    jmp .retorno
+.sleep:
+    call linux_nanosleep
+    jmp .retorno
+.random:
+    call linux_getrandom
+    jmp .retorno
 .getpid:
     mov eax,42
     jmp .retorno
@@ -146,7 +198,14 @@ linux_syscall:
     cmp rdi,1
     je .fd_valido
     cmp rdi,2
+    je .fd_valido
+    call fd_validar
+    jc .ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],3
     jne .ebadf
+    call pipe_write
+    jmp .retorno
 .fd_valido:
     test rdx,rdx
     jz .zero
@@ -215,7 +274,7 @@ linux_syscall:
     jb falha64
     cmp qword [rel linux_rsp],U_PILHA+4096
     ja falha64
-    and r11,0xcd5 ; flags aritméticas e DF, sem IOPL/IF/TF/AC
+    and r11,0xed5 ; flags aritméticas e DF, inclui IF, sem IOPL/TF/AC
     or r11,2
     push qword U_SS
     push qword [rel linux_rsp]
@@ -232,12 +291,16 @@ linux_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
-    cmp qword [rel chamadas_linux],24
+    cmp qword [rel chamadas_linux],55
     jne falha64
     cmp qword [rel elf_dados],42
     jne falha64
     call memoria_linux_final
     call runtime_linux_final
+    call tempo_final
+    call aleatorio_final
+    call arquivos_linux_final
+    call ipc_final
     mov edi,3
     call quadros_chamar
     cmp rax,4096
