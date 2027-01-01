@@ -59,3 +59,5 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 **Entrada ELF:** ABI 73–75, campo APP> por processo, entrada de cadeia/inteiro/real, erro e cancelamento, foco de outras janelas independente. Testado em QEMU.
 
 **Editor multi-buffer:** Ctrl+Tab, Ctrl+W, fechar aba salva por clique, memória sob demanda, proteção de todas as abas alteradas e sincronização de caminhos.
+
+**Diagnósticos e sugestões:** Ctrl+J compila sem executar/salvar, painel PROBLEMAS com localização do primeiro erro da VM; Ctrl+Espaço completa palavras e identificadores locais, sem serviços externos.

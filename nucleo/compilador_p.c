@@ -391,7 +391,8 @@ static bool assinatura(compilador *c,bool primeira){
     if(primeira)f->parametros=(uint16_t)n;
     return !c->erro;
 }
-bool p_compilar(p_codigo *codigo,const char *fonte){
+bool p_compilar_detalhado(p_codigo *codigo,const char *fonte,p_diagnostico *d,bool mostrar){
+    if(d)memset(d,0,sizeof *d);
     if(!codigo||!fonte)return false;
     memset(codigo,0,sizeof *codigo);codigo->texto_usado=1;
     compilador c={.codigo=codigo,.p=fonte,.inicio=fonte};
@@ -409,10 +410,25 @@ bool p_compilar(p_codigo *codigo,const char *fonte){
         espaco(&c);if(*c.p)erro(&c,"Conteúdo após o programa");
         emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);
     }
+    if(d)d->verificado=true;
     if(c.erro){
         uint16_t l,k;posicao(&c,c.pos_erro,&l,&k);
-        brsh_escrever("Compilação P: ");brsh_escrever(c.erro);
-        if(c.esperado){brsh_escrever(" '");brsh_escrever(c.esperado);brsh_escrever("'");}
-        brsh_escrever(" (linha ");brsh_numero(l);brsh_escrever(", coluna ");brsh_numero(k);brsh_linha(")");return false;
-    }return true;
+        if(d){
+            d->erro=true;d->linha=l;d->coluna=k;d->pos=(uint32_t)(c.pos_erro-fonte);
+            copiar_texto(d->mensagem,c.erro,sizeof d->mensagem);
+            if(c.esperado){unsigned n=(unsigned)comprimento(d->mensagem);if(n+3<sizeof d->mensagem){
+                d->mensagem[n++]=' ';d->mensagem[n++]='\'';copiar_texto(d->mensagem+n,c.esperado,sizeof d->mensagem-n-1);
+                n=(unsigned)comprimento(d->mensagem);d->mensagem[n++]='\'';d->mensagem[n]=0;
+            }}
+        }
+        if(mostrar){
+            brsh_escrever("Compilação P: ");brsh_escrever(c.erro);
+            if(c.esperado){brsh_escrever(" '");brsh_escrever(c.esperado);brsh_escrever("'");}
+            brsh_escrever(" (linha ");brsh_numero(l);brsh_escrever(", coluna ");brsh_numero(k);brsh_linha(")");
+        }
+        return false;
+    }
+    if(d)copiar_texto(d->mensagem,"Sem erros na compilação P (VM nativa)",sizeof d->mensagem);
+    return true;
 }
+bool p_compilar(p_codigo *codigo,const char *fonte){return p_compilar_detalhado(codigo,fonte,0,true);}

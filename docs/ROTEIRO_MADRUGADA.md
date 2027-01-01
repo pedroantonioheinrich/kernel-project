@@ -134,3 +134,11 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - RODAR-SCRIPT/FONTE: snapshot de texto, pré-validação, argumentos e status, comentário, LER e cancelamento; uma linha por rodada, sem script aninhado. Curingas * e ? no último componente de caminhos, ordenados, aspas protegidas, sem redirecionamento ou remoção em lote implícita.
 - IMPRIMIR --FORMATO: S/D/U/O/X/F/E/G, largura, precisão, sinais e bases, cálculo decimal por dígitos. Saída limitada e erros sem gravação parcial. testar-shell-scripts, testar-shell-pt e testar-shell-fluxos aprovados em QEMU. Manual capítulo 67, captura 97.
 - Próximo: diagnóstico de compilação e autocomplete no Furya Code, recursos restantes de P (ownership limitado e VM).
+
+
+## Etapa 19 — Furya Code com diagnóstico e autocomplete
+- BRSH scripts/curingas/formatação publicado em 96195cc5cba6bc7c102bed026893f57c9ceb2110.
+- Compilador VM fornece diagnóstico estruturado com linha, coluna, offset e mensagem. Ctrl+J verifica sem salvar/executar, painel PROBLEMAS e indicador de linha; F7 mantém fluxo original e guarda o diagnóstico.
+- Ctrl+Espaço abre sugestões locais junto ao cursor, setas/Enter/Tab, palavras da VM e identificadores do documento. Cada aba preserva o resultado da verificação, edição invalida diagnóstico antigo.
+- testar-ide-diagnosticos, testar-ide e testar-p-fluxo aprovados, capturas 98–100. Manual capítulo 68.
+- Próximos: rede de leitura do runtime P no gateway existente, ownership local, recursos restantes da VM.

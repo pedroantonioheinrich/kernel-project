@@ -1737,3 +1737,14 @@ IMPRIMIR --FORMATO "%-8S %+08D %#X %.2E" P 42 255 999.5
 ~~~
 
 make testar-shell-scripts valida scripts reais, snapshot, argumentos, status, entrada, comentário, falha/cancelamento, expansão e formatação. make testar-shell-pt e make testar-shell-fluxos validam compatibilidade.
+
+
+## 68 | Diagnósticos e sugestões do Furya Code
+
+Ctrl+J verifica o documento .lp atual com o compilador da VM nativa, sem salvar ou executar. O painel PROBLEMAS apresenta o primeiro diagnóstico real, linha e coluna, destaca a linha e leva o cursor ao erro. Esc fecha o painel. Edições invalidam o diagnóstico anterior; Ctrl+J verifica novamente. Cada aba preserva seu diagnóstico de forma independente.
+
+F7 mantém o fluxo de salvar, compilar e executar no terminal. Quando há falha de compilação, o diagnóstico também fica guardado na aba; F2 retorna ao editor e ao local do erro. Os recursos exclusivos do frontend ELF hosted devem ser compilados com make p-elf; o verificador gráfico atualmente valida a VM nativa.
+
+Ctrl+Espaço abre sugestões de palavras da LinguagemP nativa e identificadores do documento, filtrados pelo prefixo no cursor. Use setas e Enter/Tab para completar a palavra, Esc para fechar. As sugestões não dependem de internet, serviços externos ou execução. Posicione o cursor no fim de um identificador; comentários e literais não são alvo de sugestões. Os caracteres inseridos participam de desfazer/refazer.
+
+make testar-ide-diagnosticos verifica sugestão de variável, compilação de documento ainda não salvo, erro real em linha e coluna, execução e recuperação do compilador. Capturas em build/diagnostico.

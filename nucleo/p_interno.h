@@ -41,6 +41,7 @@ typedef struct {
     unsigned coletas;
 } p_processo;
 bool p_compilar(p_codigo *codigo,const char *fonte);
+bool p_compilar_detalhado(p_codigo *codigo,const char *fonte,p_diagnostico *d,bool mostrar);
 void p_passo(p_processo *p);
 void p_prefixo(const p_processo *p);
 #endif
