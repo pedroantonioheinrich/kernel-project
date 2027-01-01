@@ -52,7 +52,10 @@ temporario_objeto_id:
     mov ebx,TMP_BASE
     add rbx,rax
     cmp byte [rbx+8],1
+    je .vivo
+    cmp byte [rbx+8],2
     jne falha64
+.vivo:
     mov r11,[rbx]
     cmp r11,TMP_CAP
     ja falha64
@@ -80,7 +83,10 @@ temporario_write:
     mov r15d,TMP_BASE
     add r15,rax
     cmp byte [r15+8],1
+    je .vivo
+    cmp byte [r15+8],2
     jne falha64
+.vivo:
     cmp qword [r15],TMP_CAP
     ja falha64
     lea rbx,[rel fd_pos]

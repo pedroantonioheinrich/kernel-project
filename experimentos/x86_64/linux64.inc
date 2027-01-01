@@ -163,6 +163,20 @@ linux_syscall:
     je .open
     cmp rax,257
     je .openat
+    cmp rax,76
+    je .truncate
+    cmp rax,77
+    je .ftruncate
+    cmp rax,87
+    je .unlink
+    cmp rax,263
+    je .unlinkat
+    cmp rax,82
+    je .rename
+    cmp rax,264
+    je .renameat
+    cmp rax,316
+    je .renameat2
     cmp rax,9
     je .mmap
     cmp rax,10
@@ -281,6 +295,29 @@ linux_syscall:
     mov edi,-100
 .openat:
     call linux_openat
+    jmp .retorno
+.truncate:
+    call linux_truncate
+    jmp .retorno
+.ftruncate:
+    call linux_ftruncate
+    jmp .retorno
+.unlink:
+    mov rsi,rdi
+    mov edi,-100
+    xor edx,edx
+.unlinkat:
+    call linux_unlinkat
+    jmp .retorno
+.rename:
+    mov r10,rsi
+    mov rsi,rdi
+    mov edi,-100
+    mov edx,-100
+.renameat:
+    xor r8d,r8d
+.renameat2:
+    call linux_renameat
     jmp .retorno
 .mmap:
     call linux_mmap

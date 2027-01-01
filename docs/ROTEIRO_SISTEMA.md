@@ -127,3 +127,7 @@ Ações clássicas do Linux, envio ao próprio TID, pendência coalescida e más
 ## Temporários privados graváveis (Marco 38)
 
 A árvore nativa mantém /temporarios como diretório canônico (alias Linux oculto /tmp). Cada processo de laboratório x64 pode criar oito arquivos de 4 KiB em RAM supervisor, nomes UTF-8, leitura/escrita/append/truncamento/seek/stat e mapeamento privado. Arquivos do sistema e BRFS continuam read-only; conteúdo temporário desaparece ao liberar a VM. Próximo: unlink/rename e operações de tamanho/IO, sem permitir escrita persistente geral até concluir permissões.
+
+## Ciclo de vida de temporários (Marco 39)
+
+Renomear e excluir nomes preserva o inode enquanto houver FD aberto; substituição mantém FD do destino antigo válido com nlink=0 e libera o slot no último close. Truncamento por caminho/descritor zera a extensão ou dados removidos, sem mudar posição dos FDs. Operações somente em /temporarios, BRFS e sistema continuam read-only. Próximo: I/O posicional/vetorial e descritores duplicados.

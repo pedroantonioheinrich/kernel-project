@@ -83,7 +83,7 @@ volume.quantidade=65;assert montado("/")==-22
 print("OK volume BRFS montado: nome longo, inodes, pais, cookies, ausência e limites")
 
 class TmpItem(c.Structure):
-    _fields_=[("tamanho",c.c_uint64),("ativo",c.c_ubyte),("reservado",c.c_ubyte*7),("nome",c.c_char*64),("dados",c.c_ubyte*4096)]
+    _fields_=[("tamanho",c.c_uint64),("ativo",c.c_ubyte),("refs",c.c_ubyte),("reservado",c.c_ubyte*6),("nome",c.c_char*64),("dados",c.c_ubyte*4096)]
 class Temp(c.Structure):_fields_=[("itens",TmpItem*8)]
 assert c.sizeof(TmpItem)==4176 and TmpItem.dados.offset==80 and c.sizeof(Temp)==33408
 tmp=Temp()

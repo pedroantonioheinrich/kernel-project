@@ -3,6 +3,7 @@
  * O resolvedor nunca faz E/S diretamente.
  * A ABI recebe apenas caminho copiado/validado pelo kernel. */
 #include "vfs64.h"
+#include "vfs_temporarios_ops64.h"
 #define N(a) (sizeof(a)/sizeof((a)[0]))
 enum {
     SISTEMA=17, BIBLIOTECAS=18, PROGRAMAS=19, USUARIOS=20, SESSAO=21,
@@ -134,7 +135,7 @@ static vfs_i64 listar(vfs_u64 id,vfs_u64 pos,vfs_u64 r,struct vfs_registro *s,co
         if(!t)return 0;
         for(unsigned i=(unsigned)(pos-2);i<TMP64_MAX;++i){
             struct tmp64_item *f=tmp64_objeto(t,TMP64_ID+i);
-            if(f){registro(s,TMP64_ID+i,3+i,VFS_REG,f->nome);return 1;}
+            if(f&&f->ativo==1){registro(s,TMP64_ID+i,3+i,VFS_REG,f->nome);return 1;}
         }
         return 0;
     }
@@ -178,6 +179,36 @@ static vfs_i64 abrir_temporario(vfs_u64 id,const char *p,vfs_u64 n,vfs_u64 r,
     if(base!=TEMPORARIOS)return -30;
     return tmp64_abrir(t,p+inicio,n-inicio,(unsigned)s->inode);
 }
+static vfs_i64 temporario_por_caminho(vfs_u64 id,const char *p,vfs_u64 n,vfs_u64 r,
+                                     const struct brfs64_plano *v,struct tmp64_estado *t){
+    vfs_i64 objeto=resolver(id,p,n,r,v,t);
+    if(objeto<0)return objeto;
+    if(objeto==TEMPORARIOS)return -21;
+    if(objeto<TMP64_ID||objeto>=TMP64_ID+TMP64_MAX)return -30;
+    return objeto;
+}
+static vfs_i64 renomear_temporario(vfs_u64 id,const char *p,vfs_u64 n,vfs_u64 r,
+                                  const struct vfs_rename_req *q,const struct brfs64_plano *v,
+                                  struct tmp64_estado *t){
+    if(!q||!q->caminho)return -14;
+    if(q->flags>1)return -22;
+    vfs_i64 origem=temporario_por_caminho(id,p,n,r,v,t);
+    if(origem<0)return origem;
+    if(!q->n)return -2;
+    if(q->n>4095)return -36;
+    if(q->caminho[q->n-1]=='/')return -20;
+    vfs_i64 destino=resolver(q->base,q->caminho,q->n,r,v,t);
+    if(destino==TEMPORARIOS)return -21;
+    if(destino>=0&&(destino<TMP64_ID||destino>=TMP64_ID+TMP64_MAX))return -30;
+    if(destino<0&&destino!=-2)return destino;
+    vfs_u64 inicio=q->n;
+    while(inicio&&q->caminho[inicio-1]!='/')--inicio;
+    vfs_i64 base=(vfs_i64)q->base;
+    if(inicio)base=resolver(q->base,q->caminho,inicio,r,v,t);
+    if(base<0)return base;
+    if(base!=TEMPORARIOS)return -30;
+    return tmp64_renomear(t,(vfs_u64)origem,q->caminho+inicio,q->n-inicio,(unsigned)q->flags);
+}
 __attribute__((section(".text.entrada64"),used))
 vfs_i64 vfs64(unsigned op,vfs_u64 id,const char *caminho,vfs_u64 n,
               vfs_u64 recursos,struct vfs_registro *saida,const struct brfs64_plano *v,struct tmp64_estado *t){
@@ -188,5 +219,14 @@ vfs_i64 vfs64(unsigned op,vfs_u64 id,const char *caminho,vfs_u64 n,
     if(op==VFS_LISTAR)return listar(id,n,recursos,saida,v,t);
     if(op==VFS_TIPO)return tipo(id,recursos,v,t);
     if(op==VFS_TMP_OPEN)return abrir_temporario(id,caminho,n,recursos,saida,v,t);
+    if(op==VFS_TMP_FTRUNCATE)return tmp64_truncar(t,id,n);
+    if(op==VFS_TMP_RENAME)return renomear_temporario(id,caminho,n,recursos,(const struct vfs_rename_req*)saida,v,t);
+    if(op==VFS_TMP_UNLINK||op==VFS_TMP_TRUNCATE){
+        vfs_i64 objeto=temporario_por_caminho(id,caminho,n,recursos,v,t);
+        if(objeto<0)return objeto;
+        if(op==VFS_TMP_UNLINK)return tmp64_desvincular(t,(vfs_u64)objeto);
+        if(!saida)return -14;
+        return tmp64_truncar(t,(vfs_u64)objeto,saida->inode);
+    }
     return -22;
 }

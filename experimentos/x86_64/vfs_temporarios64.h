@@ -16,7 +16,7 @@
 typedef __UINT64_TYPE__ tmp_u64;
 struct tmp64_item {
     tmp_u64 tamanho;
-    unsigned char ativo,reservado[7];
+    unsigned char ativo,refs,reservado[6];
     char nome[64];
     unsigned char dados[TMP64_CAP];
 };
@@ -56,7 +56,7 @@ static inline unsigned tmp64_buscar(const struct tmp64_estado *e,const char *nom
 static inline struct tmp64_item *tmp64_objeto(struct tmp64_estado *e,tmp_u64 id){
     if(!e||id<TMP64_ID||id-TMP64_ID>=TMP64_MAX)return 0;
     struct tmp64_item *f=&e->itens[id-TMP64_ID];
-    return f->ativo==1&&f->tamanho<=TMP64_CAP?f:0;
+    return (f->ativo==1||f->ativo==2)&&f->tamanho<=TMP64_CAP?f:0;
 }
 static inline void tmp64_zerar_dados(struct tmp64_item *f){
     for(unsigned i=0;i<TMP64_CAP;++i)f->dados[i]=0;
@@ -86,7 +86,8 @@ static inline int tmp64_abrir(struct tmp64_estado *e,const char *nome,tmp_u64 n,
         if(f->ativo)continue;
         tmp64_zerar_dados(f);
         for(unsigned j=0;j<64;++j)f->nome[j]=j<n?nome[j]:0;
-        for(unsigned j=0;j<7;++j)f->reservado[j]=0;
+        for(unsigned j=0;j<6;++j)f->reservado[j]=0;
+        f->refs=0;
         f->ativo=1;
         return (int)(TMP64_ID+i);
     }

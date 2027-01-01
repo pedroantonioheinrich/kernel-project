@@ -1,5 +1,5 @@
 ; Estado real da máscara Linux AMD64, 64 sinais por thread.
-; Registro/entrega de handlers e sinais pendentes ainda não implementados.
+; Ações/entrega clássica limitada em sinais_entrega.inc.
 ; Syscalls são atômicas em relação ao escalonamento (IRQ não troca CPL0).
 %define SINAL_NAO_BLOQUEAVEL 0x40100 ; SIGKILL=9, SIGSTOP=19
 section .text

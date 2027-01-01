@@ -93,6 +93,7 @@ fd_abrir_objeto:
     mov rax,-24 ; EMFILE
     ret
 .abrir:
+    call temporario_ref_abrir
     bts [rel fd_ativos],ecx
     lea rbx,[rel fd_pos]
     mov qword [rbx+rcx*8],0
@@ -487,6 +488,7 @@ linux_close:
 .arquivo:
     call fd_validar
     jc .ebadf
+    call temporario_ref_fechar
     btr [rel fd_ativos],r12d
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],2
@@ -707,6 +709,7 @@ ramfs_stat_objeto:
     jne .modo_ok
     mov qword [r12+16],2
 .modo_ok:
+    call temporario_nlink
     mov [r12+48],r11
     mov qword [r12+56],4096
     lea rax,[r11+511]

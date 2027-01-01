@@ -6,6 +6,8 @@
 #include <string.h>
 #include <unistd.h>
 #include "prova_temporarios64.h"
+#include "prova_temporarios_ops64.h"
+#include <sys/utsname.h>
 #ifdef BRFS_COM_LIBC
 #include <fcntl.h>
 #include <dirent.h>
@@ -54,6 +56,13 @@ static int provar_volume(void){
 }
 #endif
 int main(int argc,char **argv){
+    /* Evita tocar /tmp do host mesmo se alguém executar a prova sem --host. */
+    if(argc==1){
+        struct utsname u;
+        errno=0;
+        if(strcmp(argv[0],"aplicativo_glibc64.elf")||
+           syscall(SYS_uname,&u)!=-1||errno!=ENOSYS)return 100;
+    }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;
 #else
@@ -93,7 +102,7 @@ int main(int argc,char **argv){
     errno=0;
     void *invalido=calloc(enorme,2);
     if(invalido||errno!=ENOMEM){free(invalido);return 92;}
-    if(argc==1){int t=provar_temporarios();if(t)return t;}
+    if(argc==1){int t=provar_temporarios();if(t)return t;t=provar_temporarios_ops();if(t)return t;}
     const char *mensagem="FURYA64: APLICATIVO LINUX GLIBC WRITE STRLEN OK\n"
                          "FURYA64: GLIBC MALLOC CALLOC REALLOC FREE HEAP MMAP OK\n";
     size_t n=strlen(mensagem);

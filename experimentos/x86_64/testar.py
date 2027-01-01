@@ -121,6 +121,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "APP GLIBC BRK LIMITE 256 PAGINAS ROLLBACK PRESSAO E DADOS OK" in texto
                         assert saida_app in texto
                         assert "GLIBC TEMPORARIOS RAM CRIAR ESCREVER LER LIMITES OK" in texto
+                        assert "GLIBC TEMPORARIOS RENAME UNLINK TRUNCATE FD VIVO OK" in texto
                         assert "APP GLIBC EXIT 0" in texto and "APP GLIBC VETOR 0" in texto
                         assert "APP GLIBC RELRO MAIN E INTERP RO NX OK" in texto
                         assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in texto
