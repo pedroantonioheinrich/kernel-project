@@ -25,7 +25,7 @@ typedef struct {
     p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;unsigned unidade;
     simbolo_p vars[P_VARS];unsigned total_vars,celulas,prof,escopo;bool proibir_alias;
     registro_p registros[P_REGISTROS_MAX];unsigned total_registros;
-    tipo_p retorno;bool retorno_logico,em_teste;
+    tipo_p retorno;unsigned retorno_registro;bool retorno_logico,em_teste;
     laco_p lacos[8];unsigned total_lacos;
     unsigned pares[64],total_pares;
     const char *assinaturas[P_FUNCOES];uint8_t unidades_assinatura[P_FUNCOES];char erro_efeito[120],erro_modelo[120];unsigned modelos_n;bool mostrar;
@@ -132,7 +132,7 @@ static tipo_p binario(compilador *c,tipo_p a,tipo_p b,p_operacao op){
 }
 static int32_t vetor_arg(const simbolo_p *s){return (int32_t)((s->base<<8)|s->comprimento);}
 static tipo_p expressao(compilador *c);
-static bool campo_ler(compilador *c,const simbolo_p *s,simbolo_p *out){
+static bool campo_ler_modo(compilador *c,const simbolo_p *s,simbolo_p *out,bool agregado){
     if(s->registro<0||(unsigned)s->registro>=c->total_registros){erro(c,"Registro inválido");return false;}
     const registro_p *r=&c->registros[s->registro];
     unsigned passo=r->celulas,offset=0;
@@ -148,6 +148,11 @@ static bool campo_ler(compilador *c,const simbolo_p *s,simbolo_p *out){
         }
         emitir(c,P_VALOR,(int32_t)passo);emitir(c,P_MULTIPLICAR,0);
     }
+    espaco(c);
+    if(agregado&&*c->p!='.'){
+        *out=*s;out->colunas=0;out->campo_indexado=s->vetor;
+        return !c->erro;
+    }
     /* Cada campo aninhado é armazenado em células consecutivas. Busca o
        escalar final e soma o deslocamento; cada eixo foi validado antes. */
     for(unsigned nivel=0;nivel<P_REGISTROS_MAX&&!c->erro;nivel++){
@@ -156,9 +161,12 @@ static bool campo_ler(compilador *c,const simbolo_p *s,simbolo_p *out){
         for(unsigned i=0;i<r->n;i++)if(!strcmp(r->campos[i].nome,nome)){f=&r->campos[i];break;}
         if(!f){erro(c,"Campo não declarado no registro");return false;}
         offset+=f->offset;
-        if(f->registro>=0){r=&c->registros[f->registro];continue;}
+        if(f->registro>=0){
+            espaco(c);
+            if(!agregado||*c->p=='.'){r=&c->registros[f->registro];continue;}
+        }
         memset(out,0,sizeof *out);copiar_texto(out->nome,nome,sizeof out->nome);
-        out->base=s->base+offset;out->comprimento=1;out->registro=-1;out->refinamento=-1;out->origem_emprestimo=-1;
+        out->base=s->base+offset;out->comprimento=f->registro<0?1:c->registros[f->registro].celulas;out->registro=f->registro;out->refinamento=-1;out->origem_emprestimo=-1;
         if(s->vetor){
             if(offset){emitir(c,P_VALOR,(int32_t)offset);emitir(c,P_SOMAR,0);}
             out->base=s->base;out->comprimento=s->comprimento;out->vetor=true;out->campo_indexado=true;
@@ -166,6 +174,32 @@ static bool campo_ler(compilador *c,const simbolo_p *s,simbolo_p *out){
         out->tipo=f->tipo;out->logico=f->logico;out->constante=s->constante;return !c->erro;
     }
     erro(c,"Caminho de campo aninhado inválido");return false;
+}
+
+static bool campo_ler(compilador *c,const simbolo_p *s,simbolo_p *out){return campo_ler_modo(c,s,out,false);}
+static void registro_endereco(compilador *c,const simbolo_p *s){
+    emitir(c,P_VALOR,(int32_t)s->base);
+    if(s->campo_indexado)emitir(c,P_SOMAR,0);
+}
+static tipo_p chamada_modo(compilador *c,const char *nome,int registro_esperado);
+static bool registro_valor(compilador *c,int tipo,unsigned proibir_base){
+    char nome[24];if(!nome_ler(c,nome))return false;
+    if(simbolo(c,"(")){chamada_modo(c,nome,tipo);return !c->erro;}
+    simbolo_p *s=procurar(c,nome),origem;
+    if(!s||s->registro<0||s->movido||s->alias_leitura){erro(c,"Origem deve ser registro ou elemento do mesmo tipo");return false;}
+    if(!campo_ler_modo(c,s,&origem,true))return false;
+    if(origem.registro!=tipo){erro(c,"Cópia exige registros do mesmo tipo");return false;}
+    if(origem.base==proibir_base){erro(c,"Registro não pode inicializar a si mesmo");return false;}
+    registro_endereco(c,&origem);
+    emitir(c,P_EMPILHAR_REGISTRO,(int32_t)c->registros[tipo].celulas);
+    return !c->erro;
+}
+static void registro_copiar(compilador *c,const simbolo_p *destino,bool inicializacao){
+    if(!mutavel_posse(c,destino)||destino->constante){if(!c->erro)erro(c,"Registro constante");return;}
+    if(destino->vetor&&!destino->campo_indexado){erro(c,"Cópia de vetor inteiro não suportada");return;}
+    registro_endereco(c,destino);
+    if(!registro_valor(c,destino->registro,inicializacao?destino->base:UINT32_MAX))return;
+    emitir(c,P_GUARDAR_REGISTRO,(int32_t)c->registros[destino->registro].celulas);
 }
 
 static int32_t matriz_arg(const simbolo_p *s){return (int32_t)((s->base<<16)|((s->comprimento/s->colunas)<<8)|s->colunas);}
@@ -217,18 +251,24 @@ static const nativa_p *nativa_procurar(const char *nome){
     for(unsigned i=0;i<sizeof nativas/sizeof *nativas;i++)if(!strcmp(nome,nativas[i].nome))return &nativas[i];
     return 0;
 }
-static tipo_p chamada(compilador *c,const char *nome){
+static tipo_p chamada_modo(compilador *c,const char *nome,int registro_esperado){
     const nativa_p *na=nativa_procurar(nome);int ind=procurar_funcao(c,nome);
     if(!na&&ind<0){erro(c,"Função não declarada");return INTEIRO;}
     const p_funcao *f=ind>=0?&c->codigo->funcoes[ind]:0;
+    int retorno=f?(int)f->registro_retorno-1:-1;
+    if(retorno!=registro_esperado){erro(c,"Retorno de função exige destino do tipo de registro correspondente");return INTEIRO;}
     unsigned esperado=na?na->n:f->parametros,n=0;
     if(!simbolo(c,")")){
         do{
             if(n>=esperado){erro(c,"Quantidade de argumentos inválida");return INTEIRO;}
-            bool anterior=c->proibir_alias;if(f)c->proibir_alias=true;
-            tipo_p recebido=expressao(c);c->proibir_alias=anterior;
-            exigir_tipo(c,recebido,na?na->args[n]:(tipo_p)f->tipos[n]);
-            if(f&&(f->logicos&(1u<<n)))emitir(c,P_BOOL,0);
+            if(f&&f->registro_param[n]){
+                if(!registro_valor(c,(int)f->registro_param[n]-1,UINT32_MAX))return INTEIRO;
+            }else{
+                bool anterior=c->proibir_alias;if(f)c->proibir_alias=true;
+                tipo_p recebido=expressao(c);c->proibir_alias=anterior;
+                exigir_tipo(c,recebido,na?na->args[n]:(tipo_p)f->tipos[n]);
+                if(f&&(f->logicos&(1u<<n)))emitir(c,P_BOOL,0);
+            }
             n++;
         }while(!c->erro&&simbolo(c,","));
         exigir(c,")");
@@ -238,6 +278,7 @@ static tipo_p chamada(compilador *c,const char *nome){
     emitir(c,na?na->op:P_CHAMAR,na?0:ind);
     return na?na->retorno:(tipo_p)f->retorno;
 }
+static tipo_p chamada(compilador *c,const char *nome){return chamada_modo(c,nome,-1);}
 static tipo_p fator(compilador *c){
     if(c->erro)return INTEIRO;
     if(++c->prof>16){erro(c,"Expressão profunda demais");c->prof--;return INTEIRO;}
@@ -428,7 +469,7 @@ static void declarar_registro(compilador *c,unsigned reg){
     if(!n||!passo||col>P_CELULAS/passo||n>P_CELULAS/(passo*col)){erro(c,"Vetor de registros excede 64 células");return;}
     simbolo_p *s=declarar(c,nome,VAZIO,n*col*passo,vetor);if(!s)return;
     s->registro=(int)reg;s->colunas=colunas;emitir(c,P_ZERAR,vetor_arg(s));
-    if(simbolo(c,"=")){erro(c,"Inicialize o registro por campos");return;}
+    if(simbolo(c,"=")){if(vetor){erro(c,"Inicialize os elementos do vetor por campos ou cópia");return;}registro_copiar(c,s,true);}
     exigir(c,";");
 }
 static void condicional(compilador *c){
@@ -625,6 +666,11 @@ static void comando(compilador *c){
         else emitir(c,P_LER_CONSOLE,(int32_t)(s->base|(tipo<<8)));
     }else if(palavra(c,"retorne")||palavra(c,"retorno")){
         if(c->em_teste){erro(c,"BLOOD001: retorne não encerra blood test");return;}
+        if(c->retorno_registro){
+            int reg=(int)c->retorno_registro-1;
+            if(registro_valor(c,reg,UINT32_MAX)){exigir(c,";");emitir(c,P_RETORNAR_REGISTRO,(int32_t)c->registros[reg].celulas);}
+            return;
+        }
         if(c->retorno==VAZIO){exigir(c,";");emitir(c,P_VALOR,0);}
         else{bool anterior=c->proibir_alias;c->proibir_alias=true;tipo_p recebido=expressao(c);c->proibir_alias=anterior;exigir_tipo(c,recebido,c->retorno);if(c->retorno_logico)emitir(c,P_BOOL,0);exigir(c,";");}
         emitir(c,P_RETORNAR,0);
@@ -658,8 +704,10 @@ static void comando(compilador *c){
         }
         int reg=procurar_registro(c,nome);if(reg>=0){declarar_registro(c,(unsigned)reg);return;}
         simbolo_p *s=procurar(c,nome),campo;if(!s){erro(c,"Comando ou variável desconhecida");return;}
-        if(s->registro>=0){if(!campo_ler(c,s,&campo))return;s=&campo;}
-        atribuicao(c,s);exigir(c,";");
+        if(s->registro>=0){if(!campo_ler_modo(c,s,&campo,true))return;s=&campo;}
+        if(s->registro>=0){exigir(c,"=");registro_copiar(c,s,false);}
+        else atribuicao(c,s);
+        exigir(c,";");
     }
 }
 static void bloco(compilador *c){
@@ -788,35 +836,45 @@ static bool efeitos_verificar(compilador *c,const p_unidade *unidades){
     }
     return true;
 }
+static bool ler_tipo_assinatura(compilador *c,tipo_p *tipo,bool *logico,bool aceita_vazio,int *registro){
+    const char *ini=c->p;char nome[24];if(!nome_ler(c,nome))return false;
+    *registro=procurar_registro(c,nome);
+    if(*registro>=0){*tipo=VAZIO;*logico=false;return true;}
+    c->p=ini;return ler_tipo(c,tipo,logico,aceita_vazio);
+}
 static bool assinatura(compilador *c,bool primeira){
     espaco(c);const char *pos_assinatura=c->p;
-    tipo_p retorno;bool logico;char nome[24];
-    if(!ler_tipo(c,&retorno,&logico,true)||!nome_ler(c,nome))return false;
+    tipo_p retorno;bool logico;char nome[24];int reg_retorno;
+    if(!ler_tipo_assinatura(c,&retorno,&logico,true,&reg_retorno)||!nome_ler(c,nome))return false;
     p_funcao *f;
     if(primeira){
         if(reservada(nome)||nativa_procurar(nome)||procurar_registro(c,nome)>=0||procurar_funcao(c,nome)>=0||c->codigo->total_funcoes>=P_FUNCOES){erro(c,"Função repetida, reservada ou limite excedido");return false;}
         unsigned i=c->codigo->total_funcoes++;c->assinaturas[i]=pos_assinatura;c->unidades_assinatura[i]=(uint8_t)c->unidade;
         f=&c->codigo->funcoes[i];
-        copiar_texto(f->nome,nome,sizeof f->nome);f->retorno=(uint8_t)retorno;f->retorno_logico=logico;
+        copiar_texto(f->nome,nome,sizeof f->nome);f->retorno=(uint8_t)retorno;f->retorno_logico=logico;f->registro_retorno=(uint8_t)(reg_retorno+1);
     }else{
         int ind=procurar_funcao(c,nome);if(ind<0){erro(c,"Assinatura de função ausente");return false;}
         f=&c->codigo->funcoes[ind];f->entrada=(uint16_t)c->codigo->tamanho;
-        c->total_vars=c->celulas=c->escopo=0;c->proibir_alias=false;c->retorno=retorno;c->retorno_logico=logico;
+        c->total_vars=c->celulas=c->escopo=0;c->proibir_alias=false;c->retorno=retorno;c->retorno_logico=logico;c->retorno_registro=(unsigned)(reg_retorno+1);
     }
-    unsigned n=0;exigir(c,"(");
+    unsigned n=0,celulas=0;exigir(c,"(");
     if(!simbolo(c,")")){
         do{
             if(n>=P_PARAMS){erro(c,"Parâmetros demais");return false;}
-            tipo_p t;bool l;if(!ler_tipo(c,&t,&l,false)||!nome_ler(c,nome))return false;
-            if(primeira){f->tipos[n]=(uint8_t)t;if(l)f->logicos|=(uint8_t)(1u<<n);}
-            else{simbolo_p *v=declarar(c,nome,t,1,false);if(!v)return false;v->logico=l;}
+            tipo_p t;bool l;int reg;
+            if(!ler_tipo_assinatura(c,&t,&l,false,&reg)||!nome_ler(c,nome))return false;
+            unsigned tam=reg>=0?c->registros[reg].celulas:1;
+            if(!tam||tam>P_CELULAS-celulas){erro(c,"Parâmetros excedem 64 células");return false;}
+            celulas+=tam;
+            if(primeira){f->tipos[n]=(uint8_t)t;f->registro_param[n]=(uint8_t)(reg+1);if(l)f->logicos|=(uint8_t)(1u<<n);}
+            else{simbolo_p *v=declarar(c,nome,t,tam,false);if(!v)return false;v->logico=l;v->registro=reg;}
             n++;
         }while(!c->erro&&simbolo(c,","));
         exigir(c,")");
     }
     bool explicito;unsigned mascara;
     if(!efeitos_ler(c,&explicito,&mascara))return false;
-    if(primeira){f->parametros=(uint16_t)n;f->efeitos_explicitos=explicito;f->efeitos_declarados=(uint8_t)mascara;}
+    if(primeira){f->parametros=(uint16_t)n;f->argumentos_celulas=(uint8_t)celulas;f->efeitos_explicitos=explicito;f->efeitos_declarados=(uint8_t)mascara;}
     return !c->erro;
 }
 static int modelo_buscar(const compilador *c,const char *nome){
@@ -980,11 +1038,11 @@ bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned tot
             if(palavra(&c,"modelo")){if(!modelo_definir(&c))break;}
             else if(palavra(&c,"verificar")){if(!modelo_verificar(&c))break;}
             else if(palavra(&c,"registro")){if(!registro_ler(&c,false))break;}
-            else if(palavra(&c,"funcao")){if(!assinatura(&c,false))break;bloco(&c);emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}
+            else if(palavra(&c,"funcao")){if(!assinatura(&c,false))break;bloco(&c);if(c.retorno_registro)emitir(&c,P_FALHA_RETORNO,0);else{emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}}
             else break;
         }
         if(i+1<total){if(!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}continue;}
-        c.total_vars=c.celulas=c.escopo=0;c.proibir_alias=false;c.retorno=INTEIRO;c.retorno_logico=false;
+        c.total_vars=c.celulas=c.escopo=0;c.proibir_alias=false;c.retorno=INTEIRO;c.retorno_logico=false;c.retorno_registro=0;
         codigo->entrada=codigo->tamanho;
         for(unsigned m=0;m<codigo->total_modelos;m++)emitir(&c,P_MODELO_RELATORIO,(int32_t)m);
         while(!c.erro&&palavra(&c,"blood"))if(!compilar_teste(&c))break;

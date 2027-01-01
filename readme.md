@@ -455,10 +455,21 @@ BRSH com scripts estruturados SE/SENAO/ENQUANTO, comando TESTAR e CALCULAR; Fury
 Programas P nativos recebem argumentos literais ou expandidos: EXEMPLO argumentos, quantidade_argumentos() e argumento(i), capítulo 95 e `make testar-p-argumentos-vm`.
 
 
-Furya Code: Ctrl+P abertura rápida de arquivos BRFS e Ctrl+Shift+P paleta de 15 comandos reais, sem perda de abas modificadas. `make testar-ide-rapido testar-ide-paleta`, capítulos 96 e 100.
+Furya Code: Ctrl+P abertura rápida de arquivos BRFS e Ctrl+Shift+P paleta de 16 comandos reais, sem perda de abas modificadas. `make testar-ide-rapido testar-ide-paleta`, capítulos 96 e 100.
 
 Furya Web: consulta GET textual de um campo e ação na mesma origem, explícita, codificada e cancelável; não oferece login, POST, cookies ou JS. `make testar-web-form`, capítulo 97.
 
 BRSH: PATH virtual inicial /apps, QUAL, execução por nome, Tab de comandos/caminhos. `make testar-shell-path testar-shell-completar`, capítulos 98 e 101.
 
 LinguagemP: registros aninhados e matrizes de registros com limites por eixo, campo escalar e coleta. EXEMPLO estruturas, `make testar-p-estruturas`, capítulo 99.
+
+
+VM P: cópia de registros por valor, elementos e subregistros; EXEMPLO copia. Ctrl+D depura P, DEPURAR/DEP-PASSO/DEP-LINHA/DEP-ESTADO/DEP-LOCAL/DEP-CONTINUAR no BRSH. `make testar-p-copia-registro testar-p-depurador`, capítulos 102–103.
+
+Furya Web: Ctrl+S exporta texto renderizado ou imagem PPM para /downloads, nunca sobrescreve e verifica capacidade do BRFS. `make testar-web-salvar`, capítulo 104.
+
+Personalização: TEMA furya / nebula / ambar, preferência persistente no BRFS. `make testar-tema`, capítulo 105.
+
+Apelidos do BRSH original com comandos nativos efetivos, COPIAR-PARA/MOVER-PARA e FILTRAR -I/-V. `make testar-shell-apelidos`, capítulo 106.
+
+LinguagemP: funções recebem/retornam registros por valor, com quadro independente e coleta de cadeias; EXEMPLO funcoes-registro, capítulo 107 e `make testar-p-funcoes-registro`.

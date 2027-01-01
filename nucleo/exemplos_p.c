@@ -173,6 +173,33 @@ static const exemplo exemplos[]={
      "inicio(){ inteiro i=1; exibir(\"Programa: \"); exibir(argumento(0));\n"
      "  exibir(\"\\nArgumentos: \"); exibir(quantidade_argumentos());\n"
      "  enquanto(i<=quantidade_argumentos()) { exibir(\"\\n> \"); exibir(argumento(i)); i=i+1; } retorne 0; }\n"},
+    {"funcoes-registro","/exemplo-funcoes-registro.lp",
+     "registro Dado { cadeia nome; inteiro valor; }\n"
+     "funcao Dado criar(inteiro valor) {\n"
+     "    Dado d; d.nome=\"Furya\"; d.valor=valor;\n"
+     "    retorne d;\n"
+     "}\n"
+     "funcao inteiro alterar(Dado d) {\n"
+     "    d.valor=7; retorne d.valor;\n"
+     "}\n"
+     "inicio() {\n"
+     "    Dado original=criar(42);\n"
+     "    inteiro outro=alterar(original);\n"
+     "    exibir(\"P FUNCOES REGISTRO: \"); exibir(original.valor);\n"
+     "    exibir(\" | \"); exibir(outro); retorne 0;\n"
+     "}\n"},
+    {"copia","/exemplo-copia.lp",
+     "registro Dado { cadeia nome; inteiro valor; }\n"
+     "inicio() {\n"
+     "    Dado grupo[2];\n"
+     "    grupo[0].nome=\"Furya\"; grupo[0].valor=42;\n"
+     "    grupo[1]=grupo[0];\n"
+     "    grupo[0].valor=7;\n"
+     "    Dado copia=grupo[1];\n"
+     "    exibir(\"P COPIA: \"); exibir(copia.nome);\n"
+     "    exibir(\" | \"); exibir(copia.valor);\n"
+     "    retorne 0;\n"
+     "}\n"},
     {"estruturas","/exemplo-estruturas.lp",
      "registro Endereco { cadeia cidade; inteiro numero; }\n"
      "registro Pessoa { Endereco casa; logico ativa; }\n"

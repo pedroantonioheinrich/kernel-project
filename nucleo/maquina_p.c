@@ -96,8 +96,8 @@ static void juntar(p_processo *p,int32_t a,int32_t b){
 }
 static void chamar(p_processo *p,int32_t i){
     if(i<0||(unsigned)i>=p->codigo.total_funcoes){falha(p,"Função inválida");return;}
-    const p_funcao *f=&p->codigo.funcoes[i];unsigned n=f->parametros;
-    if(n>P_PARAMS||p->sp-quadro(p)->base<n){falha(p,"Argumentos insuficientes");return;}
+    const p_funcao *f=&p->codigo.funcoes[i];unsigned n=f->argumentos_celulas;
+    if(f->parametros>P_PARAMS||n>P_CELULAS||p->sp-quadro(p)->base<n){falha(p,"Argumentos insuficientes");return;}
     if(p->profundidade+1>=P_QUADROS){falha(p,"Limite de profundidade de chamadas");return;}
     unsigned base=p->sp-n;p_quadro *q=&p->quadros[++p->profundidade];memset(q,0,sizeof *q);
     q->retorno=p->pc;q->base=base;
@@ -203,7 +203,7 @@ static void entrada_iniciar(p_processo *p,unsigned base,unsigned tipo){
 void p_passo(p_processo *p){
     if(p->entrada_pendente){entrada_atualizar(p);return;}
     if(p->rede_pendente){rede_atualizar_p(p);return;}
-    if(p->dormindo){if((int32_t)(p_tempo_pulsos()-p->acordar)<0)return;p->dormindo=false;}
+    if(p->dormindo){if((int32_t)(p_tempo_pulsos()-p->acordar)<0)return;p->dormindo=false;if(p->info.depuracao_pausada)return;}
     if(p->info.passos++>=P_PASSOS_MAX||p->pc>=p->codigo.tamanho){falha(p,"Limite de execução");return;}
     p_instrucao i=p->codigo.instrucoes[p->pc++];int32_t a,b;int64_t r=0;char buf[12];unsigned cel;
     int32_t *v=quadro(p)->locais;
@@ -232,6 +232,30 @@ void p_passo(p_processo *p){
         case P_GUARDAR:if(local(p,i.arg)&&retirar(p,&a))v[i.arg]=a;return;
         case P_ZERAR:if(vetor(p,i.arg,0,&cel))memset(v+cel,0,((uint32_t)i.arg&255)*sizeof *v);return;
         case P_INDICE_LIMITE:if(retirar(p,&a)){if(a<0||a>=i.arg)falha(p,"Índice fora do vetor");else empilhar(p,a);}return;
+        case P_EMPILHAR_REGISTRO:
+            if(retirar(p,&a)){
+                if(a<0||i.arg<=0||i.arg>P_CELULAS||a>P_CELULAS-i.arg||(unsigned)i.arg>P_PILHA-p->sp){falha(p,"Argumento de registro inválido");return;}
+                memcpy(p->pilha+p->sp,v+a,(unsigned)i.arg*sizeof *v);p->sp+=(unsigned)i.arg;
+            }return;
+        case P_GUARDAR_REGISTRO:{
+            unsigned n=(unsigned)i.arg;
+            if(i.arg<=0||n>P_CELULAS||p->sp-quadro(p)->base<=n){falha(p,"Resultado de registro inválido");return;}
+            unsigned pos=p->sp-n-1;a=p->pilha[pos];
+            if(a<0||a>P_CELULAS-i.arg){falha(p,"Destino de registro inválido");return;}
+            memcpy(v+a,p->pilha+pos+1,n*sizeof *v);p->sp=pos;return;
+        }
+        case P_RETORNAR_REGISTRO:{
+            unsigned n=(unsigned)i.arg,base=quadro(p)->base,retorno=quadro(p)->retorno;
+            if(!p->profundidade||i.arg<=0||n>P_CELULAS||n>p->sp-base||n>P_PILHA-base){falha(p,"Retorno de registro inválido");return;}
+            memmove(p->pilha+base,p->pilha+p->sp-n,n*sizeof *v);p->sp=base+n;p->profundidade--;
+            salto(p,(int32_t)retorno);return;
+        }
+        case P_FALHA_RETORNO:falha(p,"Função de registro terminou sem retorno");return;
+        case P_COPIAR_REGISTRO:
+            if(retirar(p,&b)&&retirar(p,&a)){
+                if(a<0||b<0||i.arg<=0||i.arg>P_CELULAS||a>P_CELULAS-i.arg||b>P_CELULAS-i.arg){falha(p,"Cópia de registro inválida");return;}
+                memmove(v+a,v+b,(unsigned)i.arg*sizeof *v);
+            }return;
         case P_LER_VETOR:if(retirar(p,&a)&&vetor(p,i.arg,a,&cel))empilhar(p,v[cel]);return;
         case P_GUARDAR_VETOR:if(retirar(p,&b)&&retirar(p,&a)&&vetor(p,i.arg,a,&cel))v[cel]=b;return;
         case P_LER_MATRIZ:if(retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg,a,b,&cel))empilhar(p,v[cel]);return;

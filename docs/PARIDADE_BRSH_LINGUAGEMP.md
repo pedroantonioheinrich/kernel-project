@@ -73,7 +73,7 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 **Matrizes VM:** vetores e matrizes 2D de inteiro, cadeia e lógico, índices independentes, GC de elementos e ler(indexado). Limite do quadro de 64 células.
 
-**Registros VM:** até oito tipos declarados com campos escalares tipados, instâncias locais independentes, acesso estático por ponto, GC/ler/atribuições em campos. Registros aninhados e matrizes agora suportados; passagem de registros como valores ainda não.
+**Registros VM:** até oito tipos declarados com campos escalares tipados, instâncias locais independentes, acesso estático por ponto, GC/ler/atribuições em campos. Registros aninhados e matrizes agora suportados; passagem e retorno por valor também suportados, sem ponteiros.
 
 
 **Módulos VM:** usar "biblioteca.lp" resolve fontes BRFS dentro da árvore do principal; deduplicação, ciclos/ausência/caminhos indevidos rejeitados, até oito fontes/64 KiB, registros e funções compartilhados, diagnóstico de arquivo/linha/coluna. Ctrl+J e F7 no Furya Code compilam os arquivos reais diretamente.
@@ -110,7 +110,7 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 **Modelos VM:** verificação BFS de grafo finito com guardas, invariantes e contraexemplo mínimo; fonte original modelo.lp executada no guest, sem prova geral de programas.
 
-**Vetores de registros VM:** registros planos ou aninhados em vetor/matriz, campos escalares indexados e limites por eixo; não há passagem de agregados por valor.
+**Vetores de registros VM:** registros planos ou aninhados em vetor/matriz, campos escalares indexados e limites por eixo; passagem de registros por valor em funções suportada.
 
 **BRSH:** scripts estruturados SE/SENAO, ENQUANTO, PARE/CONTINUE, TESTAR e CALCULAR complementam o shell original; orçamento de passos e validação prévia.
 
@@ -123,4 +123,14 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 **BRSH — PATH e Tab:** PATH inicial /apps exportado, QUAL, chamada por nome com prioridade de built-ins, conclusão de comando/caminho sem execução automática. Sem PATH do host e sem simular permissões POSIX.
 
-**Estruturas VM:** registros aninhados de tipos já declarados e matrizes de registros; armazenamento plano, validação de cada eixo, coleta de cadeia e acesso/ler de campo. Limite de 64 células no quadro; sem registro por valor.
+**Estruturas VM:** registros aninhados de tipos já declarados e matrizes de registros; armazenamento plano, validação de cada eixo, coleta de cadeia e acesso/ler de campo. Limite de 64 células no quadro; passagem/retorno de registros por valor descritos abaixo.
+
+
+**Cópia de registro VM:** atribuição/inicialização por valor de tipo nominal igual, elementos e subregistros; validação antes de gravar; cadeia imutável com GC. Argumento e retorno de registro por valor descritos abaixo.
+
+**Depuração P:** pausa real, passo de bytecode/linha, posição/quadro/células brutas e retomar; Ctrl+D/editor e DEPURAR/DEP-* no BRSH, esperas atendidas cooperativamente. Não é depurador de código nativo ELF/PE.
+
+**BRSH — apelidos:** LISTAR-DIRETORIO, CRIAR-DIRETORIO, REMOVER-DIRETORIO, FILTRAR, LISTAR-PROCESSOS, IMPRIMIR-TEXTO; COPIAR-PARA/MOVER-PARA detectam tipo e BUSCAR -I/-V. Sem fingir programas do host.
+
+
+**Funções de registro VM:** parâmetros e retorno por valor nominal, elementos/subregistros e resultado como argumento, recursão, coleta de cadeias e erro por falta de retorno. Sem passagem de vetor inteiro, ponteiro ou acesso a campo de retorno temporário.

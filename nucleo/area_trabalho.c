@@ -13,6 +13,7 @@
 #include "paginacao.h"
 #include "navegador.h"
 #include "marca.h"
+#include "tema.h"
 typedef struct {int x,y,l,a;bool aberta;const char *titulo;} janela;
 static janela janelas[TOTAL_APPS],salvas[TOTAL_APPS];
 static bool minimizadas[TOTAL_APPS],maximizadas[TOTAL_APPS];
@@ -20,8 +21,10 @@ static enum aplicativo_id ordem[TOTAL_APPS];
 static int foco=APP_TERMINAL,arrastando=-1,desloc_x,desloc_y;
 static bool suja=true,ultimo_botao,menu_aberto;
 static uint32_t ultima_versao,ultimo_quadro=UINT32_MAX;
-static const uint32_t painel=RGB(17,29,39);
-static const uint32_t claro=RGB(238,247,248),menta=RGB(95,241,190),muted=RGB(149,173,189);
+#define painel (TEMA_SUPERFICIE)
+#define claro (TEMA_TEXTO)
+#define menta (TEMA_ACENTO)
+#define muted (!strcmp(tema_nome(),"furya")?RGB(149,173,189):TEMA_SUAVE)
 static const char *nomes[TOTAL_APPS]={"Terminal","Editor","Calculadora","Monitor","Arquivos","Manual","Gráficos","Navegador"};
 static const uint32_t cores[TOTAL_APPS]={RGB(55,119,152),RGB(65,139,115),RGB(124,95,179),RGB(64,126,183),RGB(197,149,63),RGB(57,145,130),RGB(122,89,181),RGB(22,132,150)};
 static int limitar(int v,int lo,int hi){if(hi<lo)return lo;return v<lo?lo:v>hi?hi:v;}
@@ -168,9 +171,9 @@ static void controle(int x,int y,int tipo,bool hover){
 }
 static void desenhar_janela(int id,estado_mouse m){
     janela *j=&janelas[id];if(!visivel(id))return;
-    retangulo_arredondado(j->x+5,j->y+7,j->l,j->a,8,RGB(10,15,28));
+    retangulo_arredondado(j->x+5,j->y+7,j->l,j->a,8,tema_variar(RGB(10,15,28)));
     retangulo_arredondado(j->x,j->y,j->l,j->a,8,painel);
-    retangulo_arredondado(j->x,j->y,j->l,33,8,foco==id?RGB(29,49,61):RGB(23,35,45));
+    retangulo_arredondado(j->x,j->y,j->l,33,8,foco==id?tema_variar(RGB(29,49,61)):tema_variar(RGB(23,35,45)));
     if(foco==id)retangulo(j->x+9,j->y+1,j->l-18,2,menta);
     texto_limitado(j->x+11,j->y+6,j->titulo,claro,(j->l-114)/8);
     for(int k=0;k<3;k++){int x=j->x+j->l-90+k*30;
@@ -180,24 +183,24 @@ static void desenhar_janela(int id,estado_mouse m){
     else if(id==APP_GRAFICO)grafico_desenhar(j->x,j->y+30,j->l,j->a-30);
     else if(id==APP_NAVEGADOR)navegador_desenhar(j->x,j->y+30,j->l,j->a-30);
     else aplicativo_desenhar((enum aplicativo_id)id,j->x,j->y+30,j->l,j->a-30);
-    moldura(j->x,j->y+30,j->l,j->a-30,foco==id?RGB(70,130,123):RGB(47,66,79));
+    moldura(j->x,j->y+30,j->l,j->a-30,foco==id?RGB(70,130,123):tema_variar(RGB(47,66,79)));
 }
 static void desenhar_menu(estado_mouse m){
     if(!menu_aberto)return;
     int x=10,y=47,l=282,a=35+MENU_N*36+8;
-    retangulo_arredondado(x+5,y+5,l,a,10,RGB(9,14,26));retangulo_arredondado(x,y,l,a,10,painel);
+    retangulo_arredondado(x+5,y+5,l,a,10,tema_variar(RGB(9,14,26)));retangulo_arredondado(x,y,l,a,10,painel);
     texto_grafico(x+12,y+9,"Seus aplicativos",claro);
-    retangulo(x+12,y+30,l-24,1,RGB(52,66,94));
+    retangulo(x+12,y+30,l-24,1,tema_variar(RGB(52,66,94)));
     for(int i=0;i<MENU_N;i++){
         int yy=82+i*36;
         bool hover=m.x>=x&&m.x<x+l&&m.y>=yy&&m.y<yy+36;
-        retangulo_arredondado(x+5,yy,l-10,34,6,hover?RGB(48,79,116):RGB(31,42,64));
+        retangulo_arredondado(x+5,yy,l-10,34,6,hover?tema_variar(RGB(48,79,116)):tema_variar(RGB(31,42,64)));
         icone(x+10,yy+1,menu[i].app);
         texto_grafico(x+50,yy+1,menu[i].nome,claro);texto_grafico(x+50,yy+17,menu[i].detalhe,muted);
     }
 }
 static void cartao(int x,int y,int w,const char *rotulo,uint32_t numero,const char *unidade){
-    retangulo_arredondado(x,y,w,83,9,RGB(17,30,39));
+    retangulo_arredondado(x,y,w,83,9,tema_variar(RGB(17,30,39)));
     texto_limitado(x+12,y+10,rotulo,muted,(w-24)/8);
     char b[12];numero_texto(numero,b);
     if(comprimento(b)*16u<=(unsigned)(w-24))texto_grande(x+12,y+29,b,claro);
@@ -205,14 +208,14 @@ static void cartao(int x,int y,int w,const char *rotulo,uint32_t numero,const ch
     texto_limitado(x+12,y+60,unidade,menta,(w-24)/8);
 }
 static void papel_de_parede(int l,int a,estado_mouse m){
-    gradiente_vertical(0,46,l,a-88,RGB(8,15,25),RGB(10,30,36));
-    for(int yy=57;yy<a-42;yy+=24)for(int xx=16;xx<l;xx+=24)pixel(xx,yy,RGB(31,48,55));
+    gradiente_vertical(0,46,l,a-88,tema_variar(RGB(8,15,25)),tema_variar(RGB(10,30,36)));
+    for(int yy=57;yy<a-42;yy+=24)for(int xx=16;xx<l;xx+=24)pixel(xx,yy,tema_variar(RGB(31,48,55)));
     // Coluna de aplicativos e área de trabalho espaçada com identidade própria.
-    retangulo_arredondado(12,59,245,344,12,RGB(15,26,36));
+    retangulo_arredondado(12,59,245,344,12,tema_variar(RGB(15,26,36)));
     texto_grafico(24,68,"APLICATIVOS",muted);
     for(int i=0;i<TOTAL_APPS;i++){
         int x=atalhos_x(i),y=atalhos_y(i);bool hover=m.x>=x&&m.x<x+106&&m.y>=y&&m.y<y+68;
-        if(hover)retangulo_arredondado(x,y,106,68,8,RGB(35,66,72));
+        if(hover)retangulo_arredondado(x,y,106,68,8,tema_variar(RGB(35,66,72)));
         icone(x+37,y+5,i);
         int n=(int)comprimento(nomes[i])*8;texto_grafico(x+(106-n)/2,y+45,nomes[i],claro);
     }
@@ -223,7 +226,7 @@ static void papel_de_parede(int l,int a,estado_mouse m){
     texto_grafico(x+100,144,"OS / x86",menta);
     texto_limitado(x+12,190,"Um sistema próprio. Em português.",claro,(w-24)/8);
     texto_limitado(x+12,212,"Kernel em C e Assembly.",muted,(w-24)/8);
-    retangulo(x+12,240,w-24,1,RGB(42,67,72));
+    retangulo(x+12,240,w-24,1,tema_variar(RGB(42,67,72)));
     circulo(x+16,260,3,menta);texto_grafico(x+28,251,"SISTEMA ATIVO",menta);
     if(w>=345){
         int cw=(w-12)/3;
@@ -231,7 +234,7 @@ static void papel_de_parede(int l,int a,estado_mouse m){
         cartao(x+cw+6,280,cw,"MEMÓRIA",paginacao_quadros_livres(),"quadros livres");
         cartao(x+2*(cw+6),280,cw,"VOLUME",arquivos_versao(),"BRFS");
     }else{
-        retangulo_arredondado(x,280,w,108,9,RGB(17,30,39));char b[12];
+        retangulo_arredondado(x,280,w,108,9,tema_variar(RGB(17,30,39)));char b[12];
         texto_grafico(x+12,291,"Processos:",muted);numero_texto(nativos_ativos(),b);texto_grafico(x+128,291,b,claro);
         texto_grafico(x+12,316,"Quadros:",muted);numero_texto(paginacao_quadros_livres(),b);texto_grafico(x+128,316,b,claro);
         texto_grafico(x+12,341,"BRFS:",muted);numero_texto(arquivos_versao(),b);texto_grafico(x+128,341,b,claro);
@@ -241,16 +244,16 @@ static void papel_de_parede(int l,int a,estado_mouse m){
 static void desktop(estado_mouse m){
     int l=video_largura(),a=video_altura();papel_de_parede(l,a,m);
     for(unsigned i=0;i<TOTAL_APPS;i++)desenhar_janela(ordem[i],m);
-    retangulo(0,0,l,46,RGB(11,21,30));retangulo(0,45,l,1,RGB(40,68,71));
-    retangulo_arredondado(10,7,112,32,8,menu_aberto?RGB(37,74,74):RGB(26,43,54));
+    retangulo(0,0,l,46,tema_variar(RGB(11,21,30)));retangulo(0,45,l,1,tema_variar(RGB(40,68,71)));
+    retangulo_arredondado(10,7,112,32,8,menu_aberto?tema_variar(RGB(37,74,74)):tema_variar(RGB(26,43,54)));
     marca_furya(17,12,23,claro,menta);
     texto_grafico(44,13,"Iniciar",claro);texto_grafico(137,13,SISTEMA_NOME,claro);
     if(l>=740)texto_grafico(l-214,13,"x86 / LABORATÓRIO",muted);
     desenhar_menu(m);
-    retangulo(0,a-42,l,42,RGB(11,21,30));retangulo(0,a-42,l,1,RGB(40,68,71));
+    retangulo(0,a-42,l,42,tema_variar(RGB(11,21,30)));retangulo(0,a-42,l,1,tema_variar(RGB(40,68,71)));
     for(int i=0;i<TOTAL_APPS;i++){
         int x=10+i*passo_barra(),w=passo_barra()-7;
-        retangulo_arredondado(x,a-35,w,29,7,foco==i?RGB(35,74,75):minimizadas[i]?RGB(44,52,62):RGB(21,35,46));
+        retangulo_arredondado(x,a-35,w,29,7,foco==i?tema_variar(RGB(35,74,75)):minimizadas[i]?tema_variar(RGB(44,52,62)):tema_variar(RGB(21,35,46)));
         const char *rotulos[]={"F1 Term.","F2 Editor","F3 Calc.","F4 Mon.","F8 Arqs","F9 Manual","F10 Apps","F11 Web"};
         texto_limitado(x+5,a-30,rotulos[i],claro,(w-10)/8);
         if(janelas[i].aberta)retangulo_arredondado(x+6,a-8,w-12,3,1,minimizadas[i]?muted:menta);

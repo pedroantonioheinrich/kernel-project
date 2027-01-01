@@ -26,7 +26,7 @@ int main(void){
     assert(!p_compilar(&p.codigo,"registro Pessoa{inteiro idade;cadeia idade;}inicio(){}"));
     assert(!p_compilar(&p.codigo,"registro Pessoa{inteiro idade;}inicio(){Pessoa p;p=1;}"));
     assert(!p_compilar(&p.codigo,"registro Pessoa{integer idade;}inicio(){}"));
-    assert(!p_compilar(&p.codigo,"registro Pessoa{inteiro idade;}funcao Pessoa f(){Pessoa p;retorne p;}inicio(){}"));
+    rodar("registro Pessoa{inteiro idade;}funcao Pessoa f(){Pessoa p;p.idade=42;retorne p;}inicio(){Pessoa p=f();retorne p.idade;}",42);
     assert(!p_compilar(&p.codigo,"registro Pessoa{cadeia nome;}inicio(){Pessoa p;p.nome=1;}"));
     puts("OK P VM registros: campos tipados, instâncias, escopo, GC, lógico, compostos e diagnósticos.");
 }

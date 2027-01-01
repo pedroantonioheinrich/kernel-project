@@ -12,8 +12,13 @@ static unsigned capitulo,rolagem,indice_topo,linhas_visiveis=18,cap_visiveis=19;
 static bool busca_aberta,busca_feita;
 static char consulta[48];static unsigned consulta_n;
 static int achado_cap=-1,achado_linha=-1;
-static const uint32_t fundo=TEMA_FUNDO,painel=TEMA_SUPERFICIE,tinta=TEMA_TEXTO;
-static const uint32_t verde=TEMA_ACENTO,azul=TEMA_AZUL,suave=TEMA_SUAVE,borda=TEMA_BORDA;
+#define fundo (TEMA_FUNDO)
+#define painel (TEMA_SUPERFICIE)
+#define tinta (TEMA_TEXTO)
+#define verde (TEMA_ACENTO)
+#define azul (TEMA_AZUL)
+#define suave (TEMA_SUAVE)
+#define borda (TEMA_BORDA)
 static unsigned minimo(unsigned a,unsigned b){return a<b?a:b;}
 static unsigned maximo_rolagem(void){unsigned n=capitulos[capitulo].total;return n>linhas_visiveis?n-linhas_visiveis:0;}
 static void ajustar(void){

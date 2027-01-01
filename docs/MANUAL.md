@@ -1944,7 +1944,7 @@ inicio() {
 
 EXEMPLO registros abre um programa pronto no Furya Code. O ponto acessa um campo conhecido, cuja posição e tipo são resolvidos no compilador; a VM não usa ponteiros C para registros. Expressões, atribuições, concatenação, incrementos e ler(p.nome) operam sobre o campo escalar. Cadeias em campos são preservadas pela coleta de lixo. Registros locais em funções têm instâncias separadas.
 
-Campos inexistentes ou repetidos, incompatibilidade de tipo e acesso ao registro inteiro como valor são rejeitados. Registros aninhados e matrizes de registros são descritos no capítulo 99. A VM ainda não aceita passagem/retorno de registros em função ou ponteiros; o frontend ELF oferece recursos mais amplos.
+Campos inexistentes ou repetidos, incompatibilidade de tipo e acesso ao registro inteiro como valor são rejeitados. Registros aninhados e matrizes de registros são descritos no capítulo 99. A VM aceita passagem/retorno de registros por valor (capítulo 107), mas não ponteiros; o frontend ELF oferece recursos mais amplos.
 
 make testar-p-registros verifica os campos, instâncias, coleta, entrada e recuperação após diagnóstico de compilação, no host e QEMU.
 
@@ -2219,7 +2219,7 @@ inicio() {
 }
 ~~~
 
-EXEMPLO regvetor demonstra vetores de registros planos em uma dimensão. A VM suporta membros escalares, leitura, atribuição simples e ler(grupo[i].campo). O limite é 64 células por vetor achatado; índices e multiplicação são verificados, cadeias coletadas pelo GC. Registros aninhados e matrizes de registros também são suportados (capítulo 99); não há passagem de registro por valor ou atribuição composta indexada. make testar-p-regvetor cobre os casos válidos e limites.
+EXEMPLO regvetor demonstra vetores de registros planos em uma dimensão. A VM suporta membros escalares, leitura, atribuição simples e ler(grupo[i].campo). O limite é 64 células por vetor achatado; índices e multiplicação são verificados, cadeias coletadas pelo GC. Registros aninhados e matrizes de registros também são suportados (capítulo 99); passagem por valor é descrita no capítulo 107; atribuição composta indexada não é suportada. make testar-p-regvetor cobre os casos válidos e limites.
 
 ## 93 | Controle de fluxo do BRSH
 
@@ -2290,12 +2290,87 @@ inicio() {
 }
 ~~~
 
-EXEMPLO estruturas abre o exemplo completo. Um campo pode conter um registro declarado anteriormente, com até oito tipos e dezesseis campos por registro; não há tipos recursivos nem referência à frente. O armazenamento é achatado em células escalares no quadro de 64 células. Cada eixo começa em zero e é validado antes de acessar o campo ou pedir entrada; um índice de coluna fora do limite nunca redireciona para outra linha. Campos cadeia participam do coletor de lixo. Acesso, atribuição simples e ler funcionam em campos escalares aninhados. Sem cópia ou passagem de agregados por valor, ponteiros e matrizes com três dimensões. make testar-p-estruturas comprova estrutura, coleta, limites e entrada real, além dos testes de registros e vetores anteriores.
+EXEMPLO estruturas abre o exemplo completo. Um campo pode conter um registro declarado anteriormente, com até oito tipos e dezesseis campos por registro; não há tipos recursivos nem referência à frente. O armazenamento é achatado em células escalares no quadro de 64 células. Cada eixo começa em zero e é validado antes de acessar o campo ou pedir entrada; um índice de coluna fora do limite nunca redireciona para outra linha. Campos cadeia participam do coletor de lixo. Acesso, atribuição simples e ler funcionam em campos escalares aninhados. Cópias de registros por valor são descritas no capítulo 102. Passagem e retorno de registros por valor são descritos no capítulo 107; sem ponteiros e matrizes com três dimensões. make testar-p-estruturas comprova estrutura, coleta, limites e entrada real, além dos testes de registros e vetores anteriores.
 
 ## 100 | Paleta de comandos do Furya Code
 
-Ctrl+Shift+P abre a paleta. Digite uma ação ou parte de um atalho, escolha com setas ou mouse e Enter executa o comando real do editor. Disponíveis: abrir arquivo, salvar, executar/verificar P, localizar/substituir, ir para linha, alternar recuo/explorador, sugestões, próxima/fechar aba, desfazer/refazer e selecionar tudo. A busca aceita nomes sem acentos; Esc fecha sem alteração. A paleta não ignora proteção de abas e usa os mesmos comandos do teclado. make testar-ide-paleta comprova salvar, verificar, executar e abrir.
+Ctrl+Shift+P abre a paleta. Digite uma ação ou parte de um atalho, escolha com setas ou mouse e Enter executa o comando real do editor. Disponíveis: abrir arquivo, salvar, executar/verificar/depurar P, localizar/substituir, ir para linha, alternar recuo/explorador, sugestões, próxima/fechar aba, desfazer/refazer e selecionar tudo. A busca aceita nomes sem acentos; Esc fecha sem alteração. A paleta não ignora proteção de abas e usa os mesmos comandos do teclado. make testar-ide-paleta comprova salvar, verificar, executar e abrir.
 
 ## 101 | Completar comando e caminho por Tab
 
 Tab completa comandos internos, aplicativos do PATH virtual e caminhos BRFS. Quando há mais de uma opção, completa apenas o prefixo comum; pressione Tab novamente para mostrar até doze sugestões e digite mais letras. Diretórios recebem uma barra final, arquivos/comandos completos recebem espaço. A conclusão só atua no fim de uma linha simples; não altera entrada em modo LER, palavras com aspas, escapes, variáveis, curingas ou operadores de fluxo. Nunca executa um comando automaticamente. make testar-shell-completar comprova comandos, caminhos, opções, executáveis PATH e preservação de aspas.
+
+
+## 102 | Cópia por valor de registros P
+
+~~~text
+registro Dado { cadeia nome; inteiro valor; }
+inicio() {
+    Dado grupo[2];
+    grupo[0].nome="Furya";
+    grupo[0].valor=42;
+    grupo[1]=grupo[0];
+    grupo[0].valor=7;
+    Dado copia=grupo[1];
+    exibir(copia.valor);
+}
+~~~
+
+EXEMPLO copia demonstra inicialização e atribuição de registros do mesmo tipo nominal, incluindo subregistros e elementos de vetores ou matrizes. A cópia é feita nas células do quadro, com os índices avaliados uma vez e validados antes de gravar. As cadeias são imutáveis e gerenciadas pelo coletor; trocar o campo do destino não modifica a origem. O registro não pode inicializar a si mesmo e tipos distintos são recusados. Não há cópia de vetor inteiro ou ponteiros; funções que recebem/retornam registros são descritas no capítulo 107. make testar-p-copia-registro cobre independência, coleta e limites.
+
+## 103 | Depurador cooperativo P no Furya Code
+
+Ctrl+D (ou paleta Depurar programa P) salva e compila o fonte, abre o terminal e pausa antes da primeira instrução. DEPURAR arquivo.lp [args] faz o mesmo a partir do BRSH. PROGRAMAS mostra Pausado DEP.
+
+~~~text
+DEP-ESTADO 1
+DEP-PASSO 1
+DEP-LINHA 1
+DEP-LOCAL 1 0
+DEP-CONTINUAR 1
+~~~
+
+DEP-PASSO executa uma instrução VM; DEP-LINHA executa até a próxima posição de linha/unidade, no máximo 128 instruções. DEP-ESTADO mostra arquivo, próxima linha e coluna, PC, número de passos, quadro e pilha; DEP-LOCAL pid célula lê o inteiro bruto de 0 a 63 do quadro ativo (não adivinha tipo ou nome). DEP-PAUSAR pausa processo ativo; DEP-CONTINUAR libera a execução normal; PARAR termina. Os outros programas continuam cooperativamente. Entrada, rede e espera pendentes são atendidas pelo scheduler sem executar a próxima instrução pausada. AGUARDAR em programa pausado é recusado até retomar. Não há breakpoint arbitrário, inspeção de símbolo tipada ou depuração ELF/PE/BRX. make testar-p-depurador verifica passo, linha, estado, célula, temporizador e recuperação.
+
+## 104 | Salvar conteúdo recebido no Furya Web
+
+Ctrl+S exporta o documento completo recebido com sucesso: texto renderizado .txt (título e linhas visíveis) ou imagem decodificada .ppm. Informe nome simples, sem extensão, em /downloads; Enter salva, Esc cancela, Ctrl+A seleciona o nome. Arquivo existente ou aba alterada no mesmo caminho bloqueia sobrescrita; escolha outro nome. A exportação não acessa a rede de novo, não salva HTML ativo ou dados do host. Documentos parciais, HTTP de erro e acesso externo sem confirmação do gateway são recusados. O limite por arquivo do BRFS é respeitado; imagens maiores podem requerer BRFS3. make testar-web-salvar verifica conteúdo persistido, todos os pixels, hash de banco e recusa de nome duplicado em imagem temporária.
+
+## 105 | Personalização visual
+
+TEMA informa a paleta atual. TEMA furya mantém a identidade original de acento menta; TEMA nebula aplica violeta/azul; TEMA ambar usa luz dourada. A escolha altera a interface, não os pixels das imagens e superfícies de aplicativos nativos. A preferência é armazenada em /furya-tema.txt no BRFS se disponível; caso contrário vale apenas na sessão. Na inicialização, nome inválido no arquivo é ignorado. Nenhuma configuração do Nobara é alterada. make testar-tema verifica a composição gráfica e a escolha depois de desligar e reiniciar QEMU.
+
+## 106 | Apelidos brasileiros e filtros do BRSH
+
+LISTAR-DIRETORIO, CRIAR-DIRETORIO, REMOVER-DIRETORIO, FILTRAR, LISTAR-PROCESSOS e IMPRIMIR-TEXTO são apelidos de comandos nativos efetivos do Furya, mostrados em AJUDA e reconhecidos por QUAL/Tab. COPIAR-PARA e MOVER-PARA identificam tipo de origem e aplicam operação de arquivo ou pasta com as proteções existentes. LISTAR-PASTA aceita -A/--TODOS (ocultos já são incluídos). BUSCAR/FILTRAR aceita -I/--IGNORE-CASE (caixa ASCII), -V/--INVERTER e -- para terminar opções.
+
+~~~text
+LER-ARQUIVO /notas.txt | FILTRAR -I furya
+LER-ARQUIVO /notas.txt | FILTRAR -V segredo
+COPIAR-PARA /notas.txt /copia.txt
+~~~
+
+Os apelidos não executam programas Linux externos nem emulam todas as flags do GNU. make testar-shell-apelidos confirma cópia, movimentação, filtros, alias e ajuda.
+
+
+## 107 | Funções P com registros por valor
+
+~~~text
+registro Dado { cadeia nome; inteiro valor; }
+funcao Dado criar(inteiro n) {
+    Dado d; d.nome="Furya"; d.valor=n;
+    retorne d;
+}
+funcao inteiro alterar(Dado d) {
+    d.valor=7;
+    retorne d.valor;
+}
+inicio() {
+    Dado original=criar(42);
+    inteiro outro=alterar(original);
+    exibir(original.valor);
+    exibir(outro);
+}
+~~~
+
+EXEMPLO funcoes-registro mostra parâmetros e retorno de registros do mesmo tipo nominal. O valor passa como células copiadas para o quadro da função; mudanças no parâmetro não mudam o argumento original. Retorno de registro pode inicializar/atribuir variável, subregistro, elemento ou ser argumento de outra função de tipo correspondente. O coletor conserva cadeias retornadas e os limites são verificados em cada quadro/pilha. Até oito parâmetros e 64 células totais de parâmetros; profundidade de doze quadros e 128 valores de pilha continuam valendo. Tipos incompatíveis são recusados; uma função de registro que chega ao fim sem retorno explícito falha com diagnóstico. Não há passagem de vetor inteiro, ponteiros, acesso direto a campo de resultado temporário ou descarte implícito de retorno agregado. make testar-p-funcoes-registro comprova tipo, cópia, retorno, recursão, cadeia dinâmica, matriz/subregistro e falha sem retorno.

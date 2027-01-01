@@ -58,10 +58,14 @@ static const char *estado_editor="Novo documento";
 static char expressao[64],resultado[48]="0";
 static size_t exp_len;
 static uint32_t monitor_pulsos;
-static const uint32_t fundo=TEMA_FUNDO,tinta=TEMA_TEXTO,borda=TEMA_BORDA;
-static const uint32_t azul=TEMA_AZUL,verde=TEMA_ACENTO,muted=TEMA_SUAVE;
+#define fundo (TEMA_FUNDO)
+#define tinta (TEMA_TEXTO)
+#define borda (TEMA_BORDA)
+#define azul (TEMA_AZUL)
+#define verde (TEMA_ACENTO)
+#define muted (TEMA_SUAVE)
 void aplicativos_iniciar(void){doc=memoria_alocar(EDITOR_MAX);if(doc)doc[0]=0;}
-static void botao(int x,int y,int l,int a,const char *t,uint32_t cor){retangulo_arredondado(x,y,l,a,5,cor==verde?RGB(27,99,82):cor==azul?RGB(32,80,99):cor);texto_grafico(x+8,y+(a-ALTURA_FONTE)/2,t,RGB(255,255,255));}
+static void botao(int x,int y,int l,int a,const char *t,uint32_t cor){retangulo_arredondado(x,y,l,a,5,cor==verde?tema_variar(RGB(27,99,82)):cor==azul?tema_variar(RGB(32,80,99)):cor);texto_grafico(x+8,y+(a-ALTURA_FONTE)/2,t,RGB(255,255,255));}
 static bool editor_salvar(void){
     if(!doc)return false;
     if(!arquivos_gravar(caminho_doc,doc,doc_len)){estado_editor=arquivos_erro();return false;}
@@ -178,10 +182,11 @@ static void editor_verificar(void){
     if(editor_diag.erro){editor_apontar_erro();serial_texto("EDITOR: diagnostico P: ");serial_linha(editor_diag.mensagem);}
     else{estado_editor="Verificação concluída, sem erros";serial_linha("EDITOR: verificacao P sem erros");}
 }
-static void editor_executar(void){
+static void editor_executar_modo(bool depurar){
     if(!editor_salvar())return;
-    editor_auto=false;ambiente_processo ambiente;brsh_ambiente_exportar(&ambiente);area_abrir(APP_TERMINAL);programa_iniciar_detalhado_ambiente(caminho_doc,doc,&editor_diag,&ambiente);editor_apontar_erro();
+    editor_auto=false;ambiente_processo ambiente;brsh_ambiente_exportar(&ambiente);area_abrir(APP_TERMINAL);if(programa_iniciar_detalhado_ambiente(caminho_doc,doc,&editor_diag,&ambiente)&&depurar)programa_debug_pausar(programa_ultimo_pid());editor_apontar_erro();
 }
+static void editor_executar(void){editor_executar_modo(false);}
 static bool editor_e_codigo(void){size_t n=comprimento(caminho_doc);return n>3&&iguais_sem_caixa(caminho_doc+n-3,".lp");}
 static bool letra_codigo(char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';}
 static bool digito_codigo(char c){return c>='0'&&c<='9';}
@@ -503,6 +508,7 @@ static const editor_comando paleta_comandos[]={
     {"Abrir arquivo", "abrir arquivo ctrl+p", TECLA_CTRL_P},
     {"Salvar documento", "salvar guardar ctrl+s", TECLA_CTRL_S},
     {"Executar programa P", "executar rodar f7", TECLA_F7},
+    {"Depurar programa P", "depurar debug ctrl+d", TECLA_CTRL_D},
     {"Verificar código P", "verificar codigo diagnostico ctrl+j", TECLA_CTRL_J},
     {"Localizar texto", "localizar buscar ctrl+f", TECLA_CTRL_F},
     {"Substituir texto", "substituir trocar ctrl+h", TECLA_CTRL_H},
@@ -656,12 +662,12 @@ static void editor_desenhar(int x,int y,int l,int a){
             if(codigo&&i>=token_fim)cor=cor_token(i,&token_fim);
             if(ch=='\n'){
                 if(selecionado&&i>=sel_ini&&i<sel_fim&&r>=ocultas&&r-ocultas<rows&&c<col)
-                    retangulo(x+editor_texto_x+c*8,y+84+(r-ocultas)*ALTURA_FONTE,8,ALTURA_FONTE,RGB(35,86,99));
+                    retangulo(x+editor_texto_x+c*8,y+84+(r-ocultas)*ALTURA_FONTE,8,ALTURA_FONTE,tema_variar(RGB(35,86,99)));
                 r++;c=0;real++;nova=true;continue;
             }
             if(r>=ocultas&&r-ocultas<rows){
                 int xx=x+editor_texto_x+c*8,yy=y+84+(r-ocultas)*ALTURA_FONTE;
-                if(selecionado&&i>=sel_ini&&i<sel_fim)retangulo(xx,yy,8,ALTURA_FONTE,RGB(35,86,99));
+                if(selecionado&&i>=sel_ini&&i<sel_fim)retangulo(xx,yy,8,ALTURA_FONTE,tema_variar(RGB(35,86,99)));
                 else if(busca_pos!=UINT32_MAX&&i>=busca_pos&&i-busca_pos<busca_tamanho)retangulo(xx,yy,8,ALTURA_FONTE,TEMA_DESTAQUE);
                 caractere_grafico(xx,yy,ch,cor);
                 if(editor_diag.verificado&&editor_diag.erro&&(!editor_diag.arquivo[0]||!strcmp(editor_diag.arquivo,caminho_doc))&&editor_diag.pos==i)retangulo(xx,yy+15,8,2,RGB(250,105,112));
@@ -708,7 +714,7 @@ static void editor_desenhar(int x,int y,int l,int a){
             texto_limitado(xx+8,sy,sugestoes[i],tinta,(largura-16)/8);
         }
     }
-    retangulo(x,y+a-27,l,27,RGB(16,64,61));
+    retangulo(x,y+a-27,l,27,tema_variar(RGB(16,64,61)));
     if(selecionado){
         char n[12],faixa[64];numero_texto(sel_fim-sel_ini,n);copiar_texto(faixa,"Seleção: ",sizeof faixa);
         unsigned k=(unsigned)comprimento(faixa);copiar_texto(faixa+k,n,sizeof faixa-k);k=(unsigned)comprimento(faixa);copiar_texto(faixa+k," B | Ctrl+C/X/V",sizeof faixa-k);
@@ -1271,7 +1277,7 @@ void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
             }else if(t==8&&busca_len){busca_editor[--busca_len]=0;busca_pos=UINT32_MAX;}
             else if(t>=32&&t<256&&busca_len+1<sizeof busca_editor){busca_editor[busca_len++]=(char)t;busca_editor[busca_len]=0;busca_pos=UINT32_MAX;}
         }
-        else if(t==TECLA_F5||t==TECLA_CTRL_S)editor_salvar();else if(t==TECLA_F6)editor_abrir();else if(t==TECLA_F7)editor_executar();
+        else if(t==TECLA_F5||t==TECLA_CTRL_S)editor_salvar();else if(t==TECLA_F6)editor_abrir();else if(t==TECLA_F7)editor_executar();else if(t==TECLA_CTRL_D)editor_executar_modo(true);
         else if(t==TECLA_CTRL_Z)editor_desfazer(false);else if(t==TECLA_CTRL_Y)editor_desfazer(true);
         else if(t==TECLA_CTRL_A){editor_ancora=0;doc_cursor=doc_len;}
         else if(t==TECLA_CTRL_C)editor_copiar(false);

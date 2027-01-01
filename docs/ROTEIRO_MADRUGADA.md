@@ -316,4 +316,16 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Ctrl+Shift+P paleta de 15 ações reais do Furya Code (100); Tab completa comandos/caminhos simples do BRSH (101).
 - Propostas isoladas passaram testes hospedados/QEMU, incluindo abas/busca do navegador, vetores/matrizes/registros/módulos P, abertura rápida e PATH. Capturas 150–159.
 - Regressão integral do checkpoint f4fe0c1 terminou às 08:10 BRT, exit 0 e 1179 confirmações OK. Nova regressão do conjunto 47–52 iniciada após esse resultado.
-- Regressão integral das etapas 47–52 terminou às 08:22 BRT, exit 0 e 1246 confirmações OK (não testes individuais).
+
+
+## Etapas 53–57 — cópia, depuração, exportação, temas e apelidos
+- Cópia por valor de registros P, subcampos e elementos (102); depurador cooperativo de VM com Ctrl+D e DEP-* (103).
+- Exportação explícita Ctrl+S, texto/PPM a /downloads com prova de bytes no BRFS3 (104).
+- Temas Furya/Nebula/Âmbar persistentes no BRFS, pixels verificados e reinício (105).
+- Apelidos brasileiros efetivos, FILTRAR -I/-V e transferências por tipo (106).
+- Propostas isoladas testadas; capturas 160–168.
+
+## Etapa 58 — funções de registro P
+- Assinaturas aceitam registros nominais de tipos previamente declarados, cópia de argumentos e retorno, chamadas recursivas, coletor de cadeias e diagnóstico de retorno ausente. EXEMPLO funcoes-registro, capítulo 107; capturas 169–170.
+- Publicado checkpoint 47–52 em 41d9651f9f7022604c057b5507777b272958f60e: regressão integral terminou 08:22 BRT, 1246 confirmações OK, exit 0. Etapas 53–57 passaram 137 confirmações focadas integradas; polimento dos temas e funções de registro testados isoladamente (exit 0). Iniciada validação final conjunta.
+- Validação final focada das etapas 53–58 concluída 08:24 BRT, exit 0, 124 confirmações OK; funções P, depuração, exportação, temas, aliases, manual, registros, paleta e ambiente verificados em conjunto.
