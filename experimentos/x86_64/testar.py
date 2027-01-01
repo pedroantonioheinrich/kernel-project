@@ -39,7 +39,14 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK" in texto
                 assert "ABI LINUX 55 CHAMADAS E AUXV NA VM MULTIPAGINA OK" in texto
                 assert "CR3 PML4 PDPT PD PT EXCLUSIVOS LIBERADOS OK" in texto
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==13
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==17
+                assert "GUARDA 12 MIB PF NAO PRESENTE E 4096 LIVRES OK" in texto
+                assert "NX EM PDE ALTA PF EXECUCAO E 4096 LIVRES OK" in texto
+                assert "RO EM PDE DIFERENTE PF ESCRITA E 4096 LIVRES OK" in texto
+                assert "BUFFER RO CONTIGUO ATRAVESSOU LIMITE PDE OK" in texto
+                assert "VM AMPLA 12 MIB BSS E MMAP CRUZAM PDE OK" in texto
+                assert "SEIS PDE PRIVADAS BSS MMAP GRANDE E 4096 QUADROS LIVRES OK" in texto
+                assert "MMAP GRANDE EXAUSTAO 40 DE 64 ROLLBACK SEM VAZAMENTO OK" in texto
                 assert texto.count("PT_INTERP REJEITOU ELF SEM RELOCACAO PARCIAL E 4096 QUADROS LIVRES OK")==3
                 assert texto.count("INTERP FALHA 20")==2 and texto.count("INTERP FALHA 16")==1
                 assert "INTERPRETADOR RING3 RESOLVEU RELATIVE GLOB_DAT JUMP_SLOT OK" in texto

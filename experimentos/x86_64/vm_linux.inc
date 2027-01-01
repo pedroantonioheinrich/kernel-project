@@ -4,17 +4,18 @@ section .text
 bits 64
 
 linux_configurar_padrao:
-    lea rdi,[rel pt_b]
+    lea rdi,[rel pd_b]
     mov esi,U_MMAP
     mov edx,U_BRK
     mov ecx,U_PILHA
     mov r8d,U_PILHA+4096
     mov r9d,U_BRK+BRK_BYTES
+    mov qword [rel linux_mmap_solicitado],MMAP_PAGINAS
     jmp linux_configurar_vm
 
-; RDI PT fisica identitária, RSI mmap, RDX brk, RCX/R8 pilha, R9 fim.
+; RDI PD física identitária, RSI mmap, RDX brk, RCX/R8 pilha, R9 fim.
 ; Configuracao so após liberar as reservas anteriores. Valida páginas
-; antes de publicar estado. A janela ainda é uma única PDE de 2 MiB.
+; antes de publicar estado. Janela de baixo endereço, até 12 MiB de usuário.
 linux_configurar_vm:
     test rdi,rdi
     jz falha64
@@ -30,7 +31,7 @@ linux_configurar_vm:
     jae falha64
     cmp r9,U_CODIGO
     jbe falha64
-    cmp r9,U_CODIGO+0x200000
+    cmp r9,0x1000000
     ja falha64
     cmp rsi,U_CODIGO
     jb falha64
@@ -42,7 +43,13 @@ linux_configurar_vm:
     jae falha64
     cmp r8,r9
     ja falha64
-    lea rax,[rsi+MMAP_BYTES]
+    mov rax,[rel linux_mmap_solicitado]
+    test rax,rax
+    jz falha64
+    cmp rax,MMAP_MAX_PAGINAS
+    ja falha64
+    shl rax,12
+    add rax,rsi
     cmp rax,r9
     ja falha64
     lea r10,[rdx+BRK_BYTES]
@@ -60,49 +67,93 @@ linux_configurar_vm:
     jne falha64
     ; Toda reserva deve estar vazia, inclusive brk. Pilha já mapeada
     ; torna impossível sobreposição com ela ou com a imagem ELF.
-    mov rax,rsi
-    sub rax,U_CODIGO
-    shr rax,12
-    mov r10d,MMAP_PAGINAS
+    mov r11,rdi
+    mov r12,rsi
+    mov r10,[rel linux_mmap_solicitado]
 .mmap:
-    cmp qword [rdi+rax*8],0
+    mov rax,r12
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    cmp qword [rax],0
     jne falha64
-    inc rax
-    dec r10d
+    add r12,4096
+    dec r10
     jnz .mmap
-    mov rax,rdx
-    sub rax,U_CODIGO
-    shr rax,12
+    mov r12,rdx
     mov r10d,BRK_PAGINAS
 .brk:
-    cmp qword [rdi+rax*8],0
+    mov rax,r12
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    cmp qword [rax],0
     jne falha64
-    inc rax
-    dec r10d
+    add r12,4096
+    dec r10
     jnz .brk
-    mov rax,rcx
-    sub rax,U_CODIGO
-    shr rax,12
+    mov r12,rcx
     mov r10,r8
     sub r10,rcx
     shr r10,12
 .pilha:
-    mov r11,[rdi+rax*8]
-    and r11d,7
-    cmp r11d,7
+    mov rax,r12
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    mov ebx,[rax]
+    and ebx,7
+    cmp ebx,7
     jne falha64
-    bt qword [rdi+rax*8],63
+    bt qword [rax],63
     jnc falha64
-    inc rax
+    add r12,4096
     dec r10
     jnz .pilha
-    mov [rel linux_pt_ativo],rdi
+    mov [rel linux_pd_ativo],rdi
+    mov rax,[rel linux_mmap_solicitado]
+    mov [rel linux_mmap_paginas],rax
     mov [rel linux_mmap_base],rsi
     mov [rel linux_brk_base],rdx
     mov [rel brk_atual],rdx
     mov [rel linux_stack_inf],rcx
     mov [rel linux_stack_sup],r8
     mov [rel linux_user_fim],r9
+    ret
+
+; RAX endereço virtual, R11 PD física, RAX retorna endereço identitário
+; da PTE (zero se fora da janela, PDE não usuário ou página enorme).
+; Não toca outros GPRs além de RBX. A PT deve ser RAM identitária baixa.
+linux_pte_buscar:
+    cmp rax,U_CODIGO
+    jb .erro
+    cmp rax,0x1000000
+    jae .erro
+    push rax
+    mov rbx,rax
+    shr rbx,21
+    mov rbx,[r11+rbx*8]
+    mov eax,ebx
+    and eax,0x87 ; P, RW, U e PS: PT de usuário editável pelo kernel
+    cmp eax,7
+    jne .erro_pop
+    mov rax,rbx
+    shr rax,32
+    jnz .erro_pop
+    and ebx,0xfffff000
+    test rbx,rbx
+    jz .erro_pop
+    cmp rbx,0x40000000
+    jae .erro_pop
+    pop rax
+    shr rax,12
+    and eax,511
+    lea rax,[rbx+rax*8]
+    ret
+.erro_pop:
+    pop rax
+.erro:
+    xor eax,eax
     ret
 
 ; RAX PTE, RSI índice local, RDX base virtual. Invalida VA correta.
@@ -114,11 +165,14 @@ linux_pte_gravar:
     jb falha64
     cmp rdx,[rel linux_user_fim]
     jae falha64
-    mov rbx,rdx
-    sub rbx,U_CODIGO
-    shr rbx,12
-    mov r8,[rel linux_pt_ativo]
-    mov [r8+rbx*8],rax
+    push rax
+    mov rax,rdx
+    mov r11,[rel linux_pd_ativo]
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    pop rbx
+    mov [rax],rbx
     invlpg [rdx]
     ret
 
@@ -204,7 +258,7 @@ linux_recolher_recursos:
     jnz falha64
 .mmap_proximo:
     inc r15
-    cmp r15,MMAP_PAGINAS
+    cmp r15,[rel linux_mmap_paginas]
     jb .mmap
     mov rdi,[rel linux_brk_base]
     call linux_brk
@@ -233,3 +287,5 @@ linux_at_base dq 0
 linux_relro_inicio dq 0
 linux_relro_fim dq 0
 linux_relro_feito dq 0
+linux_mmap_solicitado dq MMAP_PAGINAS
+linux_mmap_paginas dq MMAP_PAGINAS

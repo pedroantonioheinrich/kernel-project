@@ -94,6 +94,16 @@ Três variantes do próprio ELF (símbolo ausente, alvo RX, dependência incorre
 
 **Teste:** construção nova sem avisos, 57 confirmações host (UBSan dos parsers e rejeições de ELF dinâmico), cinco perfis QEMU OK, mesmo aplicativo e interpretador nas duas plataformas, três relocações principais/totais quatro contando a biblioteca; 4096 quadros ao final de cada prova. **Portão ABI dinâmica controlada atingido**, mas o interpretador é deliberadamente limitado a uma dependência conhecida sem versões, TLS estático, construtores, lazy binding ou imports gerais. Não é o ld.so da glibc, não executa programas Linux comuns, Chromium ou Chrome. Próximo: ampliar espaço virtual e mmap por regiões/arquivos para permitir teste do loader glibc, depois syscalls de runtime e escalonamento.
 
+## Marco 10: VM de 12 MiB, caminhada PDE/PTE e reserva de 4 MiB (01/01/2027)
+
+A validação de buffers, retorno de syscall, mmap/mprotect/munmap, brk e RELRO passou de uma PT fixa para caminhada da PD ativa, conferindo P/RW/U, ausência de página enorme e PTE da VA correta em cada página. O perfil novo tem seis PTs físicas independentes de 4 KiB, janela de usuário 0x400000–0x1000000 (12 MiB), preservando identidade supervisor da reserva física em 16–32 MiB. O planejador ELF admite imagem de até 10 MiB nessa janela; o runtime tem reserva mmap até 1024 páginas (4 MiB), com busca de quadros livres real, sem o bitmap antigo de 16 páginas como autoridade. Os perfis anteriores mantêm seus limites e regressões.
+
+Um ELF64 próprio com quatro PT_LOAD separados, incluindo segmento R cruzando PDE, código RX em outra PDE e BSS RW/NX superior a 2 MiB, executou em Nobara e Furya. Alocou mais de 2 MiB por mmap, escreveu e leu atravessando PDE, mudou proteção de duas páginas cruzando fronteira, rejeitou escrita via syscall em R e verificou páginas zeradas na realocação. Três variantes no guest provocaram #PF de hardware na guarda de pilha ausente, execução em NX e escrita em R de PDE diferente. Cada processo encerrou e todos os 4096 quadros retornaram. Uma prova de exaustão real deixa 40 quadros e solicita 64 para mmap: rollback integral antes de publicar PTEs, sem vazamento.
+
+O planejador host analisou **somente os cabeçalhos dos ELF genuínos instalados no Nobara**, sem copiar, redistribuir ou executar glibc no Furya: ld-linux-x86-64.so.2 (SHA-256 4e5d39355699e90fa29313d3100e82af4a23290028c58c364d6a249ef6a78e5e, 59 páginas na base 0x600000) e libc.so.6 (SHA-256 a5c5ad9d59d3c69eda93aa8f82930ba06cc4e893a113e66c85ad6e96243d53c8, 505 páginas na base 0x800000, TLS 128 bytes). Ambos os planos coexistem sem sobreposição, totalizando 564 páginas. Ainda **não são executados no Furya**.
+
+**Teste:** build novo sem avisos e regressão final, 58 confirmações host da suíte, 3 verificações locais adicionais de planejamento glibc, cinco perfis QEMU aprovados. Próximo: mmap file-backed, reservas MAP_FIXED_NOREPLACE e substituição controlada de regiões do próprio processo, auxv/AT_RANDOM e syscalls exigidas pelo loader glibc genuíno. A janela ainda é limitada e não é um espaço virtual adequado ao Chromium completo.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.

@@ -8,7 +8,7 @@ import sys
 class Seg(c.Structure):
     _fields_=[(x,c.c_uint64) for x in ("va","off","arq","mem","flags")]
 class Plano(c.Structure):
-    _fields_=[(x,c.c_uint64) for x in ("entrada","phdr","phnum","phent","topo","bias","interp_off","interp_len","dinamico","tls_va","tls_arq","tls_mem","tls_alin","relro_va","relro_mem","nseg","npag")]+[("seg",Seg*16),("permissoes",c.c_ubyte*480),("dinamico_arq",c.c_uint64),("dinamico_mem",c.c_uint64)]
+    _fields_=[(x,c.c_uint64) for x in ("entrada","phdr","phnum","phent","topo","bias","interp_off","interp_len","dinamico","tls_va","tls_arq","tls_mem","tls_alin","relro_va","relro_mem","nseg","npag")]+[("seg",Seg*16),("permissoes",c.c_ubyte*2560),("dinamico_arq",c.c_uint64),("dinamico_mem",c.c_uint64)]
 class Alvo(c.Structure):
     _fields_=[("destino",c.c_uint64),("valor",c.c_uint64)]
 class Reloc(c.Structure):

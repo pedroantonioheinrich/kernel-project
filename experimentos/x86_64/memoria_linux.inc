@@ -1,7 +1,8 @@
-; Subconjunto mmap/mprotect/munmap, 16 páginas privadas de 4 KiB.
+; Subconjunto mmap/mprotect/munmap, até 1024 páginas privadas de 4 KiB.
 ; Usa quadros do mapa físico validado; não implementa MAP_FIXED.
 %define U_MMAP 0x403000
 %define MMAP_PAGINAS 16
+%define MMAP_MAX_PAGINAS 1024
 %define MMAP_BYTES (MMAP_PAGINAS*4096)
 section .text
 bits 64
@@ -37,7 +38,9 @@ linux_mmap:
     jnz mem_einval
     test rsi,rsi
     jz mem_einval
-    cmp rsi,MMAP_BYTES
+    mov rax,[rel linux_mmap_paginas]
+    shl rax,12
+    cmp rsi,rax
     ja mem_enomem
     cmp r10,0x22 ; MAP_PRIVATE | MAP_ANONYMOUS
     jne mem_einval
@@ -51,25 +54,29 @@ linux_mmap:
     mov r10,rax
     lea r9,[rsi+4095]
     shr r9,12
-    mov ecx,r9d
-    mov ebx,1
-    shl ebx,cl
-    dec ebx
+    ; Busca sequência livre pelo quadro real, inclusive PROT_NONE reservado.
     xor edi,edi
+    xor ecx,ecx
+    lea rbx,[rel mmap_frames]
 .buscar:
-    lea eax,[edi+r9d]
-    cmp eax,MMAP_PAGINAS
-    ja mem_enomem
-    mov ecx,edi
-    mov r8d,ebx
-    shl r8d,cl
-    test [rel mmap_ocupadas],r8d
-    jz .reservar
-    inc edi
+    cmp rdi,[rel linux_mmap_paginas]
+    jae mem_enomem
+    cmp qword [rbx+rdi*8],0
+    jne .reiniciar
+    inc rcx
+    cmp rcx,r9
+    je .reservar
+    jmp .proxima
+.reiniciar:
+    xor ecx,ecx
+.proxima:
+    inc rdi
     jmp .buscar
 .reservar:
-    ; Reserva física transacional: só publica bitmap/PTEs depois de alocar tudo.
-    mov r12d,edi        ; início virtual
+    ; Reserva física transacional: só publica PTEs depois de alocar tudo.
+    mov r12,rdi
+    sub r12,r9
+    inc r12             ; início virtual da sequência
     mov r13,r9          ; quantidade
     mov r14,r10         ; proteção
     xor r15d,r15d       ; quadros obtidos
@@ -83,13 +90,6 @@ linux_mmap:
     inc r15
     cmp r15,r13
     jb .alocar
-    mov ecx,r13d
-    mov eax,1
-    shl eax,cl
-    dec eax
-    mov ecx,r12d
-    shl eax,cl
-    or [rel mmap_ocupadas],eax
     mov rsi,r12
     mov r9,r13
     mov r10,r14
@@ -97,6 +97,10 @@ linux_mmap:
     lea rbx,[rel mmap_frames]
     mov rax,[rbx+rsi*8]
     call mem_pte
+    cmp rsi,32
+    jae .mapear_proximo
+    bts dword [rel mmap_ocupadas],esi ; espelho legado, 32 primeiros
+.mapear_proximo:
     inc rsi
     dec r9
     jnz .mapear
@@ -129,39 +133,39 @@ mem_pte:
     mov rdx,[rel linux_mmap_base]
     jmp linux_pte_gravar
 
-; Valida intervalo em regiões do pool; RSI índice, R9 quantidade, R8 máscara.
+; Valida intervalo ocupado no pool; RSI índice, R9 quantidade.
 ; CF=1 erro, sem efeitos colaterais.
 mem_intervalo:
     cmp rdi,[rel linux_mmap_base]
     jb .erro
     mov rax,[rel linux_mmap_base]
-    add rax,MMAP_BYTES
+    mov rcx,[rel linux_mmap_paginas]
+    shl rcx,12
+    add rax,rcx
     cmp rdi,rax
     jae .erro
     test edi,4095
     jnz .erro
     test rsi,rsi
     jz .erro
-    cmp rsi,MMAP_BYTES
+    cmp rsi,rcx
     ja .erro
     lea r9,[rsi+4095]
     shr r9,12
     mov rsi,rdi
     sub rsi,[rel linux_mmap_base]
     shr rsi,12
-    lea eax,[esi+r9d]
-    cmp eax,MMAP_PAGINAS
+    lea rax,[rsi+r9]
+    cmp rax,[rel linux_mmap_paginas]
     ja .erro
-    mov ecx,r9d
-    mov r8d,1
-    shl r8d,cl
-    dec r8d
-    mov ecx,esi
-    shl r8d,cl
-    mov eax,[rel mmap_ocupadas]
-    and eax,r8d
-    cmp eax,r8d
-    jne .erro
+    lea rbx,[rel mmap_frames]
+    mov rcx,rsi
+.validar:
+    cmp qword [rbx+rcx*8],0
+    je .erro
+    inc rcx
+    cmp rcx,rax
+    jb .validar
     clc
     ret
 .erro:
@@ -183,30 +187,34 @@ linux_mprotect:
     jne mem_einval
     cmp qword [rel linux_relro_feito],0
     jne mem_einval
-    mov rax,rdi
-    sub rax,U_CODIGO
-    shr rax,12
     mov rcx,rsi
     shr rcx,12
-    mov rbx,[rel linux_pt_ativo]
+    mov r11,[rel linux_pd_ativo]
     ; Validação integral antes de alterar qualquer PTE.
-    mov r8,rax
+    mov r8,rdi
     mov r9,rcx
 .validar_relro:
-    mov rdx,[rbx+r8*8]
+    mov rax,r8
+    call linux_pte_buscar
+    test rax,rax
+    jz mem_einval
+    mov rdx,[rax]
     test rdx,rdx
     jns mem_einval
     and edx,7
     cmp edx,7
     jne mem_einval
-    inc r8
+    add r8,4096
     dec r9
     jnz .validar_relro
 .relro:
-    and qword [rbx+rax*8],-3
+    mov rax,rdi
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    and qword [rax],-3
     invlpg [rdi]
     add rdi,4096
-    inc rax
     dec rcx
     jnz .relro
     mov qword [rel linux_relro_feito],1
@@ -232,8 +240,6 @@ linux_mprotect:
 linux_munmap:
     call mem_intervalo
     jc mem_einval
-    not r8d
-    and [rel mmap_ocupadas],r8d
     mov r12,rsi
     mov r13,r9
 .limpar:
@@ -241,6 +247,10 @@ linux_munmap:
     xor r10d,r10d
     xor eax,eax
     call mem_pte
+    cmp r12,32
+    jae .limpar_quadro
+    btr dword [rel mmap_ocupadas],r12d
+.limpar_quadro:
     lea rbx,[rel mmap_frames]
     mov rdx,[rbx+r12*8]
     mov qword [rbx+r12*8],0
@@ -263,20 +273,33 @@ mem_enomem:
 memoria_linux_final:
     cmp dword [rel mmap_ocupadas],0
     jne falha64
-    mov rax,[rel linux_mmap_base]
-    sub rax,U_CODIGO
-    shr rax,9
-    add rax,[rel linux_pt_ativo]
+    mov rdx,[rel linux_mmap_base]
     xor ecx,ecx
+    mov r11,[rel linux_pd_ativo]
 .verificar:
-    cmp qword [rax+rcx*8],0
+    mov rax,rcx
+    shl rax,12
+    add rax,rdx
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    cmp qword [rax],0
     jne falha64
-    lea rdx,[rel mmap_frames]
-    cmp qword [rdx+rcx*8],0
+    lea r8,[rel mmap_frames]
+    cmp qword [r8+rcx*8],0
     jne falha64
     inc ecx
-    cmp ecx,MMAP_PAGINAS
+    cmp rcx,[rel linux_mmap_paginas]
     jb .verificar
+    ; Nenhum quadro pode sobreviver fora da capacidade ativa.
+    lea r8,[rel mmap_frames]
+    xor ecx,ecx
+.verificar_todos:
+    cmp qword [r8+rcx*8],0
+    jne falha64
+    inc ecx
+    cmp ecx,MMAP_MAX_PAGINAS
+    jb .verificar_todos
     lea rsi,[rel msg_mmap]
     call texto64
     ret
@@ -286,4 +309,4 @@ msg_mmap db "FURYA64: MMAP MPROTECT MUNMAP SEM PAGINAS VAZADAS OK",10,0
 section .data align=4
 mmap_ocupadas dd 0
 section .bss align=8
-mmap_frames: resq MMAP_PAGINAS
+mmap_frames: resq MMAP_MAX_PAGINAS

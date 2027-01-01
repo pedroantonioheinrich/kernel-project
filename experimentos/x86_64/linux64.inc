@@ -272,17 +272,20 @@ linux_syscall:
     jae falha64
     push rax
     push rbx
-    mov rbx,rcx
-    sub rbx,U_CODIGO
-    shr rbx,12
-    mov rax,[rel linux_pt_ativo]
-    mov rax,[rax+rbx*8]
+    push r11
+    mov rax,rcx
+    mov r11,[rel linux_pd_ativo]
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    mov rax,[rax]
     test rax,1
     jz falha64
     test rax,4
     jz falha64
     bt rax,63
     jc falha64
+    pop r11
     pop rbx
     pop rax
     push rax
@@ -349,7 +352,7 @@ linux_rsp_inicial dq 0
 linux_pid dq 42
 linux_exit_status dq 0
 chamadas_linux dq 0
-linux_pt_ativo dq 0
+linux_pd_ativo dq 0
 linux_user_fim dq 0x428000
 linux_stack_inf dq U_PILHA
 linux_stack_sup dq U_PILHA+4096

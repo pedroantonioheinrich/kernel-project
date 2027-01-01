@@ -5,7 +5,7 @@ typedef __UINT32_TYPE__ u32;
 typedef unsigned char byte;
 #define BASE 0x400000ULL
 #define PAG 4096ULL
-#define NP 480U
+#define NP 2560U
 #define MAX_SEG 16U
 #define LIM (BASE+PAG*NP)
 struct segmento64 {u64 va,off,arq,mem,flags;};
@@ -15,7 +15,7 @@ struct plano64 {
     byte permissoes[NP];
     u64 dinamico_arq,dinamico_mem;
 };
-_Static_assert(sizeof(struct plano64)==1272,"ABI plano64");
+_Static_assert(sizeof(struct plano64)==3352,"ABI plano64");
 _Static_assert(__builtin_offsetof(struct plano64,permissoes)==776,"ABI permissoes");
 _Static_assert(__builtin_offsetof(struct plano64,seg)==136,"ABI segmentos");
 #endif

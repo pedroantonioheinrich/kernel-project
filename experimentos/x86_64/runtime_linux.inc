@@ -9,6 +9,7 @@ bits 64
 ; CF=1 se qualquer página não existir/não estiver acessível. Não desreferencia
 ; ponteiros antes de verificar todas as páginas. Preserva RDI, RSI, EDX.
 linux_validar_buffer:
+    push r11
     test rsi,rsi
     jz .ok
     cmp rdi,U_CODIGO
@@ -19,25 +20,30 @@ linux_validar_buffer:
     cmp rax,[rel linux_user_fim]
     ja .erro
     dec rax
-    sub rax,U_CODIGO
-    shr rax,12
+    and rax,-4096
+    mov r8,rax
     mov rcx,rdi
-    sub rcx,U_CODIGO
-    shr rcx,12
-    mov rbx,[rel linux_pt_ativo]
+    and rcx,-4096
+    mov r11,[rel linux_pd_ativo]
 .pagina:
-    mov r8d,[rbx+rcx*8]
-    and r8d,edx
-    cmp r8d,edx
+    mov rax,rcx
+    call linux_pte_buscar
+    test rax,rax
+    jz .erro
+    mov ebx,[rax]
+    and ebx,edx
+    cmp ebx,edx
     jne .erro
-    cmp rcx,rax
+    cmp rcx,r8
     je .ok
-    inc rcx
+    add rcx,4096
     jmp .pagina
 .ok:
+    pop r11
     clc
     ret
 .erro:
+    pop r11
     stc
     ret
 
@@ -163,15 +169,20 @@ runtime_linux_final:
     mov rax,[rel linux_brk_base]
     cmp qword [rel brk_atual],rax
     jne falha64
-    sub rax,U_CODIGO
-    shr rax,9
-    add rax,[rel linux_pt_ativo]
+    mov rdx,rax
     xor ecx,ecx
+    mov r11,[rel linux_pd_ativo]
 .verificar:
-    cmp qword [rax+rcx*8],0
+    mov rax,rcx
+    shl rax,12
+    add rax,rdx
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    cmp qword [rax],0
     jne falha64
-    lea rdx,[rel brk_frames]
-    cmp qword [rdx+rcx*8],0
+    lea r8,[rel brk_frames]
+    cmp qword [r8+rcx*8],0
     jne falha64
     inc ecx
     cmp ecx,BRK_PAGINAS

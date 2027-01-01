@@ -1,6 +1,6 @@
 /* Planejador ELF64 estático/PIE. Não faz mapeamentos nem executa PT_INTERP.
  * Saída transacional: plano inalterado se a validação falhar.
- * Janela de imagem de laboratório de 4 MiB..~6 MiB (480 páginas).
+ * Janela de imagem de laboratório de 4 MiB..14 MiB (2560 páginas).
  */
 #include "elf_plano64.h"
 static u64 ler(const byte *p,unsigned n){
