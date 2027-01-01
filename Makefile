@@ -834,3 +834,7 @@ testar-explorador-web: iso-hd
 testar-desktop-painel: iso-fhd
 	python3 ferramentas/testar_desktop_painel.py $(PASTA)/kernel-fhd.iso
 testar: testar-web-fila testar-web-progresso testar-web-home-fhd testar-janelas-atalhos testar-p-dev-offline testar-p-conversoes testar-brsh-web testar-explorador-web testar-desktop-painel
+
+.PHONY: testar-desligamento
+testar-desligamento: iso iso-fhd
+	python3 ferramentas/testar_desligamento.py "$(PASTA)/kernel.iso" "$(PASTA)/kernel-fhd.iso"

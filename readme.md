@@ -25,6 +25,8 @@ Ferramentas: GCC, NASM, binutils, GRUB (grub2-mkimage/grub2-file), genisoimage, 
 
 No Furya, pressione **F12** para a área de trabalho, **F2** para Furya Code, **F7** para executar um programa P no editor, **F9** para o manual e **F11** para Furya Web. Alt+Tab alterna janelas; Ctrl+Alt+setas encaixa/restaura. Ctrl+K no navegador abre a pesquisa pública e Enter confirma a consulta.
 
+**Desligar:** botão Desligar no painel superior ou Ctrl+Esc → procure Desligar. Confirme com D ou clique; Esc cancela. No QEMU, Ctrl+Alt+F alterna tela cheia e Ctrl+Alt+G libera mouse/teclado. O controle encerra somente a VM QEMU/TCG suportada, não o computador físico.
+
 No BRSH: `NAVEGADOR --REDE` mostra diagnóstico interno; `EXEMPLO desenho` e `EXEMPLO dev` abrem aplicativos P editáveis. Os mesmos aplicativos estão no menu Iniciar. `PAPEL aurora`, `PAPEL grade` ou `PAPEL minimal` personalizam o desktop.
 
 A imagem inicializa via GRUB/Multiboot 1 em QEMU. Não utiliza discos físicos; a rede fica desativada por padrão. O comando `make executar` cria, uma única vez, a imagem dedicada `dados/disco.img` (1 MiB), com formato próprio. O arquivo fica fora de `build/` e não é apagado por `make limpar`. Feche o QEMU antes de iniciar outra instância. Não use esse kernel em hardware real. O carregador direto `qemu -kernel` não oferece o modo VBE usado por este kernel.
