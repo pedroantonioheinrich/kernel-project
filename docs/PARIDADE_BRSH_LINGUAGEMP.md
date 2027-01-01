@@ -92,3 +92,6 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Efeitos/tempo VM:** funções anotadas com efeitos conferidas por ponto fixo da rede de chamadas, inclusive módulos e chamadas recursivas; funções sem anotação legada são inferidas. efeitos nenhum é extensão VM. agora() usa PIT em ms, esperar() cooperativo sem consumir passos e aleatorio() é pseudoaleatório por processo, não criptográfico.
+
+
+**Rede VM:** requisitar (texto completo até 511 B) e requisitar_trecho (prefixo com aviso), efeitos rede, transporte cooperativo com posse por PID, 15 s e até três redirecionamentos locais, erro/cancelamento libera o socket. Gateway TLS/DNS público opt-in, sem rede arbitrária. ELF mantém corpo maior.

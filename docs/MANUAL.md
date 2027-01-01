@@ -2094,3 +2094,24 @@ O compilador calcula efeitos das instruções e segue as chamadas até o ponto f
 agora() retorna os milissegundos do relógio monotônico virtual (pulsos de 10 ms, representação inteira de 32 bits). esperar(ms) aceita 0 a 600000 e cede ao escalonador, sem consumir passos da VM enquanto dorme; outras janelas e o terminal continuam responsivos. A função requer relogio e hardware conforme o frontend original. aleatorio() retorna um inteiro não negativo pseudoaleatório por processo, não serve para senhas ou criptografia.
 
 make testar-p-efeitos valida cadeia transitiva, módulos, recursão, erros e espera cooperativa. A VM QEMU comprova intervalo de 3 s, terminal ativo durante a espera e recuperação após um diagnóstico.
+
+
+## 86 | HTTP/HTTPS na VM LinguagemP
+
+A LinguagemP executada diretamente no Furya Code agora tem serviço HTTP cooperativo:
+
+~~~text
+funcao cadeia consultar(cadeia url) efeitos rede {
+    retorne requisitar(url);
+}
+inicio() {
+    exibir(consultar("/"));
+    exibir(tamanho_texto(requisitar_trecho("/longo")));
+}
+~~~
+
+Em REDE=1, execute o exemplo no editor para receber o texto do laboratório e 511 bytes do documento longo. Em REDE=2, um endereço público como https://httpbin.org/robots.txt usa o gateway opt-in, com TLS e IP validados no host. A VM não dispõe de DNS/TLS públicos nativos nem sockets arbitrários; GET segue o mesmo validador de URL e HTTP do Furya Web, sem credenciais/cookies/esquemas não HTTP/hosts privados.
+
+requisitar exige uma resposta de texto completa que caiba em 511 bytes; requisitar_trecho é uma extensão nativa que devolve o prefixo com aviso explícito se a resposta for maior. Imagens e binário são recusados. Se houver erro, a função devolve cadeia vazia e imprime o código: -75 (limite), -403 (acesso externo bloqueado), -100 (rede indisponível), -16 (transporte ocupado). São até três redirecionamentos locais, 32 KiB de resposta e prazo total de 15 s; cada programa possui o pedido pelo PID. O único socket compartilhado com navegador e ELF não pode ser usado por outro processo enquanto ocupado. PARAR libera a conexão; a VM não consome passos enquanto aguarda.
+
+make testar-p-vm-rede confirma GET real, prefixo, limites, redirecionamento, concorrência, cancelamento e modo offline. make testar-p-vm-rede-publica inclui teste HTTPS público da cadeia.

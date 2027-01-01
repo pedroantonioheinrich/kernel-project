@@ -6,3 +6,7 @@ bool console_usuario_liberar(unsigned tipo,uint32_t dono){(void)tipo;(void)dono;
 
 /* Relógio determinístico do teste hospedado. Não consulta o relógio do host. */
 uint32_t p_tempo_pulsos(void){static uint32_t pulso;return pulso++;}
+
+int32_t p_http_iniciar(uint32_t pid,const char *url){(void)pid;(void)url;return -100;}
+int32_t p_http_atualizar(uint32_t pid,char *saida,unsigned cap,bool trecho,bool *parcial){(void)pid;(void)saida;(void)cap;(void)trecho;(void)parcial;return -100;}
+void p_http_cancelar(uint32_t pid){(void)pid;}

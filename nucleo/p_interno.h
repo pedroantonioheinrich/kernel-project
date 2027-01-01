@@ -23,7 +23,7 @@ typedef enum {
     P_IGUAL,P_DIFERENTE,P_MENOR,P_MAIOR,P_MENOR_IGUAL,P_MAIOR_IGUAL,P_TEXTO_IGUAL,P_TEXTO_DIFERENTE,
     P_SALTO,P_SALTO_FALSO,P_SALTO_VERDADE,P_CHAMAR,P_DESCARTAR,
     P_EXIBIR,P_EXIBIR_TEXTO,P_RETORNAR,
-    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE, P_REAL_CONVERTER, P_REAL_TEXTO, P_EXIBIR_REAL, P_REAL_RAIZ, P_REAL_POTENCIA, P_REAL_ARREDONDAR, P_AGORA, P_ESPERAR, P_ALEATORIO
+    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE, P_REAL_CONVERTER, P_REAL_TEXTO, P_EXIBIR_REAL, P_REAL_RAIZ, P_REAL_POTENCIA, P_REAL_ARREDONDAR, P_AGORA, P_ESPERAR, P_ALEATORIO, P_HTTP_GET, P_HTTP_TRECHO
 } p_operacao;
 #define P_REAL_ESQ 1
 #define P_REAL_DIR 2
@@ -47,7 +47,7 @@ typedef struct {
     int32_t pilha[P_PILHA];
     struct {bool usada;char texto[P_CADEIA_BYTES];} cadeias[P_CADEIAS];
     unsigned coletas;
-    bool entrada_pendente,entrada_aberta,dormindo;unsigned entrada_base,entrada_tipo;uint32_t acordar,aleatorio;
+    bool entrada_pendente,entrada_aberta,dormindo,rede_pendente,rede_trecho;unsigned entrada_base,entrada_tipo;uint32_t acordar,aleatorio;
 } p_processo;
 bool p_compilar(p_codigo *codigo,const char *fonte);
 bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned total,p_diagnostico *d,bool mostrar,bool permitir_usar);
@@ -59,6 +59,11 @@ int32_t p_fs_ler(const char *fonte,const char *nome,char *saida,unsigned cap);
 int32_t p_fs_escrever(const char *fonte,const char *nome,const char *dados,unsigned n);
 int32_t p_fs_existe(const char *fonte,const char *nome);
 uint32_t p_tempo_pulsos(void);
+/* O único transporte TCP é compartilhado; a posse é vinculada ao PID P.
+ * Atualizar retorna -11 enquanto pendente e tamanho ou erro ao concluir. */
+int32_t p_http_iniciar(uint32_t pid,const char *url);
+int32_t p_http_atualizar(uint32_t pid,char *saida,unsigned cap,bool permitir_trecho,bool *parcial);
+void p_http_cancelar(uint32_t pid);
 void p_passo(p_processo *p);
 void p_prefixo(const p_processo *p);
 #endif

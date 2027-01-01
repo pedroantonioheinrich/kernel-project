@@ -157,7 +157,9 @@ static const nativa_p nativas[]={
     {"potencia",REAL,2,{REAL,INTEIRO},P_REAL_POTENCIA},
     {"agora",INTEIRO,0,{0},P_AGORA},
     {"esperar",VAZIO,1,{INTEIRO},P_ESPERAR},
-    {"aleatorio",INTEIRO,0,{0},P_ALEATORIO}
+    {"aleatorio",INTEIRO,0,{0},P_ALEATORIO},
+    {"requisitar",TEXTO,1,{TEXTO},P_HTTP_GET},
+    {"requisitar_trecho",TEXTO,1,{TEXTO},P_HTTP_TRECHO}
 };
 static const nativa_p *nativa_procurar(const char *nome){
     for(unsigned i=0;i<sizeof nativas/sizeof *nativas;i++)if(!strcmp(nome,nativas[i].nome))return &nativas[i];
@@ -512,6 +514,7 @@ static unsigned efeito_instrucao(p_operacao op){
     case P_AGORA:return P_EFX_RELOGIO;
     case P_ESPERAR:return P_EFX_RELOGIO|P_EFX_HARDWARE;
     case P_ALEATORIO:return P_EFX_ALEATORIO;
+    case P_HTTP_GET:case P_HTTP_TRECHO:return P_EFX_REDE;
     default:return 0;}
 }
 static bool efeitos_verificar(compilador *c,const p_unidade *unidades){

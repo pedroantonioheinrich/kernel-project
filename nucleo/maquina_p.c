@@ -3,7 +3,7 @@
 
 void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid);brsh_escrever("] ");}
 static void falha(p_processo *p,const char *s){
-    console_usuario_liberar(CONSOLE_DONO_P,p->info.pid);p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
+    console_usuario_liberar(CONSOLE_DONO_P,p->info.pid);p_http_cancelar(p->info.pid);p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
     if(p->pc&&p->pc<=p->codigo.tamanho){const p_instrucao *i=&p->codigo.instrucoes[p->pc-1];
         brsh_escrever(" (linha ");brsh_numero(i->linha);brsh_escrever(", coluna ");brsh_numero(i->coluna);
         if(p->codigo.total_unidades>1&&i->unidade<p->codigo.total_unidades){brsh_escrever(", arquivo ");brsh_escrever(p->codigo.unidades[i->unidade]);}brsh_escrever(")");}
@@ -62,6 +62,19 @@ static bool criar_cadeia(p_processo *p,const char *s){
     }
     p->cadeias[i].usada=true;memcpy(p->cadeias[i].texto,s,n+1);
     return empilhar(p,P_CADEIA_BASE+(int32_t)i);
+}
+static void rede_erro(p_processo *p,int32_t r){
+    char b[12];inteiro_texto(r,b);brsh_linha("");p_prefixo(p);brsh_escrever("P REDE: solicitação indisponível (");brsh_escrever(b);brsh_linha(")");
+    criar_cadeia(p,"");
+}
+static void rede_atualizar_p(p_processo *p){
+    char dados[P_CADEIA_BYTES];bool parcial=false;
+    int32_t n=p_http_atualizar(p->info.pid,dados,sizeof dados,p->rede_trecho,&parcial);
+    if(n==-11)return;
+    p->rede_pendente=false;
+    if(n<0){rede_erro(p,n);return;}
+    if(parcial){brsh_linha("");p_prefixo(p);brsh_linha("P REDE: trecho parcial (limite de 511 bytes)");}
+    criar_cadeia(p,dados);
 }
 static void juntar(p_processo *p,int32_t a,int32_t b){
     const char *x=texto(p,a),*y=texto(p,b);if(!x||!y)return;
@@ -143,6 +156,7 @@ static void entrada_iniciar(p_processo *p,unsigned base,unsigned tipo){
 }
 void p_passo(p_processo *p){
     if(p->entrada_pendente){entrada_atualizar(p);return;}
+    if(p->rede_pendente){rede_atualizar_p(p);return;}
     if(p->dormindo){if((int32_t)(p_tempo_pulsos()-p->acordar)<0)return;p->dormindo=false;}
     if(p->info.passos++>=P_PASSOS_MAX||p->pc>=p->codigo.tamanho){falha(p,"Limite de execução");return;}
     p_instrucao i=p->codigo.instrucoes[p->pc++];int32_t a,b;int64_t r=0;char buf[12];unsigned cel;
@@ -187,6 +201,14 @@ void p_passo(p_processo *p){
         case P_SALTO_VERDADE:if(retirar(p,&a)&&a)salto(p,i.arg);return;
         case P_CHAMAR:chamar(p,i.arg);return;
         case P_DESCARTAR:retirar(p,&a);return;
+        case P_HTTP_GET:case P_HTTP_TRECHO:
+            if(retirar(p,&a)){
+                const char *endereco=texto(p,a);if(!endereco)return;
+                int32_t r=p_http_iniciar(p->info.pid,endereco);
+                if(r<0){rede_erro(p,r);return;}
+                p->rede_pendente=true;p->rede_trecho=i.op==P_HTTP_TRECHO;
+            }
+            return;
         case P_AGORA:empilhar(p,(int32_t)(p_tempo_pulsos()*10u));return;
         case P_ESPERAR:
             if(retirar(p,&a)){

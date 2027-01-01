@@ -261,3 +261,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Efeitos declarados checados por ponto fixo de seis bits através de funções/módulos/recursão. Legados sem anotação mantidos, efeitos inferidos nos chamadores anotados, extensão nenhum e diagnósticos EFX001/002. agora, esperar(0..600000 ms), aleatorio não criptográfico.
 - Proposta isolada passou host, testar-manual/testar-p-modulos e QEMU: intervalo real de 3s, terminal responsivo, erro de efeito, aleatorio, captura 129–131. Manual capítulo 85.
 - Próximo: HTTP/HTTPS da VM, escolha e refinamentos escalares já aprovados isoladamente.
+
+
+## Etapa 37 — HTTP/HTTPS cooperativo diretamente na VM P
+- Efeitos/tempo publicados em 6aa606e13e12c54cc5fe0f45c14c7ba44b16214d. Testes integrados testar-p-efeitos e testar-manual passaram.
+- requisitar() devolve apenas texto completo até 511 bytes; requisitar_trecho() devolve prefixo com indicação parcial. Pendente sem consumir passos, socket compartilhado com posse do PID, prazo 15s e três redirecionamentos locais, PARAR libera. Mesmo gateway seguro, REDE=2 opt-in, efeitos rede.
+- Proposta isolada passou testar-manual e testar_p_vm_rede.py --internet: laboratório, limite e 511 B, 403, redirect, concorrência/encerrar, offline e HTTPS público httpbin.org/robots.txt. Capturas 132–133, manual capítulo 86.
+- Próximo: escolha nativa e refinamento escalar.

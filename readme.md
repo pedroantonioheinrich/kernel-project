@@ -432,3 +432,6 @@ Furya Code: autoindentação P (Ctrl+I alterna), Tab/Shift+Tab para recuos de bl
 
 
 LinguagemP VM: efeitos opcionais verificados transitivamente (incluindo módulos e recursão), EFX001/002, agora, esperar cooperativo e aleatorio não criptográfico. `make testar-p-efeitos`, capítulo 85.
+
+
+VM P agora faz requisições cooperativas GET: requisitar(url) para texto completo até 511 bytes, requisitar_trecho(url) para prefixo com aviso explícito, efeitos rede, REDE=1 laboratório e REDE=2 HTTPS opt-in pelo gateway. `make testar-p-vm-rede`, capítulo 86.
