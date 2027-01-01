@@ -53,3 +53,5 @@ paridade comprovada (tokens existentes não bastam). Próxima etapa: integrar
 gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 **Blood tests:** parser e runtime ELF integrados, provedores por teste, afirmar com mensagem opcional e erro bloqueando inicio; leitura/escrita FS simulada e retorno 1 comprovados. Ownership/model checking permanecem pendentes.
+
+**Entrada ELF:** ABI 73–75, campo APP> por processo, entrada de cadeia/inteiro/real, erro e cancelamento, foco de outras janelas independente. Testado em QEMU.

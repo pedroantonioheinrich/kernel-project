@@ -40,6 +40,7 @@ static void restaurar_geometria(int id){
     if(maximizadas[id]){janelas[id]=salvas[id];maximizadas[id]=false;}
 }
 static void fechar(int id){
+    if(id==APP_TERMINAL)nativo_console_cancelar();
     if(id==APP_GRAFICO)grafico_fechar();
     if(id==APP_NAVEGADOR)navegador_fechar();
     restaurar_geometria(id);janelas[id].aberta=false;minimizadas[id]=false;foco_proximo();area_sujar();

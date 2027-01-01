@@ -351,17 +351,27 @@ void comando() {
             strcpy(nome_var, token_atual.lexema);
             semantico_validar_identificador(nome_var, linha_leitura);
             TipoInfo info_var = semantico_obter_info(nome_var);
+            semantico_validar_mutacao_segura(nome_var, linha_leitura);
+            if (info_var.eh_constante || info_var.tem_refinamento || info_var.nivel_ponteiro)
+                semantico_erro(linha_leitura,0,"ENT001","ler requer destino mutavel, sem ponteiro ou refinamento; use temporario e atribuicao validada");
+            TipoInfo info_destino = info_var;
             TipoToken tipo = info_var.tipo;
             char campo[256] = "";
             proximo();
             if (token_atual.tipo == TOKEN_PONTO) {
                 proximo();
                 strcpy(campo, token_atual.lexema);
-                tipo = semantico_validar_campo_registro(info_var.tipo_registro, campo, token_atual.linha).tipo;
+                info_destino = semantico_validar_campo_registro(info_var.tipo_registro, campo, token_atual.linha);
+                tipo = info_destino.tipo;
                 proximo();
             } else if (info_var.dimensoes > 0) {
                 tipo = info_var.tipo;
             }
+            if (info_destino.eh_constante || info_destino.tem_refinamento || info_destino.nivel_ponteiro ||
+                (tipo != TOKEN_INTEIRO && tipo != TOKEN_REAL && tipo != TOKEN_CADEIA))
+                semantico_erro(linha_leitura,0,"ENT001","ler suporta apenas destinos inteiro, real ou cadeia mutaveis e sem refinamento");
+            if (info_destino.dimensoes && token_atual.tipo != TOKEN_ABRE_COLCHETE)
+                semantico_erro(linha_leitura,0,"ENT001","ler uma matriz exige um elemento");
             if (tipo == TOKEN_INTEIRO) {
                 gerador_escrever("scanf(\"%d\", &");
                 gerador_escrever(nome_var);

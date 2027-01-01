@@ -660,7 +660,9 @@ static void restaurar_historico(int pos){
     if(pos<0||pos>=(int)num_historico)return;
     copiar_texto(entrada,historico[pos],TAM_LINHA);tamanho=comprimento(entrada);cursor=tamanho;
 }
+bool brsh_console_disponivel(void){return !tamanho&&!leitura_pendente&&!fluxo_capturando;}
 void brsh_tecla(uint16_t tecla){
+    if(nativo_console_tecla(tecla))return;
     if(tecla==10){
         entrada[tamanho]=0;
         if(leitura_pendente){
@@ -694,9 +696,11 @@ void brsh_desenhar(int x,int y,int l,int a,bool ativo){
     retangulo(x,y,l,a,fundo);int col=l/LARGURA_FONTE-2,rows=a/ALTURA_FONTE-2;if(col<10||rows<2)return;
     int inicio_l=(int)linha-rows+1;if(inicio_l<0)inicio_l=0;
     int yy=y+8;for(unsigned r=(unsigned)inicio_l;r<=linha;r++){for(int i=0;i<col&&i<(int)COLUNAS&&saida[r][i];i++)caractere_grafico(x+8+i*LARGURA_FONTE,yy,saida[r][i],texto);yy+=ALTURA_FONTE;}
-    int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,leitura_pendente?"ler > ":"brsh> ",verde);
-    int max=col-6;size_t off=cursor>(size_t)(max-1)?cursor-(size_t)(max-1):0;
-    for(int i=0;i<max&&off+(size_t)i<tamanho;i++)caractere_grafico(x+8+(i+6)*LARGURA_FONTE,base,(uint8_t)entrada[off+i],texto);
-    if(ativo&&(relogio_pulsos()/50)%2==0)retangulo(x+8+(6+(int)(cursor-off))*LARGURA_FONTE,base+15,LARGURA_FONTE,2,verde);
+    const char *app=nativo_console_edicao(),*edicao=app?app:entrada;
+    size_t tam=app?comprimento(app):tamanho,pos=app?tam:cursor;
+    int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,app?" APP> ":leitura_pendente?"ler > ":"brsh> ",verde);
+    int max=col-6;size_t off=pos>(size_t)(max-1)?pos-(size_t)(max-1):0;
+    for(int i=0;i<max&&off+(size_t)i<tam;i++)caractere_grafico(x+8+(i+6)*LARGURA_FONTE,base,(uint8_t)edicao[off+i],texto);
+    if(ativo&&(relogio_pulsos()/50)%2==0)retangulo(x+8+(6+(int)(pos-off))*LARGURA_FONTE,base+15,LARGURA_FONTE,2,verde);
     (void)suave;
 }

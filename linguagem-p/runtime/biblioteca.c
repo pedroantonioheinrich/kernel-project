@@ -14,7 +14,8 @@ void desligar(int pino){printf("Simulação LED %d OFF\n",pino);}
 void esperar(int ms){while(ms>0){uint32_t p=(uint32_t)ms/10u+((uint32_t)ms%10u!=0u);if(p>1000)p=1000;sistema_dormir(p);ms-=(int)(p*10u);}}
 void lp_exibir_alerta(const char *s){printf("ALERTA: %s\n",s?s:"");}
 double ler_numero(void){double r=0;scanf("%lf",&r);return r;}
-void ler_dados(char **dest){if(dest){printf("Entrada de cadeia ainda indisponível.\n");*dest=lp_gc_duplicar_texto("");}}
+extern int furya_lp_ler_linha(char *s);
+void ler_dados(char **dest){if(dest){char s[SISTEMA_CONSOLE_MAX+1];furya_lp_ler_linha(s);*dest=lp_gc_duplicar_texto(s);if(!*dest)sistema_sair(1);}}
 size_t tamanho_texto(const char *s){return s?strlen(s):0;}
 int valor_absoluto(int n){if(n==INT32_MIN){printf("P: inteiro fora do limite.\n");sistema_sair(1);}return n<0?-n:n;}
 double raiz(double x){

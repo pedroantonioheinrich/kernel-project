@@ -26,6 +26,7 @@ const char *efeitos_para_texto(unsigned m){
     for(unsigned i=0;i<6;i++)if(m&(1u<<i)){if(b[0])strcat(b,", ");strcat(b,nomes[i]);}
     return b[0]?b:"nenhum";
 }
+int furya_lp_em_teste(void){return estado.em_teste;}
 void lp_servicos_resetar(void){memset(&estado,0,sizeof estado);}
 void lp_teste_iniciar(const char *nome){
     snprintf(estado.nome,sizeof estado.nome,"%s",nome?nome:"<sem nome>");

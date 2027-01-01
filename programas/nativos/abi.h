@@ -73,6 +73,12 @@ static inline int32_t sistema_criar_processo_args(const char *p,uint32_t n,const
     uint32_t req[4]={(uint32_t)(uintptr_t)p,n,(uint32_t)(uintptr_t)args,tamanho};
     return sistema_chamada(72,(uint32_t)(uintptr_t)req,0);
 }
+/* Terminal: entrada explícita, no máximo 255 bytes e Enter; -11 aguarda,
+ * -125 cancelada, -16 ocupado. Nunca captura teclado das outras janelas. */
+#define SISTEMA_CONSOLE_MAX 255u
+static inline int32_t sistema_console_abrir(void){return sistema_chamada(73,0,0);}
+static inline int32_t sistema_console_ler(char *buf,uint32_t cap){return sistema_chamada(74,(uint32_t)(uintptr_t)buf,cap);}
+static inline int32_t sistema_console_fechar(void){return sistema_chamada(75,0,0);}
 static inline __attribute__((noreturn)) void sistema_sair(int32_t codigo){
     (void)sistema_chamada(0,(uint32_t)codigo,0);
     for(;;)__asm__ volatile("ud2");

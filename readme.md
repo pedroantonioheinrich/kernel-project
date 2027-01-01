@@ -380,3 +380,5 @@ privados, GC, módulos e refinamentos. `make testar-p-elf`.
 Instruções e limites: [LinguagemP no Furya](linguagem-p/README.md).
 
 Blood tests no ELF: `blood test`, `prover`, `afirmar`, provedores isolados de FS/rede/tempo/aleatório e retorno de falha. Manual capítulo 64.
+
+Entrada interativa P ELF: `ler(nome)`, `ler(idade)`, `ler(altura)`; campo APP> por processo, validação e cancelamento. `make testar-p-entrada`, capítulo 65.

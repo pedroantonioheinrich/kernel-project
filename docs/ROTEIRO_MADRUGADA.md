@@ -112,3 +112,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Gramática blood test, prover fs/rede/relogio/aleatorio e afirmar(condição, mensagem), validação semântica dos provedores, máximo 64 testes. Testes antes de inicio e falhas impedem inicio. Provedores são limpos; sem acesso externo real nos serviços simulados.
 - testar-p-elf aprovado: 2 testes passaram, 1 falha intencional com retorno 1, main não executado, arquivo de teste não criado, erro BLD001 fora de teste, quadros 8672/8672. Manual 64 capítulos.
 - Próxima prioridade: entrada de console real na ABI e biblioteca P; depois shell e IDE.
+
+
+## Etapa 16 — entrada real no terminal e biblioteca P
+- Blood tests publicados em 74e0192d5f7d04219798650cb7918720f17554e7.
+- ABI 73–75: uma sessão exclusiva por slot, sem reter endereço do processo. Campo APP>, edição, Enter/Esc/Ctrl+C, foco restrito ao terminal, descarte no fim do processo. Entrada sem log serial ou histórico.
+- Runtime P lê cadeia 255 bytes, inteiro e real (ponto/vírgula), repete números inválidos, cancela com código 130. Compilador recusa tipos incompatíveis, ponteiros, constantes/refinamentos diretos; ler() numérico. Testes de entrada e P ELF aprovados em QEMU, 8672/8672 quadros livres.
+- Próximos: multi-buffer real e diagnósticos no Furya Code, scripts/curingas no BRSH, demais recursos P.

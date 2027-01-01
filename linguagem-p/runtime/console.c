@@ -71,9 +71,39 @@ int printf(const char *fmt,...){
     for(unsigned i=0;i<n;){unsigned k=n-i;if(k>256)k=256;if(sistema_escrever(buf+i,k)!=(int32_t)k)return -1;i+=k;}
     return r;
 }
+extern int furya_lp_em_teste(void);
+int furya_lp_ler_linha(char *s){
+    if(furya_lp_em_teste()){printf("P ENTRADA: entrada interativa proibida em blood test.\n");sistema_sair(1);}
+    int32_t r=sistema_console_abrir();
+    if(r<0){printf("P ENTRADA: terminal ocupado (%d).\n",r);sistema_sair(1);}
+    do{r=sistema_console_ler(s,SISTEMA_CONSOLE_MAX+1);if(r==-11)sistema_dormir(5);}while(r==-11);
+    if(r<0){sistema_console_fechar();printf("P ENTRADA: cancelada (%d).\n",r);sistema_sair(r==-125?130:1);}
+    return (int)r;
+}
+static const char *pular_branco(const char *s){while(*s==' '||*s=='\t')s++;return s;}
+static bool numero_usuario(const char *s,bool real,double *v){
+    s=pular_branco(s);bool neg=*s=='-';if(*s=='-'||*s=='+')s++;
+    double n=0,casas=0.1;unsigned dig=0;bool fracao=false;
+    while(*s){
+        if(real&&(*s=='.'||*s==',')&&!fracao){fracao=true;s++;continue;}
+        if(*s<'0'||*s>'9')break;
+        unsigned d=(unsigned)(*s++-'0');dig++;
+        if(fracao){n+=(double)d*casas;casas*=0.1;}else{
+            if(n>1.0e307)return false;
+            n=n*10.0+d;
+        }
+    }
+    if(!dig||*pular_branco(s)||n>1.7976931348623157e308||(!real&&n>(neg?2147483648.0:2147483647.0)))return false;
+    *v=neg?-n:n;return true;
+}
 int scanf(const char *fmt,...){
-    (void)fmt;
-    printf("Entrada interativa hosted ainda não está disponível no Furya.\n");return 0;
+    bool real=!strcmp(fmt,"%lf");
+    if(!real&&strcmp(fmt,"%d")){printf("P ENTRADA: formato nao suportado.\n");sistema_sair(1);}
+    char s[SISTEMA_CONSOLE_MAX+1];double n;
+    for(;;){furya_lp_ler_linha(s);if(numero_usuario(s,real,&n))break;printf("P ENTRADA: numero invalido. Tente novamente.\n");}
+    va_list ap;va_start(ap,fmt);
+    if(real)*va_arg(ap,double*)=n;else *va_arg(ap,int*)=(int)n;
+    va_end(ap);return 1;
 }
 void exit(int status){sistema_sair(status);}
 void _exit(int status){sistema_sair(status);}

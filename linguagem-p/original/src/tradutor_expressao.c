@@ -266,26 +266,11 @@ static void traduzir_expressao_interna(TipoToken limitador, int parar_em_logico)
                 if (token_atual.tipo == TOKEN_FECHA_PARENTESES) {
                     gerador_escrever("ler_numero()");
                     EMPILHAR_VALOR(semantico_tipo_real());
-                } else if (token_atual.tipo == TOKEN_IDENTIFICADOR) {
-                    char nome_var[256];
-                    int linha = token_atual.linha;
-                    strcpy(nome_var, token_atual.lexema);
-                    semantico_validar_identificador(nome_var, linha);
-                    TipoInfo info = semantico_obter_info(nome_var);
-                    if (info.tipo == TOKEN_INTEIRO) {
-                        gerador_escrever_formatado("scanf(\"%%d\", &%s)", nome_var);
-                    } else {
-                        gerador_escrever_formatado("ler_dados(&%s)", nome_var);
-                        info = semantico_tipo_cadeia();
-                    }
-                    proximo();
-                    EMPILHAR_VALOR(info);
                 } else {
-                    /* ler(2) ou ler(<argumento literal>): compatibilidade legada */
-                    gerador_escrever("ler_numero()");
-                    while (token_atual.tipo != TOKEN_FECHA_PARENTESES && token_atual.tipo != TOKEN_EOF)
-                        proximo();
-                    EMPILHAR_VALOR(semantico_tipo_real());
+                    semantico_erro(token_atual.linha,0,"ENT002","use ler() como expressao numerica ou ler(variavel); como instrucao");
+                    gerador_escrever("0");
+                    while (token_atual.tipo != TOKEN_FECHA_PARENTESES && token_atual.tipo != TOKEN_EOF) proximo();
+                    EMPILHAR_VALOR(semantico_tipo_erro());
                 }
                 consumir(TOKEN_FECHA_PARENTESES, "Esperado ')' apos ler");
                 break;

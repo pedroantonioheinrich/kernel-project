@@ -1659,7 +1659,7 @@ make executar APP=build/linguagem-p/demonstracao.elf
 
 Dentro do Furya com BRFS3, execute IMPORTAR e depois EXECUTAR /apps/demonstracao.elf. O programa P não executa no computador hospedeiro; somente a tradução e a compilação ocorrem nele. Se o seu disco estiver em BRFS2, faça a migração manual com backup descrita neste manual. O teste make testar-p-elf usa discos temporários e não modifica o disco pessoal.
 
-Refinamentos de inteiro são verificados na atribuição; efeitos de arquivo devem ser declarados. A biblioteca hosted ainda não oferece entrada interativa nem rede real dentro do Furya. Blood tests foram integrados; ownership e modelos ainda não têm paridade comprovada. Consulte linguagem-p/README.md.
+Refinamentos de inteiro são verificados na atribuição; efeitos de arquivo devem ser declarados. A biblioteca hosted oferece entrada interativa e ainda não oferece rede real dentro do Furya. Blood tests foram integrados; ownership e modelos ainda não têm paridade comprovada. Consulte linguagem-p/README.md.
 
 
 ## 64. Testes automatizados da LinguagemP
@@ -1676,3 +1676,12 @@ blood test horario {
 Compile o exemplo programas/p/avancado/blood.lp com make p-elf FONTE=programas/p/avancado/blood.lp NOME=blood. Os testes executam antes de inicio(). As falhas impedem a execução de inicio() e retornam 1. Sem provedor, os serviços externos de teste retornam texto vazio ou zero. A escrita de arquivo simulada não modifica BRFS. Os provedores são descartados ao final de cada teste.
 
 O comando make testar-p-elf verifica testes aprovados e reprovados, diagnóstico de prover fora do teste, ausência de escrita e recuperação da memória em QEMU.
+
+
+## 65. Entrada de aplicativos nativos e da LinguagemP
+
+O terminal tem um campo APP> quando um aplicativo solicita uma linha de entrada. O PID do solicitante aparece na mensagem. Enter envia, Esc ou Ctrl+C cancela, Ctrl+U limpa o campo. A entrada não é adicionada ao histórico do shell nem ao log serial pelo kernel. Outras janelas continuam utilizáveis; suas teclas não são entregues ao aplicativo. Fechar o terminal cancela a solicitação.
+
+Na LinguagemP ELF, ler(variavel) aceita cadeia, inteiro ou real mutável. Cadeias têm até 255 bytes e os valores numéricos são validados. Para refinamentos, leia um temporário e atribua o resultado à variável refinada. O cancelamento termina o programa com retorno 130. O kernel valida os endereços de usuário e descarta a sessão se o processo for encerrado.
+
+ABI 73 abre uma sessão exclusiva, 74 lê o resultado, 75 libera a sessão; não há ponteiros de usuário retidos durante a espera. ABI antiga permanece intacta. make testar-p-entrada executa o exemplo real em QEMU.

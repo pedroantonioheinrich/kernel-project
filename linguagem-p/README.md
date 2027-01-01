@@ -22,7 +22,7 @@ make testar-p-elf
 
 Verificação real em QEMU: registros, matrizes, números reais, módulos, biblioteca, efeitos de arquivo, GC em 300 concatenações, refinamento com erro em tempo de execução, rejeição de efeito não declarado e módulo fora da área autorizada. A memória do processo é devolvida ao kernel.
 
-Limites atuais: ainda não há compilação C completa dentro do guest, entrada interativa scanf nem rede real na biblioteca P. Blood tests agora estão integrados no parser e no runtime ELF, com provedores de FS, rede, relógio e aleatório. Ownership e modelos ainda não têm paridade comprovada. Não confundir especificação com funcionalidade implementada.
+Limites atuais: ainda não há compilação C completa dentro do guest nem rede real na biblioteca P. Blood tests agora estão integrados no parser e no runtime ELF, com provedores de FS, rede, relógio e aleatório. Ownership e modelos ainda não têm paridade comprovada. Não confundir especificação com funcionalidade implementada.
 
 
 ## Blood tests
@@ -43,3 +43,18 @@ FS e rede simulados não acessam serviços reais, e relógio e aleatório
 retornam zero quando não injetados. Escritas em FS ficam simuladas.
 `prover` e `afirmar` fora de teste são rejeitados. Máximo de 64 testes.
 Os provedores não equivalem a isolamento completo das variáveis globais.
+
+
+## Entrada interativa
+
+`ler(nome)`, `ler(idade)` e `ler(altura)` leem uma linha no terminal do Furya.
+Texto aceita até 255 bytes; inteiro e real são validados, com ponto ou vírgula
+decimal. Um número inválido solicita nova entrada. `ler()` retorna um real.
+O campo APP> pertence apenas ao processo solicitante, Enter confirma,
+Esc/Ctrl+C cancela com retorno 130, Ctrl+U limpa. Não há captura de teclas
+em outras janelas. Para variáveis refinadas use uma variável temporária,
+depois atribua para que o refinamento seja validado. Entrada interativa em
+blood test é recusada.
+
+Execute `make testar-p-entrada` para comprovar a leitura de texto, inteiro,
+real, foco entre janelas, cancelamento e recuperação de memória.
