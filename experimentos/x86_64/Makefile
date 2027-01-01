@@ -1,7 +1,7 @@
 # Prova separada: não modifica a ISO, kernel ou disco principal.
 PASTA ?= ../../build/experimento-x64
 GERAR_ISO ?= ../../ferramentas/gerar_iso.sh
-.PHONY: all testar testar-carregador
+.PHONY: all testar testar-carregador testar-quadros
 all: $(PASTA)/furya64.iso
 $(PASTA):
 	mkdir -p "$(PASTA)"
@@ -28,8 +28,14 @@ $(PASTA)/inicio_linux64.o: inicio_linux64.S | $(PASTA)
 	gcc -m64 -c $< -o $@
 $(PASTA)/aplicativo_linux64.elf: $(PASTA)/aplicativo_linux64.o $(PASTA)/inicio_linux64.o aplicativo_linux64.ld
 	ld -m elf_x86_64 -T aplicativo_linux64.ld -o $@ $(PASTA)/inicio_linux64.o $(PASTA)/aplicativo_linux64.o
-$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
-	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
+$(PASTA)/quadros64.o: quadros64.c | $(PASTA)
+	gcc $(CFLAGS64) -fpie -c $< -o $@
+$(PASTA)/quadros64.elf: $(PASTA)/quadros64.o quadros64.ld
+	ld -m elf_x86_64 -T quadros64.ld -o $@ $<
+$(PASTA)/quadros64.bin: $(PASTA)/quadros64.elf
+	objcopy -O binary $< $@
+$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc quadros.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
+	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_QUADROS64="$(PASTA)/quadros64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
 $(PASTA)/furya64.bin: $(PASTA)/inicio.o ligacao.ld
 	ld -m elf_i386 -T ligacao.ld -o $@ $<
 	grub2-file --is-x86-multiboot $@
@@ -39,6 +45,10 @@ $(PASTA)/carregador-host.so: carregador64.c | $(PASTA)
 	gcc -shared -fPIC -O2 -Wall -Wextra -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error $< -o $@
 testar-carregador: $(PASTA)/carregador-host.so $(PASTA)/aplicativo64.elf
 	python3 testar_carregador.py "$(PASTA)/carregador-host.so" "$(PASTA)/aplicativo64.elf"
-testar: testar-carregador $(PASTA)/furya64.iso
+$(PASTA)/quadros-host.so: quadros64.c | $(PASTA)
+	gcc -shared -fPIC -O2 -Wall -Wextra -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error $< -o $@
+testar-quadros: $(PASTA)/quadros-host.so
+	python3 testar_quadros.py "$(PASTA)/quadros-host.so"
+testar: testar-carregador testar-quadros $(PASTA)/furya64.iso
 	"$(PASTA)/aplicativo_linux64.elf"
 	python3 testar.py "$(PASTA)/furya64.iso"

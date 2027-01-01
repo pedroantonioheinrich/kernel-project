@@ -99,6 +99,10 @@ linux_syscall:
     push r9
     push r10
     push rbx
+    push r12
+    push r13
+    push r14
+    push r15
     inc qword [rel chamadas_linux]
     cmp rax,1
     je .write
@@ -189,6 +193,10 @@ linux_syscall:
     jnz falha64
     jmp linux_retorno
 .retorno:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
     pop rbx
     pop r10
     pop r9
@@ -230,6 +238,12 @@ linux_retorno:
     jne falha64
     call memoria_linux_final
     call runtime_linux_final
+    mov edi,3
+    call quadros_chamar
+    cmp rax,4096
+    jne falha64
+    lea rsi,[rel msg_quadros_runtime]
+    call texto64
     lea rsi,[rel msg_auxv]
     call texto64
     lea rsi,[rel msg_linux]
@@ -243,6 +257,7 @@ aplicativo_linux_fim:
 
 section .rodata
 msg_linux db "FURYA64: ABI LINUX SYSCALL WRITE GETPID EXIT E ERROS OK",10,0
+msg_quadros_runtime db "FURYA64: MMAP E BRK DEVOLVERAM TODOS OS 4096 QUADROS OK",10,0
 msg_auxv db "FURYA64: PILHA ELF ARGC ARGV ENVP AUXV OK",10,0
 linux_argv0 db "furya-linux-demo",0
 linux_argv0_fim:

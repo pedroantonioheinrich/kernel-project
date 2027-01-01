@@ -6,6 +6,8 @@ dd 0x1BADB002, 0x00000003, -(0x1BADB002+0x00000003)
 section .text
 global _start
 _start:
+    mov [multiboot_magia],eax
+    mov [multiboot_ptr],ebx
     cli
     cld
     mov esp,pilha_topo
@@ -137,9 +139,11 @@ modo64:
     call interrupcoes_iniciar
     call interrupcoes_testar
     call relogio_testar
+    call quadros_testar
     call usuario_iniciar
     call processos_testar
     call elf_testar
+    call quadros_rollback_testar
     call linux_testar
     lea rsi,[rel msg_final]
     call texto64
@@ -233,4 +237,5 @@ pilha_topo:
 %include "linux64.inc"
 %include "memoria_linux.inc"
 %include "runtime_linux.inc"
+%include "quadros.inc"
 section .note.GNU-stack noalloc noexec nowrite progbits

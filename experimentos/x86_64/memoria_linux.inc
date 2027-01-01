@@ -1,5 +1,5 @@
 ; Subconjunto mmap/mprotect/munmap, 16 páginas privadas de 4 KiB.
-; Pool fixo de laboratório; não implementa memória física geral nem MAP_FIXED.
+; Usa quadros do mapa físico validado; não implementa MAP_FIXED.
 %define U_MMAP 0x403000
 %define MMAP_PAGINAS 16
 %define MMAP_BYTES (MMAP_PAGINAS*4096)
@@ -68,26 +68,54 @@ linux_mmap:
     inc edi
     jmp .buscar
 .reservar:
-    or [rel mmap_ocupadas],r8d
-    mov esi,edi
-    mov r8,rsi
-    shl r8,12
-    add r8,U_MMAP
-.pagina:
-    mov rax,rsi
-    shl rax,12
-    lea rdi,[rel mmap_pool]
-    add rdi,rax
-    xor eax,eax
-    mov ecx,512
-    rep stosq
-    lea rax,[rdi-4096]
+    ; Reserva física transacional: só publica bitmap/PTEs depois de alocar tudo.
+    mov r12d,edi        ; início virtual
+    mov r13,r9          ; quantidade
+    mov r14,r10         ; proteção
+    xor r15d,r15d       ; quadros obtidos
+.alocar:
+    call quadros_alocar
+    test rax,rax
+    jz .rollback
+    lea rbx,[rel mmap_frames]
+    lea rcx,[r12+r15]
+    mov [rbx+rcx*8],rax
+    inc r15
+    cmp r15,r13
+    jb .alocar
+    mov ecx,r13d
+    mov eax,1
+    shl eax,cl
+    dec eax
+    mov ecx,r12d
+    shl eax,cl
+    or [rel mmap_ocupadas],eax
+    mov rsi,r12
+    mov r9,r13
+    mov r10,r14
+.mapear:
+    lea rbx,[rel mmap_frames]
+    mov rax,[rbx+rsi*8]
     call mem_pte
     inc rsi
     dec r9
-    jnz .pagina
-    mov rax,r8
+    jnz .mapear
+    mov rax,r12
+    shl rax,12
+    add rax,U_MMAP
     ret
+.rollback:
+    test r15,r15
+    jz mem_enomem
+    dec r15
+    lea rbx,[rel mmap_frames]
+    lea rcx,[r12+r15]
+    mov rdx,[rbx+rcx*8]
+    mov qword [rbx+rcx*8],0
+    call quadros_liberar
+    cmp rax,1
+    jne falha64
+    jmp .rollback
 
 ; RSI índice, RAX físico, R10 flags. Invalida TLB no espaço corrente.
 mem_pte:
@@ -151,10 +179,8 @@ linux_mprotect:
     je mem_einval
     mov r10,rax
 .aplicar:
-    mov rax,rsi
-    shl rax,12
-    lea rbx,[rel mmap_pool]
-    add rax,rbx
+    lea rbx,[rel mmap_frames]
+    mov rax,[rbx+rsi*8]
     call mem_pte
     inc rsi
     dec r9
@@ -167,12 +193,21 @@ linux_munmap:
     jc mem_einval
     not r8d
     and [rel mmap_ocupadas],r8d
-    xor r10d,r10d
+    mov r12,rsi
+    mov r13,r9
 .limpar:
+    mov rsi,r12
+    xor r10d,r10d
     xor eax,eax
     call mem_pte
-    inc rsi
-    dec r9
+    lea rbx,[rel mmap_frames]
+    mov rdx,[rbx+r12*8]
+    mov qword [rbx+r12*8],0
+    call quadros_liberar
+    cmp rax,1
+    jne falha64
+    inc r12
+    dec r13
     jnz .limpar
     xor eax,eax
     ret
@@ -192,6 +227,9 @@ memoria_linux_final:
 .verificar:
     cmp qword [rax+rcx*8],0
     jne falha64
+    lea rdx,[rel mmap_frames]
+    cmp qword [rdx+rcx*8],0
+    jne falha64
     inc ecx
     cmp ecx,MMAP_PAGINAS
     jb .verificar
@@ -203,6 +241,5 @@ section .rodata
 msg_mmap db "FURYA64: MMAP MPROTECT MUNMAP SEM PAGINAS VAZADAS OK",10,0
 section .data align=4
 mmap_ocupadas dd 0
-section .bss align=4096
-align 4096
-mmap_pool: resb MMAP_BYTES
+section .bss align=8
+mmap_frames: resq MMAP_PAGINAS

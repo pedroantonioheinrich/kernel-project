@@ -46,6 +46,14 @@ A memória anônima tem reserva limitada de 16 páginas; brk possui oito página
 
 **Teste:** o mesmo arquivo ELF64 passa no host e no QEMU; 24 chamadas são verificadas no guest, além das 24 confirmações do parser e 3 perfis QEMU. O código base 32 bits permanece separado.
 
+## Marco 4: RAM física e alocação real (01/01/2027)
+
+O boot preserva a assinatura e o ponteiro Multiboot; verifica a região de 16 a 32 MiB no mapa de RAM tipo 1 e recusa módulos não previstos, mapa truncado, sobreposição reservada ou RAM insuficiente. O alocador mantém um bitmap de 4096 quadros de 4 KiB, rejeita double-free e endereços fora da reserva. Cada alocação entregue ao kernel é zerada. Ainda é uma reserva fixa de laboratório, limitada à RAM abaixo de 1 GiB; não é um alocador físico de sistema geral.
+
+mmap/brk agora usam quadros reais em vez das reservas estáticas de dados. Proteções são aplicadas nas PTEs e a TLB é invalidada. As alocações são transacionais: se não houver quadros suficientes, desfazem a reserva parcial. A prova ocupa 4095 quadros, solicita dois por mmap e brk, verifica rollback e recupera 4096; o aplicativo Linux também devolve todos os quadros após executar.
+
+**Testes:** parser ELF host 24 confirmações; alocador host UBSan 4 confirmações (4096 alocações únicas, exaustão, reuso, double-free, 6 mapas inválidos); 4 perfis QEMU, incluindo 24 MiB que para com segurança. O mesmo ELF estático Linux permanece aprovado.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.

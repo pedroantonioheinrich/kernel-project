@@ -3,9 +3,9 @@
 import pathlib,subprocess,sys,tempfile,time
 iso=pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
-    for cpu,esperado in (("qemu64","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","FURYA64: CPU sem NX; parada segura")):
-        log=pathlib.Path(tmp)/(cpu+".txt")
-        vm=subprocess.Popen(["qemu-system-x86_64","-cpu",cpu,"-m","64M","-accel","tcg","-boot","d","-cdrom",str(iso),"-nic","none","-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+    for cpu,mem,esperado in (("qemu64","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA")):
+        log=pathlib.Path(tmp)/(cpu+"-"+mem+".txt")
+        vm=subprocess.Popen(["qemu-system-x86_64","-cpu",cpu,"-m",mem,"-accel","tcg","-boot","d","-cdrom",str(iso),"-nic","none","-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
             ate=time.monotonic()+20
             while time.monotonic()<ate:
@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 if vm.poll() is not None:raise RuntimeError("VM saiu: "+texto)
                 time.sleep(.1)
             else:raise RuntimeError("Tempo limite: "+texto)
-            if cpu=="qemu64":
+            if cpu=="qemu64" and mem=="64M":
                 assert "FURYA64: LONG MODE ATIVO (LMA/PG/PAE)" in texto
                 assert "FURYA64: registradores 64 bits OK" in texto
                 assert "C FREESTANDING AMD64 ABI OK" in texto
@@ -28,12 +28,20 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "MMAP MPROTECT MUNMAP SEM PAGINAS VAZADAS OK" in texto
                 assert "BRK LIBERADO E ARCH_PRCTL TLS FS REAL OK" in texto
                 assert "PILHA ELF ARGC ARGV ENVP AUXV OK" in texto
+                assert "MAPA MULTIBOOT RAM TIPO 1 16 MIB OK" in texto
+                assert "4096 QUADROS FISICOS ALOCAR ZERAR REUSAR LIBERAR OK" in texto
+                assert "MMAP E BRK DEVOLVERAM TODOS OS 4096 QUADROS OK" in texto
+                assert "EXAUSTAO REAL MMAP BRK ROLLBACK E 4096 LIVRES OK" in texto
                 assert "EXCECAO INESPERADA" not in texto
                 assert "falha na validacao" not in texto
+            elif mem=="24M":
+                assert "LONG MODE ATIVO" in texto
+                assert "LABORATORIO CONCLUIDO" not in texto
+                assert "4096 QUADROS FISICOS" not in texto
             else:
                 assert "LONG MODE ATIVO" not in texto
                 assert "C FREESTANDING AMD64 ABI OK" not in texto
-            print("OK "+cpu+": "+esperado)
+            print("OK "+cpu+" "+mem+": "+esperado)
         finally:
             if vm.poll() is None:vm.terminate()
             vm.communicate(timeout=4)

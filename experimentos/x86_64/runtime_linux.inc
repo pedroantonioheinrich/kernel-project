@@ -83,51 +83,75 @@ linux_arch_prctl:
 ; brk mantém o limite em bytes, páginas físicas são mapeadas sob demanda.
 ; Sem heap fora da reserva do laboratório; erro retorna limite atual (Linux).
 linux_brk:
-    mov r8,[rel brk_atual]
+    mov rax,[rel brk_atual]
     test rdi,rdi
     jz .atual
     cmp rdi,U_BRK
     jb .atual
     cmp rdi,U_BRK+BRK_BYTES
     ja .atual
-    mov r9,rdi
-    lea rsi,[r8+4095]
-    sub rsi,U_BRK
-    shr rsi,12 ; quantidade atual
-    lea r10,[rdi+4095]
-    sub r10,U_BRK
-    shr r10,12 ; quantidade desejada
-    cmp rsi,r10
+    mov r14,rdi
+    lea r12,[rax+4095]
+    sub r12,U_BRK
+    shr r12,12 ; quantidade atual
+    lea r13,[rdi+4095]
+    sub r13,U_BRK
+    shr r13,12 ; quantidade desejada
+    cmp r12,r13
     ja .diminuir
     je .guardar
-.aumentar:
-    mov rax,rsi
-    shl rax,12
-    lea rdi,[rel brk_pool]
-    add rdi,rax
-    xor eax,eax
-    mov ecx,512
-    rep stosq
-    lea rax,[rdi-4096]
+    mov r15,r12
+.alocar:
+    call quadros_alocar
+    test rax,rax
+    jz .rollback
+    lea rbx,[rel brk_frames]
+    mov [rbx+r15*8],rax
+    inc r15
+    cmp r15,r13
+    jb .alocar
+    mov rsi,r12
+.mapear:
+    lea rbx,[rel brk_frames]
+    mov rax,[rbx+rsi*8]
     or rax,7
     bts rax,63
     call .pte
     inc rsi
-    cmp rsi,r10
-    jb .aumentar
+    cmp rsi,r13
+    jb .mapear
     jmp .guardar
+.rollback:
+    cmp r15,r12
+    je .falha
+    dec r15
+    lea rbx,[rel brk_frames]
+    mov rdx,[rbx+r15*8]
+    mov qword [rbx+r15*8],0
+    call quadros_liberar
+    cmp rax,1
+    jne falha64
+    jmp .rollback
+.falha:
+    mov rax,[rel brk_atual]
+    ret
 .diminuir:
-    dec rsi
+    dec r12
+    mov rsi,r12
     xor eax,eax
     call .pte
-    cmp rsi,r10
+    lea rbx,[rel brk_frames]
+    mov rdx,[rbx+r12*8]
+    mov qword [rbx+r12*8],0
+    call quadros_liberar
+    cmp rax,1
+    jne falha64
+    cmp r12,r13
     ja .diminuir
 .guardar:
-    mov [rel brk_atual],r9
-    mov rax,r9
-    ret
+    mov [rel brk_atual],r14
+    mov rax,r14
 .atual:
-    mov rax,r8
     ret
 .pte:
     lea rbx,[rel pt_b+256] ; índice 32 (0x420000)
@@ -146,6 +170,9 @@ runtime_linux_final:
 .verificar:
     cmp qword [rax+rcx*8],0
     jne falha64
+    lea rdx,[rel brk_frames]
+    cmp qword [rdx+rcx*8],0
+    jne falha64
     inc ecx
     cmp ecx,BRK_PAGINAS
     jb .verificar
@@ -161,6 +188,5 @@ section .rodata
 msg_runtime db "FURYA64: BRK LIBERADO E ARCH_PRCTL TLS FS REAL OK",10,0
 section .data align=8
 brk_atual dq U_BRK
-section .bss align=4096
-align 4096
-brk_pool: resb BRK_BYTES
+section .bss align=8
+brk_frames: resq BRK_PAGINAS
