@@ -169,6 +169,50 @@ mem_intervalo:
     ret
 
 linux_mprotect:
+    ; Programa com PT_INTERP: a unica alteração fora de mmap é tornar
+    ; exatamente seu RELRO previamente validado somente leitura/NX.
+    cmp qword [rel linux_relro_inicio],0
+    je .anonimo
+    cmp rdi,[rel linux_relro_inicio]
+    jne .anonimo
+    cmp rdx,1
+    jne mem_einval
+    mov rax,[rel linux_relro_fim]
+    sub rax,rdi
+    cmp rsi,rax
+    jne mem_einval
+    cmp qword [rel linux_relro_feito],0
+    jne mem_einval
+    mov rax,rdi
+    sub rax,U_CODIGO
+    shr rax,12
+    mov rcx,rsi
+    shr rcx,12
+    mov rbx,[rel linux_pt_ativo]
+    ; Validação integral antes de alterar qualquer PTE.
+    mov r8,rax
+    mov r9,rcx
+.validar_relro:
+    mov rdx,[rbx+r8*8]
+    test rdx,rdx
+    jns mem_einval
+    and edx,7
+    cmp edx,7
+    jne mem_einval
+    inc r8
+    dec r9
+    jnz .validar_relro
+.relro:
+    and qword [rbx+rax*8],-3
+    invlpg [rdi]
+    add rdi,4096
+    inc rax
+    dec rcx
+    jnz .relro
+    mov qword [rel linux_relro_feito],1
+    xor eax,eax
+    ret
+.anonimo:
     call mem_intervalo
     jc mem_einval
     call mem_protecao

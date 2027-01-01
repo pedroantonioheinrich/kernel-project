@@ -150,8 +150,11 @@ linux_pilha_inicial:
     mov qword [rdi+88],4096
     mov qword [rdi+96],9
     mov [rdi+104],rdx
-    mov qword [rdi+112],0
-    mov qword [rdi+120],0
+    mov qword [rdi+112],7 ; AT_BASE do interpretador ou zero
+    mov rcx,[rel linux_at_base]
+    mov [rdi+120],rcx
+    mov qword [rdi+128],0
+    mov qword [rdi+136],0
     lea rax,[rsi-256]
     cmp qword [rel linux_arg_extra],0
     je .nome
@@ -226,3 +229,7 @@ linux_recolher_recursos:
     ret
 section .data align=8
 linux_arg_extra dq 0
+linux_at_base dq 0
+linux_relro_inicio dq 0
+linux_relro_fim dq 0
+linux_relro_feito dq 0

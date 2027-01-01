@@ -54,6 +54,23 @@ $(PASTA)/elf_reloc64.elf: $(PASTA)/elf_reloc64.o elf_reloc64.ld
 	ld -m elf_x86_64 -T elf_reloc64.ld -o $@ $<
 $(PASTA)/elf_reloc64.bin: $(PASTA)/elf_reloc64.elf
 	objcopy -O binary $< $@
+$(PASTA)/libfurya_demo.o: libfurya_demo.c | $(PASTA)
+	gcc $(CFLAGS64) -fPIC -c $< -o $@
+$(PASTA)/libfurya-demo.so: $(PASTA)/libfurya_demo.o
+	ld -m elf_x86_64 -shared -Bsymbolic -z relro -z now --hash-style=sysv -soname libfurya-demo.so -o $@ $<
+$(PASTA)/interp64.o: interp64.c | $(PASTA)
+	gcc $(CFLAGS64) -fPIC -c $< -o $@
+$(PASTA)/inicio_interp64.o: inicio_interp64.S | $(PASTA)
+	gcc -m64 -c $< -o $@
+$(PASTA)/ld-furya64.so: $(PASTA)/interp64.o $(PASTA)/inicio_interp64.o
+	ld -m elf_x86_64 -shared -Bsymbolic -z relro -z now --hash-style=sysv -e _start -o $@ $(PASTA)/inicio_interp64.o $(PASTA)/interp64.o
+	test -z "$$(readelf -r $@ | grep R_X86_64 || true)"
+$(PASTA)/aplicativo_dinamico64.o: aplicativo_dinamico64.c | $(PASTA)
+	gcc $(CFLAGS64) -fPIC -c $< -o $@
+$(PASTA)/aplicativo_dinamico64.elf: $(PASTA)/aplicativo_dinamico64.o $(PASTA)/inicio_linux64.o $(PASTA)/libfurya-demo.so $(PASTA)/ld-furya64.so
+	ld -m elf_x86_64 -pie -z relro -z now --hash-style=sysv --dynamic-linker "$(abspath $(PASTA))/ld-furya64.so" -o $@ $(PASTA)/inicio_linux64.o $(PASTA)/aplicativo_dinamico64.o -L"$(PASTA)" -l:libfurya-demo.so
+$(PASTA)/interp-simbolo-falta.elf $(PASTA)/interp-destino-rx.elf $(PASTA)/interp-necessaria-falta.elf &: $(PASTA)/aplicativo_dinamico64.elf testar_interp64.py
+	python3 testar_interp64.py "$(PASTA)"
 $(PASTA)/aplicativo_pie64.o: aplicativo_pie64.c | $(PASTA)
 	gcc $(CFLAGS64) -fPIC -c $< -o $@
 $(PASTA)/aplicativo_pie64.so: $(PASTA)/aplicativo_pie64.o
@@ -68,8 +85,8 @@ $(PASTA)/aplicativo_linux64-amplo.o: aplicativo_linux64.c | $(PASTA)
 	gcc $(CFLAGS64) -fno-pie -DAMPLA_RUNTIME -c $< -o $@
 $(PASTA)/aplicativo_amplo64.elf: $(PASTA)/aplicativo_linux64-amplo.o $(PASTA)/aplicativo_amplo64.o $(PASTA)/inicio_linux64.o aplicativo_amplo64.ld
 	ld -m elf_x86_64 -T aplicativo_amplo64.ld -o $@ $(PASTA)/inicio_linux64.o $(PASTA)/aplicativo_linux64-amplo.o $(PASTA)/aplicativo_amplo64.o
-$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc vm_linux.inc quadros.inc tempo_linux.inc aleatorio_linux.inc arquivos_linux.inc ipc_linux.inc elf_amplo.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/tempo64.bin $(PASTA)/elf_plano64.bin $(PASTA)/elf_reloc64.bin $(PASTA)/aplicativo_pie64.so $(PASTA)/aplicativo_pie64.elf $(PASTA)/aplicativo_pie_falta64.elf $(PASTA)/aplicativo_amplo64.elf $(PASTA)/furya-fixture.txt $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
-	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_RELOC64="$(PASTA)/elf_reloc64.bin"' -D'ARQUIVO_PIE_EXE64="$(PASTA)/aplicativo_pie64.elf"' -D'ARQUIVO_PIE_FALTA64="$(PASTA)/aplicativo_pie_falta64.elf"' -D'ARQUIVO_PIE64="$(PASTA)/aplicativo_pie64.so"' -D'ARQUIVO_PLANO64="$(PASTA)/elf_plano64.bin"' -D'ARQUIVO_AMPLO64="$(PASTA)/aplicativo_amplo64.elf"' -D'ARQUIVO_FIXTURE64="$(PASTA)/furya-fixture.txt"' -D'ARQUIVO_TEMPO64="$(PASTA)/tempo64.bin"' -D'ARQUIVO_QUADROS64="$(PASTA)/quadros64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
+$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc vm_linux.inc quadros.inc tempo_linux.inc aleatorio_linux.inc arquivos_linux.inc ipc_linux.inc elf_amplo.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/tempo64.bin $(PASTA)/elf_plano64.bin $(PASTA)/elf_reloc64.bin $(PASTA)/aplicativo_pie64.so $(PASTA)/aplicativo_pie64.elf $(PASTA)/aplicativo_pie_falta64.elf $(PASTA)/aplicativo_amplo64.elf $(PASTA)/furya-fixture.txt $(PASTA)/libfurya-demo.so $(PASTA)/ld-furya64.so $(PASTA)/aplicativo_dinamico64.elf $(PASTA)/interp-simbolo-falta.elf $(PASTA)/interp-destino-rx.elf $(PASTA)/interp-necessaria-falta.elf $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
+	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_RELOC64="$(PASTA)/elf_reloc64.bin"' -D'ARQUIVO_PIE_EXE64="$(PASTA)/aplicativo_pie64.elf"' -D'ARQUIVO_PIE_FALTA64="$(PASTA)/aplicativo_pie_falta64.elf"' -D'ARQUIVO_PIE64="$(PASTA)/aplicativo_pie64.so"' -D'ARQUIVO_PLANO64="$(PASTA)/elf_plano64.bin"' -D'ARQUIVO_AMPLO64="$(PASTA)/aplicativo_amplo64.elf"' -D'ARQUIVO_LIB64="$(PASTA)/libfurya-demo.so"' -D'ARQUIVO_INTERP64="$(PASTA)/ld-furya64.so"' -D'ARQUIVO_INTERP_SIMFALTA64="$(PASTA)/interp-simbolo-falta.elf"' -D'ARQUIVO_INTERP_RX64="$(PASTA)/interp-destino-rx.elf"' -D'ARQUIVO_INTERP_NEEDED64="$(PASTA)/interp-necessaria-falta.elf"' -D'ARQUIVO_DINAMICO64="$(PASTA)/aplicativo_dinamico64.elf"' -D'CAMINHO_INTERP64="$(abspath $(PASTA))/ld-furya64.so"' -D'ARQUIVO_FIXTURE64="$(PASTA)/furya-fixture.txt"' -D'ARQUIVO_TEMPO64="$(PASTA)/tempo64.bin"' -D'ARQUIVO_QUADROS64="$(PASTA)/quadros64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
 $(PASTA)/furya64.bin: $(PASTA)/inicio.o ligacao.ld
 	ld -m elf_i386 -T ligacao.ld -o $@ $<
 	grub2-file --is-x86-multiboot $@
@@ -98,5 +115,5 @@ $(PASTA)/elf-reloc-host.so: elf_reloc64.c elf_plano64.h | $(PASTA)
 testar-reloc: $(PASTA)/elf-plano-host.so $(PASTA)/elf-reloc-host.so $(PASTA)/aplicativo_pie64.so $(PASTA)/elf-pie-demo $(PASTA)/aplicativo_pie64.elf $(PASTA)/aplicativo_pie_falta64.elf
 	python3 testar_reloc64.py "$(PASTA)/elf-plano-host.so" "$(PASTA)/elf-reloc-host.so" "$(PASTA)/aplicativo_pie64.so" "$(PASTA)/elf-pie-demo" "$(PASTA)/aplicativo_pie64.elf" "$(PASTA)/aplicativo_pie_falta64.elf"
 testar: testar-carregador testar-quadros testar-tempo testar-plano testar-reloc $(PASTA)/furya64.iso
-	cd "$(PASTA)" && ./aplicativo_linux64.elf && ./aplicativo_amplo64.elf && ./aplicativo_amplo64.elf leak
+	cd "$(PASTA)" && ./aplicativo_linux64.elf && ./aplicativo_amplo64.elf && ./aplicativo_amplo64.elf leak && ./aplicativo_dinamico64.elf
 	python3 testar.py "$(PASTA)/furya64.iso"

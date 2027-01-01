@@ -239,7 +239,15 @@ linux_syscall:
     jmp .retorno
 .exit:
     test rdi,rdi
-    jnz falha64
+    jz .exit_ok
+    cmp qword [rel modo_amplo],1
+    jne falha64
+    cmp qword [rel amplo_passo],9
+    jb falha64
+    cmp qword [rel amplo_passo],11
+    ja falha64
+.exit_ok:
+    mov [rel linux_exit_status],rdi
     cmp qword [rel modo_amplo],1
     je amplo_retorno
     jmp linux_retorno
@@ -339,6 +347,7 @@ section .data align=8
 linux_rsp dq 0
 linux_rsp_inicial dq 0
 linux_pid dq 42
+linux_exit_status dq 0
 chamadas_linux dq 0
 linux_pt_ativo dq 0
 linux_user_fim dq 0x428000

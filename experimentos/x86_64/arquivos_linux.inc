@@ -25,15 +25,24 @@ linux_openat:
     cmp rdx,0x80000 ; O_RDONLY | O_CLOEXEC
     jne mem_einval
 .flags:
-    mov rdi,rsi
-    mov esi,fixture_nome_fim-fixture_nome
-    mov edx,5
-    call linux_validar_buffer
-    jc .efault
+    mov r12,rsi
+    mov rdi,r12
     lea rsi,[rel fixture_nome]
-    mov ecx,fixture_nome_fim-fixture_nome
-    repe cmpsb
-    jne .enoent
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    mov r15d,1
+    test eax,eax
+    jnz .escolhido
+    mov rdi,r12
+    lea rsi,[rel biblioteca_nome]
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    test eax,eax
+    jz .enoent
+    mov r15d,2
+.escolhido:
     xor ecx,ecx
 .buscar:
     bt [rel fd_ativos],ecx
@@ -49,6 +58,8 @@ linux_openat:
     mov qword [rbx+rcx*8],0
     lea rbx,[rel fd_tipo]
     mov byte [rbx+rcx],1
+    lea rbx,[rel fd_objeto]
+    mov [rbx+rcx],r15b
     lea eax,[ecx+3]
     ret
 .ebadf:
@@ -74,11 +85,12 @@ linux_read:
     jne .ebadf
     test rdx,rdx
     jz .zero
+    call ramfs_objeto
     lea rbx,[rel fd_pos]
     mov r13,[rbx+r12*8]
-    cmp r13,fixture_dados_fim-fixture_dados
+    cmp r13,r11
     jae .zero
-    mov r14,fixture_dados_fim-fixture_dados
+    mov r14,r11
     sub r14,r13
     cmp rdx,r14
     cmovb r14,rdx
@@ -87,8 +99,7 @@ linux_read:
     mov edx,7
     call linux_validar_buffer
     jc .efault
-    lea rsi,[rel fixture_dados]
-    add rsi,r13
+    lea rsi,[r10+r13]
     mov rcx,r14
     rep movsb
     lea rbx,[rel fd_pos]
@@ -111,6 +122,7 @@ linux_lseek:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],1
     jne .espipe
+    call ramfs_objeto
     lea rbx,[rel fd_pos]
     xor eax,eax
     test rdx,rdx
@@ -119,7 +131,7 @@ linux_lseek:
     je .cur
     cmp rdx,2
     jne mem_einval
-    mov eax,fixture_dados_fim-fixture_dados
+    mov rax,r11
     jmp .base
 .cur:
     mov rax,[rbx+r12*8]
@@ -160,6 +172,8 @@ linux_close:
     mov qword [rel pipe_tamanho],0
     mov qword [rel pipe_inicio],0
 .limpar_pos:
+    lea rbx,[rel fd_objeto]
+    mov byte [rbx+r12],0
     lea rbx,[rel fd_pos]
     mov qword [rbx+r12*8],0
     xor eax,eax
@@ -174,6 +188,9 @@ linux_fstat:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],1
     jne .ebadf
+    call ramfs_objeto
+    lea rbx,[rel fd_objeto]
+    movzx r13d,byte [rbx+r12]
     mov rdi,rsi
     mov esi,144 ; struct stat Linux AMD64
     mov edx,7
@@ -183,12 +200,14 @@ linux_fstat:
     xor eax,eax
     mov ecx,18
     rep stosq
-    mov qword [r12+8],1 ; ino
+    mov [r12+8],r13 ; ino
     mov qword [r12+16],1 ; nlink
     mov dword [r12+24],0x8124 ; S_IFREG | 0444
-    mov qword [r12+48],fixture_dados_fim-fixture_dados
+    mov [r12+48],r11
     mov qword [r12+56],4096
-    mov qword [r12+64],1
+    lea rax,[r11+511]
+    shr rax,9
+    mov [r12+64],rax
     mov rax,[rel rtc_epoch]
     mov [r12+72],rax
     mov [r12+88],rax
@@ -213,6 +232,9 @@ arquivos_linux_final:
     lea rdx,[rel fd_tipo]
     cmp byte [rdx+rcx],0
     jne falha64
+    lea rdx,[rel fd_objeto]
+    cmp byte [rdx+rcx],0
+    jne falha64
     inc ecx
     cmp ecx,FD_MAX
     jb .loop
@@ -220,13 +242,61 @@ arquivos_linux_final:
     call texto64
     ret
 
+; Compara um nome de cada vez sem tocar bytes além do NUL do nome.
+; RDI usuário, RSI nome constante kernel; RAX 1 igual, 0 distinto, -EFAULT.
+ramfs_comparar_nome:
+    mov r13,rdi
+    mov r14,rsi
+.byte:
+    mov rdi,r13
+    mov esi,1
+    mov edx,5
+    call linux_validar_buffer
+    jc .erro
+    mov al,[r13]
+    cmp al,[r14]
+    jne .distinto
+    test al,al
+    jz .igual
+    inc r13
+    inc r14
+    jmp .byte
+.igual:
+    mov eax,1
+    ret
+.distinto:
+    xor eax,eax
+    ret
+.erro:
+    mov rax,-14
+    ret
+
+; R12 índice validado de arquivo regular; R10 bytes, R11 comprimento.
+ramfs_objeto:
+    lea rbx,[rel fd_objeto]
+    cmp byte [rbx+r12],1
+    jne .biblioteca
+    lea r10,[rel fixture_dados]
+    mov r11,fixture_dados_fim-fixture_dados
+    ret
+.biblioteca:
+    cmp byte [rbx+r12],2
+    jne falha64
+    lea r10,[rel biblioteca_dados]
+    mov r11,biblioteca_dados_fim-biblioteca_dados
+    ret
+
 section .rodata
 fixture_nome db "furya-fixture.txt",0
 fixture_nome_fim:
 fixture_dados: incbin ARQUIVO_FIXTURE64
 fixture_dados_fim:
+biblioteca_nome db "libfurya-demo.so",0
+biblioteca_dados: incbin ARQUIVO_LIB64
+biblioteca_dados_fim:
 msg_fd db "FURYA64: OPENAT READ FSTAT LSEEK CLOSE RAMFS SEM FD VAZADO OK",10,0
 section .data align=8
 fd_pos: times FD_MAX dq 0
 fd_ativos dd 0
 fd_tipo: times FD_MAX db 0
+fd_objeto: times FD_MAX db 0

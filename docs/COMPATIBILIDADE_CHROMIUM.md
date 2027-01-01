@@ -86,6 +86,14 @@ A biblioteca própria ET_DYN passa no dlopen Linux; no Furya a mesma biblioteca 
 
 **Teste:** build novo sem avisos, 54 confirmações host UBSan (incluindo dlopen próprio e planos de três imagens ET_DYN), cinco perfis QEMU aprovados. Não confundir relocações relativas sem imports com suporte a um interpretador de processo ou ao carregador dinâmico glibc.
 
+## Marco 9: PT_INTERP e biblioteca compartilhada real (01/01/2027)
+
+O kernel mapeia separadamente os PT_LOAD do aplicativo dinâmico e do interpretador freestanding próprio. Verifica o caminho PT_INTERP do fixture, rejeita intérprete com dependências/relocações próprias neste perfil, preserva permissões sem W+X e inicia o entrypoint do interpretador em ring 3 com AT_BASE, AT_ENTRY e PHDR/PHNUM/PHENT autênticos. O interpretador usa openat/fstat/read/close para ler libfurya-demo.so da ramfs (no Nobara, o mesmo arquivo de teste local), cria uma imagem com mmap anônimo RW/NX, valida PT_LOAD, DT_NEEDED/SONAME, SysV hash, tabela de strings/símbolos e planeja RELATIVE, GLOB_DAT e JUMP_SLOT para aplicativo+biblioteca. Não escreve até a validação integral; mprotect torna código RX e RELRO R/NX, então recupera a pilha original e salta para AT_ENTRY. O aplicativo confirma valor importado e função PLT de uma biblioteca distinta, além de bloquear escrita em RELRO.
+
+Três variantes do próprio ELF (símbolo ausente, alvo RX, dependência incorreta) são rejeitadas pelo **mesmo interpretador real** no Nobara e no guest. No guest a página RELRO original do main permanece byte a byte intacta após erro, sem relocação parcial; o processo encerra com status previsto, quadros/tabelas/descritores são recuperados e o kernel continua. Não houve execução de binários baixados, bibliotecas do host no Furya ou instalação de pacotes. O caminho absoluto PT_INTERP é produzido no build do fixture; na ISO ele aponta para o intérprete embutido validado, nunca para acesso ao host. A ramfs agora oferece dois arquivos sintéticos próprios (texto e biblioteca).
+
+**Teste:** construção nova sem avisos, 57 confirmações host (UBSan dos parsers e rejeições de ELF dinâmico), cinco perfis QEMU OK, mesmo aplicativo e interpretador nas duas plataformas, três relocações principais/totais quatro contando a biblioteca; 4096 quadros ao final de cada prova. **Portão ABI dinâmica controlada atingido**, mas o interpretador é deliberadamente limitado a uma dependência conhecida sem versões, TLS estático, construtores, lazy binding ou imports gerais. Não é o ld.so da glibc, não executa programas Linux comuns, Chromium ou Chrome. Próximo: ampliar espaço virtual e mmap por regiões/arquivos para permitir teste do loader glibc, depois syscalls de runtime e escalonamento.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.
@@ -98,7 +106,7 @@ A biblioteca própria ET_DYN passa no dlopen Linux; no Furya a mesma biblioteca 
 
 ### Três portões de validação (não confundir resultados)
 
-- **ABI dinâmica:** executar o mesmo ELF com PT_INTERP e uma biblioteca compartilhada separada, via interpretador no Nobara e no Furya. Um PIE sem imports/interpretador ou uma prova com loader próprio não prova compatibilidade glibc; avaliar loader glibc genuíno separadamente.
+- **ABI dinâmica:** prova controlada atingida no Marco 9 (mesmo ELF com PT_INTERP e biblioteca compartilhada separada, via interpretador próprio no Nobara e no Furya). Este marco **não** prova compatibilidade glibc; próximo portão é executar um fixture mínimo com loader glibc genuíno e dependências suportadas, sem alterar o sandbox.
 - **Motor offline:** quando o runtime permitir, verificar o build upstream escolhido no Linux, então executar fixture HTML/CSS/JS local em QEMU/Furya com headless Ozone (saída PNG prevista na documentação upstream). A mudança de texto por JS e a geometria CSS devem estar visíveis no artefato produzido dentro do guest; conservar imagem e log, sem exigir hash de pixels idêntico entre plataformas. Não desabilitar sandbox para usar rede.
 - **Navegação nativa:** backend de janela/input, HTTPS nativo, sandbox e processos isolados, páginas públicas genuínas no Furya. Só esse portão concluído permite afirmar que Chromium funciona como navegador; não demonstra automaticamente que o Chrome comercial pode ser instalado.
 

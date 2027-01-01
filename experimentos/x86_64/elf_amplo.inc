@@ -29,7 +29,25 @@ amplo_testar:
     lea rdi,[rel amplo_pie_falta]
     mov rsi,amplo_pie_falta_fim-amplo_pie_falta
     mov edx,0x4c0000
+    cmp qword [rel amplo_passo],7
+    je .origem
+    lea rdi,[rel amplo_dinamico]
+    mov rsi,amplo_dinamico_fim-amplo_dinamico
+    mov edx,0x440000
+    cmp qword [rel amplo_passo],8
+    je .origem
+    lea rdi,[rel amplo_simfalta]
+    mov rsi,amplo_simfalta_fim-amplo_simfalta
+    cmp qword [rel amplo_passo],9
+    je .origem
+    lea rdi,[rel amplo_rx]
+    mov rsi,amplo_rx_fim-amplo_rx
+    cmp qword [rel amplo_passo],10
+    je .origem
+    lea rdi,[rel amplo_needed]
+    mov rsi,amplo_needed_fim-amplo_needed
 .origem:
+
     mov [rel amplo_origem],rdi
     mov [rel amplo_tamanho],rsi
     mov [rel amplo_bias],rdx
@@ -43,6 +61,8 @@ amplo_testar:
     test eax,eax
     jnz falha64
     ; Perfil estático original ou PIE mínimo sem imports/interprete.
+    cmp qword [rel amplo_passo],8
+    jae .interpretador
     cmp qword [rel amplo_passo],5
     jae .pie
     cmp qword [rel amplo_plano+56],0
@@ -73,36 +93,52 @@ amplo_testar:
     jne falha64
     cmp qword [rel amplo_reloc+8],0
     je falha64
+    jmp .raiz
+.interpretador:
+    call amplo_planejar_interp
 .raiz:
     mov rax,[rel pd_b+16]
     mov [rel amplo_old_pde],rax
     call amplo_alocar_raiz
-    xor r12d,r12d
-.paginas:
-    lea rbx,[rel amplo_plano+AMPLA_PERMS]
-    movzx r14d,byte [rbx+r12]
-    test r14,r14
-    jz .proxima
-    call quadros_alocar
-    test rax,rax
-    jz amplo_falha
+    lea rdi,[rel amplo_plano]
+    mov rsi,[rel amplo_origem]
+    call amplo_mapear_imagem
+    mov rax,[rel amplo_plano]
+    mov [rel amplo_exec_entry],rax
+    mov rax,[rel amplo_plano+32]
+    mov [rel amplo_heap_top],rax
+    cmp qword [rel amplo_passo],8
+    jb .pilha_preparar
+    ; Fotografa os bytes da página RELRO do main antes de qualquer relocação.
+    mov rax,[rel amplo_plano+104]
+    and rax,-4096
+    sub rax,U_CODIGO
+    shr rax,12
     lea rbx,[rel amplo_frames]
-    mov [rbx+r12*8],rax
-    or rax,5
-    test r14,2
-    jz .sem_w
-    or rax,2
-.sem_w:
-    test r14,1
-    jnz .pte
-    bts rax,63
-.pte:
-    mov rbx,[rel amplo_pt]
-    mov [rbx+r12*8],rax
-.proxima:
-    inc r12
-    cmp r12,AMPLA_NP
-    jb .paginas
+    mov rsi,[rbx+rax*8]
+    test rsi,rsi
+    jz amplo_falha
+    mov [rel amplo_snapshot_fisico],rsi
+    lea rdi,[rel amplo_snapshot]
+    mov ecx,512
+    cld
+    rep movsq
+    lea rdi,[rel amplo_plano_interp]
+    lea rsi,[rel amplo_interp]
+    call amplo_mapear_imagem
+    mov rax,[rel amplo_plano_interp]
+    mov [rel amplo_exec_entry],rax
+    mov rax,[rel amplo_plano_interp+32]
+    cmp rax,[rel amplo_heap_top]
+    jbe .interp_relro
+    mov [rel amplo_heap_top],rax
+.interp_relro:
+    mov r12,[rel amplo_plano_interp+104]
+    and r12,-4096
+    mov r13,[rel amplo_plano_interp+104]
+    add r13,[rel amplo_plano_interp+112]
+    call amplo_proteger_relro
+.pilha_preparar:
     ; Pilha separada por lacuna de guarda, duas páginas RW/NX.
     mov r12d,510
 .pilha:
@@ -119,58 +155,37 @@ amplo_testar:
     cmp r12,512
     jb .pilha
 
-    ; Copia bytes de arquivo pelos quadros físicos (BSS já zerada).
-    xor r12d,r12d
-.segmento:
-    cmp r12,[rel amplo_plano+AMPLA_NSEG]
-    jae .executar
-    imul rax,r12,40
-    lea rbx,[rel amplo_plano+AMPLA_SEG]
-    add rbx,rax
-    mov r15,[rbx] ; virtual
-    mov r13,[rbx+16] ; filesz
-    mov r14,[rel amplo_origem]
-    add r14,[rbx+8]
-.copiar:
-    test r13,r13
-    jz .seg_proximo
-    mov rax,r15
-    sub rax,U_CODIGO
-    shr rax,12
-    lea rbx,[rel amplo_frames]
-    mov rdi,[rbx+rax*8]
-    test rdi,rdi
-    jz amplo_falha
-    mov rax,r15
-    and eax,4095
-    add rdi,rax
-    mov ecx,4096
-    sub rcx,rax
-    cmp r13,rcx
-    cmovb rcx,r13
-    mov rsi,r14
-    add r14,rcx
-    add r15,rcx
-    sub r13,rcx
-    rep movsb
-    jmp .copiar
-.seg_proximo:
-    inc r12
-    jmp .segmento
 .executar:
     cmp qword [rel amplo_passo],5
     jb .configurar
+    cmp qword [rel amplo_passo],8
+    jae .configurar
     call amplo_aplicar_reloc
 .configurar:
     ; Elimina os endereços fixos do runtime: brk segue o topo da imagem,
     ; mmap usa reserva separada, pilha e auxv são do plano atual.
     mov rdi,[rel amplo_pt]
     mov esi,AMPLA_MMAP
-    mov rdx,[rel amplo_plano+32]
+    mov rdx,[rel amplo_heap_top]
     mov ecx,AMPLA_STACK_INF
     mov r8d,AMPLA_STACK_SUP
     mov r9d,AMPLA_STACK_SUP
     call linux_configurar_vm
+    mov qword [rel linux_at_base],0
+    mov qword [rel linux_relro_inicio],0
+    mov qword [rel linux_relro_fim],0
+    mov qword [rel linux_relro_feito],0
+    cmp qword [rel amplo_passo],8
+    jb .modo
+    mov rax,[rel amplo_plano_interp+40]
+    mov [rel linux_at_base],rax
+    mov rax,[rel amplo_plano+104]
+    mov rdx,rax
+    and rax,-4096
+    mov [rel linux_relro_inicio],rax
+    add rdx,[rel amplo_plano+112]
+    mov [rel linux_relro_fim],rdx
+.modo:
     mov qword [rel modo_amplo],1
     mov rax,[rel amplo_passo]
     mov [rel linux_arg_extra],rax
@@ -193,6 +208,7 @@ amplo_testar:
     call linux_pilha_inicial
     mov [rel linux_rsp_inicial],rax
     mov qword [rel chamadas_linux],0
+    mov qword [rel linux_exit_status],0
     mov qword [rel linux_falta_vetor],0
     mov qword [rel linux_falta_erro],0
     mov qword [rel linux_falta_endereco],0
@@ -209,7 +225,7 @@ amplo_testar:
     push qword [rel linux_rsp_inicial]
     push qword 0x202
     push qword U_CS
-    push qword [rel amplo_plano]
+    push qword [rel amplo_exec_entry]
     iretq
 
 amplo_retorno:
@@ -220,6 +236,8 @@ amplo_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
+    cmp qword [rel amplo_passo],8
+    jae .interp_retorno
     cmp qword [rel amplo_passo],5
     jae .pie_retorno
     cmp qword [rel amplo_passo],0
@@ -239,6 +257,55 @@ amplo_retorno:
     call aleatorio_final
     call arquivos_linux_final
     call ipc_final
+    jmp .liberar_raiz
+.interp_retorno:
+    cmp qword [rel linux_falta_vetor],0
+    jne falha64
+    cmp qword [rel amplo_passo],8
+    ja .interp_negativo
+    cmp qword [rel linux_exit_status],0
+    jne falha64
+    cmp qword [rel linux_relro_feito],1
+    jne falha64
+    cmp dword [rel mmap_ocupadas],0xf0 ; imagem lib 4 paginas, buffer ja liberado
+    jne falha64
+    cmp dword [rel fd_ativos],0
+    jne falha64
+    cmp qword [rel chamadas_linux],10
+    jb falha64
+    jmp .interp_recolher
+.interp_negativo:
+    cmp qword [rel linux_relro_feito],0
+    jne falha64
+    cmp dword [rel fd_ativos],0
+    jne falha64
+    cmp qword [rel amplo_passo],11
+    je .interp_needed
+    cmp qword [rel linux_exit_status],20
+    jne falha64
+    cmp dword [rel mmap_ocupadas],0xff
+    jne falha64
+    jmp .interp_snapshot
+.interp_needed:
+    cmp qword [rel linux_exit_status],16
+    jne falha64
+    cmp dword [rel mmap_ocupadas],0
+    jne falha64
+.interp_snapshot:
+    ; O loader deve rejeitar antes de modificar a primeira ou outra relocação.
+    mov rsi,[rel amplo_snapshot_fisico]
+    lea rdi,[rel amplo_snapshot]
+    mov ecx,512
+    cld
+    repe cmpsq
+    jne falha64
+.interp_recolher:
+    call linux_recolher_recursos
+    call memoria_linux_final
+    call runtime_linux_final
+    call arquivos_linux_final
+    call ipc_final
+    call tempo_final
     jmp .liberar_raiz
 .pie_retorno:
     cmp qword [rel amplo_passo],7
@@ -321,6 +388,10 @@ amplo_retorno:
 .liberar_raiz:
     mov qword [rel modo_amplo],0
     mov qword [rel linux_arg_extra],0
+    mov qword [rel linux_at_base],0
+    mov qword [rel linux_relro_inicio],0
+    mov qword [rel linux_relro_fim],0
+    mov qword [rel linux_relro_feito],0
     ; A PDE do processo anterior jamais foi modificada.
     mov rax,[rel amplo_old_pde]
     cmp qword [rel pd_b+16],rax
@@ -331,6 +402,9 @@ amplo_retorno:
     call quadros_chamar
     cmp rax,4096
     jne falha64
+    cmp qword [rel amplo_passo],8
+    ja .interp_rejeitado
+    je .interp_ok
     cmp qword [rel amplo_passo],5
     jae .pie_ok
     cmp qword [rel amplo_passo],0
@@ -340,6 +414,14 @@ amplo_retorno:
     lea rsi,[rel msg_runtime_amplo]
     call texto64
     lea rsi,[rel msg_raiz_ampla]
+    call texto64
+    ret
+.interp_rejeitado:
+    lea rsi,[rel msg_interp_rejeitado]
+    call texto64
+    ret
+.interp_ok:
+    lea rsi,[rel msg_interp]
     call texto64
     ret
 .pie_ok:
@@ -403,6 +485,7 @@ amplo_aplicar_reloc:
 .relro:
     mov r12,[rel amplo_reloc+8]
     mov r13,[rel amplo_reloc+16]
+amplo_proteger_relro:
     mov rbx,[rel amplo_pt]
 .proteger:
     cmp r12,r13
@@ -541,6 +624,180 @@ amplo_reloc_rejeitar:
     jne falha64
     ret
 
+; RDI plano validado, RSI imagem imutável. Rejeita sobreposição de PTE
+; antes de alocar cada página. BSS zerada pelo alocador físico.
+amplo_mapear_imagem:
+    mov [rel amplo_map_plano],rdi
+    mov [rel amplo_map_origem],rsi
+    xor r12d,r12d
+.paginas:
+    mov rbx,[rel amplo_map_plano]
+    add rbx,AMPLA_PERMS
+    movzx r14d,byte [rbx+r12]
+    test r14,r14
+    jz .proxima
+    lea rbx,[rel amplo_frames]
+    cmp qword [rbx+r12*8],0
+    jne amplo_falha
+    call quadros_alocar
+    test rax,rax
+    jz amplo_falha
+    lea rbx,[rel amplo_frames]
+    mov [rbx+r12*8],rax
+    or rax,5
+    test r14,2
+    jz .sem_w
+    or rax,2
+.sem_w:
+    test r14,1
+    jnz .pte
+    bts rax,63
+.pte:
+    mov rbx,[rel amplo_pt]
+    mov [rbx+r12*8],rax
+.proxima:
+    inc r12
+    cmp r12,AMPLA_NP
+    jb .paginas
+    ; Copia bytes de arquivo pelos quadros físicos (BSS já zerada).
+    xor r12d,r12d
+.segmento:
+    mov rbx,[rel amplo_map_plano]
+    cmp r12,[rbx+AMPLA_NSEG]
+    jae .fim
+    imul rax,r12,40
+    add rbx,AMPLA_SEG
+    add rbx,rax
+    mov r15,[rbx] ; virtual
+    mov r13,[rbx+16] ; filesz
+    mov r14,[rel amplo_map_origem]
+    add r14,[rbx+8]
+.copiar:
+    test r13,r13
+    jz .seg_proximo
+    mov rax,r15
+    sub rax,U_CODIGO
+    shr rax,12
+    lea rbx,[rel amplo_frames]
+    mov rdi,[rbx+rax*8]
+    test rdi,rdi
+    jz amplo_falha
+    mov rax,r15
+    and eax,4095
+    add rdi,rax
+    mov ecx,4096
+    sub rcx,rax
+    cmp r13,rcx
+    cmovb rcx,r13
+    mov rsi,r14
+    add r14,rcx
+    add r15,rcx
+    sub r13,rcx
+    rep movsb
+    jmp .copiar
+.seg_proximo:
+    inc r12
+    jmp .segmento
+.fim:
+    ret
+
+
+; Verifica PT_INTERP do fixture e planeja o interpretador próprio independente.
+amplo_planejar_interp:
+    cmp qword [rel amplo_plano+56],caminho_interp_fim-caminho_interp
+    jne falha64
+    mov rsi,[rel amplo_origem]
+    add rsi,[rel amplo_plano+48]
+    lea rdi,[rel caminho_interp]
+    mov ecx,caminho_interp_fim-caminho_interp
+    cld
+    repe cmpsb
+    jne falha64
+    cmp qword [rel amplo_plano+64],0
+    je falha64
+    cmp qword [rel amplo_plano+88],0
+    jne falha64
+    ; RELRO main será reduzido pelo interpretador, apenas em intervalo validado.
+    cmp qword [rel amplo_plano+112],0
+    je falha64
+    mov rax,[rel amplo_plano+104]
+    mov rdx,rax
+    and rdx,-4096
+    add rax,[rel amplo_plano+112]
+    test eax,4095
+    jnz falha64
+    sub rax,rdx
+    cmp rax,4096 ; fixture possui uma pagina RELRO, guardada integralmente
+    jne falha64
+    lea rdi,[rel amplo_interp]
+    mov rsi,amplo_interp_fim-amplo_interp
+    mov edx,0x500000
+    lea rcx,[rel amplo_plano_interp]
+    push rbp
+    mov rbp,rsp
+    and rsp,-16
+    call amplo_planejar
+    mov rsp,rbp
+    pop rbp
+    test eax,eax
+    jnz falha64
+    cmp qword [rel amplo_plano_interp+56],0
+    jne falha64
+    cmp qword [rel amplo_plano_interp+88],0
+    jne falha64
+    cmp qword [rel amplo_plano_interp+112],0
+    je falha64
+    mov rax,[rel amplo_plano_interp+104]
+    add rax,[rel amplo_plano_interp+112]
+    test eax,4095
+    jnz falha64
+    ; Interpretador freestanding não pode precisar de interp/NEEDED/RELA/PLT.
+    lea rbx,[rel amplo_interp]
+    mov rax,[rbx+32]
+    add rax,rbx
+    mov rcx,[rel amplo_plano_interp+16]
+.procurar_dyn:
+    cmp dword [rax],2
+    je .dyn
+    add rax,56
+    loop .procurar_dyn
+    jmp falha64
+.dyn:
+    mov rsi,[rax+8]
+    add rsi,rbx
+    mov rcx,[rax+32]
+    test ecx,15
+    jnz falha64
+    shr rcx,4
+    jz falha64
+.dyn_loop:
+    mov rax,[rsi]
+    test rax,rax
+    jz .fim
+    cmp rax,4
+    je .prox
+    cmp rax,5
+    je .prox
+    cmp rax,6
+    je .prox
+    cmp rax,10
+    je .prox
+    cmp rax,11
+    je .prox
+    cmp rax,16
+    je .prox
+    cmp rax,30
+    je .prox
+    cmp rax,0x6ffffffb
+    jne falha64
+.prox:
+    add rsi,16
+    loop .dyn_loop
+    jmp falha64
+.fim:
+    ret
+
+
 amplo_falha:
     call amplo_liberar
     jmp falha64
@@ -621,11 +878,30 @@ align 16
 amplo_pie_falta: incbin ARQUIVO_PIE_FALTA64
 amplo_pie_falta_fim:
 align 16
+amplo_dinamico: incbin ARQUIVO_DINAMICO64
+amplo_dinamico_fim:
+align 16
+amplo_simfalta: incbin ARQUIVO_INTERP_SIMFALTA64
+amplo_simfalta_fim:
+align 16
+amplo_rx: incbin ARQUIVO_INTERP_RX64
+amplo_rx_fim:
+align 16
+amplo_needed: incbin ARQUIVO_INTERP_NEEDED64
+amplo_needed_fim:
+align 16
+amplo_interp: incbin ARQUIVO_INTERP64
+amplo_interp_fim:
+align 16
 amplo_elf: incbin ARQUIVO_AMPLO64
 amplo_elf_fim:
 
 section .rodata
 msg_reloc_neg db "FURYA64: 4 RELOCACOES INVALIDAS REJEITADAS NO GUEST SEM PUBLICAR PLANO OK",10,0
+caminho_interp db CAMINHO_INTERP64,0
+caminho_interp_fim:
+msg_interp_rejeitado db "FURYA64: PT_INTERP REJEITOU ELF SEM RELOCACAO PARCIAL E 4096 QUADROS LIVRES OK",10,0
+msg_interp db "FURYA64: PT_INTERP AT_BASE AT_ENTRY BIBLIOTECA E 4096 QUADROS LIVRES OK",10,0
 msg_pie_falta db "FURYA64: RELRO ESCRITA GEROU PF RING3 E 4096 QUADROS LIVRES OK",10,0
 msg_pie db "FURYA64: PIE RELATIVE 2 ALVOS RELRO RO E 4096 QUADROS LIVRES OK",10,0
 msg_pie_base db "FURYA64: PIE BASE ",0
@@ -646,12 +922,19 @@ amplo_old_pde dq 0
 amplo_origem dq 0
 amplo_tamanho dq 0
 amplo_bias dq 0
+amplo_map_plano dq 0
+amplo_map_origem dq 0
+amplo_exec_entry dq 0
+amplo_heap_top dq 0
+amplo_snapshot_fisico dq 0
 amplo_cr3 dq 0
 amplo_pdpt dq 0
 amplo_pd dq 0
 amplo_pt dq 0
 section .bss align=8
 amplo_plano: resb 1272
+amplo_plano_interp: resb 1272
+amplo_snapshot: resq 512
 amplo_reloc: resb 2072
 amplo_frames: resq 512
 pie_mutavel: resb amplo_pie_fim-amplo_pie
