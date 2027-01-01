@@ -76,7 +76,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                     assert "PROCESSOS PREEMPT CR3 RAM TLS SSE PRIVADOS OK" in texto
                     print("OK dois processos CPL3 CPU-bound, dois avanços por processo, CR3/TLS/SSE separados")
                     assert "PROCESSOS PF GP UD RO NX ISOLADOS SOBREVIVENTE EXIT0 OK" in texto
-                    print("OK cinco falhas reais (PF/GP/UD/RO/NX) isoladas e sobrevivente exit0")
+                    assert "SCRATCH SUPERVISOR PF ISOLADO OK" in texto
+                    print("OK seis falhas reais (PF/GP/UD/RO/NX/scratch) isoladas e sobrevivente exit0")
                 else:
                     assert "PROCESSOS PREEMPT CR3 RAM TLS SSE PRIVADOS OK" not in texto
                 assert "ELF64 REAL PT_LOAD BSS E EXECUCAO C RING3 OK" in texto
@@ -117,8 +118,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QUADROS LIVRES OK" in texto
                 print("OK PE32+ WriteFile real stdout/stderr, erros e IAT protegida")
                 assert "WIN64 VFS RAMFS LEITURA REAL OK" in texto
-                assert "WIN64 VFS 8 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
-                print("OK Win64 arquivo real via CreateFileA/ReadFile/CloseHandle/SetFilePointerEx")
+                assert "WIN64 VFS 9 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
+                print("OK Win64 arquivo real via CreateFileA/ReadFile/CloseHandle/SetFilePointerEx/GetFileSizeEx")
                 assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==24+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")+(pthread_local and cpu=="qemu64,+rdrand")+(preempt_local and cpu=="qemu64,+rdrand")
                 if modulo is not None:
                     assert f"MODULO LIBC RAMFS RO NX FNV {hash_mod}" in texto

@@ -151,3 +151,7 @@ Laboratório opt-in executa simultaneamente dois processos CPL3 CPU-bound, alter
 ## Isolamento de exceções de aplicações (Marco 43)
 
 PF supervisor, GP por I/O, UD2, escrita RO e execução NX terminam apenas o processo de laboratório que falhou; o outro continua e retorna zero. Vetor, RIP, erro e endereço são validados em supervisor; contexto extinto é zerado. Próximo: ampliar espaço de dados supervisor validado, flexibilizar imports PE e avançar IPC/exec.
+
+## Reserva supervisor e nona API Win64 (Marco 44)
+
+Scratch de testes movido para 32 KiB de RAM tipo 1 validada, supervisor RW/NX, após módulo de boot; mantém limite 2 MiB do kernel e comprova PF real no CPL3. Imports PE aceitam subconjuntos 1–9 por nome; GetFileSizeEx consulta arquivo regular sem alterar cursor e recusa handle/ponteiro inválido. Próximo: eventfd2 e integração poll/epoll Linux, mais APIs Win64 e carregamento genérico.

@@ -1,5 +1,5 @@
 ; APIs de arquivo Win64 próprias, apenas perfil PE26, VFS interna read-only.
-; Syscalls privadas 0x46590002..05, sem acesso a host ou armazenamento de escrita.
+; Syscalls privadas 0x46590002..06, sem acesso a host ou armazenamento de escrita.
 %define WIN_HANDLE_BASE 0x200
 
 section .text
@@ -255,6 +255,28 @@ win_file_seek:
     jz .ok
     mov [r14],rax
 .ok:
+    mov eax,1
+    jmp linux_syscall.retorno
+.falha:
+    xor eax,eax
+    jmp linux_syscall.retorno
+
+; GetFileSizeEx: handle regular vivo + LARGE_INTEGER* RW de 8 bytes.
+win_file_size:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov r14,rsi
+    call win_file_fd
+    jc .falha
+    mov rdi,r14
+    mov esi,8
+    mov edx,7
+    call linux_validar_buffer
+    jc .falha
+    call ramfs_objeto
+    mov [r14],r11
     mov eax,1
     jmp linux_syscall.retorno
 .falha:

@@ -1,3 +1,5 @@
+%define SUP_SCRATCH64 0x20b000
+%define SUP_SCRATCH_QWORDS 4096
 ; Prova independente de inicialização x86-64. Não substitui o kernel Furya.
 bits 32
 section .multiboot align=4

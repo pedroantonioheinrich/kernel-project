@@ -17,7 +17,7 @@ processos_preempt_testar:
 .repetir:
     call pp_executar
     inc byte [rel pp_cenario]
-    cmp byte [rel pp_cenario],6
+    cmp byte [rel pp_cenario],7
     jb .repetir
     lea rsi,[rel msg_pp_faltas]
     call texto64
@@ -347,7 +347,7 @@ pp_fim:
 
 section .rodata
 msg_pp db "FURYA64: PROCESSOS PREEMPT CR3 RAM TLS SSE PRIVADOS OK",10,0
-msg_pp_faltas db "FURYA64: PROCESSOS PF GP UD RO NX ISOLADOS SOBREVIVENTE EXIT0 OK",10,0
+msg_pp_faltas db "FURYA64: PROCESSOS PF GP UD RO NX ISOLADOS SOBREVIVENTE EXIT0 OK",10,"FURYA64: SCRATCH SUPERVISOR PF ISOLADO OK",10,0
 align 8
 pp_esperado:
     dq 14,5,0x100000,U_VA(pp_pf)
@@ -355,6 +355,7 @@ pp_esperado:
     dq 6,0,0,U_VA(pp_ud)
     dq 14,7,U_CODIGO,U_VA(pp_ro)
     dq 14,0x15,U_DADOS,U_DADOS
+    dq 14,5,SUP_SCRATCH64,U_VA(pp_scratch_pf)
 section .bss align=16
 alignb 16
 pp_ctx: resb PP_SIZE*2

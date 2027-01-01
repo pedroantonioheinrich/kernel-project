@@ -45,6 +45,7 @@ def prova(iso,d,ram,esperada,geracao,conteudo,alterou,cat_local,pthread_local,st
             if "--proc-preempt" in sys.argv[3:]:
                 assert "PROCESSOS PREEMPT CR3 RAM TLS SSE PRIVADOS OK" in txt,txt
                 assert "PROCESSOS PF GP UD RO NX ISOLADOS SOBREVIVENTE EXIT0 OK" in txt,txt
+                assert "SCRATCH SUPERVISOR PF ISOLADO OK" in txt,txt
             if "--preempt" in sys.argv[3:]:
                 assert "PREEMPT PTHREAD CPU SEM SYSCALL GPR SSE TLS OK" in txt
                 assert "PREEMPT EXIT0 TRES SLOTS E 4096 QUADROS LIVRES OK" in txt

@@ -367,6 +367,8 @@ pp_usuario:
     je pp_ro
     cmp byte [abs U_DADOS+48],5
     je .nx
+    cmp byte [abs U_DADOS+48],6
+    je pp_scratch_pf
 .esperar_falta:
     inc rax
     mov [abs U_DADOS+32],rax
@@ -402,6 +404,9 @@ pp_ud:
     jmp pp_usuario.falha
 pp_ro:
     mov byte [abs U_CODIGO],0
+    jmp pp_usuario.falha
+pp_scratch_pf:
+    mov rax,[abs SUP_SCRATCH64]
     jmp pp_usuario.falha
 %endif
 times 4096-($-usuario_texto) db 0

@@ -134,6 +134,8 @@ linux_syscall:
     je win_file_close
     cmp rax,0x46590005
     je win_file_seek
+    cmp rax,0x46590006
+    je win_file_size
     cmp rax,0
     je .read
     cmp rax,1

@@ -111,7 +111,7 @@ amplo_testar:
 .pe_contagem:
     cmp qword [rel amplo_passo],26
     jne .pe_contagem_final
-    mov eax,9
+    mov eax,10
 .pe_contagem_final:
     cmp [rel amplo_reloc],rax
     jne falha64
@@ -983,9 +983,9 @@ amplo_retorno:
     jne .pe_console
     cmp qword [rel linux_exit_status],43
     jne .pe_arq_falha
-    cmp qword [rel chamadas_linux],28
+    cmp qword [rel chamadas_linux],34
     je .pe_checar_iat
-    cmp qword [rel chamadas_linux],29
+    cmp qword [rel chamadas_linux],35
     je .pe_checar_iat
 .pe_arq_falha:
     lea rsi,[rel msg_pe_arq_falha]
@@ -2087,7 +2087,7 @@ amplo_heap_rollback:
     call quadros_alocar
     test rax,rax
     jz falha64
-    lea rbx,[rel amplo_reservados]
+    mov ebx,SUP_SCRATCH64
     mov [rbx+r12*8],rax
     inc r12
     cmp r12,r13
@@ -2157,7 +2157,7 @@ amplo_heap_rollback:
 .liberar:
     cmp r12,[rel amplo_reservados_count]
     jae .fim
-    lea rbx,[rel amplo_reservados]
+    mov ebx,SUP_SCRATCH64
     mov rdx,[rbx+r12*8]
     test rdx,rdx
     jz falha64
@@ -2201,7 +2201,7 @@ amplo_rollback_grande:
     call quadros_chamar
     test rax,rax
     jz falha64
-    lea rbx,[rel amplo_reservados]
+    mov ebx,SUP_SCRATCH64
     mov [rbx+r12*8],rax
     inc r12
     cmp r12,r13
@@ -2394,7 +2394,7 @@ amplo_rollback_grande:
 .liberar:
     cmp r12,[rel amplo_reservados_count]
     jae .fim
-    lea rbx,[rel amplo_reservados]
+    mov ebx,SUP_SCRATCH64
     mov rdx,[rbx+r12*8]
     test rdx,rdx
     jz falha64
@@ -2534,7 +2534,7 @@ msg_pe_console db "FURYA64: WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QU
 align 16
 amplo_pe_arquivos: incbin ARQUIVO_PE_ARQUIVOS64
 amplo_pe_arquivos_fim:
-msg_pe_arquivos db "FURYA64: WIN64 VFS 8 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
+msg_pe_arquivos db "FURYA64: WIN64 VFS 9 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
 msg_pe_arq_falha db "FURYA64: WIN64 VFS FALHA STATUS CHAMADAS",10,0
 align 16
 amplo_win_shim:
@@ -2627,6 +2627,17 @@ amplo_win_shim:
     mov rdx,r8
     mov r10d,r9d
     mov eax,0x46590005
+    syscall
+    pop rsi
+    pop rdi
+    ret
+    times 384-($-amplo_win_shim) db 0xcc
+    ; GetFileSizeEx
+    push rdi
+    push rsi
+    mov rdi,rcx
+    mov rsi,rdx
+    mov eax,0x46590006
     syscall
     pop rsi
     pop rdi
@@ -2803,5 +2814,4 @@ amplo_plano_interp: resb 3352
 amplo_snapshot: resq 512
 amplo_reloc: resb 2072
 amplo_frames: resq AMPLA_TOTAL_PAGINAS
-amplo_reservados: resq 4096
 pie_mutavel: resb amplo_pie_fim-amplo_pie

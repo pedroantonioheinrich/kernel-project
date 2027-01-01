@@ -42,7 +42,7 @@ quadros_iniciar:
     mov eax,[rel multiboot_ptr]
     mov ecx,[rax+44]
     mov edx,[rax+48]
-    mov edi,8 ; reserva de onze páginas RAM tipo 1 para temporários e trace
+    mov edi,8 ; reserva 19 páginas RAM tipo 1: temporários, trace e scratch
     call quadros_chamar
     test rax,rax
     jz .sem_mapa
@@ -71,6 +71,19 @@ quadros_iniciar:
     ; Só após copiar e validar o módulo do boot, cuja fonte pode ocupar
     ; esta região temporária. Nenhum dado da fonte volta a ser usado.
     call temporarios_iniciar
+    ; Scratch dos testes de pressão: mapa validado, módulo já copiado,
+    ; supervisor RW/NX e fora do pool de quadros.
+    mov rax,[rel pd+8]
+    bt rax,63
+    jnc falha64
+    and eax,0x87
+    cmp eax,0x83
+    jne falha64
+    mov edi,SUP_SCRATCH64
+    xor eax,eax
+    mov ecx,SUP_SCRATCH_QWORDS
+    cld
+    rep stosq
     lea rsi,[rel msg_quadros_mapa]
     call texto64
     ret

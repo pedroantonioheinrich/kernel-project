@@ -81,6 +81,31 @@ demo_arquivos:
 .aberto:
     mov r12,rax
     mov ebx,0x11223344
+    mov rcx,r12
+    lea rdx,[rel tamanho]
+    call [rel iat_size]
+    cmp eax,1
+    jne falha
+    cmp qword [rel tamanho],5
+    jbe falha
+    ; Output inválido e handle inválido nunca modificam destino.
+    mov rcx,r12
+    lea rdx,[rel iat_size]
+    call [rel iat_size]
+    test eax,eax
+    jnz falha
+    mov rcx,r12
+    xor edx,edx
+    call [rel iat_size]
+    test eax,eax
+    jnz falha
+    mov ecx,0x123
+    lea rdx,[rel tamanho2]
+    call [rel iat_size]
+    test eax,eax
+    jnz falha
+    cmp qword [rel tamanho2],-1
+    jne falha
     ler_args 5
     call [rel iat_read]
     cmp eax,1
@@ -100,6 +125,14 @@ demo_arquivos:
     cmp byte [rel buffer+4],'a'
     jne falha
 .prefixo_ok:
+    mov rcx,r12
+    lea rdx,[rel tamanho2]
+    call [rel iat_size]
+    cmp eax,1
+    jne falha
+    mov rax,[rel tamanho]
+    cmp [rel tamanho2],rax
+    jne falha
     seek_args 0,1
     call [rel iat_seek]
     cmp eax,1
@@ -178,6 +211,8 @@ demo_arquivos:
     cmp edi,ram_fim-ram
     jne falha
 .comparar:
+    cmp [rel tamanho],rdi
+    jne falha
     mov ecx,edi
     lea rdi,[rel buffer]
     cld
@@ -203,6 +238,14 @@ demo_arquivos:
     call [rel iat_close]
     test eax,eax
     jnz falha
+    mov qword [rel tamanho2],-1
+    mov rcx,r12
+    lea rdx,[rel tamanho2]
+    call [rel iat_size]
+    test eax,eax
+    jnz falha
+    cmp qword [rel tamanho2],-1
+    jne falha
     ler_args 1
     falha_leitura
     cmp ebx,0x11223344
@@ -266,6 +309,7 @@ ilt:
     dd nome_read wrt ..imagebase,0
     dd nome_close wrt ..imagebase,0
     dd nome_seek wrt ..imagebase,0
+    dd nome_size wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -276,6 +320,7 @@ iat_create: dd nome_create wrt ..imagebase,0
 iat_read: dd nome_read wrt ..imagebase,0
 iat_close: dd nome_close wrt ..imagebase,0
 iat_seek: dd nome_seek wrt ..imagebase,0
+iat_size: dd nome_size wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -302,9 +347,14 @@ nome_close: dw 0
 nome_seek: dw 0
     db "SetFilePointerEx",0
     align 2,db 0
+nome_size: dw 0
+    db "GetFileSizeEx",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
 ponteiro: dq demo_arquivos
 posicao: dq 0
+tamanho: dq 0
+tamanho2: dq -1
 lidos: dd 0
 buffer: times 64 db 0

@@ -89,4 +89,7 @@ assert reserva(8,valido+entrada(0x205000,4096,2))==0
 assert reserva(8,entrada(0x200000,0x8000,1))==0
 assert reserva(8,entrada(0x200000,0x9000,1))==0
 assert reserva(8,valido+entrada(0x209000,4096,2))==0
-print("OK reserva temporária e trace supervisor 2 MiB, onze páginas RAM tipo 1")
+assert reserva(8,entrada(0x200000,0x13000,1))==1
+assert reserva(8,entrada(0x200000,0x12000,1))==0
+assert reserva(8,valido+entrada(0x212000,4096,2))==0
+print("OK reserva temporária, trace e scratch supervisor 2 MiB, 19 páginas RAM tipo 1")
