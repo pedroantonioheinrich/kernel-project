@@ -20,13 +20,15 @@ try:
     tipo=b"text/plain";extra=b""
     if b"\r\n\r\n" not in dados:
         status=b"400 Bad Request";corpo=b"Pedido incompleto.\n"
-    elif linha.startswith(b"GET /abrir?url=") and linha.endswith(b" HTTP/1.0"):
+    elif (linha.startswith(b"GET /abrir?url=") or linha.startswith(b"GET /ler?url=")) and linha.endswith(b" HTTP/1.0"):
         if not internet:
-            status=b"403 Forbidden";corpo="Acesso externo desativado. Inicie o Furya OS com REDE=2.".encode()
+            status=b"403 Forbidden";corpo="Acesso externo desativado. Inicie o Furya OS com REDE=2 ou REDE=3.".encode()
         else:
             try:
-                endereco=unquote(linha[len(b"GET /abrir?url="):-len(b" HTTP/1.0")].decode("ascii"),errors="strict")
-                status,tipo,corpo,extra=gateway_web.resposta(endereco)
+                leitura=linha.startswith(b"GET /ler?url=")
+                prefixo=b"GET /ler?url=" if leitura else b"GET /abrir?url="
+                endereco=unquote(linha[len(prefixo):-len(b" HTTP/1.0")].decode("ascii"),errors="strict")
+                status,tipo,corpo,extra=gateway_web.resposta(endereco,leitura)
             except (ValueError,UnicodeError):
                 status=b"400 Bad Request";corpo=b"Endereco invalido."
     elif linha==b"GET / HTTP/1.0":

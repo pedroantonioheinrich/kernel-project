@@ -61,7 +61,7 @@ char *furya_lp_http_get(const char *entrada){
         if(resposta.imagem)return falha_http("requisitar aceita somente texto",-22);
         printf("P REDE: HTTP %u\n",resposta.codigo);
         if(resposta.codigo<200||resposta.codigo>=300)return lp_gc_duplicar_texto("");
-        if(resposta.truncado_gateway)return falha_http("resposta parcial recusada",-75);
+        if(resposta.truncado_gateway||resposta.leitura_gateway)return falha_http("resposta parcial ou reduzida recusada",-75);
         char *texto=lp_gc_alocar((size_t)resposta.tamanho+1u);
         if(!texto)return falha_http("memoria insuficiente",-12);
         memcpy(texto,resposta.corpo,resposta.tamanho);texto[resposta.tamanho]=0;

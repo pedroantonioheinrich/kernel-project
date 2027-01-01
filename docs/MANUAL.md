@@ -2686,3 +2686,47 @@ data_hora() consulta ABI 88, RTC virtual, retorna AAAA-MM-DD HH:MM:SS; efeito re
 ## 172 | Rolagem nativa do editor
 
 A roda do mouse percorre linhas visuais sem mover o cursor nem editar o documento; barra vertical clicável, retorno ao cursor ao editar. Abas preservam seus próprios estados de visualização quando alternadas. O explorador lateral, terminal integrado, monitor e explorador de arquivos também recebem a roda no painel correspondente. Nenhuma rolagem salva ou executa código.
+
+
+## 173 | DNS IPv4 nativo
+
+Em REDE=3, digite DNS example.com no BRSH. A pilha RTL8139 transmite consulta UDP A ao resolvedor virtual QEMU 10.0.2.3; valida identificador, pergunta, compressão, tamanho e CNAME, aceita somente IPv4 público e mantém resultado de sessão. Não usa DNS TCP, IPv6 ou DNSSEC. O padrão REDE=0 segue sem placa; REDE=1 laboratório isolado, REDE=2 gateway restrito. Use REDE=3 deliberadamente para DNS/HTTP direto.
+
+## 174 | HTTP público direto e HTTPS
+
+Inicie com make internet-direta (equivale a make executar REDE=3). No Furya Web, Ctrl+Shift+D alterna preferência HTTP direta por aba; F5 recarrega. Conexões HTTP diretas consultam DNS, enviam ARP ao roteador virtual, estabelecem TCP com o IPv4 público na porta 80 e validam a resposta Content-Length, FIN ou chunked. Endereços privados e portas diferentes são recusados. Não use credenciais por HTTP. HTTPS usa gateway opt-in com TLS e certificado verificados no host, nunca finge TLS nativo. REDE=3 habilita NAT opcional; REDE=2 continua restrito e recomendado para HTTPS. Não há JavaScript, navegador de uso geral, login moderno, DNSSEC ou TLS nativo.
+
+## 175 | Perfil gráfico HD
+
+make iso-hd gera build/kernel-hd.iso, GRUB/VESA 1024x768x32, independente da ISO 800x600 padrão. make executar-hd REDE=2 inicia a versão HD; REDE=3 também pode ser escolhido. O editor, monitor e explorador aproveitam a área maior. Os testes usam discos temporários, não dados/disco.img. Não executar em hardware físico.
+
+## 176 | Aparência proporcional e desktop
+
+A interface usa atlas Furya UI antisserrilhado derivado de fonte aberta OFL (licença incluída), mantendo Noto Sans Mono no código, terminal e fonte HTML. F12 ou botão F12 exibe a área de trabalho e restaura janelas sem descartar documentos. Cabeçalhos, menu, dock, boot, navegador e indicadores reais de rede/processos/volume usam a tipografia nova; rolagem de navegador inclui barra clicável.
+
+## 177 | Modo leitura da internet
+
+Ctrl+Shift+R alterna preferência de leitura para sites públicos pelo gateway. HTML grande acima de 28 KiB é reduzido automaticamente a uma versão estática limitada; scripts, estilos, forms, menus e elementos ativos não são executados. O gateway lê até 1 MiB HTML, produz no máximo 28 KiB e sinaliza recortes. Ctrl+U rotula fonte da versão reduzida, que não é o HTML original. Para HTTP direto, leitura reduzida do gateway não se aplica.
+
+## 178 | Endereços maiores
+
+Furya Web/gateway aceitam endereços até 255 bytes ASCII e pedido HTTP total até 1024 bytes. TCP segmenta pedidos em até 512 bytes respeitando a janela remota; valida o buffer de usuário em blocos antes de transmitir. P residente e ELF compartilham validador, mas requisitar não retorna silenciosamente HTML reduzido quando exige resposta integral. Ainda não suporta URLs arbitrariamente longas.
+
+## 179 | Pesquisa pública
+
+Ctrl+K abre a caixa com prefixo ? e aguarda Enter. Em ? termo pesquisa DuckDuckGo Lite; ?w termo pesquisa Wikipédia em português. Termos são codificados UTF-8/percentual, não são enviados ao digitar. Resultado usa leitor e HTTPS gateway. Serviços públicos podem mudar ou indisponibilizar conteúdo, não há promessa de compatibilidade com todo mecanismo de busca.
+
+## 180 | Redimensionar janelas
+
+Arraste o triângulo do canto inferior direito para redimensionar. Limites mínimos dependem do aplicativo e não ultrapassam a tela. Maximizar/restaurar continuam disponíveis. A operação não salva, fecha ou altera texto. Testado em HD com Furya Code mantendo documento e cursor.
+
+## 181 | Leitura focada no conteúdo
+
+Quando o HTML possui região principal identificável (article/main, role=main ou conteúdo Wikimedia), o gateway prefere essa região, preserva título, links seguros e texto; menus laterais, formulários, scripts e elementos ocultos são descartados. Sem região reconhecida, reduz o documento de forma conservadora. Não é interpretação completa de HTML/CSS.
+
+make testar-internet-publica é teste opcional online com endpoints públicos e discos temporários. A suíte padrão continua restrita/offline e testa parser DNS/HTTP, URLs longas, renderização e HD sem acessar internet.
+
+
+## 182 | Diagnóstico gráfico de rede
+
+Abra furya:rede no endereço do Furya Web ou clique no cartão Rede da área de trabalho (F12 mostra o desktop). Exibe placa RTL8139, DHCP, IPv4, concessão, contadores reais e último DNS público nativo. A página é interna e não envia GET; atualize com F5. Links de laboratório, HTTPS público e HTTP direto permitem testar explícitamente a conexão, sem confundir IPv4 ativo com internet confirmada.

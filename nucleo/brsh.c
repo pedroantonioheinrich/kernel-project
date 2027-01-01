@@ -139,6 +139,7 @@ static void ajuda(void){
     brsh_linha("EXEMPLO [nome] - lista exemplos ou abre no Furya Code");
     brsh_linha("NATIVO <nome> / PROCESSOS / ENCERRAR <pid>");
     brsh_linha("REDE / DHCP / PING    Rede virtual e endereço DHCP");
+    brsh_linha("DNS domínio          Resolve IPv4 público (REDE=3)");
     brsh_linha("UDP / BAIXAR ola.txt   Estatísticas e TFTP local");
     brsh_linha("TCP / HTTP             TCP e cliente HTTP local");
     brsh_linha("PAGINAS / NATIVO MEMGRANDE / NATIVO MEMDUPLA");
@@ -511,6 +512,7 @@ static void executar_legado(char *comando,shell_palavras *palavras){
             else brsh_linha("Guarde o documento atual ou verifique o destino.");}
     }
     else if(iguais_sem_caixa(nome,"REDE"))rede_status();
+    else if(iguais_sem_caixa(nome,"DNS"))rede_dns(arg);
     else if(iguais_sem_caixa(nome,"PING"))rede_ping(arg);
     else if(iguais_sem_caixa(nome,"DHCP"))rede_dhcp();
     else if(iguais_sem_caixa(nome,"UDP"))rede_udp();
@@ -899,7 +901,7 @@ static void script_terminar(unsigned codigo){
     brsh_escrever("BRSH: script finalizado, status ");brsh_numero(codigo);brsh_linha(".");
     memset(&script,0,sizeof script);area_sujar();
 }
-static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APELIDO", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONFIGURACOES", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DATA", "DEP-CONTINUAR", "DEP-ELEMENTO", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEP-PONTO", "DEP-PONTOS", "DEP-REMOVER-PONTO", "DEP-VALOR", "DEP-VARS", "DEPURAR", "DHCP", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRANCHETA", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-APELIDO", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
+static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APELIDO", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONFIGURACOES", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DATA", "DEP-CONTINUAR", "DEP-ELEMENTO", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEP-PONTO", "DEP-PONTOS", "DEP-REMOVER-PONTO", "DEP-VALOR", "DEP-VARS", "DEPURAR", "DHCP", "DNS", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRANCHETA", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-APELIDO", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
 static bool comando_interno(const char *nome){
     nome=apelido_alvo(nome);
     for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++)if(iguais_sem_caixa(nome,nomes_internos[i]))return true;

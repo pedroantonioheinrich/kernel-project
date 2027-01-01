@@ -1,5 +1,6 @@
 #include "video.h"
 #include "fonte.inc"
+#include "fonte_ui.inc"
 #define MAX_L 1024
 #define MAX_A 768
 static uint32_t quadro[MAX_L*MAX_A];
@@ -98,4 +99,38 @@ void texto_grande(int x,int y,const char *s,uint32_t cor){
     while(*s){uint8_t c=ler_grafema(&s);for(unsigned j=0;j<ALTURA_FONTE;j++){
         uint8_t b=video_fonte_bits(c,j);for(unsigned i=0;i<LARGURA_FONTE;i++)if(b&(0x80u>>i))retangulo(x+2*(int)i,y+2*(int)j,2,2,cor);
     }x+=16;}
+}
+
+/* Tipografia proporcional da interface. Editor e terminal mantêm fonte mono. */
+static const glifo_ui *ui_glifo(uint8_t c,unsigned estilo){
+    if(c<32||(c>=127&&c<160))c='?';
+    return &fonte_ui_glifos[estilo>1?0:estilo][c-32];
+}
+int ui_avanco(uint8_t c,unsigned estilo){return ui_glifo(c,estilo)->av;}
+int ui_medida(const char *s,unsigned estilo){
+    int n=0;while(*s){const glifo_ui *g=ui_glifo(ler_grafema(&s),estilo);n+=g->av;}return n;
+}
+static void ui_pixel(int x,int y,uint32_t cor,unsigned alfa){
+    if(x<0||y<0||x>=largura||y>=altura||!alfa)return;
+    uint32_t *p=&quadro[y*largura+x];if(alfa==15){*p=cor;return;}
+    uint32_t b=*p,inv=15-alfa;
+    unsigned r=(((cor>>16)&255u)*alfa+((b>>16)&255u)*inv+7)/15;
+    unsigned g=(((cor>>8)&255u)*alfa+((b>>8)&255u)*inv+7)/15;
+    unsigned a=((cor&255u)*alfa+(b&255u)*inv+7)/15;
+    *p=RGB(r,g,a);
+}
+void ui_texto(int x,int y,const char *s,uint32_t cor,int maximo,unsigned estilo){
+    if(estilo>1)estilo=0;
+    int w=0;
+    while(*s){
+        const glifo_ui *g=ui_glifo(ler_grafema(&s),estilo);
+        if(w+g->av>maximo)break;
+        unsigned total=(unsigned)g->w*g->h,pos=0,off=g->inicio;
+        while(pos<total){
+            unsigned c=fonte_ui_rle[off++],rep=(c>>4)+1,alfa=c&15;
+            for(unsigned i=0;i<rep&&pos<total;i++,pos++)if(alfa)
+                ui_pixel(x+w+g->x+(int)(pos%g->w),y+fonte_ui_ascent[estilo]+g->y+(int)(pos/g->w),cor,alfa);
+        }
+        w+=g->av;
+    }
 }

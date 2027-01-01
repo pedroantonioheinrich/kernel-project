@@ -3,7 +3,13 @@ section .multiboot
 align 4
 dd 0x1BADB002, 0x00000005, -(0x1BADB002+0x00000005)
 dd 0,0,0,0,0
-dd 0,800,600,32
+%ifndef VIDEO_L
+%define VIDEO_L 800
+%endif
+%ifndef VIDEO_A
+%define VIDEO_A 600
+%endif
+dd 0,VIDEO_L,VIDEO_A,32
 
 section .text
 global _start

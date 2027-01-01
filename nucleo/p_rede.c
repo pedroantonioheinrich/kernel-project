@@ -58,10 +58,10 @@ int32_t p_http_atualizar(uint32_t pid,char *saida,unsigned cap,bool permitir_tre
             if(!web_http_resposta(http.buf,http.recebidos,&resposta)||resposta.imagem)return terminar(-22);
             if(resposta.codigo>=300&&resposta.codigo<400&&resposta.localizacao[0])return redirecionar(resposta.localizacao);
             if(resposta.codigo<200||resposta.codigo>=300)return terminar(-(int32_t)resposta.codigo);
-            if((resposta.tamanho>=cap||resposta.truncado_gateway)&&!permitir_trecho)return terminar(-75);
+            if((resposta.tamanho>=cap||resposta.truncado_gateway||resposta.leitura_gateway)&&!permitir_trecho)return terminar(-75);
             unsigned k=resposta.tamanho;
             if(k>=cap){k=cap-1;while(k&&((uint8_t)resposta.corpo[k]&0xc0)==0x80)k--;*parcial=true;}
-            if(resposta.truncado_gateway)*parcial=true;
+            if(resposta.truncado_gateway||resposta.leitura_gateway)*parcial=true;
             memcpy(saida,resposta.corpo,k);saida[k]=0;return terminar((int32_t)k);
         }
         if((unsigned)n>WEB_CAP-http.recebidos)return terminar(-75);

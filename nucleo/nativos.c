@@ -193,7 +193,7 @@ static int32_t nome_dados(const processo *p,uint32_t e,char *caminho){
 /* A ABI básica valida no máximo 256 bytes por chamada. Para os utilitários
  * de texto, validar todos os blocos antes de copiar qualquer byte. */
 static bool dados_intervalo(uint32_t endereco,unsigned n,bool escrever){
-    if(!n||n>512||endereco>UINT32_MAX-(n-1))return false;
+    if(!n||n>1024||endereco>UINT32_MAX-(n-1))return false;
     for(unsigned off=0;off<n;){
         unsigned k=n-off;if(k>256)k=256;
         if(!(escrever?paginacao_escrita_usuario(endereco+off,k):paginacao_leitura_usuario(endereco+off,k)))return false;
@@ -485,8 +485,8 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
         case 15:ctx->eax=(uint32_t)rede_socket_abrir((unsigned)atual);return 0;
         case 16:ctx->eax=(uint32_t)rede_socket_estado((unsigned)atual,ctx->ebx);return 0;
         case 17:{
-            if(!ctx->edx||ctx->edx>512){ctx->eax=(uint32_t)-22;return 0;}
-            if(!paginacao_leitura_usuario(ctx->ecx,ctx->edx)){ctx->eax=(uint32_t)-14;return 0;}
+            if(!ctx->edx||ctx->edx>1024){ctx->eax=(uint32_t)-22;return 0;}
+            if(!dados_intervalo(ctx->ecx,ctx->edx,false)){ctx->eax=(uint32_t)-14;return 0;}
             ctx->eax=(uint32_t)rede_socket_enviar((unsigned)atual,ctx->ebx,(const uint8_t*)(uintptr_t)ctx->ecx,ctx->edx);return 0;
         }
         case 18:{

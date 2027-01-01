@@ -7,16 +7,18 @@
 #define PSH 8u
 #define ACK 16u
 #define MSS 536u
+#define SEG_MAX 512u
+#define PEDIDO_MAX 1024u
 #define CAP 32768u
 enum {FECHADO,SYN_ENVIADO,ESTABELECIDO,ULTIMO_ACK};
 static unsigned estado,tentativas,total,pedido_n,lido;
 static bool modo_socket,enviou;
 static int32_t resultado_socket;
-static uint16_t porta,porta_contador;
+static uint16_t porta,porta_contador,porta_remota,janela_remota;
 static uint8_t local[4],servidor[4];
 static uint32_t inicial,una,nxt,rcv,prazo,limite,contador;
 static unsigned envios,recebidos,invalidos,retransmissoes,concluidos;
-static char pedido[512],resposta[CAP+1];
+static char pedido[PEDIDO_MAX],resposta[CAP+1];
 static uint16_t ler16(const uint8_t *p){return (uint16_t)(((uint16_t)p[0]<<8)|p[1]);}
 static uint32_t ler32(const uint8_t *p){return ((uint32_t)ler16(p)<<16)|ler16(p+2);}
 static void por16(uint8_t *p,uint16_t x){p[0]=(uint8_t)(x>>8);p[1]=(uint8_t)x;}
@@ -30,9 +32,9 @@ static uint16_t checksum(const uint8_t *p,unsigned n){
 static bool antes(uint32_t a,uint32_t b){return (int32_t)(a-b)<0;}
 static bool depois(uint32_t a,uint32_t b){return antes(b,a);}
 static bool enviar(uint32_t seq,uint8_t flags,const uint8_t *dados,unsigned n){
-    uint8_t p[24+512]={0};unsigned hdr=(flags&SYN)?24:20;
-    if(n>sizeof pedido)return false;
-    por16(p,porta);por16(p+2,8080);por32(p+4,seq);
+    uint8_t p[24+SEG_MAX]={0};unsigned hdr=(flags&SYN)?24:20;
+    if(n>SEG_MAX)return false;
+    por16(p,porta);por16(p+2,porta_remota);por32(p+4,seq);
     if(flags&ACK)por32(p+8,rcv);
     p[12]=(uint8_t)((hdr/4)<<4);p[13]=flags;
     por16(p+14,(uint16_t)(CAP-total));
@@ -46,13 +48,32 @@ static void falhar(const char *msg){estado=FECHADO;if(modo_socket)resultado_sock
 bool tcp_http_ativo(void){return estado!=FECHADO;}
 void tcp_http_cancelar(void){if(estado!=FECHADO){estado=FECHADO;if(modo_socket)resultado_socket=-5;brsh_linha("TCP: operação cancelada.");}}
 static void agendar(void){prazo=relogio_pulsos()+100;tentativas=1;}
+static bool enviar_pendente(void){
+    if(!enviou||estado!=ESTABELECIDO)return true;
+    unsigned desloc=(unsigned)(nxt-(inicial+1)),em_voo=(unsigned)(nxt-una);
+    if(desloc>pedido_n)return false;
+    unsigned livre=janela_remota>em_voo?janela_remota-em_voo:0;
+    while(desloc<pedido_n&&livre){
+        unsigned n=pedido_n-desloc;
+        if(n>SEG_MAX)n=SEG_MAX;
+        if(n>livre)n=livre;
+        if(!enviar(nxt,ACK|PSH,(const uint8_t*)pedido+desloc,n))return false;
+        nxt+=n;desloc+=n;livre-=n;
+    }
+    return true;
+}
 static bool reenvio(void){
     if(estado==SYN_ENVIADO)return enviar(inicial,SYN,0,0);
     if(estado==ULTIMO_ACK)return enviar(nxt-1,FIN|ACK,0,0);
     if(estado==ESTABELECIDO&&una!=nxt){
         unsigned desloc=(unsigned)(una-(inicial+1)),n=(unsigned)(nxt-una);
         if(desloc>pedido_n||n>pedido_n-desloc)return false;
-        return enviar(una,ACK|PSH,(const uint8_t*)pedido+desloc,n);
+        uint32_t seq=una;
+        while(n){unsigned k=n>SEG_MAX?SEG_MAX:n;
+            if(!enviar(seq,ACK|PSH,(const uint8_t*)pedido+desloc,k))return false;
+            seq+=k;desloc+=k;n-=k;
+        }
+        return true;
     }
     return true;
 }
@@ -103,9 +124,10 @@ static bool mostrar_http(void){
     if(exibidos<tamanho)brsh_linha("(Texto abreviado na tela; resposta integral validada.)");
     concluidos++;return true;
 }
-static bool iniciar(const uint8_t *ip,const uint8_t *dest,unsigned rota,bool socket){
-    if(estado!=FECHADO||rota>2)return false;
-    memcpy(local,ip,4);memcpy(servidor,dest,4);total=lido=0;modo_socket=socket;enviou=false;resultado_socket=0;
+static bool iniciar(const uint8_t *ip,const uint8_t *dest,unsigned rota,bool socket,uint16_t remoto){
+    if(estado!=FECHADO||rota>2||(remoto!=8080&&remoto!=80))return false;
+    porta_remota=remoto;
+    memcpy(local,ip,4);memcpy(servidor,dest,4);janela_remota=0;total=lido=0;modo_socket=socket;enviou=false;resultado_socket=0;
     static const char *pedidos[]={
         "GET / HTTP/1.0\r\nHost: laboratorio\r\nConnection: close\r\n\r\n",
         "GET /longo HTTP/1.0\r\nHost: laboratorio\r\nConnection: close\r\n\r\n",
@@ -119,16 +141,17 @@ static bool iniciar(const uint8_t *ip,const uint8_t *dest,unsigned rota,bool soc
     if(!enviar(inicial,SYN,0,0)){falhar("TCP: falha ao transmitir SYN.");return false;}
     return true;
 }
-bool tcp_http_iniciar(const uint8_t *ip,const uint8_t *dest,unsigned rota){return iniciar(ip,dest,rota,false);}
-bool tcp_socket_iniciar(const uint8_t *ip,const uint8_t *dest){return iniciar(ip,dest,0,true);}
+bool tcp_http_iniciar(const uint8_t *ip,const uint8_t *dest,unsigned rota){return iniciar(ip,dest,rota,false,8080);}
+bool tcp_socket_iniciar(const uint8_t *ip,const uint8_t *dest){return iniciar(ip,dest,0,true,8080);}
+bool tcp_socket_iniciar_porta(const uint8_t *ip,const uint8_t *dest,uint16_t remoto){return iniciar(ip,dest,0,true,remoto);}
 int32_t tcp_socket_estado(void){return modo_socket?resultado_socket:-9;}
 int32_t tcp_socket_enviar(const uint8_t *dados,unsigned n){
     if(!modo_socket||resultado_socket<0)return -5;
     if(estado!=ESTABELECIDO)return resultado_socket==0?-11:-32;
     if(!n||n>sizeof pedido)return -22;
     if(enviou)return -32;
-    memcpy(pedido,dados,n);pedido_n=n;enviou=true;nxt+=n;agendar();
-    if(!enviar(una,ACK|PSH,(const uint8_t*)pedido,n)){falhar("TCP: falha no envio do socket.");return -5;}
+    memcpy(pedido,dados,n);pedido_n=n;enviou=true;agendar();
+    if(!enviar_pendente()){falhar("TCP: falha no envio do socket.");return -5;}
     return (int32_t)n;
 }
 int32_t tcp_socket_ler(uint8_t *dados,unsigned n){
@@ -139,7 +162,7 @@ int32_t tcp_socket_ler(uint8_t *dados,unsigned n){
     return resultado_socket==2?0:-11;
 }
 void tcp_http_receber(const uint8_t *p,unsigned n){
-    if(estado==FECHADO||n<20||ler16(p)!=8080||ler16(p+2)!=porta){invalidos++;return;}
+    if(estado==FECHADO||n<20||ler16(p)!=porta_remota||ler16(p+2)!=porta){invalidos++;return;}
     unsigned h=(p[12]>>4)*4u;
     if(h<20||h>n||(p[12]&15u)||checksum(p,n)){invalidos++;return;}
     uint32_t seq=ler32(p+4),a=ler32(p+8);unsigned f=p[13],bytes=n-h;
@@ -147,13 +170,13 @@ void tcp_http_receber(const uint8_t *p,unsigned n){
     recebidos++;
     if(estado==SYN_ENVIADO){
         if((f&RST)&&(f&ACK)&&a==nxt){falhar("TCP: conexão recusada pelo servidor.");return;}
-        if(f!=(SYN|ACK)||a!=nxt||bytes||ler16(p+14)<pedido_n){invalidos++;return;}
-        rcv=seq+1;una=nxt;estado=ESTABELECIDO;
+        if(f!=(SYN|ACK)||a!=nxt||bytes){invalidos++;return;}
+        rcv=seq+1;una=nxt;estado=ESTABELECIDO;janela_remota=ler16(p+14);
         if(!ack_vazio()){falhar("TCP: falha no ACK da conexão.");return;}
         brsh_linha("TCP: conexão estabelecida (SYN, SYN-ACK, ACK).");
         if(modo_socket){resultado_socket=1;return;}
-        nxt+=pedido_n;agendar();
-        if(!enviar(una,ACK|PSH,(const uint8_t*)pedido,pedido_n)){falhar("TCP: falha no pedido HTTP.");}
+        enviou=true;agendar();
+        if(!enviar_pendente()){falhar("TCP: falha no pedido HTTP.");}
         return;
     }
     if(f&RST){if(seq==rcv)falhar("TCP: conexão reiniciada pelo servidor.");else invalidos++;return;}
@@ -168,13 +191,15 @@ void tcp_http_receber(const uint8_t *p,unsigned n){
     // Só consumir ACK de um segmento aceitável na janela. Dados futuros não são armazenados.
     if(depois(seq,rcv)||antes(seq+(uint32_t)bytes+((f&FIN)?1u:0u),rcv)){invalidos++;ack_vazio();return;}
     if(depois(a,una)){una=a;agendar();}
+    janela_remota=ler16(p+14);
+    if(!enviar_pendente()){falhar("TCP: falha ao enviar segmento pendente.");return;}
     unsigned repetidos=(unsigned)(rcv-seq);
     if(repetidos>bytes){if(bytes||f&FIN)ack_vazio();return;}
     unsigned novos=bytes-repetidos;
     if(novos>CAP-total){enviar(nxt,RST|ACK,0,0);falhar("HTTP: resposta maior que o limite.");return;}
     if(novos){memcpy(resposta+total,p+h+repetidos,novos);total+=novos;rcv+=novos;}
     if(f&FIN){
-        if(seq+bytes!=rcv||una!=nxt){invalidos++;ack_vazio();return;}
+        if(seq+bytes!=rcv||una!=nxt||(enviou&&(unsigned)(nxt-(inicial+1))!=pedido_n)){invalidos++;ack_vazio();return;}
         rcv++;if(!ack_vazio()){falhar("TCP: falha no ACK do FIN.");return;}
         estado=ULTIMO_ACK;nxt++;agendar();
         if(!reenvio())falhar("TCP: falha no FIN.");

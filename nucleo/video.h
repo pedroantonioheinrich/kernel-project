@@ -22,4 +22,8 @@ void retangulo_arredondado(int x,int y,int l,int a,int r,uint32_t cor);
 void gradiente_vertical(int x,int y,int l,int a,uint32_t c1,uint32_t c2);
 void circulo(int x,int y,int r,uint32_t cor);
 void texto_grande(int x,int y,const char *s,uint32_t cor);
+/* Estilo 0 = texto UI 15px, estilo 1 = título UI 30px. */
+int ui_avanco(uint8_t c,unsigned estilo);
+int ui_medida(const char *s,unsigned estilo);
+void ui_texto(int x,int y,const char *s,uint32_t cor,int maximo,unsigned estilo);
 #endif

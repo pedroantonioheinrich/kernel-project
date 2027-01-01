@@ -170,3 +170,6 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 **IDE/project tools/GUI residente:** Ctrl+N, busca no projeto (Ctrl+Shift+F), depurador integrado (Ctrl+Shift+D), exportador BRFS somente leitura, P --NOVO/--NOVO-GUI, desenho e eventos com janela privada e jogo da velha escrito em P. Browser interno offline e fonte HTML inerte.
 
 **Paridade ampliada ELF:** mesmos serviços gráficos P, funções textuais UTF-8, argumentos, arquivos privados, JSON (mesmo parser), IPC, RTC e mocks blood. Lexer hospedado trata escapes e impressão C sem formato vulnerável. A VM e o frontend hospedado permanecem formatos e implementações diferentes (limites e semânticas documentados; não é equivalência universal). A roda PS/2 e rolagem independente do cursor evoluem o Furya Code.
+
+
+**Rede e gráficos (pedido de 10:38):** DNS IPv4 A/CNAME real e HTTP público direto opt-in REDE=3; HTTPS ainda pelo gateway que valida TLS no host, não JavaScript nem TLS nativo. Perfil HD 1024x768, tipografia UI proporcional OFL, roda, barra, redimensionamento e desktop F12. Pesquisa pública e leitura estática de conteúdo principal; P residente e ELF mantêm gateway GET e não confundem HTML reduzido com resposta integral.

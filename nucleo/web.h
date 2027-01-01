@@ -1,10 +1,10 @@
 #ifndef WEB_H
 #define WEB_H
 #include "comum.h"
-#define WEB_URL_MAX 128
+#define WEB_URL_MAX 256
 #define WEB_ROTA_LOCAL_MAX 64
-#define WEB_ROTA_MAX 400
-#define WEB_PEDIDO_MAX 512
+#define WEB_ROTA_MAX 800
+#define WEB_PEDIDO_MAX 1024
 #define WEB_CAP 32768
 #define WEB_LINHAS 384
 #define WEB_COLUNAS 64
@@ -18,7 +18,7 @@ typedef struct {
     unsigned tamanho;
     char localizacao[WEB_URL_MAX];
     char url_gateway[WEB_URL_MAX];
-    bool truncado_gateway;
+    bool truncado_gateway,leitura_gateway;
 } web_resposta;
 enum {WEB_TEXTO,WEB_TITULO,WEB_LINK,WEB_FORM,WEB_CODIGO};
 #define WEB_FORMS 4u
@@ -29,6 +29,7 @@ typedef struct {char texto[WEB_COLUNAS+1];char href[WEB_URL_MAX];unsigned estilo
 typedef struct {char titulo[65];web_linha linhas[WEB_LINHAS];unsigned total;bool truncado;web_form forms[WEB_FORMS];unsigned total_forms;struct {char nome[WEB_ANCORA_MAX];unsigned linha;} ancoras[WEB_ANCORAS];unsigned total_ancoras;} web_documento;
 /* Rotas locais ou gateway público restrito pelo servidor de laboratório. */
 bool web_url_externa(const char *url);
+bool web_pesquisa_url(const char *consulta,bool wiki,char saida[WEB_URL_MAX]);
 bool web_url(const char *entrada,const char *base,char *url,char *rota);
 bool web_http_resposta(const char *dados,unsigned n,web_resposta *resposta);
 bool web_form_url(const web_form *form,const char *base,const char *valor,char *saida);

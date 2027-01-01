@@ -37,8 +37,8 @@ static inline int32_t grafico_circulo(unsigned x,unsigned y,unsigned r,uint32_t 
 static inline void sistema_dormir(uint32_t pulsos){(void)sistema_chamada(12,pulsos,0);}
 static inline int32_t sistema_alocar_paginas(uint32_t n){return sistema_chamada(13,n,0);}
 static inline int32_t sistema_liberar_paginas(uint32_t e,uint32_t n){return sistema_chamada(14,e,n);}
-/* Socket de laboratório: um pedido de até 512 bytes, leitura até 256. */
-#define SISTEMA_SOCKET_PEDIDO_MAX 512u
+/* Socket de laboratório: um pedido de até 1024 bytes, leitura até 256. */
+#define SISTEMA_SOCKET_PEDIDO_MAX 1024u
 #define SISTEMA_SOCKET_LEITURA_MAX 256u
 static inline int32_t socket_abrir(void){return sistema_chamada(15,0,0);}
 static inline int32_t socket_estado(int32_t d){return sistema_chamada(16,(uint32_t)d,0);}

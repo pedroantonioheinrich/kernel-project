@@ -1,5 +1,6 @@
 #include "navegador.h"
 #include "web.h"
+#include "web_direto.h"
 #include "rede.h"
 #include "entrada.h"
 #include "video.h"
@@ -14,18 +15,19 @@
 #define DONO_WEB 0x10000u
 #define HIST_MAX 16u
 static const char inicio[]="http://10.0.2.100:8080/web";
-static const char inicio_local[]="furya:inicio";
+static const char inicio_local[]="furya:inicio",rede_local[]="furya:rede";
 static const char html_inicio[]=
     "<html><head><title>Furya Web | Início</title></head><body>"
     "<h1>Furya Web</h1><p>Seu navegador nativo de leitura.</p>"
     "<h2>Explore o sistema</h2>"
-    "<p>Ctrl+L: digite um endereço. Ctrl+T: nova aba. Ctrl+F: buscar.</p>"
+    "<p>Ctrl+L: endereço. Ctrl+K: pesquisar na web. Ctrl+T: nova aba.</p>"
     "<a href=\"http://10.0.2.100:8080/web\">Abrir laboratório Furya (REDE=1 ou 2)</a>"
     "<a href=\"https://example.com/\">Exemplo público HTTPS (REDE=2)</a>"
+    "<a href=\"furya:rede\">Diagnóstico de rede | informações locais</a>"
     "<h2>Sem internet? Continue no Furya</h2>"
     "<p>Abra arquivos internos digitando brfs:/arquivo.html ou brfs:/notas.txt.</p>"
     "<p>Ctrl+S salva texto lido. Ctrl+Shift+C copia a página para o editor.</p>"
-    "<p>JavaScript e login moderno não são suportados. HTTPS usa gateway opt-in.</p>"
+    "<p>Ctrl+Shift+R: modo leitura. Ctrl+Shift+D: HTTP direto (REDE=3).</p>"
     "</body></html>";
 
 /* Três documentos e históricos independentes. A pilha TCP possui um
@@ -33,12 +35,13 @@ static const char html_inicio[]=
  * até que outra aba inicie uma navegação. */
 #define WEB_ABAS 3u
 typedef struct {
-    bool usada,zoom,ancora_pendente,local_valido;char ancora[WEB_ANCORA_MAX];
+    bool usada,zoom,ancora_pendente,local_valido,direto_preferido,direto_ativo,direto_ok,leitura_preferida;char ancora[WEB_ANCORA_MAX];
     web_documento documento;
-    char fonte[WEB_CAP+1];unsigned fonte_n,fonte_scroll;bool fonte_valida,fonte_parcial,mostra_fonte;
+    char fonte[WEB_CAP+1];unsigned fonte_n,fonte_scroll;bool fonte_valida,fonte_parcial,mostra_fonte,fonte_leitura;
     imagem_info foto;
     uint32_t foto_pixels[WEB_FOTO_PIXELS];
     char endereco[WEB_URL_MAX],rota_http[WEB_ROTA_MAX],entrada[WEB_URL_MAX],situacao[120];
+    char host_direto[DNS_NOME_MAX],caminho_direto[WEB_URL_MAX];
     char hist[HIST_MAX][WEB_URL_MAX];
     unsigned hist_n,hist_pos,pos_cursor,recebidos,scroll,linhas_visiveis,redirs,http;
     bool editando_endereco,selecao_endereco,transferindo,pedido_enviado,gateway_ok,mostra_fav;
@@ -86,13 +89,13 @@ static bool fav_valido,fav_existente;
 #define contorno (TEMA_BORDA)
 static void mensagem(const char *s){copiar_texto(estado,s,sizeof estado);area_sujar();}
 static void fonte_limpar(void){
-    aba->fonte_valida=aba->fonte_parcial=aba->mostra_fonte=false;aba->fonte_n=aba->fonte_scroll=0;aba->fonte[0]=0;
+    aba->fonte_valida=aba->fonte_parcial=aba->mostra_fonte=aba->fonte_leitura=false;aba->fonte_n=aba->fonte_scroll=0;aba->fonte[0]=0;
 }
 static void fonte_registrar(const web_resposta *r){
     fonte_limpar();if(!r->html||r->imagem||!r->corpo||r->tamanho>WEB_CAP)return;
     for(unsigned i=0;i<r->tamanho;i++)if(!r->corpo[i])return;
     memcpy(aba->fonte,r->corpo,r->tamanho);aba->fonte[r->tamanho]=0;aba->fonte_n=r->tamanho;
-    aba->fonte_valida=true;aba->fonte_parcial=r->truncado_gateway;
+    aba->fonte_valida=true;aba->fonte_parcial=r->truncado_gateway;aba->fonte_leitura=r->leitura_gateway;
 }
 static void fonte_alternar(void){
     if(conectado||!aba->fonte_valida){mensagem("A fonte HTML não está disponível nesta aba.");return;}
@@ -101,12 +104,12 @@ static void fonte_alternar(void){
     web_resposta r={.html=!nova,.corpo=aba->fonte,.tamanho=aba->fonte_n};
     if(!web_documento_ler(&doc,&r)){mensagem("Não foi possível alternar a fonte.");return;}
     aba->mostra_fonte=nova;aba->parcial=doc.truncado||aba->fonte_parcial;
-    if(nova)copiar_texto(doc.titulo,"Fonte HTML | texto inerte",sizeof doc.titulo);
+    if(nova)copiar_texto(doc.titulo,aba->fonte_leitura?"Fonte do modo leitura | texto inerte":"Fonte HTML | texto inerte",sizeof doc.titulo);
     rolagem=nova?0:aba->fonte_scroll;
     if(rolagem>=doc.total)rolagem=doc.total?doc.total-1:0;
     link=-1;aba->busca_aberta=aba->form_aberto=aba->salvar_aberto=false;aba->busca_n=aba->busca_total=aba->busca_ordem=0;
     aba->consulta[0]=0;painel_fav=painel_hist=false;editando=selecionar_tudo=false;
-    mensagem(nova?"Fonte textual, sem executar HTML. Ctrl+S salva bytes.":"Visualização normal restaurada, sem novo GET.");
+    mensagem(nova?(aba->fonte_leitura?"HTML reduzido no gateway; não é a fonte original.":"Fonte textual, sem executar HTML. Ctrl+S salva bytes."):"Visualização normal restaurada, sem novo GET.");
     serial_linha(nova?"NAVEGADOR: fonte HTML aberta":"NAVEGADOR: fonte HTML fechada");
 }
 
@@ -157,9 +160,9 @@ static bool fav_gravar(void){
     fav_existente=true;fav_anterior_n=n;memcpy(fav_anterior,dados,n);return true;
 }
 static void fav_adicionar(void){
-    if(!strcmp(url,inicio_local)){mensagem("A página inicial já tem seu próprio botão.");return;}
+    if(!strcmp(url,inicio_local)||!strcmp(url,rede_local)){mensagem("Página interna já está disponível no Furya.");return;}
     if(!fav_valido){mensagem("Arquivo de favoritos inválido; preservado sem alterações.");return;}
-    if(!aba->local_valido&&(codigo_http<200||codigo_http>=300||(web_url_externa(url)&&!gateway_confirmado))){
+    if(!aba->local_valido&&(codigo_http<200||codigo_http>=300||(web_url_externa(url)&&!gateway_confirmado&&!aba->direto_ok))){
         mensagem("Carregue uma página válida antes de salvá-la.");return;
     }
     for(unsigned i=0;i<n_fav;i++)if(!strcmp(url,fav[i])){sel_fav=i;mensagem("Esta página já está nos favoritos.");return;}
@@ -225,7 +228,7 @@ static bool abrir_brfs(const char *u,bool novo,bool fragmento,const char *anc){
     if(foto&&!imagem_decodificar((const uint8_t*)e->dados,e->tamanho,pixels,WEB_FOTO_PIXELS,&nova)){
         mensagem("Imagem BRFS acima dos limites do navegador. Abra no explorador.");return false;
     }
-    cancelar();fonte_limpar();painel_fav=painel_hist=false;copiar_texto(url,u,sizeof url);rota[0]=0;atualizar_campo();
+    cancelar();aba->direto_ativo=aba->direto_ok=false;fonte_limpar();painel_fav=painel_hist=false;copiar_texto(url,u,sizeof url);rota[0]=0;atualizar_campo();
     if(novo)adicionar_hist(url);
     memset(&doc,0,sizeof doc);aba->foto=nova;aba->busca_aberta=aba->form_aberto=aba->salvar_aberto=aba->parcial=false;
     aba->salvar_n=0;aba->form_n=0;aba->form_valor[0]=0;aba->consulta[0]=0;aba->busca_n=aba->busca_ordem=aba->busca_total=0;
@@ -243,21 +246,54 @@ static bool abrir_brfs(const char *u,bool novo,bool fragmento,const char *anc){
     if(fragmento)(void)ancora_ir(anc);
     return true;
 }
-static bool abrir_inicio_local(bool novo){
-    cancelar();painel_fav=painel_hist=false;
-    copiar_texto(url,inicio_local,sizeof url);rota[0]=0;atualizar_campo();if(novo)adicionar_hist(url);
+static bool abrir_pagina_interna(const char *endereco,const char *html,bool novo){
+    cancelar();aba->direto_ativo=aba->direto_ok=false;painel_fav=painel_hist=false;
+    copiar_texto(url,endereco,sizeof url);rota[0]=0;atualizar_campo();if(novo)adicionar_hist(url);
     memset(&doc,0,sizeof doc);aba->foto=(imagem_info){0};
     aba->busca_aberta=aba->form_aberto=aba->salvar_aberto=aba->parcial=false;
     aba->salvar_n=aba->form_n=aba->busca_n=aba->busca_ordem=aba->busca_total=0;
     aba->form_valor[0]=aba->consulta[0]=0;rolagem=0;link=-1;codigo_http=n_resposta=redirecoes=0;
     enviado=gateway_confirmado=aba->ancora_pendente=false;
-    web_resposta r={.html=true,.corpo=html_inicio,.tamanho=sizeof html_inicio-1};
+    web_resposta r={.html=true,.corpo=html,.tamanho=(unsigned)comprimento(html)};
     aba->local_valido=web_documento_ler(&doc,&r);aba->parcial=doc.truncado;fonte_registrar(&r);
-    mensagem("Página inicial interna | não usa rede.");
-    serial_linha("NAVEGADOR: início interno");return aba->local_valido;
+    mensagem("Página interna | não usa rede.");
+    serial_linha(!strcmp(endereco,rede_local)?"NAVEGADOR: diagnóstico de rede interno":"NAVEGADOR: início interno");return aba->local_valido;
+}
+static bool abrir_inicio_local(bool novo){return abrir_pagina_interna(inicio_local,html_inicio,novo);}
+static char html_rede[2048];
+static void rede_html_add(unsigned *n,const char *s){
+    unsigned k=(unsigned)comprimento(s);
+    if(k>=sizeof html_rede-*n)return;
+    memcpy(html_rede+*n,s,k);*n+=k;html_rede[*n]=0;
+}
+static void rede_html_num(unsigned *n,uint32_t v){char b[12];numero_texto(v,b);rede_html_add(n,b);}
+static void rede_html_ip(unsigned *n,const uint8_t ip[4]){
+    for(unsigned i=0;i<4;i++){if(i)rede_html_add(n,".");rede_html_num(n,ip[i]);}
+}
+static bool abrir_rede_local(bool novo){
+    rede_info i;rede_informacoes(&i);unsigned n=0;html_rede[0]=0;
+    rede_html_add(&n,"<html><head><title>Furya | Diagnóstico de rede</title></head><body><h1>Diagnóstico de rede</h1>");
+    if(!i.placa)rede_html_add(&n,"<p>Sem placa de rede virtual. No Nobara: make executar-hd REDE=2</p>");
+    else if(!i.dhcp)rede_html_add(&n,"<p>RTL8139 ativa. IPv4 ainda indisponível; aguarde DHCP.</p>");
+    else{
+        rede_html_add(&n,"<h2>IPv4 ativo</h2><p>Endereço: ");rede_html_ip(&n,i.ipv4);
+        rede_html_add(&n,"/24 | Roteador virtual: 10.0.2.2</p><p>Concessão DHCP: ");rede_html_num(&n,i.lease);rede_html_add(&n," segundos.</p>");
+    }
+    if(i.placa){
+        rede_html_add(&n,"<p>Quadros TX: ");rede_html_num(&n,i.tx);rede_html_add(&n," | RX: ");rede_html_num(&n,i.rx);
+        rede_html_add(&n," | Erros: ");rede_html_num(&n,i.erros);rede_html_add(&n,"</p>");
+    }
+    if(i.dns){rede_html_add(&n,"<p>Último DNS nativo: ");rede_html_add(&n,i.nome_dns);rede_html_add(&n," = ");rede_html_ip(&n,i.dns_ipv4);rede_html_add(&n,"</p>");}
+    rede_html_add(&n,"<h2>Teste a conexão</h2><p>IPv4 ativo não prova acesso à internet. Abra um destino de teste.</p>");
+    rede_html_add(&n,"<a href=\"http://10.0.2.100:8080/web\">Laboratório HTTP local</a><a href=\"https://example.com/\">Testar HTTPS público (REDE=2 ou 3)</a>");
+    rede_html_add(&n,"<a href=\"http://example.com/\">Testar HTTP público (Ctrl+Shift+D para direto em REDE=3)</a>");
+    rede_html_add(&n,"<p>REDE=0: offline. REDE=1: apenas laboratório. REDE=2: gateway público. REDE=3: DNS e HTTP direto opt-in.</p>");
+    rede_html_add(&n,"<a href=\"furya:rede\">Atualizar diagnóstico</a><a href=\"furya:inicio\">Voltar ao início</a></body></html>");
+    return abrir_pagina_interna(rede_local,html_rede,novo);
 }
 static bool navegar(const char *alvo,bool novo,bool redirecionado){
     if(!strcmp(alvo,inicio_local)&&!redirecionado)return abrir_inicio_local(novo);
+    if(!strcmp(alvo,rede_local)&&!redirecionado)return abrir_rede_local(novo);
 
     char u[WEB_URL_MAX],r[WEB_ROTA_MAX],recurso[WEB_URL_MAX],anc[WEB_ANCORA_MAX]="";
     unsigned f=0;while(alvo[f]&&alvo[f]!='#'&&f<WEB_URL_MAX-1)f++;
@@ -282,13 +318,22 @@ static bool navegar(const char *alvo,bool novo,bool redirecionado){
     if(redirecionado&&n_hist)copiar_texto(historico[pos_hist],url,WEB_URL_MAX);
     if(!redirecionado)redirecoes=0;
     memset(&doc,0,sizeof doc);aba->foto=(imagem_info){0};aba->busca_aberta=aba->form_aberto=aba->salvar_aberto=aba->parcial=false;aba->salvar_n=0;aba->form_n=0;aba->form_valor[0]=0;aba->consulta[0]=0;aba->busca_n=aba->busca_ordem=aba->busca_total=0;rolagem=0;link=-1;codigo_http=n_resposta=0;enviado=gateway_confirmado=false;
-    int32_t d=rede_socket_abrir(DONO_WEB);
+    aba->direto_ok=false;aba->direto_ativo=aba->direto_preferido&&web_url_externa(url)&&url[4]==':';
+    if(aba->leitura_preferida&&!aba->direto_ativo&&web_url_externa(url)){
+        /* /abrir?url= -> /ler?url=, apenas para o gateway, nunca roteamento arbitrário. */
+        size_t n=comprimento(rota);
+        if(n>=11&&rota[0]=='/'&&rota[1]=='a'&&rota[2]=='b'&&rota[3]=='r'){memmove(rota+9,rota+11,n-11+1);memcpy(rota,"/ler?url=",9);}
+    }
+    if(aba->direto_ativo&&!web_direto_partes(url,aba->host_direto,aba->caminho_direto)){
+        erro("HTTP direto: somente IPv4/domínio público, porta 80.");return false;
+    }
+    int32_t d=aba->direto_ativo?rede_socket_abrir_direto(DONO_WEB,aba->host_direto):rede_socket_abrir(DONO_WEB);
     if(d<0){
-        erro(d==-100?"Rede indisponível. Inicie com REDE=1 ou REDE=2 e aguarde DHCP.":d==-16?"Rede ocupada por outro aplicativo. Tente novamente.":"Não foi possível conectar ao servidor.");
+        erro(d==-100?"Rede indisponível. Inicie com REDE=1, 2 ou 3 e aguarde DHCP.":d==-16?"Rede ocupada por outro aplicativo. Tente novamente.":"Não foi possível conectar ao servidor.");
         return false;
     }
-    conectado=true;aba_rede=(unsigned)(aba-abas);mensagem("Conectando ao servidor HTTP...");
-    serial_texto("NAVEGADOR: GET ");serial_linha(web_url_externa(url)?"gateway público":url);return true;
+    conectado=true;aba_rede=(unsigned)(aba-abas);mensagem(aba->direto_ativo?"HTTP direto: resolvendo DNS e conectando...":"Conectando ao servidor HTTP...");
+    serial_texto("NAVEGADOR: GET ");serial_linha(aba->direto_ativo?"HTTP direto público":web_url_externa(url)?"gateway público":url);return true;
 }
 static void selecionar_aba(unsigned i){
     if(i>=WEB_ABAS||!abas[i].usada||i==aba_ativa)return;
@@ -331,6 +376,10 @@ void navegador_fechar(void){
         aba=anterior;
     }
 }
+void navegador_abrir_rede(void){
+    if(!inicializado){inicializado=true;iniciar_aba(0);}
+    area_abrir(APP_NAVEGADOR);navegar(rede_local,true,false);
+}
 static void recarregar(void){if(*url)navegar(url,false,false);else navegar(inicio_local,true,false);}
 static void voltar(void){if(n_hist&&pos_hist){pos_hist--;navegar(historico[pos_hist],false,false);}}
 static void avancar(void){if(pos_hist+1<n_hist){pos_hist++;navegar(historico[pos_hist],false,false);}}
@@ -364,14 +413,20 @@ static void form_tecla(uint16_t t){
 static void atualizar_rede(void){
     if(!conectado)return;
     int32_t e=rede_socket_estado(DONO_WEB,1);
-    if(e<0){erro("Conexão encerrada ou tempo limite.");return;}
+    if(e<0){erro(aba->direto_ativo?"HTTP direto indisponível. Use REDE=3 ou gateway.":"Conexão encerrada ou tempo limite.");return;}
     if(!e)return;
     if(!enviado){
-        char pedido[WEB_PEDIDO_MAX];const char *p="GET ",*fim=" HTTP/1.0\r\nHost: 10.0.2.100:8080\r\nConnection: close\r\n\r\n";
-        size_t a=comprimento(p),b=comprimento(rota),c=comprimento(fim);
-        if(a+b+c>sizeof pedido){erro("Endereço HTTP excede o limite.");return;}
-        memcpy(pedido,p,a);memcpy(pedido+a,rota,b);memcpy(pedido+a+b,fim,c);
-        int32_t n=rede_socket_enviar(DONO_WEB,1,(const uint8_t*)pedido,(unsigned)(a+b+c));
+        char pedido[WEB_PEDIDO_MAX];const char *p="GET ";
+        const char *destino=aba->direto_ativo?aba->caminho_direto:rota;
+        const char *host=aba->direto_ativo?aba->host_direto:"10.0.2.100:8080";
+        const char *versao=" HTTP/1.0\r\nHost: ";
+        const char *final=aba->direto_ativo?"\r\nUser-Agent: Furya-Web/0.2\r\nAccept: text/html, text/plain, application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n":"\r\nConnection: close\r\n\r\n";
+        const char *partes[]={p,destino,versao,host,final};unsigned w=0;
+        for(unsigned i=0;i<sizeof partes/sizeof *partes;i++){
+            unsigned n=(unsigned)comprimento(partes[i]);if(n>sizeof pedido-w){erro("Endereço HTTP excede o limite.");return;}
+            memcpy(pedido+w,partes[i],n);w+=n;
+        }
+        int32_t n=rede_socket_enviar(DONO_WEB,1,(const uint8_t*)pedido,w);
         if(n<0){erro("Falha no envio HTTP.");return;}
         enviado=true;mensagem("Recebendo página...");
     }
@@ -381,7 +436,11 @@ static void atualizar_rede(void){
         if(n<0){erro("Falha ao receber resposta HTTP.");return;}
         if(n==0){
             cancelar();resposta[n_resposta]=0;web_resposta r;
-            if(!web_http_resposta(resposta,n_resposta,&r)){erro("Resposta HTTP inválida ou tipo de conteúdo não suportado.");return;}
+            if(!(aba->direto_ativo?web_direto_resposta(resposta,n_resposta,&r):web_http_resposta(resposta,n_resposta,&r))){erro("Resposta HTTP inválida ou tipo de conteúdo não suportado.");return;}
+            if(aba->direto_ativo&&r.codigo>=300&&r.codigo<400&&r.localizacao[0]){
+                if(++redirecoes>4){erro("Limite de redirecionamentos atingido.");return;}
+                navegar(r.localizacao,false,true);return;
+            }
             if(!web_url_externa(url)&&r.codigo>=300&&r.codigo<400&&r.localizacao[0]){
                 if(++redirecoes>4){erro("Limite de redirecionamentos atingido.");return;}
                 if(web_url_externa(r.localizacao)||r.localizacao[0]!='/'||r.localizacao[1]=='/'){erro("Redirecionamento local inválido.");return;}
@@ -395,11 +454,13 @@ static void atualizar_rede(void){
                 copiar_texto(doc.titulo,r.imagem==WEB_BMP?"Imagem BMP":"Imagem PPM",sizeof doc.titulo);
             }else if(!web_documento_ler(&doc,&r)){erro("Não foi possível interpretar o documento.");return;}
             fonte_registrar(&r);
-            if(web_url_externa(url)&&r.url_gateway[0]){
+            if(r.leitura_gateway)serial_linha("NAVEGADOR: versão de leitura recebida");
+            if(aba->direto_ativo)aba->direto_ok=true;
+            if(!aba->direto_ativo&&web_url_externa(url)&&r.url_gateway[0]){
                 gateway_confirmado=true;copiar_texto(url,r.url_gateway,sizeof url);atualizar_campo();
                 if(n_hist)copiar_texto(historico[pos_hist],url,WEB_URL_MAX);
             }
-            codigo_http=r.codigo;aba->parcial=doc.truncado||r.truncado_gateway;rolagem=0;link=-1;mensagem(r.imagem?"Imagem recebida. Backspace volta à página.":doc.truncado||r.truncado_gateway?"Página exibida parcialmente (limite de conteúdo).":"Página recebida e exibida.");
+            codigo_http=r.codigo;aba->parcial=doc.truncado||r.truncado_gateway;rolagem=0;link=-1;mensagem(r.imagem?"Imagem recebida. Backspace volta à página.":r.leitura_gateway?(doc.truncado||r.truncado_gateway?"Modo leitura parcial | HTML reduzido no gateway.":"Modo leitura | HTML reduzido no gateway."):doc.truncado||r.truncado_gateway?"Página exibida parcialmente (limite de conteúdo).":"Página recebida e exibida.");
             serial_texto("NAVEGADOR: HTTP ");serial_numero(codigo_http);serial_texto(" | ");serial_linha(doc.titulo);
             if(aba->ancora_pendente){aba->ancora_pendente=false;(void)ancora_ir(aba->ancora);}
             if(r.imagem){serial_texto("NAVEGADOR: imagem ");serial_numero(aba->foto.largura);serial_texto("x");serial_numero(aba->foto.altura);serial_linha("");}
@@ -422,7 +483,27 @@ static void selecionar_link(void){
         link=(int)n;if(n<rolagem||n>=rolagem+visiveis)rolagem=n;return;
     }
 }
+static bool campo_pesquisa(void){return campo[0]=='?'&&(campo[1]==' '||(campo[1]=='w'&&campo[2]==' '));}
+static unsigned campo_avancar(unsigned pos,unsigned n){
+    if(pos>=n)return n;
+    pos++;while(pos<n&&((uint8_t)campo[pos]&0xc0)==0x80)pos++;return pos;
+}
+static unsigned campo_voltar(unsigned pos){
+    if(!pos)return 0;
+    pos--;while(pos&&((uint8_t)campo[pos]&0xc0)==0x80)pos--;return pos;
+}
+static void pesquisa_abrir(void){
+    painel_fav=painel_hist=false;aba->busca_aberta=false;editando=true;
+    copiar_texto(campo,"? ",sizeof campo);cursor=2;selecionar_tudo=false;
+    mensagem("Pesquisar na web: ? termo | ?w termo: Wikipédia. Enter envia.");
+}
 static void navegar_campo(void){
+    if(campo_pesquisa()){
+        bool wiki=campo[1]=='w';char alvo[WEB_URL_MAX];
+        if(!web_pesquisa_url(campo+(wiki?3:2),wiki,alvo)){mensagem("Pesquisa vazia ou longa demais.");return;}
+        serial_linha(wiki?"NAVEGADOR: pesquisa Wikipédia":"NAVEGADOR: pesquisa DuckDuckGo");
+        aba->leitura_preferida=true;navegar(alvo,true,false);return;
+    }
     /* O atalho para domínio não se aplica a links internos/relativos. */
     if(campo[0]&&campo[0]!='/'&&campo[0]!='.'&&!web_url_externa(campo)){
         bool ponto=false,dominio=true;unsigned n=0;
@@ -497,7 +578,7 @@ static bool exportar_conteudo(unsigned *n){
     return true;
 }
 static void salvar_abrir(void){
-    if(conectado||(aba->parcial&&(!aba->mostra_fonte||aba->fonte_parcial))||(!aba->local_valido&&(codigo_http<200||codigo_http>=300||(web_url_externa(url)&&!gateway_confirmado)))){
+    if(conectado||(aba->parcial&&(!aba->mostra_fonte||aba->fonte_parcial))||(!aba->local_valido&&(codigo_http<200||codigo_http>=300||(web_url_externa(url)&&!gateway_confirmado&&!aba->direto_ok)))){
         mensagem("Salve apenas documentos completos e recebidos com sucesso.");return;
     }
     aba->busca_aberta=aba->form_aberto=false;painel_fav=painel_hist=false;editando=selecionar_tudo=false;
@@ -575,7 +656,7 @@ static void zoom_definir(bool maior){
 /* Copia a apresentação renderizada, não HTML, cookies ou campos ocultos. */
 static void copiar_pagina(void){
     if(conectado||(aba->parcial&&(!aba->mostra_fonte||aba->fonte_parcial))||aba->foto.tipo!=IMAGEM_NENHUMA||
-       (!aba->local_valido&&(codigo_http<200||codigo_http>=300||(web_url_externa(url)&&!gateway_confirmado)))){
+       (!aba->local_valido&&(codigo_http<200||codigo_http>=300||(web_url_externa(url)&&!gateway_confirmado&&!aba->direto_ok)))){
         mensagem("Copie apenas uma página de texto completa.");return;
     }
     unsigned n=0;
@@ -602,6 +683,9 @@ static void link_nova_aba(void){
     if(!f){copiar_texto(normal,url,sizeof normal);if(!normal[0])return;}
     else{
         memcpy(recurso,href,f);recurso[f]=0;
+        if(!strcmp(recurso,inicio_local)||!strcmp(recurso,rede_local)){
+            iniciar_aba(livre);selecionar_aba(livre);navegar(recurso,true,false);return;
+        }
         if(brfs_esquema(recurso)&&!aba->local_valido){mensagem("Link externo para arquivo BRFS bloqueado.");return;}
         if(brfs_esquema(recurso)||(brfs_esquema(url)&&!http_esquema(recurso))){
             if(!brfs_endereco(recurso,url,normal)){mensagem("Link BRFS inválido.");return;}
@@ -631,7 +715,7 @@ static void navegador_copiar(void){
 static void navegador_colar(void){
     unsigned n;const char *s=clipboard_ler(&n);if(!n){mensagem("Área de transferência vazia.");return;}
     if(aba->salvar_aberto){mensagem("Digite o nome seguro para exportar.");return;}
-    bool termo=aba->busca_aberta||aba->form_aberto;
+    bool termo=aba->busca_aberta||aba->form_aberto||(editando&&campo_pesquisa()&&!selecionar_tudo)||(n>=2&&s[0]=='?'&&(s[1]==' '||(n>=3&&s[1]=='w'&&s[2]==' ')));
     for(unsigned i=0;i<n;i++){
         uint8_t c=(uint8_t)s[i];if(c<32||c==127||(!termo&&(c==32||c>126))){mensagem("Texto incompatível com este campo.");return;}
     }
@@ -650,7 +734,20 @@ static void navegador_colar(void){
     }
     serial_linha("NAVEGADOR: texto colado sem navegar");area_sujar();
 }
+static void modo_direto(void){
+    aba->direto_preferido=!aba->direto_preferido;
+    mensagem(aba->direto_preferido?"HTTP direto selecionado (REDE=3, sem TLS). F5 recarrega.":"Gateway selecionado (REDE=2). F5 recarrega.");
+    serial_linha(aba->direto_preferido?"NAVEGADOR: modo HTTP direto selecionado":"NAVEGADOR: modo gateway selecionado");
+}
 void navegador_tecla(uint16_t t){
+    if(t==TECLA_CTRL_SHIFT_R){
+        if(aba->direto_ativo){mensagem("Modo leitura requer gateway. Troque o modo com Ctrl+Shift+D.");return;}
+        aba->leitura_preferida=!aba->leitura_preferida;
+        serial_linha(aba->leitura_preferida?"NAVEGADOR: leitura preferida":"NAVEGADOR: leitura automática");
+        if(web_url_externa(url))recarregar();else mensagem(aba->leitura_preferida?"Modo leitura preferido no próximo site.":"Modo leitura automático para páginas grandes.");
+        return;
+    }
+    if(t==TECLA_CTRL_SHIFT_D){modo_direto();return;}
     if(t==TECLA_CTRL_T){nova_aba();return;}
     if(t==TECLA_CTRL_W){fechar_aba();return;}
     if(t==TECLA_CTRL_TAB){proxima_aba();return;}
@@ -664,6 +761,7 @@ void navegador_tecla(uint16_t t){
     if(t==TECLA_CTRL_S){salvar_abrir();return;}
     if(t==TECLA_CTRL_H){hist_abrir();return;}
     if(t==TECLA_CTRL_L){painel_fav=painel_hist=false;foco_endereco();return;}
+    if(t==TECLA_CTRL_K){pesquisa_abrir();return;}
     if(t==TECLA_CTRL_R){recarregar();return;}
     if(t==TECLA_CTRL_F){busca_abrir();return;}
     if(t==TECLA_F7){painel_hist=false;aba->busca_aberta=false;painel_fav=!painel_fav;if(painel_fav){fav_ler();atualizar_campo();}area_sujar();return;}
@@ -684,17 +782,22 @@ void navegador_tecla(uint16_t t){
     if(editando){
         unsigned n=(unsigned)comprimento(campo);
         if(t==10){navegar_campo();return;}
-        if(t==TECLA_ESQUERDA){if(cursor)cursor--;selecionar_tudo=false;}
-        else if(t==TECLA_DIREITA){if(cursor<n)cursor++;selecionar_tudo=false;}
+        if(t==TECLA_ESQUERDA){cursor=campo_voltar(cursor);selecionar_tudo=false;}
+        else if(t==TECLA_DIREITA){cursor=campo_avancar(cursor,n);selecionar_tudo=false;}
         else if(t==TECLA_HOME){cursor=0;selecionar_tudo=false;}
         else if(t==TECLA_END){cursor=n;selecionar_tudo=false;}
         else if(t==8||t==TECLA_DELETE){
             if(selecionar_tudo){campo[0]=0;cursor=0;selecionar_tudo=false;}
-            else if(t==8&&cursor){memmove(campo+cursor-1,campo+cursor,n-cursor+1);cursor--;}
-            else if(t==TECLA_DELETE&&cursor<n)memmove(campo+cursor,campo+cursor+1,n-cursor);
-        }else if(t>=33&&t<=126){
+            else if(t==8&&cursor){unsigned ant=campo_voltar(cursor);memmove(campo+ant,campo+cursor,n-cursor+1);cursor=ant;}
+            else if(t==TECLA_DELETE&&cursor<n){unsigned prox=campo_avancar(cursor,n);memmove(campo+cursor,campo+prox,n-prox+1);}
+        }else if((t>=33&&t<=126)||(t==32&&campo[0]=='?'&&!selecionar_tudo)||(campo_pesquisa()&&!selecionar_tudo&&t>=160&&t<256)){
             if(selecionar_tudo){campo[0]=0;n=cursor=0;selecionar_tudo=false;}
-            if(n+1<sizeof campo){memmove(campo+cursor+1,campo+cursor,n-cursor+1);campo[cursor++]=(char)t;}
+            unsigned k=t>=160?2:1;
+            if(n+k<sizeof campo){
+                memmove(campo+cursor+k,campo+cursor,n-cursor+1);
+                if(k==1)campo[cursor++]=(char)t;
+                else{campo[cursor++]=(char)(0xc0|(t>>6));campo[cursor++]=(char)(0x80|(t&63));}
+            }
         }
         area_sujar();return;
     }
@@ -723,28 +826,37 @@ void navegador_rolar(int passos){
     serial_texto("NAVEGADOR: rolagem ");serial_numero(rolagem);serial_linha("");area_sujar();
 }
 static void botao(int x,int y,int l,const char *s,bool ativo){
-    retangulo_arredondado(x,y,l,30,6,ativo?tema_variar(RGB(35,66,76)):painel);texto_grafico(x+8,y+6,s,ativo?menta:muted);
+    retangulo_arredondado(x,y,l,30,6,ativo?tema_variar(RGB(35,66,76)):painel);ui_texto(x+8,y+5,s,ativo?menta:muted,l-12,0);
 }
 /* Mesma divisão no desenho e no hit-test. O documento, pesquisa e URLs
  * continuam intactos; zoom é propriedade visual de cada aba. */
 static bool linha_grande(const web_linha *l){return aba->zoom||(l->estilo==WEB_TITULO&&comprimento(l->texto)<=30);}
-static unsigned colunas_linha(const web_linha *l,int largura){
-    int passo=linha_grande(l)?16:8, n=(largura-(clicavel(l)?54:36))/passo;
-    return n>0?(unsigned)n:1u;
+static bool linha_mono(const web_linha *l){return l->estilo==WEB_CODIGO||aba->mostra_fonte;}
+static int web_avanco(const web_linha *l,uint8_t c){
+    return linha_mono(l)?(linha_grande(l)?16:8):ui_avanco(c,linha_grande(l)?1:0);
 }
-static const char *fragmento_web(const char *p,unsigned max){
+static unsigned largura_linha(const web_linha *l,int largura){
+    int n=largura-(clicavel(l)?58:40);return n>0?(unsigned)n:1;
+}
+static const char *fragmento_web(const web_linha *l,const char *p,unsigned max){
     const char *ini=p,*espaco=0;unsigned n=0;
-    while(*p&&n<max){const char *a=p;uint8_t g=ler_grafema(&p);n++;if(g==' '&&a!=ini)espaco=p;}
+    while(*p){
+        const char *a=p;uint8_t g=ler_grafema(&p);unsigned w=(unsigned)web_avanco(l,g);
+        if(a!=ini&&w>max-n){p=a;break;}
+        n+=w;
+        if(g==' '&&a!=ini)espaco=p;
+        if(n>=max)break;
+    }
     if(*p&&espaco)return espaco;
     return p;
 }
 static int altura_linha(const web_linha *l,int largura){
-    unsigned n=0,max=colunas_linha(l,largura);const char *p=l->texto;
-    do{p=fragmento_web(p,max);n++;}while(*p);
+    unsigned n=0,max=largura_linha(l,largura);const char *p=l->texto;
+    do{p=fragmento_web(l,p,max);n++;}while(*p);
     return (int)n*(linha_grande(l)?(aba->zoom?42:36):24);
 }
-static unsigned colunas_ate(const char *p,const char *fim){
-    unsigned n=0;while(p<fim&&*p){(void)ler_grafema(&p);n++;}return n;
+static unsigned pixels_ate(const web_linha *l,const char *p,const char *fim){
+    unsigned n=0;while(p<fim&&*p)n+=(unsigned)web_avanco(l,ler_grafema(&p));return n;
 }
 
 #define WEB_Y 130
@@ -791,10 +903,14 @@ void navegador_desenhar(int x,int y,int l,int a){
     botao(x+80,y+6,32,"R",true);botao(x+116,y+6,60,"Início",true);
     int w=l-238;if(w<80)return;
     retangulo_arredondado(x+182,y+6,w,30,6,tema_variar(RGB(9,17,26)));moldura(x+182,y+6,w,30,editando?menta:contorno);
-    unsigned col=(unsigned)((w-14)/8),desloc=editando&&cursor>=col?cursor-col+1:0;
+    unsigned col=(unsigned)((w-14)/8),desloc=0,vis_cursor=0;
+    if(editando){
+        for(unsigned i=0;i<cursor;i=campo_avancar(i,cursor))vis_cursor++;
+        while(vis_cursor>=col&&desloc<cursor){desloc=campo_avancar(desloc,cursor);vis_cursor--;}
+    }
     if(editando&&selecionar_tudo)retangulo(x+188,y+11,w-12,20,tema_variar(RGB(35,66,76)));
     texto_limitado(x+189,y+12,campo+desloc,claro,(int)col);
-    if(editando&&!selecionar_tudo&&cursor>=desloc)retangulo(x+189+(int)(cursor-desloc)*8,y+28,7,1,menta);
+    if(editando&&!selecionar_tudo&&cursor>=desloc)retangulo(x+189+(int)vis_cursor*8,y+28,7,1,menta);
     botao(x+l-50,y+6,42,"Ir",true);
     retangulo(x,y+WEB_ABA_Y,l,WEB_ABA_ALT,painel);
     int xx=x+8,wa=largura_aba(l);
@@ -802,20 +918,21 @@ void navegador_desenhar(int x,int y,int l,int a){
         bool ativa=i==aba_ativa;
         retangulo_arredondado(xx,y+WEB_ABA_Y,wa-4,WEB_ABA_ALT-2,5,ativa?TEMA_DESTAQUE:fundo);
         const char *titulo=abas[i].documento.titulo[0]?abas[i].documento.titulo:abas[i].transferindo?"Carregando":abas[i].endereco[0]?abas[i].endereco:"Nova aba";
-        texto_limitado(xx+8,y+WEB_ABA_Y+4,titulo,ativa?claro:muted,(wa-34)/8);
+        ui_texto(xx+8,y+WEB_ABA_Y+2,titulo,ativa?claro:muted,wa-34,0);
         texto_grafico(xx+wa-23,y+WEB_ABA_Y+4,abas[i].transferindo?"*":"x",ativa?menta:muted);
         if(ativa)retangulo(xx+5,y+WEB_ABA_Y+WEB_ABA_ALT-2,wa-14,2,menta);
         xx+=wa;
     }
     if(xx+30<=x+l-4){bool disponivel=false;for(unsigned i=0;i<WEB_ABAS;i++)if(!abas[i].usada)disponivel=true;
         retangulo_arredondado(xx,y+WEB_ABA_Y,26,WEB_ABA_ALT-2,5,fundo);texto_grafico(xx+9,y+WEB_ABA_Y+4,"+",disponivel?menta:muted);}
-    texto_limitado(x+16,y+80,doc.titulo[0]?doc.titulo:"FURYA WEB",menta,(l-202)/8);
+    ui_texto(x+16,y+77,doc.titulo[0]?doc.titulo:"FURYA WEB",menta,l-202,0);
     retangulo_arredondado(x+l-169,y+75,62,24,4,aba->zoom?TEMA_DESTAQUE:painel);
     texto_grafico(x+l-162,y+76,aba->zoom?"A 200%":"A 100%",menta);
     if(aba->mostra_fonte)texto_grafico(x+l-100,y+80,"FONTE",menta);
-    else if(aba->local_valido)texto_grafico(x+l-100,y+80,"LOCAL",menta);
-    else if(codigo_http){char b[12];numero_texto(codigo_http,b);texto_grafico(x+l-100,y+80,"HTTP",muted);texto_grafico(x+l-56,y+80,b,claro);}
-    texto_limitado(x+16,y+103,aba->local_valido?(!strcmp(url,inicio_local)?"Página interna Furya | sem rede":"Documento BRFS | somente leitura | sem rede"):web_url_externa(url)?(gateway_confirmado?(url[4]=='s'?"HTTPS | TLS verificado no host | gateway":"HTTP público | conexão sem TLS | gateway"):"Acesso público requer REDE=2 | gateway"):"Laboratório HTTP | conteúdo estático | sem TLS",muted,(l-32)/8);
+    else if(aba->fonte_leitura)ui_texto(x+l-100,y+77,"LEITOR",menta,89,0);
+    else if(aba->local_valido)texto_grafico(x+l-100,y+80,aba->direto_preferido?"DIRETO*":"LOCAL",menta);
+    else if(codigo_http){char b[12];numero_texto(codigo_http,b);texto_grafico(x+l-100,y+80,aba->direto_ativo?"DIR":"HTTP",muted);texto_grafico(x+l-56,y+80,b,claro);}
+    texto_limitado(x+16,y+103,aba->local_valido?((!strcmp(url,inicio_local)||!strcmp(url,rede_local))?"Página interna Furya | sem rede":"Documento BRFS | somente leitura | sem rede"):web_url_externa(url)?(aba->direto_ativo?(aba->direto_ok?"HTTP DIRETO | público | sem TLS":"HTTP DIRETO | requer REDE=3 | sem TLS"):gateway_confirmado?(url[4]=='s'?"HTTPS | TLS verificado no host | gateway":"HTTP público | conexão sem TLS | gateway"):"Acesso público requer REDE=2 | gateway"):"Laboratório HTTP | conteúdo estático | sem TLS",muted,(l-32)/8);
     retangulo(x+12,y+122,l-24,1,contorno);
     visiveis=0;
     int yy=y+WEB_Y,lim=y+a-50;
@@ -826,26 +943,34 @@ void navegador_desenhar(int x,int y,int l,int a){
         if(achado){retangulo_arredondado(x+10,yy,l-20,h-2,5,RGB(74,65,29));retangulo(x+12,yy+2,3,h-6,RGB(250,214,117));}
         else if(destacado)retangulo_arredondado(x+10,yy,l-20,h-2,5,tema_variar(RGB(30,61,68)));
         else if(linha->estilo==WEB_CODIGO){retangulo_arredondado(x+10,yy,l-20,h-1,3,TEMA_SUPERFICIE2);retangulo(x+12,yy+1,3,h-3,TEMA_AZUL);}
-        bool grande=linha_grande(linha);int passo=grande?16:8,alt=grande?(aba->zoom?42:36):24;
+        bool grande=linha_grande(linha);int alt=grande?(aba->zoom?42:36):24;
         int texto_x=x+(clicavel(linha)?36:18),texto_y=yy;
         if(clicavel(linha))texto_grafico(x+18,yy+2,linha->estilo==WEB_FORM?"?":">",menta);
-        const char *p=linha->texto;unsigned max=colunas_linha(linha,l);
+        const char *p=linha->texto;unsigned max=largura_linha(linha,l);
         do{
-            const char *fim=fragmento_web(p,max);char parte[WEB_COLUNAS+1];
+            const char *fim=fragmento_web(linha,p,max);char parte[WEB_COLUNAS+1];
             unsigned n=(unsigned)(fim-p);memcpy(parte,p,n);parte[n]=0;
             if(achado&&aba->busca_coluna<WEB_COLUNAS){
                 const char *ini_ach=linha->texto+aba->busca_coluna,*fim_ach=ini_ach+aba->busca_n;
                 const char *ini_vis=ini_ach>p?ini_ach:p,*fim_vis=fim_ach<fim?fim_ach:fim;
                 if(ini_vis<fim_vis){
-                    int px=texto_x+(int)colunas_ate(p,ini_vis)*passo,pw=(int)colunas_ate(ini_vis,fim_vis)*passo;
+                    int px=texto_x+(int)pixels_ate(linha,p,ini_vis),pw=(int)pixels_ate(linha,ini_vis,fim_vis);
                     if(pw>0)retangulo(px,texto_y+1,pw,alt-4,RGB(113,91,32));
                 }
             }
             uint32_t cor=clicavel(linha)?menta:linha->estilo==WEB_TITULO&&!grande?menta:claro;
-            if(grande)texto_grande(texto_x,texto_y+1,parte,cor);else texto_grafico(texto_x,texto_y+2,parte,cor);
+            if(linha_mono(linha)){if(grande)texto_grande(texto_x,texto_y+1,parte,cor);else texto_grafico(texto_x,texto_y+2,parte,cor);}
+            else ui_texto(texto_x,texto_y+1,parte,cor,(int)max,grande?1:0);
             p=fim;texto_y+=alt;
         }while(*p);
         yy+=h;
+    }
+    if(doc.total>visiveis&&visiveis&&a>WEB_Y+50){
+        int bh=a-WEB_Y-50;unsigned max=doc.total-1;
+        int h=(int)(visiveis*(unsigned)bh/doc.total);if(h<12)h=12;
+        int pos=(int)(rolagem*(unsigned)(bh-h)/max);
+        retangulo(x+l-9,y+WEB_Y,5,bh,TEMA_SUPERFICIE2);
+        retangulo(x+l-9,y+WEB_Y+pos,5,h,menta);
     }
     if(aba->foto.tipo!=IMAGEM_NENHUMA){
         unsigned iw=aba->foto.largura,ih=aba->foto.altura;
@@ -890,7 +1015,7 @@ void navegador_desenhar(int x,int y,int l,int a){
         texto_limitado(x+14,y+a-19,estado,muted,(l-28)/8);
     }else{
         texto_limitado(x+14,y+a-43,estado,claro,(l-28)/8);
-        texto_limitado(x+14,y+a-22,"Ctrl+T: aba | Ctrl+U: fonte | Ctrl+Enter: link | Ctrl+S: salvar",muted,(l-28)/8);
+        texto_limitado(x+14,y+a-22,"Ctrl+K: pesquisa | Ctrl+U: fonte | Ctrl+Shift+R: leitura | Ctrl+S: salvar",muted,(l-28)/8);
     }
 }
 void navegador_clicar(int x,int y,int l,int a){
@@ -930,7 +1055,11 @@ void navegador_clicar(int x,int y,int l,int a){
         return;
     }
     if(y>=75&&y<100&&x>=l-169&&x<l-107){zoom_definir(!aba->zoom);return;}
+    if(y>=75&&y<100&&x>=l-105){modo_direto();return;}
     editando=selecionar_tudo=false;
+    if(y>=WEB_Y&&y<a-50&&x>=l-12&&doc.total>visiveis){
+        rolagem=(unsigned)(y-WEB_Y)*(doc.total-1)/(unsigned)(a-50-WEB_Y);area_sujar();return;
+    }
     if(y>=WEB_Y&&y<a-50){
         int yy=WEB_Y;
         for(unsigned i=rolagem;i<doc.total;i++){

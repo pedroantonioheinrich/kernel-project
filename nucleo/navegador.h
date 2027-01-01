@@ -2,6 +2,7 @@
 #define NAVEGADOR_H
 #include "comum.h"
 void navegador_abrir(void);
+void navegador_abrir_rede(void);
 void navegador_fechar(void);
 void navegador_atualizar(void);
 void navegador_tecla(uint16_t t);

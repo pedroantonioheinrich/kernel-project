@@ -440,3 +440,21 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral checkpoint 524d517: 1897 confirmações OK, exit 0. Validação isolada combinada 114–123: 213 confirmações OK, exit 0.
 
 - Validação focada 114–123 no checkout principal: 213 confirmações OK, exit 0.
+
+
+## Etapas 124–132 (prioridade alterada por Pedro às 10:38 BRT: internet e gráficos)
+- 124: DNS A/CNAME público real via QEMU, parser host UBSan e 7 OK exit0; imagem272.
+- 125: HTTP direto TCP/IP nativo, framing direto e rejeição IPv4 privados; parser host, exemplo HTTP 200 público e HTTPS gateway comprovados 9 OK exit0 (273–274). REDE=3 opt-in, sem TLS nativo.
+- 126–127: HD 1024x768, fonte UI aberta OFL, desktop F12 e janela/editor maiores, teste HD 9 OK exit0 (275–279); UI Web e boot refinados, regressões 77 OK exit0.
+- 128: leitura automática de HTML grande e modo explícito, fonte rotulada; testes gateway e conteúdo RFC 9110 real, 10 OK exit0 (280–282).
+- 129: URLs 255 bytes, segmentação TCP de pedido >512, validação de memória; 83 OK em regressões isoladas mais 6 OK exit0 no pedido longo (283).
+- 130: Ctrl+K, pesquisa DuckDuckGo Lite e Wikipédia, codificação e Enter explícito; 6 OK exit0 com HTTP 200 reais (284–286).
+- 131: redimensionar janela HD por mouse, edição e gravação preservadas, 7 OK exit0 (287–288).
+- 132: extração da região principal em artigos/pesquisa, testes host e pesquisa pública real com resultados visuais confirmados.
+
+- 133: painel local de rede, IPv4/DHCP/DNS e contadores reais; clique no desktop, atualizar sem GET, teste explícito, 10 OK exit0 (290–291).
+- Validação combinada isolada 124–132: 220 OK exit0.
+
+- Regressão integral checkpoint 0985981: 2000 confirmações OK, exit 0. Validação combinada 124–133 com regressões offline e internet pública explícita: 200 confirmações OK, exit 0.
+
+- Validação focada 124–133 no checkout principal, inclusive DNS/HTTP direto, HTTPS, leitor e pesquisa públicos reais: 200 confirmações OK, exit 0.

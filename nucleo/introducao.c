@@ -7,8 +7,8 @@
 #include "rede.h"
 #include "driver.h"
 static void central(int x,int y,int largura,const char *s,uint32_t cor,bool grande){
-    int w=(int)comprimento(s)*(grande?16:8);
-    if(grande)texto_grande(x+(largura-w)/2,y,s,cor);else texto_grafico(x+(largura-w)/2,y,s,cor);
+    int w=ui_medida(s,grande?1:0);
+    ui_texto(x+(largura-w)/2,y,s,cor,largura,grande?1:0);
 }
 static void painel(unsigned etapa,const char *texto,bool pronto){
     int l=video_largura(),a=video_altura(),w=l<560?l-48:448,x=(l-w)/2,y=(a-420)/2;
@@ -21,12 +21,12 @@ static void painel(unsigned etapa,const char *texto,bool pronto){
     central(0,y+114,l,"FURYA OS",branco,true);
     central(0,y+153,l,"SISTEMA OPERACIONAL INDEPENDENTE",suave,false);
     retangulo_arredondado(x,y+191,w,128,12,RGB(17,29,39));
-    texto_grafico(x+18,y+204,pronto?"PRONTO PARA INICIAR":"INICIALIZANDO",menta);
-    texto_limitado(x+18,y+231,texto,branco,(w-36)/8);
+    ui_texto(x+18,y+203,pronto?"PRONTO PARA INICIAR":"INICIALIZANDO",menta,w-36,0);
+    ui_texto(x+18,y+228,texto,branco,w-36,0);
     int bar=w-36;
     retangulo_arredondado(x+18,y+270,bar,6,3,RGB(36,54,63));
     retangulo_arredondado(x+18,y+270,bar*(int)etapa/5,6,3,menta);
-    char b[12];numero_texto(etapa*20,b);texto_grafico(x+18,y+287,b,suave);texto_grafico(x+42,y+287,"%",suave);
+    char b[12];numero_texto(etapa*20,b);ui_texto(x+18,y+285,b,suave,48,0);ui_texto(x+20+ui_medida(b,0),y+285,"%",suave,16,0);
     if(pronto){
         central(0,y+337,l,"F1 Terminal   |   F8 Arquivos   |   F11 Web",branco,false);
         central(0,y+365,l,"ENTER para começar · abertura automática",menta,false);

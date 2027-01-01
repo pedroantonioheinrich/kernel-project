@@ -5,6 +5,11 @@
 size_t comprimento(const char *s){return strlen(s);}
 void copiar_texto(char *d,const char *s,size_t cap){if(!cap)return;size_t n=strlen(s);if(n>=cap)n=cap-1;memcpy(d,s,n);d[n]=0;}
 int main(void){
+    char busca_url[WEB_URL_MAX];assert(web_pesquisa_url("  ação & café  ",false,busca_url));
+    assert(!strcmp(busca_url,"https://lite.duckduckgo.com/lite/?q=a%C3%A7%C3%A3o%20%26%20caf%C3%A9"));
+    assert(web_pesquisa_url("Furya OS",true,busca_url)&&!strcmp(busca_url,"https://pt.wikipedia.org/w/index.php?search=Furya%20OS"));
+    assert(!web_pesquisa_url(" ",false,busca_url)&&!web_pesquisa_url("x\n",false,busca_url));
+
     char url[WEB_URL_MAX],rota[WEB_ROTA_MAX];
     assert(web_url("http://10.0.2.100:8080/web",0,url,rota)&&!strcmp(rota,"/web"));
     assert(web_url("guia","http://10.0.2.100:8080/dir/web",url,rota)&&!strcmp(rota,"/dir/guia"));

@@ -86,6 +86,26 @@ bool web_url(const char *entrada,const char *base,char *url,char *rota){
     }
     rota[k]=0;copiar_texto(url,alvo,WEB_URL_MAX);return true;
 }
+bool web_pesquisa_url(const char *consulta,bool wiki,char saida[WEB_URL_MAX]){
+    if(!consulta||!saida)return false;
+    while(*consulta==' ')consulta++;
+    unsigned n=(unsigned)comprimento(consulta);while(n&&consulta[n-1]==' ')n--;
+    if(!n)return false;
+    const char *prefixo=wiki?"https://pt.wikipedia.org/w/index.php?search=":"https://lite.duckduckgo.com/lite/?q=";
+    unsigned w=(unsigned)comprimento(prefixo);memcpy(saida,prefixo,w);
+    static const char hex[]="0123456789ABCDEF";
+    for(unsigned i=0;i<n;i++){
+        unsigned c=(uint8_t)consulta[i];if(c<32||c==127)return false;
+        if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||c=='~'){
+            if(w+1>=WEB_URL_MAX)return false;
+            saida[w++]=(char)c;
+        }else{
+            if(w+3>=WEB_URL_MAX)return false;
+            saida[w++]='%';saida[w++]=hex[c>>4];saida[w++]=hex[c&15];
+        }
+    }
+    saida[w]=0;return true;
+}
 static int crlf(const char *d,unsigned p,unsigned n){for(unsigned i=p;i+1<n;i++)if(d[i]=='\r'&&d[i+1]=='\n')return (int)i;return -1;}
 bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
     if(!d||!r||n>WEB_CAP||n<16)return false;
@@ -122,6 +142,9 @@ bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
         }else if(igual_n(d+pos,i-pos,"x-furya-truncated")){
             if(z-v!=1||(d[v]!='0'&&d[v]!='1'))return false;
             r->truncado_gateway=d[v]=='1';
+        }else if(igual_n(d+pos,i-pos,"x-furya-reader")){
+            if(r->leitura_gateway||z-v!=1||d[v]!='1')return false;
+            r->leitura_gateway=true;
         }else if(igual_n(d+pos,i-pos,"location")){
             if(r->localizacao[0]||z-v>=WEB_URL_MAX||v==z)return false;
             for(unsigned k=v;k<z;k++)if((uint8_t)d[k]<33||(uint8_t)d[k]>126)return false;

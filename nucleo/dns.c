@@ -1,0 +1,115 @@
+#include "dns.h"
+static uint16_t r16(const uint8_t *p){return (uint16_t)((p[0]<<8)|p[1]);}
+static void w16(uint8_t *p,uint16_t v){p[0]=(uint8_t)(v>>8);p[1]=(uint8_t)v;}
+static char baixa(char c){return c>='A'&&c<='Z'?(char)(c+32):c;}
+static bool nome_igual(const char *a,const char *b){while(*a&&baixa(*a)==baixa(*b)){a++;b++;}return baixa(*a)==baixa(*b);}
+static bool letra(char c){c=baixa(c);return c>='a'&&c<='z';}
+static bool alnum(char c){return letra(c)||(c>='0'&&c<='9');}
+bool dns_nome_valido(const char *nome){
+    if(!nome)return false;
+    unsigned n=0,rotulo=0;bool ponto=false;
+    while(nome[n]){
+        char c=nome[n];
+        if(n>=DNS_NOME_MAX-1)return false;
+        if(c=='.'){if(!rotulo||nome[n-1]=='-')return false;rotulo=0;ponto=true;}
+        else{if(!alnum(c)&&!(c=='-'&&rotulo))return false;if(++rotulo>63)return false;}
+        n++;
+    }
+    return ponto&&rotulo&&nome[n-1]!='-';
+}
+bool dns_ipv4_publico(const uint8_t p[4]){
+    unsigned a=p[0],b=p[1],c=p[2];
+    if(a==0||a==10||a==127||a>=224||(a==100&&b>=64&&b<=127)||
+       (a==169&&b==254)||(a==172&&b>=16&&b<=31)||(a==192&&b==168)||
+       (a==192&&b==0&&(c==0||c==2))||(a==192&&b==88&&c==99)||
+       (a==198&&(b==18||b==19))||(a==198&&b==51&&c==100)||(a==203&&b==0&&c==113))return false;
+    return true;
+}
+bool dns_ipv4_literal(const char *s,uint8_t ip[4]){
+    if(!s||!ip)return false;
+    uint8_t b[4];
+    for(unsigned i=0;i<4;i++){
+        unsigned v=0,n=0;
+        while(*s>='0'&&*s<='9'){
+            if(++n>3)return false;
+            v=v*10+(unsigned)(*s++-'0');if(v>255)return false;
+        }
+        if(!n||(i<3?*s!='.':*s!=0))return false;
+        b[i]=(uint8_t)v;if(i<3)s++;
+    }
+    memcpy(ip,b,4);return true;
+}
+unsigned dns_pedido(const char *nome,uint16_t id,uint8_t *saida,unsigned cap){
+    if(!dns_nome_valido(nome)||!saida||cap<18)return 0;
+    memset(saida,0,12);w16(saida,id);w16(saida+2,0x0100);w16(saida+4,1);
+    unsigned w=12;
+    const char *p=nome;
+    while(*p){
+        unsigned k=0;while(p[k]&&p[k]!='.')k++;
+        if(w+k+6>cap)return 0;
+        saida[w++]=(uint8_t)k;
+        for(unsigned i=0;i<k;i++)saida[w++]=(uint8_t)baixa(p[i]);
+        p+=k;if(*p)p++;
+    }
+    saida[w++]=0;w16(saida+w,1);w+=2;w16(saida+w,1);w+=2;return w;
+}
+/* Nome DNS comprimido. Ponteiros para trás, no máximo 16 saltos, sem ciclos.
+ * pos avança pelo nome codificado original, não pela expansão. */
+static bool ler_nome(const uint8_t *d,unsigned n,unsigned *pos,char *out){
+    unsigned p=*pos,w=0,saltos=0;bool pulou=false;
+    while(p<n){
+        unsigned k=d[p++];
+        if((k&0xc0)==0xc0){
+            if(p>=n||++saltos>16)return false;
+            unsigned alvo=((k&63u)<<8)|d[p++];
+            if(alvo>=p-2||alvo<12)return false;
+            if(!pulou){*pos=p;pulou=true;}p=alvo;continue;
+        }
+        if(k>63||k>n-p)return false;
+        if(!k){
+            if(!pulou)*pos=p;
+            out[w]=0;return w&&dns_nome_valido(out);
+        }
+        if(w){if(w+1>=DNS_NOME_MAX)return false;out[w++]='.';}
+        if(k>=DNS_NOME_MAX-w)return false;
+        for(unsigned i=0;i<k;i++)out[w++]=baixa((char)d[p++]);
+    }
+    return false;
+}
+typedef struct {char nome[DNS_NOME_MAX],alias[DNS_NOME_MAX];uint8_t ip[4];bool a;} registro_dns;
+int dns_resposta(const uint8_t *d,unsigned n,uint16_t id,const char *nome,uint8_t ip[4]){
+    if(!d||!ip||!dns_nome_valido(nome)||n<12||n>DNS_PACOTE_MAX||r16(d)!=id)return -22;
+    unsigned flags=r16(d+2),qtd=r16(d+6);
+    if(!(flags&0x8000)||(flags&0x7800)||r16(d+4)!=1||qtd>32)return -22;
+    if(flags&0x0200)return -11;
+    unsigned rcode=flags&15;
+    unsigned p=12;char q[DNS_NOME_MAX];
+    if(!ler_nome(d,n,&p,q)||!nome_igual(q,nome)||p+4>n||r16(d+p)!=1||r16(d+p+2)!=1)return -22;
+    p+=4;if(rcode==3)return -2;if(rcode)return -22;
+    registro_dns reg[16];unsigned usados=0;
+    for(unsigned i=0;i<qtd;i++){
+        char a[DNS_NOME_MAX];
+        if(!ler_nome(d,n,&p,a)||p+10>n)return -22;
+        unsigned tipo=r16(d+p),classe=r16(d+p+2),tam=r16(d+p+8);p+=10;
+        if(tam>n-p)return -22;
+        if(classe==1&&(tipo==1||tipo==5)){
+            if(usados>=16)return -22;
+            registro_dns *r=&reg[usados++];
+            copiar_texto(r->nome,a,sizeof r->nome);r->a=tipo==1;
+            if(r->a){if(tam!=4)return -22;memcpy(r->ip,d+p,4);}
+            else{unsigned fim=p;if(!ler_nome(d,n,&fim,r->alias)||fim!=p+tam)return -22;}
+        }
+        p+=tam;
+    }
+    copiar_texto(q,nome,sizeof q);
+    for(unsigned passo=0;passo<8;passo++){
+        const char *alias=0;
+        for(unsigned i=0;i<usados;i++)if(nome_igual(reg[i].nome,q)){
+            if(reg[i].a&&dns_ipv4_publico(reg[i].ip)){memcpy(ip,reg[i].ip,4);return 0;}
+            if(!reg[i].a){if(alias&&!nome_igual(alias,reg[i].alias))return -22;alias=reg[i].alias;}
+        }
+        if(!alias)return -2;
+        copiar_texto(q,alias,sizeof q);
+    }
+    return -22;
+}

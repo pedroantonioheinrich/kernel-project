@@ -63,6 +63,30 @@ class Gateway(unittest.TestCase):
             r.read.return_value=b' '* (g.MAX_CORPO-1)+"ç".encode()
             status,tipo,dados,extra=g.resposta("https://example.com/api")
             self.assertEqual(status,b"200 Gateway");self.assertEqual(len(dados),g.MAX_CORPO-1);self.assertIn(b"X-Furya-Truncated: 1",extra)
+    def test_leitor(self):
+        html=("<html><head><title>Artigo</title><script>"+"x"*40000+"</script></head><body>"
+              "<nav>MENU OCULTO</nav><h1>Notícia</h1><p>Conteúdo útil.</p>"
+              '<a href="/guia" onclick="ERRO()">Abrir</a><img src="/a.png" alt="foto">'
+              '<a href="javascript:alert(1)">proibido</a><form>FORMULARIO</form></body></html>').encode()
+        r=Mock(status=200);r.headers.get_content_type.return_value="text/html"
+        r.headers.get_content_charset.return_value="utf-8"
+        r.getheader.side_effect=lambda k,default=None: "text/html" if k=="Content-Type" else default
+        c=Mock();c.getresponse.return_value=r;r.read.return_value=html
+        with patch.object(g,"resolver",return_value="93.184.215.14"),patch.object(g,"HTTPSFixado",return_value=c):
+            status,tipo,dados,extra=g.resposta("https://example.com/artigo")
+            self.assertEqual(status,b"200 Gateway");self.assertIn(b"X-Furya-Reader: 1",extra)
+            self.assertIn("Conteúdo útil.".encode(),dados);self.assertIn(b'href="/guia"',dados)
+            self.assertIn(b'src="/a.png"',dados)
+            for x in (b"<script",b"MENU OCULTO",b"onclick",b"javascript:",b"FORMULARIO"):self.assertNotIn(x,dados)
+            self.assertLess(len(dados),g.MAX_CORPO)
+            r.read.return_value=b"<h1>pequeno</h1>"
+            self.assertNotIn(b"X-Furya-Reader",g.resposta("https://example.com")[3])
+            self.assertIn(b"X-Furya-Reader: 1",g.resposta("https://example.com",True)[3])
+    def test_leitor_conteudo(self):
+        html="<html><head><title>Guia</title></head><body><div>MENU ANTES</div><main><article><div id='mw-content-text'><h1>Conteúdo principal</h1><p>Texto útil</p><span class='mw-editsection'>EDITAR</span></div></article></main><div>MENU DEPOIS</div></body></html>"
+        dados,parcial=g.leitor_html.reduzir(html)
+        self.assertFalse(parcial);self.assertIn(b"<title>Guia</title>",dados);self.assertIn("Texto útil".encode(),dados)
+        self.assertNotIn(b"MENU ANTES",dados);self.assertNotIn(b"MENU DEPOIS",dados);self.assertNotIn(b"EDITAR",dados)
     def test_certificado(self):
         self.assertEqual(ssl.create_default_context().verify_mode,ssl.CERT_REQUIRED)
         self.assertTrue(ssl.create_default_context().check_hostname)

@@ -508,3 +508,14 @@ IDE com novos buffers, pesquisa de projeto, depurador gráfico e terminal integr
 ### P compilado, SDK e entrada
 
 Além da VM residente, o frontend P hospedado gera ELF32 com gráficos privados, teclado/mouse, JSON, texto UTF-8, argumentos, arquivos e IPC reais. Consulte exemplos em `programas/p/avancado` e `make testar-p-elf-grafico`. A roda PS/2 rola navegador, manual, terminal e editor sem alterar conteúdo. O compilador hosted continua uma ferramenta no host; o ELF executa no Furya.
+
+
+### Internet e interface HD
+
+- `make executar REDE=2` ou `make internet`: gateway público HTTP/HTTPS restrito, TLS verificado no host.
+- `make executar-hd REDE=2`: framebuffer 1024×768 com tipografia proporcional.
+- `make internet-direta` (REDE=3): DNS A nativo e HTTP público direto por IPv4/porta 80 (Ctrl+Shift+D no Web); HTTPS continua no gateway. Sem credenciais em HTTP; sem TLS nativo/JavaScript.
+- `Ctrl+K`: pesquisa pública explícita; `Ctrl+Shift+R`: modo leitura; `F12`: mostrar/restaurar desktop.
+- `make testar-internet-publica`: opcional, usa serviços públicos e discos temporários. O modo padrão continua offline e a regressão padrão não acessa a internet.
+
+O cartão Rede no desktop abre `furya:rede`, diagnóstico local sem requisição automática.

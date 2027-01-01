@@ -6,11 +6,13 @@ import ipaddress
 import re
 import socket
 import ssl
+import leitor_html
 from urllib.parse import urlsplit, urlunsplit, urljoin
 
-MAX_URL = 127
+MAX_URL = 255
 MAX_CORPO = 28 * 1024
 MAX_IMAGEM_ORIG = 1024 * 1024
+MAX_HTML_ORIG = 1024 * 1024
 TIPOS_JSON = ("application/json", "application/problem+json")
 TIPOS_IMAGEM = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp")
 TIMEOUT = 5
@@ -86,7 +88,7 @@ def imagem_ppm(dados):
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
         raise Bloqueado("Imagem pública inválida ou não suportada.") from exc
 
-def obter(url):
+def obter(url,info=None,forcar_leitura=False):
     for _ in range(5):
         esquema, host, porta, destino, canon = validar(url)
         ip = resolver(host, porta)
@@ -114,8 +116,9 @@ def obter(url):
                 return r.status, "image/x-portable-pixmap", imagem_ppm(dados), canon, False
             if tipo not in ("text/html", "text/plain") + TIPOS_JSON:
                 raise Bloqueado("O Furya Web aceita HTML, texto, JSON e imagens raster limitadas.")
-            dados = r.read(MAX_CORPO + 1)
-            truncado = len(dados) > MAX_CORPO
+            limite = MAX_HTML_ORIG if tipo == "text/html" else MAX_CORPO
+            dados = r.read(limite + 1)
+            truncado = len(dados) > limite
             charset = r.headers.get_content_charset("utf-8").lower()
             if tipo in TIPOS_JSON:
                 if charset not in ("utf-8", "utf8", "ascii"):
@@ -129,6 +132,12 @@ def obter(url):
                 return r.status, tipo, corpo, canon, truncado
             if charset not in ("utf-8", "utf8", "ascii", "iso-8859-1", "latin-1", "windows-1252", "cp1252"):
                 charset = "utf-8"
+            if tipo == "text/html" and (forcar_leitura or len(dados)>MAX_CORPO):
+                texto = dados[:limite].decode(charset, errors="replace")
+                texto = "".join(c if ord(c) >= 32 or c in "\r\n\t" else " " for c in texto)
+                corpo, parcial = leitor_html.reduzir(texto, MAX_CORPO)
+                if info is not None:info["leitura"]=True
+                return r.status, tipo, corpo, canon, truncado or parcial
             texto = dados[:MAX_CORPO].decode(charset, errors="replace")
             texto = "".join(c if ord(c) >= 32 or c in "\r\n\t" else " " for c in texto)
             corpo = texto.encode("utf-8")
@@ -140,10 +149,11 @@ def obter(url):
             conexao.close()
     raise Bloqueado("Limite de redirecionamentos atingido.")
 
-def resposta(url):
+def resposta(url,forcar_leitura=False):
     try:
-        codigo, tipo, corpo, canon, truncado = obter(url)
-        cab = ("X-Furya-URL: " + canon + "\r\nX-Furya-Truncated: " + str(int(truncado)) + "\r\n").encode("ascii")
+        info={}
+        codigo, tipo, corpo, canon, truncado = obter(url,info,forcar_leitura)
+        cab = ("X-Furya-URL: " + canon + "\r\nX-Furya-Truncated: " + str(int(truncado)) + "\r\n" + ("X-Furya-Reader: 1\r\n" if info.get("leitura") else "")).encode("ascii")
         return f"{codigo} Gateway".encode("ascii"), tipo.encode("ascii"), corpo, cab
     except (Bloqueado, ValueError, UnicodeError):
         return b"403 Forbidden", b"text/plain", "Endereço ou conteúdo bloqueado pelo gateway de segurança.".encode(), b""

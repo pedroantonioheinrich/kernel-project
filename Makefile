@@ -5,7 +5,10 @@ LD = ld
 PASTA = build
 REDE ?= 0
 RAM ?= 64
-ifeq ($(REDE),2)
+ifeq ($(REDE),3)
+# Modo explícito de rede direta (DNS/HTTP público); nunca é padrão.
+REDE_QEMU = -netdev "user,id=rede,restrict=off,tftp=programas/rede-lab,guestfwd=tcp:10.0.2.100:8080-cmd:python3 ferramentas/servidor_http.py --internet" -device rtl8139,netdev=rede,id=placa
+else ifeq ($(REDE),2)
 REDE_QEMU = -netdev "user,id=rede,restrict=on,tftp=programas/rede-lab,guestfwd=tcp:10.0.2.100:8080-cmd:python3 ferramentas/servidor_http.py --internet" -device rtl8139,netdev=rede,id=placa
 else ifeq ($(REDE),1)
 REDE_QEMU = -netdev "user,id=rede,restrict=on,tftp=programas/rede-lab,guestfwd=tcp:10.0.2.100:8080-cmd:python3 ferramentas/servidor_http.py" -device rtl8139,netdev=rede,id=placa
@@ -60,6 +63,19 @@ $(PASTA)/kernel.bin: $(OBJETOS) nucleo/ligacao.ld
 iso: $(PASTA)/kernel.iso
 $(PASTA)/kernel.iso: $(PASTA)/kernel.bin ferramentas/gerar_iso.sh
 	sh ferramentas/gerar_iso.sh $< $@
+# Perfil gráfico HD, sem alterar o ISO padrão usado pelos testes.
+.PHONY: iso-hd executar-hd
+$(PASTA)/inicio-hd.o: nucleo/inicio.asm | $(PASTA)
+	$(AS) -DVIDEO_L=1024 -DVIDEO_A=768 -f elf32 $< -o $@
+$(PASTA)/kernel-hd.bin: $(filter-out $(PASTA)/inicio.o,$(OBJETOS)) $(PASTA)/inicio-hd.o nucleo/ligacao.ld
+	$(LD) -m elf_i386 -T nucleo/ligacao.ld -o $@ $(filter-out $(PASTA)/inicio.o,$(OBJETOS)) $(PASTA)/inicio-hd.o
+	grub2-file --is-x86-multiboot $@
+iso-hd: $(PASTA)/kernel-hd.iso
+$(PASTA)/kernel-hd.iso: $(PASTA)/kernel-hd.bin ferramentas/gerar_iso.sh
+	sh ferramentas/gerar_iso.sh $< $@ 1024x768x32
+executar-hd: iso-hd disco
+	qemu-system-i386 -name 'Furya OS HD' -drive file=dados/disco.img,format=raw,if=ide,index=0 $(IMPORTACAO) -cdrom $(PASTA)/kernel-hd.iso -boot d -m "$(RAM)M" -accel tcg -vga std $(REDE_QEMU) -display gtk -serial stdio -monitor none
+
 disco:
 	python3 ferramentas/criar_disco.py dados/disco.img
 ampliar-disco:
@@ -467,7 +483,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-p-elf-grafico testar-p-elf-texto testar-p-elf-argumentos testar-p-elf-fs testar-mouse-rolagem testar-p-elf-json testar-p-elf-ipc testar-p-elf-rtc testar-editor-rolagem testar-ide-novo testar-ide-busca-projeto testar-p-projeto testar-brfs-exportar testar-p-dep-elemento testar-ide-debug testar-p-grafico testar-p-grafico-eventos testar-p-jogo-velha testar-p-projeto-gui testar-web-inicio testar-web-fonte testar-ide-modulo-auto testar-p-globais-entrada testar-p-fs-blocos testar-config-privacidade testar-brsh-status testar-p-globais-vetores testar-p-registros-globais testar-p-texto-br testar-menu-pesquisa testar-monitor-vm testar-clipboard testar-ide-comentar testar-brsh-perfil testar-web-copiar testar-p-globais-modulos testar-brsh-rolagem testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-vm-entrada testar-p-matrizes testar-p-registros testar-p-modulos testar-p-arquivos testar-p-reais testar-p-efeitos testar-p-vm-rede testar-p-escolha testar-p-refinamento testar-p-blood-vm testar-p-ownership-vm testar-p-modelos-vm testar-p-regvetor testar-p-estruturas testar-p-copia-registro testar-p-funcoes-registro testar-p-depurador testar-p-pontos testar-p-variaveis testar-p-referencias testar-p-globais testar-p-data testar-p-ipc testar-p-json testar-p-fs-util testar-p-cli testar-p-argumentos-vm testar-p-ref-assinatura testar-p-texto testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-shell-controle testar-ambiente testar-ide testar-ide-selecao testar-ide-recuo testar-ide-troca testar-ide-rapido testar-ide-terminal testar-ide-pares testar-ide-paleta testar-ide-simbolos testar-ide-formatar testar-ide-definicao testar-ide-diagnosticos testar-p-fluxo testar-shell-path testar-shell-completar testar-shell-apelidos testar-shell-alias testar-shell-busca-hist testar-shell-arquivos testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-explorador-busca testar-imagens testar-favoritos testar-marca testar-navegador testar-web-abas testar-web-imagens testar-web-busca testar-web-form testar-web-historico testar-web-salvar testar-web-zoom testar-web-ancoras testar-web-brfs testar-web-leitura testar-tema testar-configuracoes testar-rtc testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-rede-painel testar-dns-parser testar-http-direto-parser testar-web-url-longo testar-video-hd testar-janelas-resize testar-p-elf-grafico testar-p-elf-texto testar-p-elf-argumentos testar-p-elf-fs testar-mouse-rolagem testar-p-elf-json testar-p-elf-ipc testar-p-elf-rtc testar-editor-rolagem testar-ide-novo testar-ide-busca-projeto testar-p-projeto testar-brfs-exportar testar-p-dep-elemento testar-ide-debug testar-p-grafico testar-p-grafico-eventos testar-p-jogo-velha testar-p-projeto-gui testar-web-inicio testar-web-fonte testar-ide-modulo-auto testar-p-globais-entrada testar-p-fs-blocos testar-config-privacidade testar-brsh-status testar-p-globais-vetores testar-p-registros-globais testar-p-texto-br testar-menu-pesquisa testar-monitor-vm testar-clipboard testar-ide-comentar testar-brsh-perfil testar-web-copiar testar-p-globais-modulos testar-brsh-rolagem testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-vm-entrada testar-p-matrizes testar-p-registros testar-p-modulos testar-p-arquivos testar-p-reais testar-p-efeitos testar-p-vm-rede testar-p-escolha testar-p-refinamento testar-p-blood-vm testar-p-ownership-vm testar-p-modelos-vm testar-p-regvetor testar-p-estruturas testar-p-copia-registro testar-p-funcoes-registro testar-p-depurador testar-p-pontos testar-p-variaveis testar-p-referencias testar-p-globais testar-p-data testar-p-ipc testar-p-json testar-p-fs-util testar-p-cli testar-p-argumentos-vm testar-p-ref-assinatura testar-p-texto testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-shell-controle testar-ambiente testar-ide testar-ide-selecao testar-ide-recuo testar-ide-troca testar-ide-rapido testar-ide-terminal testar-ide-pares testar-ide-paleta testar-ide-simbolos testar-ide-formatar testar-ide-definicao testar-ide-diagnosticos testar-p-fluxo testar-shell-path testar-shell-completar testar-shell-apelidos testar-shell-alias testar-shell-busca-hist testar-shell-arquivos testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-explorador-busca testar-imagens testar-favoritos testar-marca testar-navegador testar-web-abas testar-web-imagens testar-web-busca testar-web-form testar-web-historico testar-web-salvar testar-web-zoom testar-web-ancoras testar-web-brfs testar-web-leitura testar-tema testar-configuracoes testar-rtc testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:
@@ -707,3 +723,34 @@ testar-p-elf-rtc: iso p-host
 
 testar-editor-rolagem: iso
 	python3 ferramentas/testar_editor_rolagem.py $(PASTA)/kernel.iso
+
+.PHONY: internet internet-direta
+internet:
+	$(MAKE) executar REDE=2
+internet-direta:
+	$(MAKE) executar REDE=3
+
+
+.PHONY: testar-dns-parser testar-http-direto-parser testar-web-url-longo testar-video-hd testar-janelas-resize testar-internet-publica
+testar-dns-parser: | $(PASTA)
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_dns.c nucleo/dns.c -o $(PASTA)/testar_dns
+	$(PASTA)/testar_dns
+testar-http-direto-parser: | $(PASTA)
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_http_direto.c nucleo/dns.c nucleo/web_direto.c -o $(PASTA)/testar_http_direto
+	$(PASTA)/testar_http_direto
+testar-web-url-longo: iso
+	python3 ferramentas/testar_web_url_longo.py $(PASTA)/kernel.iso
+testar-video-hd: iso-hd
+	python3 ferramentas/testar_video_hd.py $(PASTA)/kernel-hd.iso
+testar-janelas-resize: iso-hd
+	python3 ferramentas/testar_janelas_resize.py $(PASTA)/kernel-hd.iso
+# Somente opt-in explícito: requer internet, DNS/TLS públicos e usa discos temporários.
+testar-internet-publica: iso iso-hd
+	python3 ferramentas/testar_dns_vm.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_http_direto_vm.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_web_leitor_publico.py $(PASTA)/kernel-hd.iso
+	python3 ferramentas/testar_web_pesquisa_publica.py $(PASTA)/kernel-hd.iso
+
+.PHONY: testar-rede-painel
+testar-rede-painel: iso
+	python3 ferramentas/testar_rede_painel.py $(PASTA)/kernel.iso
