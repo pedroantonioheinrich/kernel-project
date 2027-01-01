@@ -5,10 +5,10 @@ Janela autorizada: 04:36–12:36 (Brasília). Evolução por etapas verificávei
 ## Entregas prioritárias
 - [x] Navegador nativo de laboratório: navegação real HTTP, texto/HTML, links, histórico, 404 e redirecionamento.
 - [ ] HTTP externo opt-in, DNS e eventual HTTPS se tecnicamente viável.
-- [ ] Logo original do Furya OS e identidade visual coerente, futurista, minimalista, com legibilidade e hierarquia.
-- [ ] Introdução de inicialização sem bloqueio permanente, com diagnóstico e atalho para começar.
+- [x] Logo original do Furya OS e identidade visual coerente, futurista, minimalista, com legibilidade e hierarquia.
+- [x] Introdução de inicialização sem bloqueio permanente, com diagnóstico e atalho para começar.
 - [ ] Melhorias de estabilidade e usabilidade conforme o tempo restante.
-- [ ] Pontos de restauração enviados ao branch master do repositório do projeto.
+- [x] Pontos de restauração enviados ao branch master do repositório do projeto.
 
 ## Base preservada
 Antes desta rodada: desktop, BRFS/FAT, IPC, FPU, gerenciamento de quadros físicos, processos filhos, ELF32/PE32, rede experimental restrita e manual de 49 capítulos. Testes relevantes de integração aprovados. Nenhuma alteração em disco pessoal; testes sempre com imagens temporárias.
@@ -25,3 +25,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Teste dedicado: make testar-navegador aprovado, incluindo HTTP 200, 404, redirecionamento, mouse, teclado, histórico e rede desativada. Capturas build/diagnostico/62-web-inicio.png, 63-web-guia.png, 64-web-404.png.
 - Uso: make executar REDE=1; F11. Ainda não é navegador de internet: servidor local isolado, sem TLS/JS/CSS completo. Próxima etapa de navegação: suporte a destino HTTP externo explicitamente opt-in, DNS e limites seguros.
 - Regressão de rede, navegador, desktop e jogo: aprovada. Manual de 50 capítulos.
+
+## Etapa 2 — identidade gráfica e boot
+- Furya Web publicado em f0c2dd0945188bc783799db4cb7933e0776be5c7.
+- Logotipo vetorial original, tema compartilhado, introdução ligada às etapas reais de inicialização e transição automática/Enter.
+- Testes aprovados: make -j3 testar-marca testar-navegador testar-desktop testar-grafico testar-explorador-fat.
+- Capturas reais: build/diagnostico/65-furya-introducao.png a 71-furya-manual.png. Manual de 51 capítulos.
+- Próxima prioridade: acesso web público opt-in, com gateway HTTPS validado no host, mantendo QEMU isolado, sem acesso à rede privada e sem fingir TLS nativo. REDE=0 e REDE=1 preservados.

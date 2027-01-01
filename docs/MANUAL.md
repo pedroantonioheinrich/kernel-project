@@ -1475,3 +1475,13 @@ Explore as páginas /web, /guia, /sobre, /longo, /erro e /redirecionar. A barra 
 HTTP/1.0 e HTTP/1.1 com Content-Length explícito, texto/HTML, até 4 KiB de resposta, 128 linhas de documento, links locais, títulos, parágrafos e entidades básicas. Scripts e estilos são descartados, não executados. Não há HTTPS, CSS completo, JavaScript, cookies, formulários, imagens ou acesso à internet nesta etapa. Nunca use credenciais em HTTP sem TLS. Apenas uma conexão TCP local por vez. A GUI não bloqueia o escalonador durante a carga.
 
 make testar-navegador verifica parser HTTP/HTML no host, requisições reais, links por mouse e teclado, histórico, erro 404, redirecionamento, rejeição de host externo e comportamento sem rede em QEMU temporário.
+
+## 51 | Identidade e introdução
+### Primeiro contato
+Ao ligar, o Furya OS apresenta sua marca original, progresso real das etapas de inicialização e atalhos para o terminal, arquivos e navegador. Pressione Enter para começar imediatamente; a abertura automática ocorre em cerca de 1,2 segundo após o sistema estar pronto. O relógio, a rede e os drivers continuam sendo atendidos durante a espera.
+
+### Identidade visual
+A interface combina fundo escuro, superfícies discretas, texto claro e acento verde-menta. A marca angular é desenhada pelo próprio kernel; as versões vetoriais estão em assets/furya-icone.svg e assets/furya-marca.svg. O desktop, aplicativos, terminal, manual e Furya Web compartilham a paleta definida em nucleo/tema.h.
+
+### Verificar
+make testar-marca verifica a inicialização e captura a introdução e as principais telas do sistema em uma VM temporária. A introdução não exige interação para que o sistema continue.

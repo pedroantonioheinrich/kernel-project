@@ -1,6 +1,7 @@
 #include "brsh.h"
 #include "identidade.h"
 #include "video.h"
+#include "tema.h"
 #include "entrada.h"
 #include "arquitetura.h"
 #include "memoria.h"
@@ -268,11 +269,11 @@ void brsh_tecla(uint16_t tecla){
     area_sujar();
 }
 void brsh_desenhar(int x,int y,int l,int a,bool ativo){
-    const uint32_t fundo=RGB(16,25,36),texto=RGB(217,233,241),verde=RGB(97,220,175),suave=RGB(140,164,185);
+    const uint32_t fundo=TEMA_FUNDO,texto=TEMA_TEXTO,verde=TEMA_ACENTO,suave=TEMA_SUAVE;
     retangulo(x,y,l,a,fundo);int col=l/LARGURA_FONTE-2,rows=a/ALTURA_FONTE-2;if(col<10||rows<2)return;
     int inicio_l=(int)linha-rows+1;if(inicio_l<0)inicio_l=0;
     int yy=y+8;for(unsigned r=(unsigned)inicio_l;r<=linha;r++){for(int i=0;i<col&&i<(int)COLUNAS&&saida[r][i];i++)caractere_grafico(x+8+i*LARGURA_FONTE,yy,saida[r][i],texto);yy+=ALTURA_FONTE;}
-    int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,RGB(21,36,48));texto_grafico(x+8,base,"brsh> ",verde);
+    int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,"brsh> ",verde);
     int max=col-6;size_t off=cursor>(size_t)(max-1)?cursor-(size_t)(max-1):0;
     for(int i=0;i<max&&off+(size_t)i<tamanho;i++)caractere_grafico(x+8+(i+6)*LARGURA_FONTE,base,(uint8_t)entrada[off+i],texto);
     if(ativo&&(relogio_pulsos()/50)%2==0)retangulo(x+8+(6+(int)(cursor-off))*LARGURA_FONTE,base+15,LARGURA_FONTE,2,verde);

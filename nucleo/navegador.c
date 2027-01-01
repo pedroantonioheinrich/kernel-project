@@ -3,6 +3,7 @@
 #include "rede.h"
 #include "entrada.h"
 #include "video.h"
+#include "tema.h"
 #include "area_trabalho.h"
 #include "arquitetura.h"
 
@@ -15,7 +16,7 @@ static char historico[HIST_MAX][WEB_URL_MAX];
 static unsigned n_hist,pos_hist,cursor,n_resposta,rolagem,visiveis,redirecoes,codigo_http;
 static bool inicializado,editando,selecionar_tudo,conectado,enviado;
 static int link=-1;
-static const uint32_t fundo=RGB(12,21,33),painel=RGB(22,34,48),claro=RGB(229,241,247),menta=RGB(112,231,194),muted=RGB(143,164,184),contorno=RGB(47,67,84);
+static const uint32_t fundo=TEMA_FUNDO,painel=TEMA_SUPERFICIE,claro=TEMA_TEXTO,menta=TEMA_ACENTO,muted=TEMA_SUAVE,contorno=TEMA_BORDA;
 static void mensagem(const char *s){copiar_texto(estado,s,sizeof estado);area_sujar();}
 static void cancelar(void){if(conectado)rede_socket_fechar(DONO_WEB,1);conectado=enviado=false;}
 static void erro(const char *s){cancelar();mensagem(s);serial_texto("NAVEGADOR: ");serial_linha(s);}

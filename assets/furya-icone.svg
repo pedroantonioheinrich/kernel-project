@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="titulo">
+  <title id="titulo">Furya OS — emblema</title>
+  <rect width="64" height="64" rx="13" fill="#0d1b26"/>
+  <g transform="translate(6.4 6.4) scale(.8)">
+    <path d="M12 7H58L48 19H29L24 30H43L33 42H19L12 57H4Z" fill="#eff8fa"/>
+    <path d="M35 45L59 23L49 50L29 57Z" fill="#5ff1be"/>
+  </g>
+</svg>

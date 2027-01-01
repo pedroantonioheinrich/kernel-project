@@ -302,3 +302,11 @@ conteúdo binário. O transporte limita cada resposta a 4 KiB. Não há acesso
 externo, HTTPS/TLS, CSS completo, JavaScript, cookies ou formulários.
 Sem rede, o navegador informa o problema e o sistema permanece funcional.
 Teste: `make testar-navegador`, capítulo 50 do manual.
+
+## Identidade visual e introdução
+
+O Furya OS possui uma marca original (vetores em `assets/`), tema escuro
+com acento verde-menta e uma introdução que acompanha as etapas reais do
+boot. Pressione Enter ou aguarde a abertura automática. A mesma paleta
+é usada no desktop, terminal, manual, aplicativos e Furya Web.
+Teste: `make testar-marca`, capítulo 51 do manual.

@@ -11,6 +11,7 @@
 #include "arquivos.h"
 #include "paginacao.h"
 #include "navegador.h"
+#include "marca.h"
 typedef struct {int x,y,l,a;bool aberta;const char *titulo;} janela;
 static janela janelas[TOTAL_APPS],salvas[TOTAL_APPS];
 static bool minimizadas[TOTAL_APPS],maximizadas[TOTAL_APPS];
@@ -18,8 +19,8 @@ static enum aplicativo_id ordem[TOTAL_APPS];
 static int foco=APP_TERMINAL,arrastando=-1,desloc_x,desloc_y;
 static bool suja=true,ultimo_botao,menu_aberto;
 static uint32_t ultima_versao,ultimo_quadro=UINT32_MAX;
-static const uint32_t painel=RGB(22,29,49);
-static const uint32_t claro=RGB(241,246,254),menta=RGB(111,231,190),muted=RGB(164,181,211);
+static const uint32_t painel=RGB(17,29,39);
+static const uint32_t claro=RGB(238,247,248),menta=RGB(95,241,190),muted=RGB(149,173,189);
 static const char *nomes[TOTAL_APPS]={"Terminal","Editor","Calculadora","Monitor","Arquivos","Manual","Gráficos","Navegador"};
 static const uint32_t cores[TOTAL_APPS]={RGB(55,119,152),RGB(65,139,115),RGB(124,95,179),RGB(64,126,183),RGB(197,149,63),RGB(57,145,130),RGB(122,89,181),RGB(22,132,150)};
 static int limitar(int v,int lo,int hi){if(hi<lo)return lo;return v<lo?lo:v>hi?hi:v;}
@@ -153,7 +154,7 @@ static void icone(int x,int y,int i){
     }
 }
 static void controle(int x,int y,int tipo,bool hover){
-    uint32_t base=tipo==2?(hover?RGB(224,78,95):RGB(169,64,85)):(hover?RGB(76,99,135):RGB(46,59,85));
+    uint32_t base=tipo==2?(hover?RGB(224,78,95):RGB(58,45,54)):(hover?RGB(53,89,92):RGB(30,46,57));
     retangulo_arredondado(x,y,24,22,5,base);
     if(tipo==0)retangulo(x+7,y+14,10,2,claro);
     else if(tipo==1)moldura(x+7,y+6,10,10,claro);
@@ -163,7 +164,7 @@ static void desenhar_janela(int id,estado_mouse m){
     janela *j=&janelas[id];if(!visivel(id))return;
     retangulo_arredondado(j->x+5,j->y+7,j->l,j->a,8,RGB(10,15,28));
     retangulo_arredondado(j->x,j->y,j->l,j->a,8,painel);
-    retangulo_arredondado(j->x,j->y,j->l,33,8,foco==id?RGB(42,65,98):RGB(30,41,65));
+    retangulo_arredondado(j->x,j->y,j->l,33,8,foco==id?RGB(29,49,61):RGB(23,35,45));
     if(foco==id)retangulo(j->x+9,j->y+1,j->l-18,2,menta);
     texto_limitado(j->x+11,j->y+6,j->titulo,claro,(j->l-114)/8);
     for(int k=0;k<3;k++){int x=j->x+j->l-90+k*30;
@@ -173,7 +174,7 @@ static void desenhar_janela(int id,estado_mouse m){
     else if(id==APP_GRAFICO)grafico_desenhar(j->x,j->y+30,j->l,j->a-30);
     else if(id==APP_NAVEGADOR)navegador_desenhar(j->x,j->y+30,j->l,j->a-30);
     else aplicativo_desenhar((enum aplicativo_id)id,j->x,j->y+30,j->l,j->a-30);
-    moldura(j->x,j->y+30,j->l,j->a-30,foco==id?RGB(88,151,168):RGB(62,78,106));
+    moldura(j->x,j->y+30,j->l,j->a-30,foco==id?RGB(70,130,123):RGB(47,66,79));
 }
 static void desenhar_menu(estado_mouse m){
     if(!menu_aberto)return;
@@ -189,43 +190,61 @@ static void desenhar_menu(estado_mouse m){
         texto_grafico(x+50,yy+1,menu[i].nome,claro);texto_grafico(x+50,yy+17,menu[i].detalhe,muted);
     }
 }
+static void cartao(int x,int y,int w,const char *rotulo,uint32_t numero,const char *unidade){
+    retangulo_arredondado(x,y,w,83,9,RGB(17,30,39));
+    texto_limitado(x+12,y+10,rotulo,muted,(w-24)/8);
+    char b[12];numero_texto(numero,b);
+    if(comprimento(b)*16u<=(unsigned)(w-24))texto_grande(x+12,y+29,b,claro);
+    else texto_grafico(x+12,y+35,b,claro);
+    texto_limitado(x+12,y+60,unidade,menta,(w-24)/8);
+}
 static void papel_de_parede(int l,int a,estado_mouse m){
-    gradiente_vertical(0,46,l,a-88,RGB(22,34,62),RGB(16,65,72));
-    // Formas geométricas discretas, desenhadas nativamente, sem imagens externas.
-    circulo(l-40,155,202,RGB(29,53,88));circulo(l-40,155,162,RGB(35,70,105));
-    circulo(l-40,155,122,RGB(39,85,113));circulo(l-40,155,82,RGB(48,101,122));
-    circulo(l-165,a-72,150,RGB(19,81,84));circulo(l-165,a-72,112,RGB(26,96,91));
+    gradiente_vertical(0,46,l,a-88,RGB(8,15,25),RGB(10,30,36));
+    for(int yy=57;yy<a-42;yy+=24)for(int xx=16;xx<l;xx+=24)pixel(xx,yy,RGB(31,48,55));
+    // Coluna de aplicativos e área de trabalho espaçada com identidade própria.
+    retangulo_arredondado(12,59,245,344,12,RGB(15,26,36));
+    texto_grafico(24,68,"APLICATIVOS",muted);
     for(int i=0;i<TOTAL_APPS;i++){
         int x=atalhos_x(i),y=atalhos_y(i);bool hover=m.x>=x&&m.x<x+106&&m.y>=y&&m.y<y+68;
-        if(hover)retangulo_arredondado(x,y,106,68,8,RGB(47,76,103));
+        if(hover)retangulo_arredondado(x,y,106,68,8,RGB(35,66,72));
         icone(x+37,y+5,i);
         int n=(int)comprimento(nomes[i])*8;texto_grafico(x+(106-n)/2,y+45,nomes[i],claro);
     }
-    int x=l>=740?290:246,w=l-x-30;
-    if(w>=330)texto_grande(x,160,SISTEMA_MARCA,claro);else texto_grafico(x,160,SISTEMA_MARCA,claro);
-    texto_limitado(x,202,"Um sistema operacional brasileiro.",muted,w/8);
-    texto_limitado(x,224,"Desenvolvido em C e Assembly.",muted,w/8);
-    retangulo_arredondado(x,265,w,115,12,RGB(29,44,69));
-    texto_grafico(x+14,277,"Visão do sistema",menta);
-    texto_grafico(x+14,303,"Processos ativos:",muted);char b[12];numero_texto(nativos_ativos(),b);texto_grafico(x+160,303,b,claro);
-    texto_grafico(x+14,325,"Quadros livres:",muted);numero_texto(paginacao_quadros_livres(),b);texto_grafico(x+160,325,b,claro);
-    texto_grafico(x+14,347,"Volume BRFS",muted);numero_texto(arquivos_versao(),b);texto_grafico(x+160,347,b,claro);
+    int x=l>=740?290:270,w=l-x-24;
+    if(w<=180)return;
+    marca_furya(x+12,99,74,claro,menta);
+    texto_grande(x+100,108,"FURYA",claro);
+    texto_grafico(x+100,144,"OS / x86",menta);
+    texto_limitado(x+12,190,"Um sistema próprio. Em português.",claro,(w-24)/8);
+    texto_limitado(x+12,212,"Kernel em C e Assembly.",muted,(w-24)/8);
+    retangulo(x+12,240,w-24,1,RGB(42,67,72));
+    circulo(x+16,260,3,menta);texto_grafico(x+28,251,"SISTEMA ATIVO",menta);
+    if(w>=345){
+        int cw=(w-12)/3;
+        cartao(x,280,cw,"PROCESSOS",nativos_ativos(),"ativos");
+        cartao(x+cw+6,280,cw,"MEMÓRIA",paginacao_quadros_livres(),"quadros livres");
+        cartao(x+2*(cw+6),280,cw,"VOLUME",arquivos_versao(),"BRFS");
+    }else{
+        retangulo_arredondado(x,280,w,108,9,RGB(17,30,39));char b[12];
+        texto_grafico(x+12,291,"Processos:",muted);numero_texto(nativos_ativos(),b);texto_grafico(x+128,291,b,claro);
+        texto_grafico(x+12,316,"Quadros:",muted);numero_texto(paginacao_quadros_livres(),b);texto_grafico(x+128,316,b,claro);
+        texto_grafico(x+12,341,"BRFS:",muted);numero_texto(arquivos_versao(),b);texto_grafico(x+128,341,b,claro);
+    }
+    texto_limitado(x+12,394,"F11  Furya Web",muted,(w-24)/8);
 }
 static void desktop(estado_mouse m){
     int l=video_largura(),a=video_altura();papel_de_parede(l,a,m);
     for(unsigned i=0;i<TOTAL_APPS;i++)desenhar_janela(ordem[i],m);
-    retangulo(0,0,l,46,RGB(18,25,43));retangulo(0,45,l,1,RGB(60,93,119));
-    retangulo_arredondado(10,7,112,32,8,menu_aberto?RGB(57,106,139):RGB(40,58,86));
-    retangulo_arredondado(17,13,20,20,5,RGB(28,143,110));
-    /* Monograma F, com desenho nativo de píxeis. */
-    retangulo(22,17,3,12,claro);retangulo(25,17,8,3,claro);retangulo(25,22,5,3,claro);
+    retangulo(0,0,l,46,RGB(11,21,30));retangulo(0,45,l,1,RGB(40,68,71));
+    retangulo_arredondado(10,7,112,32,8,menu_aberto?RGB(37,74,74):RGB(26,43,54));
+    marca_furya(17,12,23,claro,menta);
     texto_grafico(44,13,"Iniciar",claro);texto_grafico(137,13,SISTEMA_NOME,claro);
-    if(l>=740)texto_grafico(l-214,13,"x86 | Laboratório",muted);
+    if(l>=740)texto_grafico(l-214,13,"x86 / LABORATÓRIO",muted);
     desenhar_menu(m);
-    retangulo(0,a-42,l,42,RGB(18,25,43));retangulo(0,a-42,l,1,RGB(60,93,119));
+    retangulo(0,a-42,l,42,RGB(11,21,30));retangulo(0,a-42,l,1,RGB(40,68,71));
     for(int i=0;i<TOTAL_APPS;i++){
         int x=10+i*passo_barra(),w=passo_barra()-7;
-        retangulo_arredondado(x,a-35,w,29,7,foco==i?RGB(57,106,139):minimizadas[i]?RGB(51,57,80):RGB(29,43,65));
+        retangulo_arredondado(x,a-35,w,29,7,foco==i?RGB(35,74,75):minimizadas[i]?RGB(44,52,62):RGB(21,35,46));
         const char *rotulos[]={"F1 Term.","F2 Editor","F3 Calc.","F4 Mon.","F8 Arqs","F9 Manual","F10 Apps","F11 Web"};
         texto_limitado(x+5,a-30,rotulos[i],claro,(w-10)/8);
         if(janelas[i].aberta)retangulo_arredondado(x+6,a-8,w-12,3,1,minimizadas[i]?muted:menta);

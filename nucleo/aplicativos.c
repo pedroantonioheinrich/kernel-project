@@ -12,6 +12,7 @@
 #include "brsh.h"
 #include "fat.h"
 #include "midia_fat.h"
+#include "tema.h"
 #define EDITOR_MAX ARQ_BYTES
 static char *doc;
 static unsigned doc_len,doc_cursor;
@@ -22,10 +23,10 @@ static const char *estado_editor="Novo documento";
 static char expressao[64],resultado[48]="0";
 static size_t exp_len;
 static uint32_t monitor_pulsos;
-static const uint32_t fundo=RGB(245,248,250),tinta=RGB(21,40,55),borda=RGB(173,194,207);
-static const uint32_t azul=RGB(32,104,132),verde=RGB(24,129,101),muted=RGB(75,99,116);
+static const uint32_t fundo=TEMA_FUNDO,tinta=TEMA_TEXTO,borda=TEMA_BORDA;
+static const uint32_t azul=TEMA_AZUL,verde=TEMA_ACENTO,muted=TEMA_SUAVE;
 void aplicativos_iniciar(void){doc=memoria_alocar(EDITOR_MAX);if(doc)doc[0]=0;}
-static void botao(int x,int y,int l,int a,const char *t,uint32_t cor){retangulo(x,y,l,a,cor);moldura(x,y,l,a,borda);texto_grafico(x+8,y+(a-ALTURA_FONTE)/2,t,RGB(255,255,255));}
+static void botao(int x,int y,int l,int a,const char *t,uint32_t cor){retangulo_arredondado(x,y,l,a,5,cor==verde?RGB(27,99,82):cor==azul?RGB(32,80,99):cor);texto_grafico(x+8,y+(a-ALTURA_FONTE)/2,t,RGB(255,255,255));}
 static bool editor_salvar(void){
     if(!doc)return false;
     if(!arquivos_gravar(caminho_doc,doc,doc_len)){estado_editor=arquivos_erro();return false;}
@@ -66,11 +67,11 @@ static bool editor_e_codigo(void){size_t n=comprimento(caminho_doc);return n>3&&
 static bool letra_codigo(char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';}
 static bool digito_codigo(char c){return c>='0'&&c<='9';}
 static uint32_t cor_token(unsigned i,unsigned *fim){
-    const uint32_t palavra=RGB(16,108,112),literal=RGB(167,81,24),numero=RGB(69,70,171);
+    const uint32_t palavra=TEMA_ACENTO,literal=RGB(238,183,115),numero=RGB(185,166,242);
     *fim=i+1;
     if(doc[i]=='/'&&i+1<doc_len&&doc[i+1]=='/'){
         while(*fim<doc_len&&doc[*fim]!='\n')(*fim)++;
-        return RGB(106,126,130);
+        return TEMA_SUAVE;
     }
     if(doc[i]=='"'){
         while(*fim<doc_len&&doc[*fim]!='\n'){
@@ -102,14 +103,14 @@ static void numero_linha(int x,int y,unsigned real){
     char b[12];numero_texto(real,b);int n=(int)comprimento(b);texto_grafico(x+(4-n)*8,y,b,muted);
 }
 static void editor_desenhar(int x,int y,int l,int a){
-    retangulo(x,y,l,a,fundo);retangulo(x,y,l,45,RGB(225,237,243));
+    retangulo(x,y,l,a,fundo);retangulo(x,y,l,45,TEMA_SUPERFICIE);
     botao(x+8,y+7,124,31,"Guardar F5",azul);botao(x+140,y+7,124,31,"Abrir F6",verde);
     botao(x+272,y+7,120,31,"Executar F7",azul);
     texto_limitado(x+404,y+13,caminho_doc,muted,(l-410)/8);
     int col=(l-76)/8,rows=(a-82)/ALTURA_FONTE;if(col<1||rows<1)return;
     editor_colunas=col;
-    retangulo(x+12,y+53,l-24,a-81,RGB(255,255,255));moldura(x+12,y+53,l-24,a-81,borda);
-    retangulo(x+13,y+54,42,a-83,RGB(235,242,246));
+    retangulo(x+12,y+53,l-24,a-81,TEMA_FUNDO);moldura(x+12,y+53,l-24,a-81,borda);
+    retangulo(x+13,y+54,42,a-83,TEMA_SUPERFICIE2);
     unsigned linha_real=1,col_real=1;
     if(doc){
         int cr=0,cc=0;
@@ -167,9 +168,9 @@ static void calc_tecla(uint16_t t){
 }
 static const char teclas[]="789/456*123-0C=+";
 static void calc_desenhar(int x,int y,int l,int a){
-    retangulo(x,y,l,a,fundo);retangulo(x+12,y+10,l-24,60,RGB(224,237,242));moldura(x+12,y+10,l-24,60,borda);
+    retangulo(x,y,l,a,fundo);retangulo(x+12,y+10,l-24,60,TEMA_SUPERFICIE2);moldura(x+12,y+10,l-24,60,borda);
     texto_limitado(x+20,y+14,expressao,muted,(l-40)/8);texto_limitado(x+20,y+40,resultado,tinta,(l-40)/8);
-    int w=(l-28)/4,h=(a-84)/4;for(int i=0;i<16;i++){char s[2]={teclas[i],0};int xx=x+12+(i%4)*w,yy=y+77+(i/4)*h;botao(xx,yy,w-4,h-4,s,(i%4==3||teclas[i]=='=')?azul:RGB(66,89,106));}
+    int w=(l-28)/4,h=(a-84)/4;for(int i=0;i<16;i++){char s[2]={teclas[i],0};int xx=x+12+(i%4)*w,yy=y+77+(i/4)*h;botao(xx,yy,w-4,h-4,s,(i%4==3||teclas[i]=='=')?azul:RGB(32,47,59));}
 }
 static char pasta_visual[CAMINHO_MAX]="/",pasta_fat[CAMINHO_MAX]="/";
 static unsigned selecionado,rolagem;
@@ -297,11 +298,11 @@ static void explorador_tecla(uint16_t t){
 }
 static int linhas_explorador(int a){int n=(a-157)/26;return n>0?n:1;}
 static void botao_explorador(int x,int y,int l,const char *s,bool ativo){
-    retangulo_arredondado(x,y,l,30,5,ativo?RGB(30,113,125):RGB(220,232,239));
+    retangulo_arredondado(x,y,l,30,5,ativo?RGB(30,113,125):TEMA_SUPERFICIE2);
     texto_grafico(x+7,y+6,s,ativo?RGB(255,255,255):muted);
 }
 static void previa_desenhar(int x,int y,int l,int a){
-    retangulo_arredondado(x+10,y+75,l-20,a-140,6,RGB(255,255,255));
+    retangulo_arredondado(x+10,y+75,l-20,a-140,6,TEMA_SUPERFICIE);
     texto_limitado(x+20,y+82,caminho_previa,azul,(l-40)/8);
     retangulo(x+20,y+105,l-40,1,borda);
     unsigned col=(unsigned)((l-40)/8),vis=(unsigned)((a-180)/ALTURA_FONTE);if(!col||!vis)return;
@@ -327,12 +328,12 @@ static void explorador_desenhar(int x,int y,int l,int a){
     if(selecionado>=n)selecionado=n?n-1:0;
     if(selecionado<rolagem)rolagem=selecionado;
     if(selecionado>=rolagem+visiveis)rolagem=selecionado-visiveis+1;
-    retangulo(x,y,l,a,fundo);retangulo(x,y,l,43,RGB(225,237,243));
+    retangulo(x,y,l,a,fundo);retangulo(x,y,l,43,TEMA_SUPERFICIE);
     botao_explorador(x+8,y+6,76,"Subir",true);botao_explorador(x+92,y+6,76,previa?"Voltar":"Abrir",n>0);
     botao_explorador(x+176,y+6,64,"BRFS",!externo);botao_explorador(x+248,y+6,64,"FAT",externo);
     botao_explorador(x+320,y+6,112,"Importar F6",externo&&n&& !cache_fat[selecionado].pasta);
     botao_explorador(x+440,y+6,120,"Atualizar F5",true);
-    retangulo_arredondado(x+10,y+47,l-20,24,5,RGB(229,237,243));
+    retangulo_arredondado(x+10,y+47,l-20,24,5,TEMA_SUPERFICIE2);
     texto_grafico(x+17,y+50,externo?(tipo_fat==32?"FAT32":tipo_fat==16?"FAT16":"FAT"):"BRFS",azul);
     texto_limitado(x+76,y+50,externo?pasta_fat:pasta_visual,tinta,(l-90)/8);
     if(previa)previa_desenhar(x,y,l,a);
@@ -344,8 +345,8 @@ static void explorador_desenhar(int x,int y,int l,int a){
             if(externo){pasta=cache_fat[i].pasta;nome=cache_fat[i].nome;tam=cache_fat[i].tamanho;}
             else{const entrada_arquivo *e=lista[i];pasta=e->tipo==2;nome=e->caminho+comprimento(pasta_visual);if(*nome=='/')nome++;tam=e->tamanho;}
             bool app=!pasta&&app_extensao(nome);
-            retangulo_arredondado(x+10,yy,l-20,24,4,i==selecionado?RGB(197,231,224):RGB(255,255,255));
-            uint32_t cor=pasta?RGB(181,132,35):app?RGB(97,83,160):azul;
+            retangulo_arredondado(x+10,yy,l-20,24,4,i==selecionado?TEMA_DESTAQUE:TEMA_SUPERFICIE);
+            uint32_t cor=pasta?RGB(235,190,96):app?RGB(177,155,242):azul;
             retangulo_arredondado(x+18,yy+5,16,14,3,cor);
             if(pasta)retangulo(x+19,yy+3,8,4,cor);else retangulo(x+21,yy+8,10,2,RGB(255,255,255));
             texto_grafico(x+42,yy+3,pasta?"PASTA":app?"APP":"ARQ",cor);
@@ -354,7 +355,7 @@ static void explorador_desenhar(int x,int y,int l,int a){
         }
         if(!n)texto_limitado(x+16,y+105,externo&&!tipo_fat?"Nenhuma mídia FAT acessível.":"Pasta vazia ou indisponível.",muted,(l-32)/8);
     }
-    retangulo(x,y+a-60,l,60,RGB(225,237,243));
+    retangulo(x,y+a-60,l,60,TEMA_SUPERFICIE);
     char faixa[100],b[12];
     if(externo){
         char destino[CAMINHO_MAX],nome[13];
@@ -396,7 +397,7 @@ static void monitor_desenhar(int x,int y,int l,int a){
     indicador(x+16,y+42,metade,"RAM informada",memoria_ram_kib(),"KiB");
     indicador(x+16,y+67,metade,"Heap utilizado",memoria_usada(),"B");
     indicador(x+16,y+92,metade,"Heap livre",memoria_livre(),"B");
-    retangulo(x+16,y+116,metade,10,RGB(213,225,232));
+    retangulo(x+16,y+116,metade,10,TEMA_SUPERFICIE2);
     int usado=(int)((memoria_usada()*(uint32_t)metade)/CAPACIDADE_HEAP);retangulo(x+16,y+116,usado,10,verde);
     int xx=x+metade+32;
     indicador(xx,y+42,metade,"Tempo",monitor_pulsos/FREQUENCIA_RELOGIO,"s");
@@ -411,9 +412,9 @@ static void monitor_desenhar(int x,int y,int l,int a){
     for(unsigned i=0;i<NATIVOS_MAX;i++){
         const info_nativo *p=nativo_info(i);if(!p)continue;
         int yy=y+207+(int)linha++*25;char b[12];
-        retangulo(x+12,yy,l-24,23,linha%2?RGB(225,239,243):RGB(255,255,255));
+        retangulo(x+12,yy,l-24,23,linha%2?TEMA_SUPERFICIE2:TEMA_SUPERFICIE);
         numero_texto(p->pid,b);texto_grafico(x+16,yy+3,b,tinta);
-        texto_grafico(x+80,yy+3,estados[p->estado],p->estado==NAT_FALHOU?RGB(161,66,67):verde);
+        texto_grafico(x+80,yy+3,estados[p->estado],p->estado==NAT_FALHOU?TEMA_ERRO:verde);
         texto_limitado(x+192,yy+3,p->nome,tinta,16);
         numero_texto(p->fatias,b);texto_grafico(x+336,yy+3,b,tinta);
         numero_texto(p->chamadas,b);texto_grafico(x+416,yy+3,b,tinta);
