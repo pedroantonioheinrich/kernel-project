@@ -63,6 +63,43 @@ static int mmap_arquivo(void){
     if(sys(1,1,(u64)msg,sizeof msg-1)!=(long)sizeof msg-1)return 54;
     return 0;
 }
+static int provar_modulo(void){
+    const char nome[]="libc.so.6";
+    long fd=sys(257,(u64)-100,(u64)nome,0);
+    if(fd==-2)return 0;
+    if(fd<0)return 70;
+    u64 st[18];
+    if(sys(5,fd,(u64)st,0)||st[6]<64||st[6]>0x400000)return 71;
+    u64 n=st[6],hash=0xcbf29ce484222325ULL,hash2=hash;
+    long m=sys6(9,0,n,3,2,fd,0);
+    if(m<0)return 72;
+    volatile byte *map=(volatile byte*)m;
+    if(map[0]!=0x7f||map[1]!='E'||map[2]!='L'||map[3]!='F')return 73;
+    byte buf[1024];
+    for(u64 off=0;off<n;){
+        u64 k=n-off;if(k>sizeof buf)k=sizeof buf;
+        if(sys(0,fd,(u64)buf,k)!=(long)k)return 74;
+        for(u64 j=0;j<k;++j){
+            hash=(hash^buf[j])*0x100000001b3ULL;
+            hash2=(hash2^map[off+j])*0x100000001b3ULL;
+        }
+        off+=k;
+    }
+    if(hash!=hash2||sys(0,fd,(u64)buf,1)!=0)return 75;
+    if(sys(3,fd,0,0))return 76;
+    map[0]=0;
+    const char alias[]="/usr/lib64/libc.so.6";
+    fd=sys(257,(u64)-100,(u64)alias,0);
+    if(fd<0||sys(0,fd,(u64)buf,1)!=1||buf[0]!=0x7f)return 77;
+    if(sys(3,fd,0,0)||sys(11,m,n,0))return 78;
+    /* O endereço físico supervisor do módulo nunca é buffer de usuário. */
+    if(sys(1,1,0x2000000,1)!=-14)return 79;
+    char linha[]="FURYA64: LIBC PRIVADA READ MMAP FNV 0000000000000000\n";
+    const char digitos[]="0123456789abcdef";
+    for(unsigned j=0;j<16;++j)linha[sizeof linha-18+j]=digitos[(hash>>(60-4*j))&15];
+    if(sys(1,1,(u64)linha,sizeof linha-1)!=(long)sizeof linha-1)return 80;
+    return 0;
+}
 __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     u64 erro=0,simd=0;
     unsigned short cw=0;
@@ -116,6 +153,8 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     p=(volatile byte*)m;
     if(p[0]||p[N-1])erro=19;
     if(sys(11,(u64)p,N,0)!=0)erro=20;
+    int modulo=provar_modulo();
+    if(modulo)erro=(u64)modulo;
     int arquivo=mmap_arquivo();
     if(arquivo)erro=(u64)arquivo;
     struct {u64 base,len;} iov[3]={{0x100000,0},{(u64)"FURYA64: WRITEV ",16},{(u64)"VETORES VALIDADOS OK\n",21}};
@@ -151,5 +190,14 @@ void furya_vm_ro(void){
     sys(1,1,(u64)alerta,sizeof alerta-1);
     __asm__ volatile("movb $0,(%0)"::"r"(0x600000ULL):"memory");
     sys(60,23,0,0);
+    for(;;)__asm__ volatile("ud2");
+}
+
+__attribute__((noreturn,used))
+void furya_vm_modulo_pf(void){
+    static const char msg[]="FURYA64: TENTATIVA RING3 DE LER MODULO SUPERVISOR\n";
+    sys(1,1,(u64)msg,sizeof msg-1);
+    __asm__ volatile("mov (%0),%%rax"::"r"(0x2000000ULL):"rax","memory");
+    sys(60,81,0,0);
     for(;;)__asm__ volatile("ud2");
 }

@@ -130,6 +130,16 @@ O loader genuíno executou brk (12), writev (20) e exit_group (231); inicialment
 
 **Resultado:** 58 confirmações host e seis perfis QEMU padrão (64 OK); build opcional, 67 confirmações (inclui original/cópia, comparação loader e rejeição sem RDRAND), sem avisos. Revalidados após reconexão do computador. Próximo: ramfs inicial por módulo Multiboot validado para acomodar libc genuína sem misturar com quadro físico, kernel ou VM de usuário; depois executar um ELF mínimo com PT_INTERP real e depender de libc.so.6, evoluindo as syscalls observadas, sem simular sucesso.
 
+## Marco 14: módulo Multiboot protegido e libc real no ramfs (01/01/2027)
+
+O perfil opcional MODULO_LIBC=1 (exige GLIBC_LOCAL=1) inclui no ISO experimental uma cópia local de libc.so.6, sem versionar ou redistribuir o binário. O boot exige exatamente um módulo, valida MBI, tabela de descritor e mapa Multiboot em memória convencional disjunta, limites/alinhamento e RAM tipo 1 da fonte, acima do fim do kernel e abaixo de 16 MiB. Reserva 32–40 MiB somente se toda a faixa for RAM disponível, sem sobreposição com os 4096 quadros do pool 16–32 MiB. A fonte real atravessou 4 MiB: antes de ring 3, o kernel substitui temporariamente PDE2 por identidade supervisor e invalida TLB via CR3, copia e compara todos os bytes, restaura PDE2 e protege a reserva com páginas grandes supervisor RO/NX; os novos espaços CR3 herdam essa proteção. O planejador ELF valida o arquivo antes de publicar a entrada ramfs. A libc tem PT_INTERP legítimo, mas esse metadado não é executado nesta etapa.
+
+O módulo original é a libc genuína do Nobara (2.482.096 bytes, SHA-256 a5c5ad9d59d3c69eda93aa8f82930ba06cc4e893a113e66c85ad6e96243d53c8). A mesma aplicação host/guest abre libc.so.6 (alias /lib64/libc.so.6 e /usr/lib64/libc.so.6 no ramfs), compara read e mmap privado integral, verifica EOF e close, altera a cópia privada e confirma que a biblioteca permanece intacta. Hash FNV-1a 3917570a65e8aeee dos bytes no host, armazenamento supervisor e cópia lida no Furya; não é assinatura criptográfica. Uma aplicação separada tentou leitura direta de 0x2000000 em ring 3: #PF real de proteção (erro 5), processo encerrado e 4096 quadros devolvidos. A leitura por syscall de endereço físico também é recusada.
+
+**Reproduzir:** `make -C experimentos/x86_64 GLIBC_LOCAL=1 MODULO_LIBC=1 testar` (LIBC_LOCAL permite selecionar arquivo local). O modo padrão não exige as bibliotecas; GLIBC_LOCAL sem MODULO_LIBC conserva a prova anterior.
+
+**Teste:** builds novos sem avisos, 65 confirmações no padrão e 75 no opt-in. 14 negativos do validador de módulo em host preservam o alocador; QEMU real recusa arquivo malformado, módulo ausente/duplo e RAM 36 MiB antes de ring 3. Nos dois perfis RDRAND, hash integral e PF são confirmados; ld.so --version continua passando com entropia, e é recusado sem ela. A libc está disponível como arquivo privado, **ainda não foram executadas suas funções em Furya**. Próximo: ELF real com PT_INTERP do Nobara, interpreter genuíno em 0x600000 e libc.so.6 resolvida pelo ramfs, instrumentar syscalls e relocamentos exigidos de verdade.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.

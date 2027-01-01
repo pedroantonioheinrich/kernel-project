@@ -40,7 +40,38 @@ linux_openat:
     cmp eax,-14
     je .efault
     test eax,eax
+%ifdef MODULO_LIBC64
+    jnz .biblioteca_encontrada
+    cmp qword [rel modulo_tamanho],0
+    je .enoent
+    mov rdi,r12
+    lea rsi,[rel libc_nome]
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    test eax,eax
+    jnz .libc_encontrada
+    mov rdi,r12
+    lea rsi,[rel libc_nome_lib64]
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    test eax,eax
+    jnz .libc_encontrada
+    mov rdi,r12
+    lea rsi,[rel libc_nome_usr]
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    test eax,eax
     jz .enoent
+.libc_encontrada:
+    mov r15d,3
+    jmp .escolhido
+.biblioteca_encontrada:
+%else
+    jz .enoent
+%endif
     mov r15d,2
 .escolhido:
     xor ecx,ecx
@@ -281,7 +312,19 @@ ramfs_objeto:
     ret
 .biblioteca:
     cmp byte [rbx+r12],2
+%ifdef MODULO_LIBC64
+    je .biblioteca_ok
+    cmp byte [rbx+r12],3
     jne falha64
+    mov r11,[rel modulo_tamanho]
+    test r11,r11
+    jz falha64
+    mov r10d,0x2000000
+    ret
+.biblioteca_ok:
+%else
+    jne falha64
+%endif
     lea r10,[rel biblioteca_dados]
     mov r11,biblioteca_dados_fim-biblioteca_dados
     ret
@@ -294,6 +337,11 @@ fixture_dados_fim:
 biblioteca_nome db "libfurya-demo.so",0
 biblioteca_dados: incbin ARQUIVO_LIB64
 biblioteca_dados_fim:
+%ifdef MODULO_LIBC64
+libc_nome db "libc.so.6",0
+libc_nome_lib64 db "/lib64/libc.so.6",0
+libc_nome_usr db "/usr/lib64/libc.so.6",0
+%endif
 msg_fd db "FURYA64: OPENAT READ FSTAT LSEEK CLOSE RAMFS SEM FD VAZADO OK",10,0
 section .data align=8
 fd_pos: times FD_MAX dq 0

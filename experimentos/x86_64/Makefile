@@ -1,13 +1,28 @@
 # Prova separada: não modifica a ISO, kernel ou disco principal.
 GLIBC_LOCAL ?= 0
+MODULO_LIBC ?= 0
 ifeq ($(GLIBC_LOCAL),1)
+ifeq ($(MODULO_LIBC),1)
+PASTA ?= ../../build/experimento-x64-glibc-modulo
+else
 PASTA ?= ../../build/experimento-x64-glibc-local
+endif
 LD_SO_LOCAL ?= /usr/lib64/ld-linux-x86-64.so.2
 GLIBC_DEP := $(PASTA)/ld-linux-local.so
 GLIBC_DEFINE := -D'ARQUIVO_GLIBC64="$(PASTA)/ld-linux-local.so"'
 GLIBC_TEST_ARGS := "$(PASTA)/ld-linux-local.so" "$(LD_SO_LOCAL)"
+ifeq ($(MODULO_LIBC),1)
+LIBC_LOCAL ?= /usr/lib64/libc.so.6
+MODULO_DEP := $(PASTA)/libc.so.6
+MODULO_DEFINE := -DMODULO_LIBC64=1 -D'ARQUIVO_MODULO_PF64="$(PASTA)/aplicativo_vm_modulo_pf64.elf"'
+MODULO_PF_DEP := $(PASTA)/aplicativo_vm_modulo_pf64.elf
+GLIBC_TEST_ARGS += "$(PASTA)/libc.so.6"
+endif
 else
 PASTA ?= ../../build/experimento-x64
+ifeq ($(MODULO_LIBC),1)
+$(error MODULO_LIBC exige GLIBC_LOCAL=1)
+endif
 endif
 GERAR_ISO ?= ../../ferramentas/gerar_iso.sh
 .PHONY: all testar testar-carregador testar-quadros testar-tempo testar-plano testar-reloc
@@ -111,13 +126,25 @@ $(PASTA)/ld-linux-local.so: $(LD_SO_LOCAL) | $(PASTA)
 	"$@" --version
 	sha256sum "$<" "$@"
 endif
-$(PASTA)/inicio.o: inicio.asm $(GLIBC_DEP) interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc vm_linux.inc quadros.inc tempo_linux.inc aleatorio_linux.inc arquivos_linux.inc ipc_linux.inc elf_amplo.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/tempo64.bin $(PASTA)/elf_plano64.bin $(PASTA)/elf_reloc64.bin $(PASTA)/aplicativo_pie64.so $(PASTA)/aplicativo_pie64.elf $(PASTA)/aplicativo_pie_falta64.elf $(PASTA)/aplicativo_amplo64.elf $(PASTA)/aplicativo_vm_ampla64.elf $(PASTA)/aplicativo_vm_guard64.elf $(PASTA)/aplicativo_vm_nx64.elf $(PASTA)/aplicativo_vm_ro64.elf $(PASTA)/furya-fixture.txt $(PASTA)/libfurya-demo.so $(PASTA)/ld-furya64.so $(PASTA)/aplicativo_dinamico64.elf $(PASTA)/interp-simbolo-falta.elf $(PASTA)/interp-destino-rx.elf $(PASTA)/interp-necessaria-falta.elf $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
-	nasm -f elf32 $(GLIBC_DEFINE) -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_RELOC64="$(PASTA)/elf_reloc64.bin"' -D'ARQUIVO_PIE_EXE64="$(PASTA)/aplicativo_pie64.elf"' -D'ARQUIVO_PIE_FALTA64="$(PASTA)/aplicativo_pie_falta64.elf"' -D'ARQUIVO_PIE64="$(PASTA)/aplicativo_pie64.so"' -D'ARQUIVO_PLANO64="$(PASTA)/elf_plano64.bin"' -D'ARQUIVO_GUARD64="$(PASTA)/aplicativo_vm_guard64.elf"' -D'ARQUIVO_NX64="$(PASTA)/aplicativo_vm_nx64.elf"' -D'ARQUIVO_RO64="$(PASTA)/aplicativo_vm_ro64.elf"' -D'ARQUIVO_GRANDE64="$(PASTA)/aplicativo_vm_ampla64.elf"' -D'ARQUIVO_AMPLO64="$(PASTA)/aplicativo_amplo64.elf"' -D'ARQUIVO_LIB64="$(PASTA)/libfurya-demo.so"' -D'ARQUIVO_INTERP64="$(PASTA)/ld-furya64.so"' -D'ARQUIVO_INTERP_SIMFALTA64="$(PASTA)/interp-simbolo-falta.elf"' -D'ARQUIVO_INTERP_RX64="$(PASTA)/interp-destino-rx.elf"' -D'ARQUIVO_INTERP_NEEDED64="$(PASTA)/interp-necessaria-falta.elf"' -D'ARQUIVO_DINAMICO64="$(PASTA)/aplicativo_dinamico64.elf"' -D'CAMINHO_INTERP64="$(abspath $(PASTA))/ld-furya64.so"' -D'ARQUIVO_FIXTURE64="$(PASTA)/furya-fixture.txt"' -D'ARQUIVO_TEMPO64="$(PASTA)/tempo64.bin"' -D'ARQUIVO_QUADROS64="$(PASTA)/quadros64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
+ifeq ($(MODULO_LIBC),1)
+$(PASTA)/libc.so.6: $(LIBC_LOCAL) | $(PASTA)
+	cp "$<" "$@"
+	sha256sum "$<" "$@"
+endif
+$(PASTA)/aplicativo_vm_modulo_pf64.elf: $(PASTA)/aplicativo_vm_ampla64.o aplicativo_vm_ampla64.ld
+	ld -m elf_x86_64 -T aplicativo_vm_ampla64.ld -e furya_vm_modulo_pf -o $@ $<
+$(PASTA)/inicio.o: inicio.asm $(GLIBC_DEP) $(MODULO_PF_DEP) interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc vm_linux.inc quadros.inc tempo_linux.inc aleatorio_linux.inc arquivos_linux.inc ipc_linux.inc elf_amplo.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/tempo64.bin $(PASTA)/elf_plano64.bin $(PASTA)/elf_reloc64.bin $(PASTA)/aplicativo_pie64.so $(PASTA)/aplicativo_pie64.elf $(PASTA)/aplicativo_pie_falta64.elf $(PASTA)/aplicativo_amplo64.elf $(PASTA)/aplicativo_vm_ampla64.elf $(PASTA)/aplicativo_vm_guard64.elf $(PASTA)/aplicativo_vm_nx64.elf $(PASTA)/aplicativo_vm_ro64.elf $(PASTA)/furya-fixture.txt $(PASTA)/libfurya-demo.so $(PASTA)/ld-furya64.so $(PASTA)/aplicativo_dinamico64.elf $(PASTA)/interp-simbolo-falta.elf $(PASTA)/interp-destino-rx.elf $(PASTA)/interp-necessaria-falta.elf $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
+	nasm -f elf32 $(GLIBC_DEFINE) $(MODULO_DEFINE) -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_RELOC64="$(PASTA)/elf_reloc64.bin"' -D'ARQUIVO_PIE_EXE64="$(PASTA)/aplicativo_pie64.elf"' -D'ARQUIVO_PIE_FALTA64="$(PASTA)/aplicativo_pie_falta64.elf"' -D'ARQUIVO_PIE64="$(PASTA)/aplicativo_pie64.so"' -D'ARQUIVO_PLANO64="$(PASTA)/elf_plano64.bin"' -D'ARQUIVO_GUARD64="$(PASTA)/aplicativo_vm_guard64.elf"' -D'ARQUIVO_NX64="$(PASTA)/aplicativo_vm_nx64.elf"' -D'ARQUIVO_RO64="$(PASTA)/aplicativo_vm_ro64.elf"' -D'ARQUIVO_GRANDE64="$(PASTA)/aplicativo_vm_ampla64.elf"' -D'ARQUIVO_AMPLO64="$(PASTA)/aplicativo_amplo64.elf"' -D'ARQUIVO_LIB64="$(PASTA)/libfurya-demo.so"' -D'ARQUIVO_INTERP64="$(PASTA)/ld-furya64.so"' -D'ARQUIVO_INTERP_SIMFALTA64="$(PASTA)/interp-simbolo-falta.elf"' -D'ARQUIVO_INTERP_RX64="$(PASTA)/interp-destino-rx.elf"' -D'ARQUIVO_INTERP_NEEDED64="$(PASTA)/interp-necessaria-falta.elf"' -D'ARQUIVO_DINAMICO64="$(PASTA)/aplicativo_dinamico64.elf"' -D'CAMINHO_INTERP64="$(abspath $(PASTA))/ld-furya64.so"' -D'ARQUIVO_FIXTURE64="$(PASTA)/furya-fixture.txt"' -D'ARQUIVO_TEMPO64="$(PASTA)/tempo64.bin"' -D'ARQUIVO_QUADROS64="$(PASTA)/quadros64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
 $(PASTA)/furya64.bin: $(PASTA)/inicio.o ligacao.ld
 	ld -m elf_i386 -T ligacao.ld -o $@ $<
 	grub2-file --is-x86-multiboot $@
+ifeq ($(MODULO_LIBC),1)
+$(PASTA)/furya64.iso: $(PASTA)/furya64.bin $(MODULO_DEP) gerar_iso_modulo.sh
+	sh gerar_iso_modulo.sh "$<" "$@" "$(MODULO_DEP)"
+else
 $(PASTA)/furya64.iso: $(PASTA)/furya64.bin
 	sh "$(GERAR_ISO)" "$<" "$@"
+endif
 $(PASTA)/carregador-host.so: carregador64.c | $(PASTA)
 	gcc -shared -fPIC -O2 -Wall -Wextra -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error $< -o $@
 testar-carregador: $(PASTA)/carregador-host.so $(PASTA)/aplicativo64.elf

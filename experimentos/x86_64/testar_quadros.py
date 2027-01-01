@@ -43,3 +43,22 @@ for mapa in (b"",valido[:-1],entrada(0x1000000,0x700000,1),
     assert iniciar(mapa)==0 and bytes(estado)==antes
 assert op(2,estado,a,0)==1
 print("OK 6 mapas inválidos/insuficientes/reservados sem modificar estado")
+
+# Mesmo validador do módulo: a fonte não toca kernel/pool e destino 32–40MiB
+# deve estar em RAM tipo 1, com metadados convencionais disjuntos.
+def modulo(mapa,ini=0x180000,fim=0x430000,kernel=0x170000,desc=0x11000,mbi=0x10000,mp=0x12000):
+    buf=ct.create_string_buffer(mapa)
+    spec=(ct.c_uint64*8)(ct.addressof(buf),len(mapa),ini,fim,kernel,desc,mbi,mp)
+    antes=bytes(estado)
+    r=op(4,estado,ct.addressof(spec),0)
+    assert bytes(estado)==antes
+    return r
+assert modulo(valido)==1
+for kwargs in (dict(ini=0x160000),dict(ini=0x180001),dict(fim=0x180000),dict(fim=0x1000001),
+               dict(fim=0x980001),dict(desc=0x10004),dict(mp=0x11008),dict(mp=0x9f000),
+               dict(kernel=0x200000),dict(mbi=0xa0000)):
+    assert modulo(valido,**kwargs)==0,kwargs
+for mapa in (valido+entrada(0x300000,4096,2),valido+entrada(0x2400000,4096,2),
+             entrada(0,0x9f000,1)+entrada(0x100000,0x2300000,1),valido[:-1]):
+    assert modulo(mapa)==0
+print("OK módulo Multiboot: 14 intervalos inválidos e metadados rejeitados sem alterar alocador")

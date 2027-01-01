@@ -71,6 +71,15 @@ amplo_testar:
 %ifdef ARQUIVO_GLIBC64
     cmp qword [rel amplo_passo],15
     je .origem
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],17
+    jne .ver_ld
+    lea rdi,[rel amplo_modulo_pf]
+    mov rsi,amplo_modulo_pf_fim-amplo_modulo_pf
+    xor edx,edx
+    jmp .origem
+.ver_ld:
+%endif
     cmp qword [rel amplo_passo],16
     jne falha64
     lea rdi,[rel amplo_glibc]
@@ -437,6 +446,16 @@ amplo_retorno:
     jne falha64
     cmp qword [rel linux_falta_vetor],14
     jne falha64
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],17
+    jne .nao_modulo_pf
+    cmp qword [rel linux_falta_endereco],0x2000000
+    jne falha64
+    cmp qword [rel linux_falta_erro],5
+    jne falha64
+    jmp .grande_verificar
+.nao_modulo_pf:
+%endif
     cmp qword [rel amplo_passo],13
     jne .grande_nx
     cmp qword [rel linux_falta_endereco],0xffd000
@@ -468,6 +487,14 @@ amplo_retorno:
     and eax,0x85
     cmp eax,0x81
     jne falha64
+%ifdef MODULO_LIBC64
+    mov rax,[rbx+16*8]
+    test rax,rax
+    jns falha64 ; NX
+    and eax,0x87
+    cmp eax,0x81 ; supervisor RO PS P
+    jne falha64
+%endif
     call memoria_linux_final
     call runtime_linux_final
     call arquivos_linux_final
@@ -649,6 +676,13 @@ amplo_retorno:
     call texto64
     ret
 .grande_pf:
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],17
+    jne .grande_pf_antiga
+    lea rsi,[rel msg_modulo_pf]
+    jmp .grande_mostrar
+.grande_pf_antiga:
+%endif
     cmp qword [rel amplo_passo],13
     jne .grande_msg_nx
     lea rsi,[rel msg_grande_guard]
@@ -1398,6 +1432,12 @@ amplo_nx_fim:
 align 16
 amplo_ro: incbin ARQUIVO_RO64
 amplo_ro_fim:
+%ifdef MODULO_LIBC64
+align 16
+amplo_modulo_pf: incbin ARQUIVO_MODULO_PF64
+amplo_modulo_pf_fim:
+msg_modulo_pf db "FURYA64: MODULO SUPERVISOR PF RING3 E 4096 QUADROS LIVRES OK",10,0
+%endif
 %ifdef ARQUIVO_GLIBC64
 align 16
 amplo_glibc: incbin ARQUIVO_GLIBC64

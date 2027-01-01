@@ -3,17 +3,28 @@
 import pathlib,subprocess,sys,tempfile,time,re,datetime
 iso=pathlib.Path(sys.argv[1]).resolve()
 versao=None
-if len(sys.argv)==4:
+modulo=None
+if len(sys.argv) in (4,5):
     copia=pathlib.Path(sys.argv[2]).resolve()
     original=pathlib.Path(sys.argv[3]).resolve()
     versao=subprocess.check_output([str(copia),"--version"],text=True).strip()
     assert versao==subprocess.check_output([str(original),"--version"],text=True).strip()
     assert "GNU libc" in versao
     print("OK ld.so genuíno: cópia local e original têm a mesma saída --version")
+    if len(sys.argv)==5:
+        modulo=pathlib.Path(sys.argv[4]).resolve()
+        hash_mod=0xcbf29ce484222325
+        for b in modulo.read_bytes():hash_mod=((hash_mod^b)*0x100000001b3)&0xffffffffffffffff
+        esperado_mod=f"FURYA64: LIBC PRIVADA READ MMAP FNV {hash_mod:016x}"
+        host=subprocess.check_output([str(iso.parent/"aplicativo_vm_ampla64.elf")],cwd=iso.parent,text=True)
+        assert esperado_mod in host
+        print("OK libc módulo: hash completo host e leitura privada")
 elif len(sys.argv)!=2:
-    raise SystemExit("uso: testar.py ISO [LD_SO_COPIA LD_SO_ORIGINAL]")
+    raise SystemExit("uso: testar.py ISO [LD_SO_COPIA LD_SO_ORIGINAL [LIBC_MODULO]]")
+perfis=(("qemu64,-rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu64,+rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA"),("qemu64,-sse2","64M","FURYA64: CPU sem FPU/FXSR/SSE2; parada segura"))
+if modulo is not None:perfis+=(("qemu64,+rdrand","36M","FURYA64: MODULO LIBC INVALIDO, PARADA SEGURA"),)
 with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
-    for cpu,mem,esperado in (("qemu64,-rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu64,+rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA"),("qemu64,-sse2","64M","FURYA64: CPU sem FPU/FXSR/SSE2; parada segura")):
+    for cpu,mem,esperado in perfis:
         log=pathlib.Path(tmp)/(cpu+"-"+mem+".txt")
         vm=subprocess.Popen(["qemu-system-x86_64","-cpu",cpu,"-m",mem,"-accel","tcg","-boot","d","-cdrom",str(iso),"-rtc","base=2027-01-01T00:00:00,clock=vm","-nic","none","-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
@@ -55,7 +66,15 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK" in texto
                 assert "ABI LINUX 64 CHAMADAS E AUXV NA VM MULTIPAGINA OK" in texto
                 assert "CR3 PML4 PDPT PD PT EXCLUSIVOS LIBERADOS OK" in texto
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==17+(versao is not None and cpu=="qemu64,+rdrand")
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==17+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)
+                if modulo is not None:
+                    assert f"MODULO LIBC RAMFS RO NX FNV {hash_mod}" in texto
+                    assert esperado_mod in texto
+                    assert "MODULO SUPERVISOR PF RING3 E 4096 QUADROS LIVRES OK" in texto
+                    print("OK módulo libc integral, RO/NX e page fault de hardware")
+                else:
+                    assert "MODULO LIBC RAMFS RO NX FNV" not in texto
+                    assert "LIBC PRIVADA READ MMAP FNV" not in texto
                 if versao is not None:
                     if cpu=="qemu64,+rdrand":
                         assert "LD.SO GENUINO ENTRADA RING3" in texto
@@ -107,6 +126,10 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 else: assert "GETRANDOM SEM RDRAND ENOSYS OK" in texto
                 assert "EXCECAO INESPERADA" not in texto
                 assert "falha na validacao" not in texto
+            elif mem=="36M":
+                assert "MODULO LIBC RAMFS RO NX FNV" not in texto
+                assert "RING3 TSS" not in texto
+                assert "LABORATORIO CONCLUIDO" not in texto
             elif mem=="24M":
                 assert "LONG MODE ATIVO" in texto
                 assert "LABORATORIO CONCLUIDO" not in texto
@@ -123,3 +146,34 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
         finally:
             if vm.poll() is None:vm.terminate()
             vm.communicate(timeout=4)
+
+if modulo is not None:
+    with tempfile.TemporaryDirectory(prefix="furya64-modulos-invalidos-") as tmp:
+        pasta=pathlib.Path(tmp)
+        raiz=pathlib.Path(__file__).resolve().parent
+        invalido=pasta/"modulo-malformado.bin"
+        invalido.write_bytes(b"FURYA: nao e ELF" + bytes(4096))
+        for tipo in ("malformado","ausente","duplo"):
+            lugar=pasta/tipo;lugar.mkdir()
+            iso2=lugar/"teste.iso"
+            if tipo=="ausente":
+                subprocess.run(["sh",str(raiz/"../../ferramentas/gerar_iso.sh"),str(iso.parent/"furya64.bin"),str(iso2)],check=True,stdout=subprocess.DEVNULL)
+            else:
+                args=["sh",str(raiz/"gerar_iso_modulo.sh"),str(iso.parent/"furya64.bin"),str(iso2),str(invalido if tipo=="malformado" else modulo)]
+                if tipo=="duplo":args+=["--duplo"]
+                subprocess.run(args,check=True,stdout=subprocess.DEVNULL)
+            log=lugar/"serial.txt"
+            vm=subprocess.Popen(["qemu-system-x86_64","-cpu","qemu64,+rdrand","-m","64M","-accel","tcg","-boot","d","-cdrom",str(iso2),"-rtc","base=2027-01-01T00:00:00,clock=vm","-nic","none","-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+            try:
+                ate=time.monotonic()+20
+                while time.monotonic()<ate:
+                    texto=log.read_text(errors="replace") if log.exists() else ""
+                    if "MODULO LIBC INVALIDO, PARADA SEGURA" in texto:break
+                    if vm.poll() is not None:raise RuntimeError(texto)
+                    time.sleep(.1)
+                else:raise RuntimeError(tipo+": "+texto)
+                assert "RING3 TSS" not in texto and "MODULO LIBC RAMFS RO NX FNV" not in texto
+                print("OK módulo",tipo,"recusado antes de executar ring3")
+            finally:
+                if vm.poll() is None:vm.terminate()
+                vm.communicate(timeout=4)

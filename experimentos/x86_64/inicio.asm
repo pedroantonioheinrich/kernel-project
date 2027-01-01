@@ -166,6 +166,10 @@ modo64:
     call texto64
 .glibc_fim:
 %endif
+%ifdef MODULO_LIBC64
+    mov qword [rel amplo_passo],17
+    call amplo_testar
+%endif
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64

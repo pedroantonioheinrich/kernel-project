@@ -12,11 +12,13 @@ quadros_iniciar:
     ja .sem_mapa
     test dword [rax],1<<6
     jz .sem_mapa
+%ifndef MODULO_LIBC64
     test dword [rax],1<<3
     jz .sem_modulos
     cmp dword [rax+20],0
     jne .sem_mapa
 .sem_modulos:
+%endif
     mov ecx,[rax+44] ; tamanho mmap
     mov edx,[rax+48] ; endereço mmap
     cmp rdx,0x1000
@@ -26,10 +28,20 @@ quadros_iniciar:
     lea rax,[rdx+rcx]
     cmp rax,0x200000
     ja .sem_mapa
+%ifdef MODULO_LIBC64
+    cmp rax,0x9f000
+    ja .sem_mapa
+    mov [rel modulo_entrada],rdx
+    mov [rel modulo_entrada+8],rcx
+    mov [rel modulo_entrada+56],rdx
+%endif
     xor edi,edi
     call quadros_chamar
     test rax,rax
     jz .sem_mapa
+%ifdef MODULO_LIBC64
+    call modulo_iniciar
+%endif
     lea rsi,[rel msg_quadros_mapa]
     call texto64
     ret
@@ -37,6 +49,130 @@ quadros_iniciar:
     lea rsi,[rel msg_quadros_sem_mapa]
     call texto64
     jmp parar64
+
+%ifdef MODULO_LIBC64
+extern kernel_fim64
+modulo_iniciar:
+    mov eax,[rel multiboot_ptr]
+    cmp rax,0x9ef00
+    ja .invalido
+    mov [rel modulo_entrada+48],rax
+    test dword [rax],1<<3
+    jz .invalido
+    cmp dword [rax+20],1
+    jne .invalido
+    mov edx,[rax+24]
+    cmp rdx,0x1000
+    jb .invalido
+    cmp rdx,0x9eff0
+    ja .invalido
+    mov [rel modulo_entrada+40],rdx
+    mov eax,[rdx]
+    mov [rel modulo_entrada+16],rax
+    mov eax,[rdx+4]
+    mov [rel modulo_entrada+24],rax
+    lea rax,[rel kernel_fim64]
+    mov [rel modulo_entrada+32],rax
+    mov edi,4
+    lea rdx,[rel modulo_entrada]
+    xor ecx,ecx
+    call quadros_chamar
+    test rax,rax
+    jz .invalido
+    lea rsi,[rel msg_modulo_validado]
+    call texto64
+    ; PDE 2 normalmente mapeia memória do usuário, não a identidade.
+    ; Ainda não houve execução ring3; identidade temporária supervisor.
+    cli
+    mov r12,[rel pd+16]
+    mov qword [rel pd+16],0x400083
+    mov rax,cr3
+    mov cr3,rax
+    mov rsi,[rel modulo_entrada+16]
+    mov r13,[rel modulo_entrada+24]
+    sub r13,rsi
+    mov rcx,r13
+    mov edi,0x2000000
+    cld
+    rep movsb
+    mov rsi,[rel modulo_entrada+16]
+    mov rcx,r13
+    mov edi,0x2000000
+    repe cmpsb
+    jne falha64
+    mov [rel pd+16],r12
+    mov rax,cr3
+    mov cr3,rax
+    ; Destino reservado 32–40 MiB: supervisor, somente leitura e NX.
+    lea rbx,[rel pd+16*8]
+    mov eax,0x2000081
+    bts rax,63
+    mov ecx,4
+.proteger:
+    mov [rbx],rax
+    add rax,0x200000
+    add rbx,8
+    loop .proteger
+    mov rax,cr3
+    mov cr3,rax
+    ; Verifica ELF real antes de publicar o arquivo do ramfs.
+    mov edi,0x2000000
+    mov rsi,r13
+    mov edx,0x800000
+    lea rcx,[rel amplo_plano]
+    push rbp
+    mov rbp,rsp
+    and rsp,-16
+    call amplo_planejar
+    mov rsp,rbp
+    pop rbp
+    push rax
+    lea rsi,[rel msg_modulo_plano]
+    call texto64
+    pop rax
+    push rax
+    call tempo_decimal
+    pop rax
+    test eax,eax
+    jnz .invalido
+    ; libc.so.6 genuína também pode ter PT_INTERP (executável de versão).
+    ; Não se executa este ELF, apenas se valida o mapa e publica os bytes.
+    cmp qword [rel amplo_plano+64],0
+    je .invalido
+    mov [rel modulo_tamanho],r13
+    ; Hash FNV-1a de todos os bytes (diagnóstico de integridade, não assinatura).
+    mov esi,0x2000000
+    mov rcx,r13
+    mov rax,0xcbf29ce484222325
+    mov rdx,0x100000001b3
+.hash:
+    movzx edi,byte [rsi]
+    xor rax,rdi
+    imul rax,rdx
+    inc rsi
+    dec rcx
+    jnz .hash
+    push rax
+    lea rsi,[rel msg_modulo]
+    call texto64
+    pop rax
+    call tempo_decimal
+    ret
+.invalido:
+    xor r12d,r12d
+.diag:
+    lea rsi,[rel msg_modulo_diag]
+    call texto64
+    lea rbx,[rel modulo_entrada]
+    mov rax,[rbx+r12*8]
+    call tempo_decimal
+    inc r12
+    cmp r12,8
+    jb .diag
+    lea rsi,[rel msg_modulo_invalido]
+    call texto64
+    jmp parar64
+%endif
 
 ; op RDI, a RDX, b RCX. ABI freestanding AMD64.
 quadros_chamar:
@@ -197,3 +333,15 @@ quadros_rollback_testar:
 
 section .rodata
 msg_rollback db "FURYA64: EXAUSTAO REAL MMAP BRK ROLLBACK E 4096 LIVRES OK",10,0
+
+%ifdef MODULO_LIBC64
+section .rodata
+msg_modulo db "FURYA64: MODULO LIBC RAMFS RO NX FNV ",0
+msg_modulo_validado db "FURYA64: MODULO INTERVALOS VALIDADOS",10,0
+msg_modulo_plano db "FURYA64: MODULO PLANO ELF ",0
+msg_modulo_diag db "FURYA64: MODULO CAMPO ",0
+msg_modulo_invalido db "FURYA64: MODULO LIBC INVALIDO, PARADA SEGURA",10,0
+section .bss align=8
+modulo_entrada: resq 8
+modulo_tamanho: resq 1
+%endif
