@@ -29,8 +29,4 @@ bool nativo_encerrar(uint32_t pid);
 void nativo_relogio(contexto_usuario *ctx);
 uint32_t nativo_chamada(contexto_usuario *ctx);
 void nativo_excecao(uint32_t vetor,uint32_t erro,uint32_t eip);
-/* Entrada explícita de uma linha no terminal; nenhuma tecla de outras janelas. */
-bool nativo_console_tecla(uint16_t tecla);
-const char *nativo_console_edicao(void);
-void nativo_console_cancelar(void);
 #endif

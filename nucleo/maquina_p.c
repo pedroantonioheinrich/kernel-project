@@ -3,7 +3,7 @@
 
 void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid);brsh_escrever("] ");}
 static void falha(p_processo *p,const char *s){
-    p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
+    console_usuario_liberar(CONSOLE_DONO_P,p->info.pid);p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
     if(p->pc&&p->pc<=p->codigo.tamanho){const p_instrucao *i=&p->codigo.instrucoes[p->pc-1];
         brsh_escrever(" (linha ");brsh_numero(i->linha);brsh_escrever(", coluna ");brsh_numero(i->coluna);brsh_escrever(")");}
     brsh_linha("");
@@ -83,13 +83,60 @@ static void retornar(p_processo *p){
     p->info.retorno=n;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);
     char b[12];inteiro_texto(n,b);brsh_linha("");p_prefixo(p);brsh_escrever("Retorno: ");brsh_linha(b);
 }
+static bool entrada_inteiro(const char *s,int32_t *v){
+    while(*s==' '||*s=='\t')s++;
+    bool neg=*s=='-';if(*s=='-'||*s=='+')s++;
+    unsigned n=0;uint32_t valor=0,lim=neg?2147483648u:2147483647u;
+    while(*s>='0'&&*s<='9'){
+        unsigned d=(unsigned)(*s++-'0');if(valor>(lim-d)/10u)return false;valor=valor*10u+d;n++;
+    }
+    while(*s==' '||*s=='\t')s++;
+    if(!n||*s)return false;
+    *v=neg?(int32_t)(0u-valor):(int32_t)valor;return true;
+}
+static bool entrada_palavra(const char *a,const char *b){
+    while(*a&&*b){char c=*a++;if(c>='A'&&c<='Z')c=(char)(c+'a'-'A');if(c!=*b++)return false;}
+    return !*a&&!*b;
+}
+static bool entrada_logica(char *s,int32_t *v){
+    while(*s==' '||*s=='\t')s++;
+    unsigned n=(unsigned)comprimento(s);while(n&&(s[n-1]==' '||s[n-1]=='\t'))s[--n]=0;
+    if(!strcmp(s,"1")||entrada_palavra(s,"verdadeiro")){*v=1;return true;}
+    if(!strcmp(s,"0")||entrada_palavra(s,"falso")){*v=0;return true;}
+    return false;
+}
+static void entrada_atualizar(p_processo *p){
+    if(!p->entrada_aberta){
+        int32_t r=console_usuario_abrir(CONSOLE_DONO_P,p->info.pid);
+        if(r==-16)return;
+        if(r<0){falha(p,"Console indisponível");return;}
+        p->entrada_aberta=true;brsh_linha("");p_prefixo(p);brsh_linha("Entrada solicitada. Digite no campo APP> (Enter confirma, Esc cancela).");
+    }
+    char b[CONSOLE_MAX+1];int32_t r=console_usuario_ler(CONSOLE_DONO_P,p->info.pid,b,sizeof b);
+    if(r==-11)return;
+    p->entrada_aberta=false;
+    if(r==-125){
+        p->entrada_pendente=false;p->info.estado=PROG_PARADO;p->info.retorno=130;
+        memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_linha("Entrada cancelada, retorno 130");return;
+    }
+    if(r<0){falha(p,"Falha na leitura do console");return;}
+    int32_t valor=0;bool ok=true;
+    if(p->entrada_tipo==1){if(!criar_cadeia(p,b)||!retirar(p,&valor))return;}
+    else if(p->entrada_tipo==2)ok=entrada_logica(b,&valor);
+    else ok=entrada_inteiro(b,&valor);
+    if(!ok){p_prefixo(p);brsh_linha("Valor inválido. Digite novamente.");return;}
+    if(!local(p,(int32_t)p->entrada_base))return;
+    quadro(p)->locais[p->entrada_base]=valor;p->entrada_pendente=false;
+}
 void p_passo(p_processo *p){
+    if(p->entrada_pendente){entrada_atualizar(p);return;}
     if(p->info.passos++>=P_PASSOS_MAX||p->pc>=p->codigo.tamanho){falha(p,"Limite de execução");return;}
     p_instrucao i=p->codigo.instrucoes[p->pc++];int32_t a,b;int64_t r=0;char buf[12];unsigned cel;
     int32_t *v=quadro(p)->locais;
     switch(i.op){
         case P_VALOR:empilhar(p,i.arg);return;
         case P_LER:if(local(p,i.arg))empilhar(p,v[i.arg]);return;
+        case P_LER_CONSOLE:{unsigned base=(uint32_t)i.arg&255u,tipo=(uint32_t)i.arg>>8;if(tipo>2){falha(p,"Entrada inválida");return;}if(!local(p,(int32_t)base))return;p->entrada_base=base;p->entrada_tipo=tipo;p->entrada_pendente=true;p->entrada_aberta=false;return;}
         case P_GUARDAR:if(local(p,i.arg)&&retirar(p,&a))v[i.arg]=a;return;
         case P_ZERAR:if(vetor(p,i.arg,0,&cel))memset(v+cel,0,((uint32_t)i.arg&255)*sizeof *v);return;
         case P_LER_VETOR:if(retirar(p,&a)&&vetor(p,i.arg,a,&cel))empilhar(p,v[cel]);return;

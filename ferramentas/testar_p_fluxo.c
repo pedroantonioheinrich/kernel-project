@@ -24,6 +24,8 @@ int main(void){
     rodar("inicio(){inteiro s=0; sempre{s++; se(s==2){continue;} se(s>=4){pare;}} retorne s;}",4);
     rodar("inicio(){logico l=7; retorne l;}",1);
     assert(!p_compilar(&p.codigo,"inicio(){constante inteiro x=1;x=3;}"));
+    assert(!p_compilar(&p.codigo,"inicio(){constante inteiro x=1;ler(x);}"));
+    assert(!p_compilar(&p.codigo,"inicio(){inteiro x[2];ler(x);}"));
     assert(!p_compilar(&p.codigo,"inicio(){constante cadeia x;}"));
     assert(!p_compilar(&p.codigo,"inicio(){ /* comentário sem fechar"));
     assert(!p_compilar(&p.codigo,"inicio(){inteiro i;para(i de 1 ate 4){constante inteiro x=2;x++;}}"));

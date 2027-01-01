@@ -1862,3 +1862,32 @@ inicio() {
 ~~~
 
 make testar-ambiente comprova variáveis exportadas e ocultas, snapshot do pai, herança pelo filho, novo processo com valor alterado, validação dos ponteiros de usuário, VM/ELF P e F7. Não use segredos reais neste sistema experimental.
+
+
+## 74 | Entrada na VM nativa da LinguagemP
+
+A LinguagemP compilada diretamente no Furya Code agora aceita ler(variavel) para cadeias, inteiros e lógicos escalares. Não exige GCC, frontend hosted ou ELF externo.
+
+~~~text
+inicio() {
+    cadeia nome;
+    inteiro idade;
+    logico ativo;
+    exibir("Nome: ");
+    ler(nome);
+    exibir("Idade: ");
+    ler(idade);
+    exibir("Ativo: ");
+    ler(ativo);
+    exibir(nome);
+    exibir(idade);
+    exibir(ativo);
+    retorne 0;
+}
+~~~
+
+O programa P solicita uma linha ao mesmo console protegido dos aplicativos nativos, com identificação de PID e campo APP>. O interpretador suspende a instrução enquanto aguarda, sem consumir passos da VM. Cadeias têm até 255 bytes; inteiros são validados no intervalo de 32 bits com sinal; lógico aceita verdadeiro/falso ou 1/0. Entrada inválida pede nova tentativa. Esc/Ctrl+C cancela com status 130. O teclado das outras janelas não é entregue ao processo.
+
+O console tem uma única sessão ativa independente do tipo de processo. Dois programas P que pedem entrada são atendidos cooperativamente, sem misturar dados. Nenhuma linha digitada é adicionada ao histórico ou log serial pelo console. Constantes e vetores inteiros como um todo não podem ser destinos de ler. A leitura de real continua disponível no runtime ELF, não na VM nativa atual.
+
+make testar-p-vm-entrada verifica texto, inteiro mínimo, lógico, foco, cancelamento, espera BRSH e dois programas concorrentes. A ABI 73–75 de aplicativos ELF permanece compatível.

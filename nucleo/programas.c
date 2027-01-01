@@ -21,6 +21,6 @@ bool programa_iniciar_detalhado(const char *nome,const char *fonte,p_diagnostico
 bool programa_iniciar(const char *nome,const char *fonte){return programa_iniciar_detalhado(nome,fonte,0);}
 void programas_atualizar(void){for(unsigned i=0;i<PROG_MAX;i++)for(int j=0;j<4&&processos[i].info.estado==PROG_EXECUTANDO;j++)p_passo(&processos[i]);}
 const info_programa *programa_info(unsigned i){return i<PROG_MAX&&processos[i].info.estado!=PROG_LIVRE?&processos[i].info:0;}
-bool programa_parar(uint32_t pid){for(unsigned i=0;i<PROG_MAX;i++)if(processos[i].info.pid==pid&&processos[i].info.estado==PROG_EXECUTANDO){processos[i].info.estado=PROG_PARADO;memset(&processos[i].ambiente,0,sizeof processos[i].ambiente);return true;}return false;}
+bool programa_parar(uint32_t pid){for(unsigned i=0;i<PROG_MAX;i++)if(processos[i].info.pid==pid&&processos[i].info.estado==PROG_EXECUTANDO){console_usuario_liberar(CONSOLE_DONO_P,processos[i].info.pid);processos[i].info.estado=PROG_PARADO;memset(&processos[i].ambiente,0,sizeof processos[i].ambiente);return true;}return false;}
 uint32_t programa_ultimo_pid(void){return proximo_pid-1;}
 uint32_t programas_ativos(void){uint32_t n=0;for(unsigned i=0;i<PROG_MAX;i++)if(processos[i].info.estado==PROG_EXECUTANDO)n++;return n;}

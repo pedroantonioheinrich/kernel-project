@@ -38,7 +38,7 @@ static bool palavra(compilador *c,const char *s){
 }
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
-    const char *palavras[]={"inicio","funcao","inteiro","texto","cadeia","logico","vazio","constante","exibir","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
+    const char *palavras[]={"inicio","funcao","inteiro","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
     for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
     return false;
 }
@@ -315,6 +315,13 @@ static void comando(compilador *c){
     else if(palavra(c,"texto")||palavra(c,"cadeia"))declarar_comando(c,TEXTO,false,false);
     else if(palavra(c,"exibir")){
         exigir(c,"(");tipo_p t=expressao(c);if(t==VAZIO)erro(c,"Função vazia não produz valor");emitir(c,t==TEXTO?P_EXIBIR_TEXTO:P_EXIBIR,0);exigir(c,")");exigir(c,";");
+    }else if(palavra(c,"ler")){
+        char nome[24];exigir(c,"(");if(!nome_ler(c,nome))return;
+        simbolo_p *s=procurar(c,nome);
+        if(!s||s->constante||s->vetor){erro(c,"ler exige variável escalar mutável");return;}
+        exigir(c,")");exigir(c,";");
+        unsigned tipo=s->tipo==TEXTO?1u:s->logico?2u:0u;
+        emitir(c,P_LER_CONSOLE,(int32_t)(s->base|(tipo<<8)));
     }else if(palavra(c,"retorne")||palavra(c,"retorno")){
         if(c->retorno==VAZIO){exigir(c,";");emitir(c,P_VALOR,0);}
         else{exigir_tipo(c,expressao(c),c->retorno);if(c->retorno_logico)emitir(c,P_BOOL,0);exigir(c,";");}

@@ -1,6 +1,7 @@
 #ifndef P_INTERNO_H
 #define P_INTERNO_H
 #include "programas.h"
+#include "console_usuario.h"
 #define P_COD_MAX 512
 #define P_CELULAS 64
 #define P_VARS 32
@@ -19,7 +20,7 @@ typedef enum {
     P_IGUAL,P_DIFERENTE,P_MENOR,P_MAIOR,P_MENOR_IGUAL,P_MAIOR_IGUAL,P_TEXTO_IGUAL,P_TEXTO_DIFERENTE,
     P_SALTO,P_SALTO_FALSO,P_SALTO_VERDADE,P_CHAMAR,P_DESCARTAR,
     P_EXIBIR,P_EXIBIR_TEXTO,P_RETORNAR,
-    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE
+    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE
 } p_operacao;
 typedef struct {p_operacao op;int32_t arg;uint16_t linha,coluna;} p_instrucao;
 typedef enum {P_TIPO_INTEIRO,P_TIPO_TEXTO,P_TIPO_VAZIO} p_tipo;
@@ -39,6 +40,7 @@ typedef struct {
     int32_t pilha[P_PILHA];
     struct {bool usada;char texto[P_CADEIA_BYTES];} cadeias[P_CADEIAS];
     unsigned coletas;
+    bool entrada_pendente,entrada_aberta;unsigned entrada_base,entrada_tipo;
 } p_processo;
 bool p_compilar(p_codigo *codigo,const char *fonte);
 bool p_compilar_detalhado(p_codigo *codigo,const char *fonte,p_diagnostico *d,bool mostrar);

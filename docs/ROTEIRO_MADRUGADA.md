@@ -177,3 +177,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - EXPORTAR cria snapshot apenas de variáveis explícitas e HOME/PWD/OLDPWD virtuais. Filhos nativos herdam do pai; processo novo recebe valores atualizados. ABI 76 valida nome, comprimento, buffer e permissões; nada do ambiente do host.
 - ambiente() na VM P e ELF, F7 recebe snapshot. testar-ambiente, testar-p-cadeias e testar-argumentos aprovados. 8672/8672 quadros livres; pai preservado, filho herda, não exportadas invisíveis, novo processo com novo valor; manual capítulo 73, captura 106.
 - Próximo: ler() na VM nativa com console cooperativo, matrizes e módulos.
+
+
+## Etapa 25 — entrada interativa dentro da VM P
+- Ambiente privado publicado em 5cbe07c296424719fcaf27466ebd31cbb687e682.
+- Console de entrada compartilhado e isolado por tipo de processo e identidade. VM P lê cadeia, inteiro e lógico diretamente no Furya Code/terminal, sem GCC. Espera não consome passos, validação e cancelamento com status 130, exclusão entre programas e janelas independentes.
+- testar-p-vm-entrada, testar-p-entrada e testar-p-fluxo aprovados em QEMU; manual teve dependência host corrigida e todos os exemplos passaram. VM comprovou inteiro mínimo, lógico, tentativa inválida, dois programas, espera/cancelamento. Manual capítulo 74, captura 107.
+- Próximo: matrizes bidimensionais e vetores de cadeia da VM, depois registros e módulos.

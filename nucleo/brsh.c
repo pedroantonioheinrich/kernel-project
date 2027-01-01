@@ -12,6 +12,7 @@
 #include "programas.h"
 #include "manual.h"
 #include "nativos.h"
+#include "console_usuario.h"
 #include "brx.h"
 #include "executavel.h"
 #include "rede.h"
@@ -865,7 +866,7 @@ static void executar(char *comando){
     executar_partes(comando,seq,0);
 }
 void brsh_atualizar(void){
-    if(nativo_console_edicao())return;
+    if(console_usuario_edicao())return;
     if(espera_pid){
         unsigned codigo=0;int s=trabalho_status(espera_tipo,espera_pid,&codigo);
         if(s>0)return;
@@ -897,7 +898,7 @@ static void restaurar_historico(int pos){
 }
 bool brsh_console_disponivel(void){return !tamanho&&!leitura_pendente&&!fluxo_capturando;}
 void brsh_tecla(uint16_t tecla){
-    if(nativo_console_tecla(tecla))return;
+    if(console_usuario_tecla(tecla))return;
     if(script.ativo&&(tecla==TECLA_ESC||tecla==TECLA_CTRL_C)){
         tamanho=cursor=0;entrada[0]=0;brsh_linha("^C");script_terminar(130);return;
     }
@@ -939,7 +940,7 @@ void brsh_desenhar(int x,int y,int l,int a,bool ativo){
     retangulo(x,y,l,a,fundo);int col=l/LARGURA_FONTE-2,rows=a/ALTURA_FONTE-2;if(col<10||rows<2)return;
     int inicio_l=(int)linha-rows+1;if(inicio_l<0)inicio_l=0;
     int yy=y+8;for(unsigned r=(unsigned)inicio_l;r<=linha;r++){for(int i=0;i<col&&i<(int)COLUNAS&&saida[r][i];i++)caractere_grafico(x+8+i*LARGURA_FONTE,yy,saida[r][i],texto);yy+=ALTURA_FONTE;}
-    const char *app=nativo_console_edicao(),*edicao=app?app:entrada;
+    const char *app=console_usuario_edicao(),*edicao=app?app:entrada;
     size_t tam=app?comprimento(app):tamanho,pos=app?tam:cursor;
     int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,app?" APP> ":leitura_pendente?"ler > ":espera_pid?"espera":script.ativo?"script":"brsh> ",verde);
     int max=col-6;size_t off=pos>(size_t)(max-1)?pos-(size_t)(max-1):0;

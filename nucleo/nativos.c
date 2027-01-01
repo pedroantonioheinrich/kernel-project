@@ -13,6 +13,7 @@
 #include "nativos_dados.h"
 #include "area_trabalho.h"
 #include "entrada.h"
+#include "console_usuario.h"
 #define FATIAS_MAX 3000u
 #define CHAMADAS_MAX 1000000u
 #define FILHOS_MAX 4u
@@ -25,26 +26,6 @@ static processo lista[NATIVOS_MAX];
 static int atual=-1;
 static unsigned rodada=0;
 static uint32_t proximo_pid=100;
-/* Uma sessão de entrada voluntária por vez. A linha pertence ao slot e não
- * guarda ponteiros do usuário enquanto o processo aguarda. */
-#define CONSOLE_MAX 255u
-enum {CONSOLE_LIVRE,CONSOLE_EDITANDO,CONSOLE_PRONTO,CONSOLE_CANCELADO};
-static struct {unsigned estado,slot,n;char texto[CONSOLE_MAX+1];} console;
-static void console_limpar(void){memset(&console,0,sizeof console);area_sujar();}
-const char *nativo_console_edicao(void){return console.estado==CONSOLE_EDITANDO?console.texto:0;}
-void nativo_console_cancelar(void){
-    if(console.estado==CONSOLE_EDITANDO){memset(console.texto,0,sizeof console.texto);console.n=0;console.estado=CONSOLE_CANCELADO;brsh_linha("[Entrada cancelada]");area_sujar();}
-}
-bool nativo_console_tecla(uint16_t t){
-    if(console.estado!=CONSOLE_EDITANDO)return false;
-    if(t==TECLA_ESC||t==TECLA_CTRL_C)nativo_console_cancelar();
-    else if(t==10||t==13){console.estado=CONSOLE_PRONTO;brsh_linha("[Entrada entregue ao aplicativo]");}
-    else if(t==8&&console.n)console.texto[--console.n]=0;
-    else if(t==TECLA_CTRL_U){console.n=0;console.texto[0]=0;}
-    else if(t>=32&&t<256&&console.n<CONSOLE_MAX){console.texto[console.n++]=(char)t;console.texto[console.n]=0;}
-    area_sujar();return true;
-}
-
 extern void entrar_usuario(contexto_usuario *ctx,uint32_t cr3);
 static void prefixo(const processo *p){brsh_escrever("[NATIVO ");brsh_numero(p->info.pid);brsh_escrever("] ");}
 static bool vivo(estado_nativo e){return e==NAT_PRONTO||e==NAT_EXECUTANDO||e==NAT_DORMINDO;}
@@ -67,7 +48,7 @@ static void liberar_recursos(unsigned slot){
         if(outro->info.pai==p->info.pid)outro->info.pai=0;
     }
     memset(p->filhos,0,sizeof p->filhos);p->filho_espera=0;memset(&p->ambiente,0,sizeof p->ambiente);
-    if(console.estado!=CONSOLE_LIVRE&&console.slot==slot)console_limpar();
+    console_usuario_liberar(CONSOLE_DONO_NATIVO,slot);
     rede_socket_liberar(slot);arquivo_fd_resetar(slot);ipc_resetar(slot);fpu_limpar(slot);paginacao_encerrar(slot);
 }
 
@@ -489,22 +470,19 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
             memcpy((void*)(uintptr_t)ctx->ebx,p->argumentos,n+1);ctx->eax=n;return 0;
         }
         case 72:ctx->eax=(uint32_t)argumentos_filho(p,ctx->ebx);return 0;
-        case 73:
-            if(console.estado!=CONSOLE_LIVRE){ctx->eax=(uint32_t)-16;return 0;}
-            if(!brsh_console_disponivel()){ctx->eax=(uint32_t)-16;return 0;}
-            console_limpar();console.estado=CONSOLE_EDITANDO;console.slot=(unsigned)atual;
-            prefixo(p);brsh_linha("Entrada solicitada. Digite no campo APP> (Enter confirma, Esc cancela).");
-            ctx->eax=0;return 0;
-        case 74:
-            if(console.estado==CONSOLE_LIVRE||console.slot!=(unsigned)atual){ctx->eax=(uint32_t)-13;return 0;}
-            if(console.estado==CONSOLE_EDITANDO){ctx->eax=(uint32_t)-11;return 0;}
-            if(console.estado==CONSOLE_CANCELADO){console_limpar();ctx->eax=(uint32_t)-125;return 0;}
-            if(ctx->ecx<console.n+1||ctx->ecx>CONSOLE_MAX+1){ctx->eax=(uint32_t)-34;return 0;}
-            if(!paginacao_escrita_usuario(ctx->ebx,console.n+1)){ctx->eax=(uint32_t)-14;return 0;}
-            memcpy((void*)(uintptr_t)ctx->ebx,console.texto,console.n+1);ctx->eax=console.n;console_limpar();return 0;
-        case 75:
-            if(console.estado==CONSOLE_LIVRE||console.slot!=(unsigned)atual){ctx->eax=(uint32_t)-13;return 0;}
-            console_limpar();ctx->eax=0;return 0;
+        case 73:{
+            int32_t r=console_usuario_abrir(CONSOLE_DONO_NATIVO,(unsigned)atual);
+            if(!r){brsh_linha("");prefixo(p);brsh_linha("Entrada solicitada. Digite no campo APP> (Enter confirma, Esc cancela).");}
+            ctx->eax=(uint32_t)r;return 0;
+        }
+        case 74:{
+            int32_t n=console_usuario_status(CONSOLE_DONO_NATIVO,(unsigned)atual);
+            if(n<0){if(n==-125)console_usuario_liberar(CONSOLE_DONO_NATIVO,(unsigned)atual);ctx->eax=(uint32_t)n;return 0;}
+            if(ctx->ecx<(unsigned)n+1||ctx->ecx>CONSOLE_MAX+1){ctx->eax=(uint32_t)-34;return 0;}
+            if(!paginacao_escrita_usuario(ctx->ebx,(unsigned)n+1)){ctx->eax=(uint32_t)-14;return 0;}
+            ctx->eax=(uint32_t)console_usuario_ler(CONSOLE_DONO_NATIVO,(unsigned)atual,(char*)(uintptr_t)ctx->ebx,ctx->ecx);return 0;
+        }
+        case 75:ctx->eax=console_usuario_liberar(CONSOLE_DONO_NATIVO,(unsigned)atual)?0:(uint32_t)-13;return 0;
         case 76:{
             char nome[AMBIENTE_NOME];unsigned i=0;uint32_t e=ctx->ebx,cap=ctx->edx;
             for(;i<AMBIENTE_NOME;i++){

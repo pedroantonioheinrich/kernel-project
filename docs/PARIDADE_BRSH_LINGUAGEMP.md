@@ -68,3 +68,5 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 **Ownership local:** mover e emprestar em inicializadores escalares, proteção de origem/alias, devolução por identidade lexical, diagnósticos OWN001–OWN006. Sem promessa de segurança geral dos ponteiros legados.
 
 **Model checking finito:** gramática modelo/estado/inicio/transicao/quando/invariante/verificar, BFS até 64 estados e 256 transições; contraexemplo mínimo bloqueia compilação. Relatório real no ELF. Não é verificação geral de programas arbitrários.
+
+**Entrada VM nativa:** ler(variavel) para cadeia, inteiro e lógico escalar; console compartilhado com ELF, espera cooperativa, validação, cancelamento, foco e exclusividade comprovados.

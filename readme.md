@@ -397,3 +397,5 @@ Modelos finitos P ELF: BFS, invariantes e contraexemplo mínimo na compilação;
 BRSH: `AGUARDAR $!` espera trabalhos e devolve status real a $?/&&/||; `TRABALHOS`, `EXECUTAR-APP` e retomada de LER. `make testar-shell-trabalhos`, capítulo 72.
 
 Ambiente privado: EXPORTAR, snapshots e herança por filhos, ABI 76, `ambiente("NOME")` nas duas variantes P. `make testar-ambiente`, capítulo 73.
+
+VM P nativa: `ler(variavel)` para cadeia, inteiro e lógico, com APP> cooperativo, foco e cancelamento; `make testar-p-vm-entrada`, capítulo 74.
