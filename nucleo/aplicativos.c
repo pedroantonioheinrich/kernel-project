@@ -427,6 +427,52 @@ static void editor_indentar(bool reduzir){
         serial_linha(reduzir?"EDITOR: recuo reduzido":"EDITOR: recuo aumentado");
     }
 }
+/* Recuo estrutural conservador: só espaços no começo de linha de código.
+ * Comentários multilinha e cadeias multilinha mantêm seu texto original. */
+static void editor_formatar_recuo(void){
+    if(!editor_e_codigo()){estado_editor="Formatação de recuo disponível em fonte .lp.";return;}
+    if(doc_len>sizeof indentacao_trabalho){estado_editor="Formatação limitada a 8 KiB por documento.";return;}
+    unsigned n=0,depth=0,pos=0,cursor_novo=0;bool cadeia=false,bloco=false;
+    while(pos<doc_len){
+        unsigned ini=pos,fim=pos;while(fim<doc_len&&doc[fim]!='\n')fim++;
+        unsigned primeiro=ini,indent=0,inicio_saida=n;
+        if(!cadeia&&!bloco){
+            while(primeiro<fim&&(doc[primeiro]==' '||doc[primeiro]=='\t'))primeiro++;
+            unsigned efetivo=depth,j=primeiro;
+            while(j<fim&&doc[j]=='}'){if(efetivo)efetivo--;j++;while(j<fim&&(doc[j]==' '||doc[j]=='\t'))j++;}
+            if(primeiro<fim&&doc[primeiro]!='\r')indent=efetivo*4;
+        }
+        unsigned copia=fim-primeiro+(fim<doc_len?1u:0u);
+        if(indent>sizeof indentacao_trabalho-n||copia>sizeof indentacao_trabalho-n-indent){estado_editor="Resultado de formatação excede 8 KiB.";return;}
+        for(unsigned j=0;j<indent;j++)indentacao_trabalho[n++]=' ';
+        memcpy(indentacao_trabalho+n,doc+primeiro,copia);n+=copia;
+        if(doc_cursor>=ini&&doc_cursor<=fim){
+            if(doc_cursor<primeiro){unsigned k=doc_cursor-ini;cursor_novo=inicio_saida+(k<indent?k:indent);}
+            else cursor_novo=inicio_saida+indent+doc_cursor-primeiro;
+        }
+        bool comentario=false;
+        for(unsigned j=ini;j<fim;j++){
+            char c=doc[j],prox=j+1<fim?doc[j+1]:0;
+            if(comentario)break;
+            if(bloco){if(c=='*'&&prox=='/'){bloco=false;j++;}continue;}
+            if(cadeia){if(c=='\\'&&prox){j++;continue;}if(c=='"')cadeia=false;continue;}
+            if(c=='"')cadeia=true;
+            else if(c=='#'||(c=='/'&&prox=='/'))comentario=true;
+            else if(c=='/'&&prox=='*'){bloco=true;j++;}
+            else if(c=='{')depth++;
+            else if(c=='}'&&depth)depth--;
+        }
+        pos=fim+(fim<doc_len?1u:0u);
+    }
+    if(doc_cursor==doc_len)cursor_novo=n;
+    bool igual=n==doc_len;
+    for(unsigned i=0;igual&&i<n;i++)if(indentacao_trabalho[i]!=doc[i])igual=false;
+    if(igual){estado_editor="Recuo já está padronizado.";serial_linha("EDITOR: recuo já padronizado");return;}
+    if(editor_substituir(0,doc_len,indentacao_trabalho,n)){
+        doc_cursor=cursor_novo<=n?cursor_novo:n;estado_editor="Recuo formatado em uma única edição.";
+        serial_linha("EDITOR: recuo formatado");
+    }
+}
 static void editor_ir_abrir(void){
     editor_ir=!editor_ir;editor_busca=editor_auto=editor_troca=false;
     if(editor_ir){editor_linha_len=0;editor_linha_alvo[0]=0;estado_editor="Digite número da linha; Enter vai, Esc fecha";}
@@ -480,7 +526,7 @@ static void editor_auto_atualizar(void){
         }
         i=fim;
     }
-    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","real","cadeia","logico","constante","vazio","exibir","ler","retorne","se","senao","enquanto","para","de","ate","sempre","escolha","caso","padrao","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","cadeia_para_inteiro","cadeia_para_real","contem_texto","tamanho_caracteres","trecho_texto","maiusculo","minusculo","substituir_texto","valor_absoluto","ambiente","quantidade_argumentos","argumento","ler_arquivo","escrever_arquivo","arquivo_existe","real_para_cadeia","arredondar","raiz","potencia","efeitos","agora","esperar","aleatorio","requisitar","requisitar_trecho","blood","test","prover","afirmar","mover","emprestar","modelo","estado","transicao","quando","invariante","verificar"};
+    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","real","cadeia","logico","constante","vazio","exibir","ler","retorne","se","senao","enquanto","para","de","ate","sempre","escolha","caso","padrao","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","cadeia_para_inteiro","cadeia_para_real","contem_texto","tamanho_caracteres","trecho_texto","maiusculo","minusculo","substituir_texto","valor_absoluto","ambiente","quantidade_argumentos","argumento","ler_arquivo","escrever_arquivo","arquivo_existe","real_para_cadeia","arredondar","raiz","potencia","efeitos","agora","data_hora","esperar","aleatorio","requisitar","requisitar_trecho","blood","test","prover","afirmar","mover","emprestar","modelo","estado","transicao","quando","invariante","verificar"};
     for(unsigned i=0;i<sizeof palavras/sizeof *palavras;i++)sugestao_adicionar(palavras[i],(unsigned)comprimento(palavras[i]),doc+ini,sugestao_prefixo);
     if(!sugestoes_n){editor_auto=false;estado_editor="Nenhuma sugestão para o prefixo";}
     else{editor_auto=true;estado_editor="Sugestões: setas, Enter ou Tab";}
@@ -565,6 +611,7 @@ static const editor_comando paleta_comandos[]={
     {"Ir para linha", "ir para linha ctrl+g", TECLA_CTRL_G},
     {"Símbolos do arquivo", "simbolos do arquivo ctrl+shift+o", TECLA_CTRL_SHIFT_O},
     {"Alternar recuo automático", "alternar recuo automatico ctrl+i", TECLA_CTRL_I},
+    {"Formatar recuo P", "formatar recuo p ctrl+shift+i", TECLA_CTRL_SHIFT_I},
     {"Alternar pares automáticos", "alternar pares automaticos ctrl+shift+b", TECLA_CTRL_SHIFT_B},
     {"Alternar explorador", "alternar explorador ctrl+b", TECLA_CTRL_B},
     {"Sugestões de código", "sugestoes autocomplete ctrl+espaco", TECLA_CTRL_ESPACO},
@@ -901,7 +948,9 @@ static void calc_desenhar(int x,int y,int l,int a){
 }
 static char pasta_visual[CAMINHO_MAX]="/",pasta_fat[CAMINHO_MAX]="/";
 static unsigned selecionado,rolagem;
-static bool externo,previa,limitado_fat,previa_imagem;
+static bool externo,previa,limitado_fat,previa_imagem,busca_arq;
+static char busca_arq_texto[64],busca_arq_resultados[ARQ_MAX][CAMINHO_MAX];
+static unsigned busca_arq_n,busca_arq_len,busca_arq_sel,busca_arq_inicio,busca_arq_visiveis;
 static imagem_info imagem_atual;
 static uint8_t imagem_bruta[IMAGEM_MAX_BYTES];
 static uint32_t imagem_pixels[IMAGEM_MAX_PIXELS];
@@ -951,7 +1000,7 @@ static void validar_brfs(void){
     if(!arquivos_diretorio(pasta_visual)){copiar_texto(pasta_visual,"/",sizeof pasta_visual);if(!externo)selecionado=rolagem=0;}
 }
 static void escolher_volume(bool fat){
-    externo=fat;previa=false;gerencia=GER_FECHADO;selecionado=rolagem=0;
+    externo=fat;previa=false;busca_arq=false;gerencia=GER_FECHADO;selecionado=rolagem=0;
     if(fat)atualizar_fat();else{validar_brfs();estado("Volume interno BRFS.",false);}
 }
 static bool caminho_fat(char *p){
@@ -1160,8 +1209,53 @@ static void gerencia_tecla(uint16_t t){
         gerencia_nome[gerencia_cursor++]=(char)t;
     }
 }
+static void busca_arq_atualizar(void){
+    busca_arq_n=0;
+    for(unsigned i=0;i<ARQ_MAX;i++){
+        const entrada_arquivo *e=arquivos_indice(i);
+        if(!e||!busca_arq_len||!rapido_combina(e->caminho,busca_arq_texto))continue;
+        unsigned j=busca_arq_n++;
+        while(j&&strcmp(busca_arq_resultados[j-1],e->caminho)>0){copiar_texto(busca_arq_resultados[j],busca_arq_resultados[j-1],CAMINHO_MAX);j--;}
+        copiar_texto(busca_arq_resultados[j],e->caminho,CAMINHO_MAX);
+    }
+    if(!busca_arq_n){busca_arq_sel=busca_arq_inicio=0;return;}
+    if(busca_arq_sel>=busca_arq_n)busca_arq_sel=busca_arq_n-1;
+    if(busca_arq_sel<busca_arq_inicio)busca_arq_inicio=busca_arq_sel;
+    if(busca_arq_visiveis&&busca_arq_sel>=busca_arq_inicio+busca_arq_visiveis)busca_arq_inicio=busca_arq_sel-busca_arq_visiveis+1;
+}
+static void busca_arq_abrir(void){
+    if(externo||previa){estado("Busca disponível no volume interno BRFS, fora da prévia.",false);return;}
+    busca_arq=true;busca_arq_texto[0]=0;busca_arq_len=busca_arq_sel=busca_arq_inicio=busca_arq_n=0;
+    estado("Digite parte de um nome ou caminho.",false);serial_linha("EXPLORADOR: busca aberta");
+}
+static void busca_arq_revelar(void){
+    if(busca_arq_sel>=busca_arq_n)return;
+    char alvo[CAMINHO_MAX],pai[CAMINHO_MAX];copiar_texto(alvo,busca_arq_resultados[busca_arq_sel],sizeof alvo);
+    if(!arquivos_obter(alvo)||!caminho_resolver(alvo,"..",pai)||!arquivos_diretorio(pai)){
+        estado("Resultado não existe mais; atualize a busca.",true);busca_arq_atualizar();return;
+    }
+    copiar_texto(pasta_visual,pai,sizeof pasta_visual);busca_arq=false;selecionado=rolagem=0;
+    const entrada_arquivo *lista[ARQ_MAX];unsigned n=filhos(lista);
+    for(unsigned i=0;i<n;i++)if(!strcmp(lista[i]->caminho,alvo)){selecionado=i;break;}
+    estado("Resultado selecionado. Enter abre; F7 mostra ações.",false);serial_texto("EXPLORADOR: localizado ");serial_linha(alvo);
+}
+static void busca_arq_tecla(uint16_t t){
+    if(t==TECLA_ESC||t==TECLA_CTRL_F){busca_arq=false;estado("Volume interno BRFS.",false);return;}
+    if(t==10){busca_arq_revelar();return;}
+    if(t==TECLA_CIMA&&busca_arq_sel)busca_arq_sel--;
+    else if(t==TECLA_BAIXO&&busca_arq_sel+1<busca_arq_n)busca_arq_sel++;
+    else if(t==TECLA_HOME)busca_arq_sel=0;
+    else if(t==TECLA_END&&busca_arq_n)busca_arq_sel=busca_arq_n-1;
+    else if(t==8&&busca_arq_len){busca_arq_texto[--busca_arq_len]=0;busca_arq_sel=busca_arq_inicio=0;busca_arq_atualizar();}
+    else if(t>=32&&t<256&&busca_arq_len+1<sizeof busca_arq_texto){busca_arq_texto[busca_arq_len++]=(char)t;busca_arq_texto[busca_arq_len]=0;busca_arq_sel=busca_arq_inicio=0;busca_arq_atualizar();}
+    else if(t==TECLA_F5)busca_arq_atualizar();
+    if(busca_arq_sel<busca_arq_inicio)busca_arq_inicio=busca_arq_sel;
+    if(busca_arq_visiveis&&busca_arq_sel>=busca_arq_inicio+busca_arq_visiveis)busca_arq_inicio=busca_arq_sel-busca_arq_visiveis+1;
+}
 static void explorador_tecla(uint16_t t){
     if(gerencia!=GER_FECHADO){gerencia_tecla(t);return;}
+    if(busca_arq){busca_arq_tecla(t);return;}
+    if(t==TECLA_CTRL_F){busca_arq_abrir();return;}
     if(t==TECLA_F7){gerencia_abrir();return;}
     if(t==9){escolher_volume(!externo);return;}
     if(t==TECLA_F5){explorador_atualizar();return;}
@@ -1256,8 +1350,27 @@ static void gerencia_desenhar(int x,int y,int l,int a){
         botao_explorador(bx+208,by+164,160,"Esc   Cancelar",false);
     }
 }
+static void busca_arq_desenhar(int x,int y,int l,int a){
+    retangulo(x,y,l,a,fundo);retangulo(x,y,l,43,TEMA_SUPERFICIE);
+    texto_grafico(x+16,y+12,"BUSCAR NO VOLUME BRFS",verde);
+    botao_explorador(x+l-90,y+6,80,"Fechar",true);
+    retangulo_arredondado(x+12,y+53,l-24,28,5,TEMA_SUPERFICIE2);moldura(x+12,y+53,l-24,28,verde);
+    texto_limitado(x+20,y+59,busca_arq_len?busca_arq_texto:"Nome ou caminho",busca_arq_len?tinta:muted,(l-40)/8);
+    busca_arq_visiveis=(unsigned)(a>145?(a-145)/26:1);if(busca_arq_sel>=busca_arq_inicio+busca_arq_visiveis)busca_arq_inicio=busca_arq_sel-busca_arq_visiveis+1;
+    for(unsigned i=busca_arq_inicio;i<busca_arq_n&&i<busca_arq_inicio+busca_arq_visiveis;i++){
+        int yy=y+94+(int)(i-busca_arq_inicio)*26;const entrada_arquivo *e=arquivos_obter(busca_arq_resultados[i]);
+        retangulo_arredondado(x+10,yy,l-20,24,4,i==busca_arq_sel?TEMA_DESTAQUE:TEMA_SUPERFICIE);
+        texto_grafico(x+17,yy+3,e&&e->tipo==2?"PASTA":"ARQ",e&&e->tipo==2?RGB(235,190,96):azul);
+        texto_limitado(x+76,yy+3,busca_arq_resultados[i],tinta,(l-90)/8);
+    }
+    if(!busca_arq_n)texto_grafico(x+16,y+104,busca_arq_len?"Nenhum resultado":"Digite para pesquisar.",muted);
+    retangulo(x,y+a-48,l,48,TEMA_SUPERFICIE);
+    char n[12];numero_texto(busca_arq_n,n);texto_grafico(x+16,y+a-44,"Resultados:",muted);texto_grafico(x+115,y+a-44,n,verde);
+    texto_limitado(x+16,y+a-23,"Enter: revelar na pasta | F5: atualizar | Esc: fechar",muted,(l-32)/8);
+}
 static void explorador_desenhar(int x,int y,int l,int a){
     validar_brfs();
+    if(busca_arq){busca_arq_desenhar(x,y,l,a);return;}
     const entrada_arquivo *lista[ARQ_MAX];unsigned n=externo?n_fat:filhos(lista),visiveis=(unsigned)linhas_explorador(a);
     if(selecionado>=n)selecionado=n?n-1:0;
     if(selecionado<rolagem)rolagem=selecionado;
@@ -1270,7 +1383,8 @@ static void explorador_desenhar(int x,int y,int l,int a){
     botao_explorador(x+568,y+6,102,"Ações F7",!externo&&!previa);
     retangulo_arredondado(x+10,y+47,l-20,24,5,TEMA_SUPERFICIE2);
     texto_grafico(x+17,y+50,externo?(tipo_fat==32?"FAT32":tipo_fat==16?"FAT16":"FAT"):"BRFS",azul);
-    texto_limitado(x+76,y+50,externo?pasta_fat:pasta_visual,tinta,(l-90)/8);
+    texto_limitado(x+76,y+50,externo?pasta_fat:pasta_visual,tinta,(l-224)/8);
+    if(!externo&&!previa&&gerencia==GER_FECHADO){retangulo_arredondado(x+l-139,y+48,127,22,4,TEMA_DESTAQUE);texto_grafico(x+l-132,y+49,"Buscar Ctrl+F",verde);}
     if(gerencia!=GER_FECHADO)gerencia_desenhar(x,y,l,a);
     else if(previa)previa_desenhar(x,y,l,a);
     else{
@@ -1308,9 +1422,17 @@ static void explorador_desenhar(int x,int y,int l,int a){
     }
     texto_limitado(x+12,y+a-57,faixa,azul,(l-24)/8);
     texto_limitado(x+12,y+a-38,estado_visual,tinta,(l-24)/8);
-    texto_limitado(x+12,y+a-19,gerencia!=GER_FECHADO?"F7/Esc: fechar | sem sobrescrita":previa?(previa_imagem?"Enter/Esc: voltar | Imagem somente leitura":"Setas/PgUp/PgDn: rolar | Esc: voltar"):"Tab: volume | Enter: abrir | Backspace: subir",(uint32_t)muted,(l-24)/8);
+    texto_limitado(x+12,y+a-19,gerencia!=GER_FECHADO?"F7/Esc: fechar | sem sobrescrita":previa?(previa_imagem?"Enter/Esc: voltar | Imagem somente leitura":"Setas/PgUp/PgDn: rolar | Esc: voltar"):"Ctrl+F: buscar | Tab: volume | Enter: abrir | Backspace: subir",(uint32_t)muted,(l-24)/8);
 }
 static void explorador_clicar(int x,int y,int l,int a){
+    if(busca_arq){
+        if(y>=6&&y<36&&x>=l-90){busca_arq=false;estado("Volume interno BRFS.",false);}
+        else if(y>=94&&y<94+(int)busca_arq_visiveis*26&&y<a-48){
+            unsigned i=busca_arq_inicio+(unsigned)(y-94)/26;
+            if(i<busca_arq_n){if(busca_arq_sel==i)busca_arq_revelar();else busca_arq_sel=i;}
+        }
+        return;
+    }
     if(gerencia!=GER_FECHADO){
         int rx=x-16,ry=y-77,w=l-32;
         if((ry>=6&&ry<36&&rx>=w-100&&rx<w-16)||(y>=6&&y<36&&x>=568)){gerencia_fechar();return;}
@@ -1331,6 +1453,7 @@ static void explorador_clicar(int x,int y,int l,int a){
         else if(x>=320&&x<432&&externo)explorador_importar();else if(x>=440&&x<560)explorador_atualizar();else if(x>=568&&x<670)gerencia_abrir();
         return;
     }
+    if(!previa&&!externo&&y>=47&&y<71&&x>=l-139){busca_arq_abrir();return;}
     if(!previa&&y>=LINHA_LISTA&&y<LINHA_LISTA+26*linhas_explorador(a)){
         unsigned n=quantidade_visual(),i=rolagem+(unsigned)(y-LINHA_LISTA)/26;
         if(i<n){if(selecionado==i)explorador_abrir();else selecionado=i;}
@@ -1424,6 +1547,7 @@ void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
         else if(t==TECLA_CTRL_ESPACO){if(editor_auto)editor_auto=false;else{editor_busca=editor_ir=editor_troca=false;editor_auto_atualizar();}}
         else if(t==TECLA_CTRL_G)editor_ir_abrir();
         else if(t==TECLA_CTRL_SHIFT_B){editor_pares=!editor_pares;estado_editor=editor_pares?"Pares automáticos P ativados":"Pares automáticos P desativados";serial_linha(estado_editor);}
+        else if(t==TECLA_CTRL_SHIFT_I)editor_formatar_recuo();
         else if(t==TECLA_CTRL_I){editor_recuo=!editor_recuo;estado_editor=editor_recuo?"Recuo automático P ativado":"Recuo automático P desativado";serial_linha(estado_editor);}
         else if(t==TECLA_ESC&&!editor_busca&&!editor_ir){if(editor_ancora!=UINT32_MAX)editor_ancora=UINT32_MAX;else editor_diag_visivel=false;}
         else if(t==TECLA_CTRL_H)editor_abrir_troca();

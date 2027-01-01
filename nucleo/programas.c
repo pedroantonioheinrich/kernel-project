@@ -169,7 +169,8 @@ static void debug_mostrar_texto(const char *t){
     }
     if(t[l]){b[n++]='.';b[n++]='.';b[n++]='.';}b[n++]='"';b[n]=0;brsh_escrever(b);
 }
-static void debug_mostrar_var(p_processo *p,const p_debug_var *d){
+static void debug_mostrar_var(p_processo *p,const p_debug_var *d,bool global){
+    if(global)brsh_escrever("global ");
     brsh_escrever(d->nome);brsh_escrever(" : ");
     brsh_escrever(d->flags&P_DEP_REGISTRO?"registro":d->flags&P_DEP_LOGICO?"logico":d->tipo==P_TIPO_TEXTO?"cadeia":d->tipo==P_TIPO_REAL?"real":"inteiro");
     if(d->flags&P_DEP_VETOR)brsh_escrever("[]");
@@ -181,7 +182,7 @@ static void debug_mostrar_var(p_processo *p,const p_debug_var *d){
     else if(d->ref){brsh_escrever("<referência ao quadro local>");}
     else if((d->flags&(P_DEP_REGISTRO|P_DEP_VETOR))||d->n!=1){brsh_escrever("[");brsh_numero(d->n);brsh_escrever(" células]");}
     else{
-        int32_t v=p->quadros[p->profundidade].locais[d->base];char b[20];
+        int32_t v=global?p->globais[d->base]:p->quadros[p->profundidade].locais[d->base];char b[20];
         if(d->flags&P_DEP_LOGICO)brsh_escrever(v?"verdadeiro":"falso");
         else if(d->tipo==P_TIPO_TEXTO)debug_mostrar_texto(debug_texto(p,v));
         else if(d->tipo==P_TIPO_REAL){p_real_texto(v,b);brsh_escrever(b);}
@@ -197,7 +198,13 @@ bool programa_debug_variaveis(uint32_t pid,const char *nome){
         if(!debug_visivel(p,i-1)||(nome&&strcmp(nome,d->nome)))continue;
         bool sombra=false;for(unsigned j=i;j<p->codigo.total_debug_vars;j++)if(debug_visivel(p,j)&&!strcmp(d->nome,p->codigo.debug_vars[j].nome)){sombra=true;break;}
         if(sombra)continue;
-        debug_mostrar_var(p,d);n++;if(nome)break;
+        debug_mostrar_var(p,d,false);n++;if(nome)break;
+    }
+    if(!nome||!n)for(unsigned i=0;i<p->codigo.total_globais&&i<P_GLOBAIS_MAX;i++){
+        if(!(p->globais_definidas&(1u<<i)))continue;
+        const p_debug_var *d=&p->codigo.globais[i];if(nome&&strcmp(nome,d->nome))continue;
+        bool sombra=false;for(unsigned j=0;j<p->codigo.total_debug_vars;j++)if(debug_visivel(p,j)&&!strcmp(d->nome,p->codigo.debug_vars[j].nome)){sombra=true;break;}
+        if(!sombra){debug_mostrar_var(p,d,true);n++;if(nome)break;}
     }
     if(!nome){brsh_escrever("DEP: variáveis visíveis: ");brsh_numero(n);brsh_linha("");}
     if(p->codigo.debug_incompleto)brsh_linha("DEP: limite de metadados; listagem pode estar incompleta.");

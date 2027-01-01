@@ -357,3 +357,14 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Checkpoint a0129cda087eda8205155f81f8a8fb8f35cd01e8 (59–65): regressão integral 1382 confirmações OK, exit 0 às 08:51 BRT. Integração isolada 66–72: 116 confirmações OK, exit 0.
 
 - Validação focada no checkout principal 66–73: 138 confirmações OK, exit 0 às 08:53 BRT.
+
+## Etapas 74–79
+- 74: globais escalares privadas por processo, efeito estado e snapshot blood, GC, depuração, host UBSan trap (dois processos) e QEMU aprovados (194–195).
+- 75: CLI P verificar/depurar/executar, fonte vazia/binária/ausente recusada. Provas QEMU aprovadas (196).
+- 76: RTC CMOS real, DATA e relógio de interface, teste host de BCD/binário/bissexto e QEMU fixado, captura 197. Regressões CLI/RTC/VM/desktop: 94 confirmações OK, exit 0.
+- 77: busca gráfica BRFS (198–199); 78: formatação de recuo P (200). Provas isoladas aprovadas, regressões vizinhas aprovadas: 57 confirmações OK conjunto, exit 0.
+- 79: data_hora() ligada ao RTC, efeito relógio e mock 1970 determinístico, host UBSan trap aprovado, QEMU real aprovado (201), harness corrigido para dois-pontos.
+
+- Regressão integral checkpoint 0f66363: 1490 confirmações OK, exit 0, concluída 09:07 BRT. Prova isolada integrada 74–79 corrigida: 79 confirmações OK, exit 0.
+
+- Validação focada 74–79 no checkout principal: 79 confirmações OK, exit 0 às 09:09 BRT.

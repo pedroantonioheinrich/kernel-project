@@ -128,6 +128,20 @@ static const exemplo exemplos[]={
      "    exibir(\"P ESCOLHA: \"); exibir(resultado);\n"
      "    retorne 0;\n"
      "}\n"},
+    {"globais","/exemplo-globais.lp",
+     "inteiro contador=40;\n"
+     "cadeia nome=\"Furya \"+\"OS\";\n"
+     "funcao inteiro avancar() efeitos estado {\n"
+     "    contador+=1; retorne contador;\n"
+     "}\n"
+     "blood test isolado {\n"
+     "    afirmar(avancar()==41);\n"
+     "}\n"
+     "inicio(){\n"
+     "    avancar();\n"
+     "    exibir(nome);exibir(\" | GLOBAL: \");exibir(avancar());\n"
+     "    retorne 0;\n"
+     "}\n"},
     {"referencias","/exemplo-referencias.lp",
      "inicio(){\n"
      "    inteiro valor=10;\n"

@@ -16,6 +16,7 @@ typedef struct {const char *nome,*fonte;} p_unidade;
 #define P_QUADROS 12
 #define P_PONTOS_MAX 8u
 #define P_DEBUG_VARS_MAX 256u
+#define P_GLOBAIS_MAX 32u
 #define P_PILHA 128
 #define P_TEXTOS 2048
 #define P_PASSOS_MAX 100000u
@@ -28,13 +29,13 @@ typedef enum {
     P_IGUAL,P_DIFERENTE,P_MENOR,P_MAIOR,P_MENOR_IGUAL,P_MAIOR_IGUAL,P_TEXTO_IGUAL,P_TEXTO_DIFERENTE,
     P_SALTO,P_SALTO_FALSO,P_SALTO_VERDADE,P_CHAMAR,P_DESCARTAR,
     P_EXIBIR,P_EXIBIR_TEXTO,P_RETORNAR,
-    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE, P_REAL_CONVERTER, P_REAL_TEXTO, P_EXIBIR_REAL, P_REAL_RAIZ, P_REAL_POTENCIA, P_REAL_ARREDONDAR, P_AGORA, P_ESPERAR, P_ALEATORIO, P_HTTP_GET, P_HTTP_TRECHO, P_GUARDA_REFINAMENTO, P_TESTE_INICIO, P_TESTE_FIM, P_TESTE_RESUMO, P_PROVER, P_AFIRMAR, P_MODELO_RELATORIO,P_ARG_CONTAR,P_ARG_OBTER,P_INDICE_LIMITE,P_COPIAR_REGISTRO,P_EMPILHAR_REGISTRO,P_GUARDAR_REGISTRO,P_RETORNAR_REGISTRO,P_FALHA_RETORNO,P_TEXTO_INT,P_TEXTO_REAL,P_TEXTO_CONTEM,P_TEXTO_CARACTERES,P_TEXTO_TRECHO,P_TEXTO_MAIUSC,P_TEXTO_MINUSC,P_TEXTO_TROCAR,P_FALHA_RETORNO_REFINADO,P_LER_REF,P_GUARDAR_REF
+    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE, P_REAL_CONVERTER, P_REAL_TEXTO, P_EXIBIR_REAL, P_REAL_RAIZ, P_REAL_POTENCIA, P_REAL_ARREDONDAR, P_AGORA, P_ESPERAR, P_ALEATORIO, P_HTTP_GET, P_HTTP_TRECHO, P_GUARDA_REFINAMENTO, P_TESTE_INICIO, P_TESTE_FIM, P_TESTE_RESUMO, P_PROVER, P_AFIRMAR, P_MODELO_RELATORIO,P_ARG_CONTAR,P_ARG_OBTER,P_INDICE_LIMITE,P_COPIAR_REGISTRO,P_EMPILHAR_REGISTRO,P_GUARDAR_REGISTRO,P_RETORNAR_REGISTRO,P_FALHA_RETORNO,P_TEXTO_INT,P_TEXTO_REAL,P_TEXTO_CONTEM,P_TEXTO_CARACTERES,P_TEXTO_TRECHO,P_TEXTO_MAIUSC,P_TEXTO_MINUSC,P_TEXTO_TROCAR,P_FALHA_RETORNO_REFINADO,P_LER_REF,P_GUARDAR_REF,P_LER_GLOBAL,P_GUARDAR_GLOBAL,P_DATA_HORA
 } p_operacao;
 #define P_REAL_ESQ 1
 #define P_REAL_DIR 2
 typedef struct {p_operacao op;int32_t arg;uint16_t linha,coluna;uint8_t unidade;} p_instrucao;
 typedef enum {P_TIPO_INTEIRO,P_TIPO_TEXTO,P_TIPO_VAZIO,P_TIPO_REAL} p_tipo;
-enum {P_EFX_IO=1,P_EFX_FS=2,P_EFX_REDE=4,P_EFX_RELOGIO=8,P_EFX_HARDWARE=16,P_EFX_ALEATORIO=32};
+enum {P_EFX_IO=1,P_EFX_FS=2,P_EFX_REDE=4,P_EFX_RELOGIO=8,P_EFX_HARDWARE=16,P_EFX_ALEATORIO=32,P_EFX_ESTADO=64};
 typedef struct {
     char nome[24];uint16_t entrada,parametros;
     uint8_t retorno,tipos[P_PARAMS],logicos,efeitos_declarados,efeitos_reais;
@@ -52,6 +53,7 @@ typedef struct {
     struct {char nome[24];unsigned fim;} testes[P_TESTES_MAX];unsigned total_testes;
     struct {char nome[24];uint8_t alcancaveis,total;} modelos[P_MODELOS_MAX];unsigned total_modelos;
     p_debug_var debug_vars[P_DEBUG_VARS_MAX];unsigned total_debug_vars;bool debug_incompleto;
+    p_debug_var globais[P_GLOBAIS_MAX];unsigned total_globais;
 } p_codigo;
 typedef struct {int32_t locais[P_CELULAS];unsigned retorno,base;} p_quadro;
 typedef struct {
@@ -60,6 +62,7 @@ typedef struct {
     int32_t pilha[P_PILHA];
     struct {bool usada;char texto[P_CADEIA_BYTES];} cadeias[P_CADEIAS];
     unsigned coletas;
+    int32_t globais[P_GLOBAIS_MAX],globais_teste[P_GLOBAIS_MAX];uint32_t globais_definidas;
     struct {uint16_t linha;uint8_t unidade;} pontos[P_PONTOS_MAX];
     uint16_t dep_ignorar_linha;uint8_t dep_ignorar_unidade;
     bool entrada_pendente,entrada_aberta,dormindo,rede_pendente,rede_trecho;unsigned entrada_base,entrada_tipo;uint32_t acordar,aleatorio;
@@ -76,6 +79,7 @@ int32_t p_fs_ler(const char *fonte,const char *nome,char *saida,unsigned cap);
 int32_t p_fs_escrever(const char *fonte,const char *nome,const char *dados,unsigned n);
 int32_t p_fs_existe(const char *fonte,const char *nome);
 uint32_t p_tempo_pulsos(void);
+bool p_data_hora(char saida[20]);
 /* O único transporte TCP é compartilhado; a posse é vinculada ao PID P.
  * Atualizar retorna -11 enquanto pendente e tamanho ou erro ao concluir. */
 int32_t p_http_iniciar(uint32_t pid,const char *url);

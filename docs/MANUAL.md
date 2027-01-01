@@ -442,7 +442,7 @@ inicio() {
 ~~~
 Resultado: 720. Uma função pode chamar outras funções declaradas antes ou depois dela (desde que estejam antes de inicio()), inclusive a si própria. A resolução dos nomes ocorre após a compilação. A recursão precisa de caso-base para não atingir o limite de 12 quadros de chamada.
 
-Cada chamada possui variáveis e parâmetros próprios. O compilador libera nomes locais ao sair de um bloco; variáveis de outra função não ficam visíveis. Não há variáveis globais, sobrecarga, parâmetros por referência ou retorno de texto neste subconjunto.
+Cada chamada possui variáveis e parâmetros próprios. O compilador libera nomes locais ao sair de um bloco; variáveis de outra função não ficam visíveis. As limitações iniciais evoluíram: retorno de cadeia, referências locais e globais escalares são descritas nos capítulos mais recentes; não há sobrecarga nem parâmetros de referência na VM.
 
 ### Como funciona a pilha de chamadas
 CHAMAR recebe o número de uma função, salva o endereço de retorno e copia seus argumentos para células locais de um novo quadro. RETORNAR restaura o quadro anterior, seu contador de instruções e devolve o valor para a pilha de operandos. Cada processo tem quadros próprios.
@@ -2470,3 +2470,39 @@ O Furya Web indexa até 32 identificadores HTML id ou name de links, ignorando s
 ## 122 | Apelidos pessoais do BRSH
 
 APELIDO nome comando cria até 16 atalhos na sessão; APELIDO sozinho lista, REMOVER-APELIDO nome apaga. Exemplo: APELIDO diga IMPRIMIR, depois diga ola; APELIDO ache FILTRAR permite diga texto | ache texto. Nomes ASCII sem espaços, não podem sobrescrever comandos incorporados ou executável atualmente no PATH. Alvo deve ser comando catalogado, sem prefixo de argumentos, texto executável ou outro apelido pessoal. Apelidos aceitam argumentos normais, AJUDA e QUAL mostram o destino, Tab completa, pipes e redirecionamentos mantêm as regras existentes. As definições não persistem; para reutilizar numa próxima sessão, guarde as linhas APELIDO num script e rode explicitamente. make testar-shell-alias.
+
+## 123 | Variáveis globais privadas na Linguagem P
+
+~~~text
+inteiro contador=40;
+cadeia nome="Furya "+"OS";
+funcao inteiro avancar() efeitos estado {
+    contador+=1; retorne contador;
+}
+inicio(){
+    avancar();
+    exibir(avancar());
+}
+~~~
+
+EXEMPLO globais. Até 32 escalares globais (inteiro, real, lógico, cadeia) declarados no fonte principal fora de funções e antes de inicio()/blood tests. Inicialização em ordem, literais/expressões e globais anteriores; sem chamadas de função no inicializador, sem referência a global posterior. Constantes/refinamentos exigem valor, e refinamentos são verificados também na atribuição. Funções e módulos podem acessar as globais; locais/parâmetros com mesmo nome as sombreiam. Cada PID recebe células próprias e cadeias participam do GC. Blood tests restauram as globais iniciais mesmo após falha, inclusive cadeias dinâmicas. Acesso global é efeito estado; funções explicitamente anotadas devem declará-lo (inclui propagação). DEP-VARS/DEP-VALOR mostram globais inicializadas não sombreadas. Não há globais agregadas, referência, mover/emprestar de global, ler direto ou para usando global como contador; use temporário local. make testar-p-globais.
+
+## 124 | CLI P no terminal
+
+P arquivo.lp [args] compila/executa diretamente na VM cooperativa, usando caminhos BRFS e PATH existente. P --VERIFICAR arquivo.lp analisa sem executar e exibe sucesso ou arquivo:linha:coluna e mensagem (status 1 se erro). P --DEPURAR arquivo.lp [args] inicia pausado. P --AJUDA lista opções. P sem argumentos mantém a demonstração pré-compilada histórica. Até nove argumentos; fonte vazia/binária ou ausente é recusada. Não compila para ELF dentro do guest: modo hospedado permanece separado. make testar-p-cli.
+
+## 125 | Relógio RTC real
+
+DATA no BRSH mostra data/hora do relógio CMOS da máquina virtual em formato AAAA-MM-DD HH:MM:SS. Barra superior mostra RTC HH:MM; amostra estável, conversão BCD/binária e modo 12/24 h, validação de dias e bissextos. Século CMOS ausente usa 2000–2099. QEMU padrão trabalha em UTC; Furya não altera relógio/fuso do hospedeiro nem assume horário local. DATA pode alimentar um pipe. make testar-rtc usa RTC virtual fixado, sem modificar a hora do Nobara.
+
+## 126 | Busca gráfica de arquivos BRFS
+
+No Explorador (F8), selecione BRFS e clique Buscar ou Ctrl+F. Digite parte do nome/caminho no volume interno; busca ignora caixa ASCII e lista caminhos ordenados. Setas/Home/End, Enter ou clique sobre resultado já selecionado revelam o item na pasta sem executá-lo. Outro Enter abre o item pela regra normal; F7 dá ações. Esc retorna ao diretório anterior, F5 atualiza os resultados. Não pesquisa mídia FAT externa, prévias ou arquivos do host. make testar-explorador-busca.
+
+## 127 | Formatar recuo de fonte P
+
+Ctrl+Shift+I ou paleta Formatar recuo P no Furya Code normaliza espaços no início das linhas conforme chaves de blocos (4 espaços por nível). Conteúdo das expressões, cadeias e comentários não é reescrito; linhas internas de comentário/cadeia multilinha preservam recuo. Até 8 KiB de entrada/saída, operação única de desfazer/refazer e posição do cursor preservada conforme a linha. Ctrl+S salva explicitamente. Não é formatador sintático geral nem roda código. make testar-ide-formatar comprova idempotência e execução equivalente.
+
+## 128 | Data e hora RTC na Linguagem P
+
+data_hora() retorna cadeia AAAA-MM-DD HH:MM:SS do RTC virtual, efeito relogio, independente de agora() (milissegundos de atividade). Exemplo exibir(data_hora());. Não converte fuso. Em blood test, prover relogio=90061000 representa ms desde 1970-01-01 00:00:00 e produz 1970-01-02 01:01:01; sem provedor data de época, negativo falha, sem consultar RTC real. Fora de teste, RTC inválido causa diagnóstico. make testar-p-data.

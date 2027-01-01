@@ -68,6 +68,10 @@ static void coletar_cadeias(p_processo *p){
         if(p->provedores&P_EFX_FS)marcar_cadeia(p,marcas,p->prov_fs);
         if(p->provedores&P_EFX_REDE)marcar_cadeia(p,marcas,p->prov_rede);
     }
+    for(unsigned i=0;i<p->codigo.total_globais&&i<P_GLOBAIS_MAX;i++){
+        if(p->globais_definidas&(1u<<i))marcar_cadeia(p,marcas,p->globais[i]);
+        if(p->em_teste)marcar_cadeia(p,marcas,p->globais_teste[i]);
+    }
     for(unsigned i=0;i<p->sp;i++)marcar_cadeia(p,marcas,p->pilha[i]);
     for(unsigned q=0;q<=p->profundidade;q++)for(unsigned i=0;i<P_CELULAS;i++)marcar_cadeia(p,marcas,p->quadros[q].locais[i]);
     for(unsigned i=0;i<P_CADEIAS;i++)if(p->cadeias[i].usada&&!marcas[i])memset(&p->cadeias[i],0,sizeof p->cadeias[i]);
@@ -172,20 +176,20 @@ static void entrada_atualizar(p_processo *p){
 }
 static void teste_resetar(p_processo *p){
     memset(p->quadros,0,sizeof p->quadros);p->sp=p->profundidade=0;
-    memset(p->cadeias,0,sizeof p->cadeias);
     p->provedores=0;p->prov_fs=p->prov_rede=p->prov_relogio=p->prov_aleatorio=0;
     p->entrada_pendente=p->entrada_aberta=p->rede_pendente=p->dormindo=false;
+    if(p->codigo.total_globais)coletar_cadeias(p);else memset(p->cadeias,0,sizeof p->cadeias);
 }
 static void teste_iniciar(p_processo *p,unsigned i){
     if(i>=p->codigo.total_testes||p->em_teste){falha(p,"Blood test inválido");return;}
-    teste_resetar(p);p->em_teste=true;p->teste_atual=i;p->teste_falhas=0;
+    memcpy(p->globais_teste,p->globais,sizeof p->globais);teste_resetar(p);p->em_teste=true;p->teste_atual=i;p->teste_falhas=0;
 }
 static void teste_finalizar(p_processo *p,unsigned i){
     if(!p->em_teste||i!=p->teste_atual||i>=p->codigo.total_testes){falha(p,"Blood test inválido");return;}
     brsh_linha("");p_prefixo(p);brsh_escrever(p->teste_falhas?"BLOOD TEST [FALHOU]: ":"BLOOD TEST [PASSOU]: ");
     brsh_linha(p->codigo.testes[i].nome);
     if(p->teste_falhas)p->testes_falhos++;else p->testes_ok++;
-    teste_resetar(p);p->em_teste=false;
+    memcpy(p->globais,p->globais_teste,sizeof p->globais);teste_resetar(p);p->em_teste=false;
 }
 static void teste_resumo(p_processo *p){
     p_prefixo(p);brsh_escrever("Blood tests: ");brsh_numero(p->testes_ok);brsh_escrever(" passaram, ");brsh_numero(p->testes_falhos);brsh_linha(" falharam.");
@@ -248,6 +252,17 @@ static void texto_trocar(p_processo *p,const char *s,const char *antes,const cha
     }
     saida[w]=0;criar_cadeia(p,saida);
 }
+static void dois_data(char *s,unsigned n){s[0]=(char)('0'+n/10%10);s[1]=(char)('0'+n%10);}
+static void data_hora_vm(p_processo *p){
+    char s[20]="1970-01-01 00:00:00";
+    if(p->em_teste){
+        /* Mock de relógio é ms desde a época de teste, não hora real. */
+        if(p->prov_relogio<0){falha(p,"Data de teste exige relogio não negativo");return;}
+        unsigned seg=(unsigned)p->prov_relogio/1000u;
+        dois_data(s+8,1+seg/86400u);dois_data(s+11,seg/3600u%24);dois_data(s+14,seg/60u%60);dois_data(s+17,seg%60);
+    }else if(!p_data_hora(s)){falha(p,"Relógio RTC indisponível");return;}
+    criar_cadeia(p,s);
+}
 void p_passo(p_processo *p){
     if(p->entrada_pendente){entrada_atualizar(p);return;}
     if(p->rede_pendente){rede_atualizar_p(p);return;}
@@ -274,6 +289,15 @@ void p_passo(p_processo *p){
             }
             return;
         case P_LER:if(local(p,i.arg))empilhar(p,v[i.arg]);return;
+        case P_LER_GLOBAL:
+            if(i.arg<0||(unsigned)i.arg>=p->codigo.total_globais||(unsigned)i.arg>=P_GLOBAIS_MAX||!(p->globais_definidas&(1u<<(unsigned)i.arg))){falha(p,"GLO002: global ainda não inicializada ou inválida");return;}
+            empilhar(p,p->globais[i.arg]);return;
+        case P_GUARDAR_GLOBAL:{
+            if(i.arg<0||(unsigned)i.arg>=p->codigo.total_globais||(unsigned)i.arg>=P_GLOBAIS_MAX){falha(p,"GLO002: global inválida");return;}
+            uint32_t bit=1u<<(unsigned)i.arg;
+            if((p->globais_definidas&bit)&&(p->codigo.globais[i.arg].flags&P_DEP_CONST)){falha(p,"GLO002: global constante");return;}
+            if(retirar(p,&a)){p->globais[i.arg]=a;p->globais_definidas|=bit;}return;
+        }
         case P_LER_REF:if(ref_celula(p,i.arg,&cel))empilhar(p,v[cel]);return;
         case P_GUARDAR_REF:if(retirar(p,&a)&&ref_celula(p,i.arg,&cel))v[cel]=a;return;
         case P_LER_CONSOLE:entrada_iniciar(p,(uint32_t)i.arg&255u,(uint32_t)i.arg>>8);return;
@@ -351,6 +375,7 @@ void p_passo(p_processo *p){
             }
             return;
         case P_AGORA:empilhar(p,p->em_teste?p->prov_relogio:(int32_t)(p_tempo_pulsos()*10u));return;
+        case P_DATA_HORA:data_hora_vm(p);return;
         case P_ESPERAR:
             if(retirar(p,&a)){
                 if(a<0||a>600000){falha(p,"esperar exige 0 a 600000 ms");return;}

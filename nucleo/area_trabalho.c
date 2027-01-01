@@ -14,6 +14,7 @@
 #include "navegador.h"
 #include "marca.h"
 #include "tema.h"
+#include "rtc.h"
 typedef struct {int x,y,l,a;bool aberta;const char *titulo;} janela;
 static janela janelas[TOTAL_APPS],salvas[TOTAL_APPS];
 static bool minimizadas[TOTAL_APPS],maximizadas[TOTAL_APPS];
@@ -323,7 +324,12 @@ static void desktop(estado_mouse m){
     retangulo_arredondado(10,7,112,32,8,menu_aberto?tema_variar(RGB(37,74,74)):tema_variar(RGB(26,43,54)));
     marca_furya(17,12,23,claro,menta);
     texto_grafico(44,13,"Iniciar",claro);texto_grafico(137,13,SISTEMA_NOME,claro);
-    if(l>=1000)texto_grafico(l-410,13,"x86 / LABORATÓRIO",muted);
+    if(l>=1000)texto_grafico(l-460,13,"x86 / LABORATÓRIO",muted);
+    if(l>=640){
+        data_rtc d;char b[20];char hora[12]="RTC --:--";
+        if(rtc_agora(&d)){rtc_formatar(&d,b);memcpy(hora+4,b+11,5);}
+        texto_grafico(l-280,13,hora,claro);
+    }
     retangulo_arredondado(l-177,7,167,32,7,config_aberta?TEMA_DESTAQUE:TEMA_SUPERFICIE2);
     texto_grafico(l-166,13,"Configurações",claro);
     desenhar_menu(m);

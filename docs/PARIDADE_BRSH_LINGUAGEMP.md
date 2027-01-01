@@ -153,3 +153,9 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 **Navegação de seções:** id/name HTML indexados até 32; fragmento local sem novo GET, destino entre páginas e quebra UTF-8 preservada.
 
 **Aliases pessoais:** APELIDO/REMOVER-APELIDO, até 16 atalhos de sessão para comandos catalogados, sem cadeia ou expansão de código.
+
+**Globais escalares VM:** até 32 no fonte principal, privadas por PID, inicialização em ordem, efeito estado, isolamento de blood tests e GC. Sem globais agregadas ou referências globais.
+
+**CLI P e data:** P --VERIFICAR/--DEPURAR e execução de fonte nativa; RTC real em DATA, barra superior e data_hora() com mock determinístico.
+
+**Explorador/editor:** Ctrl+F busca no BRFS e revela arquivo; Ctrl+Shift+I formata apenas recuo P em uma operação reversível.

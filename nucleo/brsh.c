@@ -2,6 +2,7 @@
 #include "identidade.h"
 #include "video.h"
 #include "tema.h"
+#include "rtc.h"
 #include "entrada.h"
 #include "arquitetura.h"
 #include "memoria.h"
@@ -378,8 +379,14 @@ static void listar_path(void){
     }
     if(!algum)brsh_linha("Nenhum executável no PATH.");
 }
+static bool fonte_p_valida(const entrada_arquivo *e){
+    if(!e||e->tipo!=1||!e->tamanho||e->tamanho>=ARQ_BYTES||e->dados[e->tamanho])return false;
+    for(unsigned i=0;i<e->tamanho;i++){uint8_t c=(uint8_t)e->dados[i];if(c<32&&c!='\n'&&c!='\r'&&c!='\t')return false;}
+    return true;
+}
 static int lancar_p(const char *p,const p_argumentos *args,const ambiente_processo *ambiente){
     const entrada_arquivo *e=arquivos_obter(p);if(!e||e->tipo!=1)return pt_erro("Arquivo não encontrado.",1);
+    if(!fonte_p_valida(e))return pt_erro("P: fonte vazio, binário ou inválido.",1);
     if(!programa_iniciar_detalhado_args(p,e->dados,0,ambiente,args))return 1;
     trabalho_registrar('P',programa_ultimo_pid());return 0;
 }
@@ -530,7 +537,7 @@ static void executar_legado(char *comando,shell_palavras *palavras){
     else if(iguais_sem_caixa(nome,"APLICATIVOS")){if(arquivos_diretorio(BRX_PASTA))listar(BRX_PASTA);else brsh_linha("Nenhum aplicativo instalado. Use INSTALAR ou IMPORTAR.");}
     else if(iguais_sem_caixa(nome,"EXEMPLO")){
         const char *caminho,*fonte=programa_exemplo(arg,&caminho);
-        if(!fonte){brsh_linha("Exemplos: funcoes, vetores, textos, fluxo, cadeias, matrizes, registros.");brsh_linha("reais, escolha, refinamento, testes, posse, modelo, regvetor, argumentos, estruturas, copia, funcoes-registro, textos2, ref-funcao, referencias.");return;}
+        if(!fonte){brsh_linha("Exemplos: funcoes, vetores, textos, fluxo, cadeias, matrizes, registros.");brsh_linha("reais, escolha, refinamento, testes, posse, modelo, regvetor, argumentos, estruturas, copia, funcoes-registro, textos2, ref-funcao, referencias, globais.");return;}
         if(!arquivos_obter(caminho)){if(!arquivos_gravar(caminho,fonte,comprimento(fonte))){brsh_linha(arquivos_erro());return;}brsh_escrever("Exemplo criado: ");brsh_linha(caminho);}
         else brsh_linha("Exemplo já existe; abrindo a versão guardada.");
         if(editor_caminho(caminho))area_abrir(APP_EDITOR);else brsh_linha("Salve uma aba ou verifique o arquivo antes de abrir o exemplo.");
@@ -574,6 +581,7 @@ static const ajuda_pt lista_pt[]={
     {"SALTAR-PARA","SALTAR-PARA <pasta>"},{"CRIAR-PASTA","CRIAR-PASTA <nome>"},{"REMOVER-PASTA","REMOVER-PASTA <pasta vazia>"},
     {"LISTAR-PASTA","LISTAR-PASTA [pasta]"},
     {"CONFIGURACOES","CONFIGURACOES - painel de tema e teclado"},
+    {"DATA","DATA - relógio RTC da máquina (sem ajuste de fuso)"},
     {"APELIDO","APELIDO [nome comando] - define atalho de sessão"},{"REMOVER-APELIDO","REMOVER-APELIDO nome"},
     {"ARVORE","ARVORE [pasta] - árvore de diretórios BRFS"},{"ESPACO","ESPACO [caminho] - tamanho lógico e contagem"},{"BUSCAR-ARQUIVO","BUSCAR-ARQUIVO [-I] texto [pasta] - busca por nome"},{"COPIAR-PASTA","COPIAR-PASTA <origem> <destino>"},
     {"MOVER-PASTA","MOVER-PASTA <origem> <destino>"},{"RENOMEAR-PASTA","RENOMEAR-PASTA <origem> <destino>"},
@@ -593,6 +601,7 @@ static const ajuda_pt lista_pt[]={
     {"QUAL","QUAL nome - identifica comando interno ou executável no PATH"},
     {"DEP-VARS","DEP-VARS [pid]"},{"DEP-VALOR","DEP-VALOR pid nome"},
     {"DEP-PONTO","DEP-PONTO pid linha [fonte]"},{"DEP-PONTOS","DEP-PONTOS [pid]"},{"DEP-REMOVER-PONTO","DEP-REMOVER-PONTO pid linha [fonte]"},
+    {"P","P [--VERIFICAR|--DEPURAR] arquivo.lp [args] - CLI P nativa"},
     {"DEPURAR","DEPURAR arquivo.lp [args] - inicia P pausado"},
     {"DEP-PASSO","DEP-PASSO [pid] - uma instrução VM"},
     {"DEP-LINHA","DEP-LINHA [pid] - até próxima linha, máximo 128 instruções"},
@@ -876,7 +885,7 @@ static void script_terminar(unsigned codigo){
     brsh_escrever("BRSH: script finalizado, status ");brsh_numero(codigo);brsh_linha(".");
     memset(&script,0,sizeof script);area_sujar();
 }
-static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APELIDO", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONFIGURACOES", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DEP-CONTINUAR", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEP-PONTO", "DEP-PONTOS", "DEP-REMOVER-PONTO", "DEP-VALOR", "DEP-VARS", "DEPURAR", "DHCP", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-APELIDO", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
+static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APELIDO", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONFIGURACOES", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DATA", "DEP-CONTINUAR", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEP-PONTO", "DEP-PONTOS", "DEP-REMOVER-PONTO", "DEP-VALOR", "DEP-VARS", "DEPURAR", "DHCP", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-APELIDO", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
 static bool comando_interno(const char *nome){
     nome=apelido_alvo(nome);
     for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++)if(iguais_sem_caixa(nome,nomes_internos[i]))return true;
@@ -905,9 +914,29 @@ static int pt_apelido(const char *cmd,char **v,unsigned n){
     copiar_texto(apelidos_usuario[pos].nome,v[1],sizeof apelidos_usuario[pos].nome);apelidos_usuario[pos].alvo=alvo;
     brsh_escrever("Apelido definido: ");brsh_escrever(apelidos_usuario[pos].nome);brsh_escrever(" -> ");brsh_linha(alvo);return 0;
 }
+static int pt_p_cli(char **v,unsigned n){
+    if(n==1)return -1; // demonstração histórica pré-compilada
+    if(n==2&&iguais_sem_caixa(v[1],"--AJUDA"))return pt_erro("P arquivo.lp [args] | P --VERIFICAR arquivo.lp | P --DEPURAR arquivo.lp [args]",0);
+    bool verificar=iguais_sem_caixa(v[1],"--VERIFICAR"),depurar=iguais_sem_caixa(v[1],"--DEPURAR");unsigned i=(verificar||depurar)?2:1;
+    if(i>=n||(verificar&&n!=i+1))return pt_erro("Uso: P [--VERIFICAR|--DEPURAR] arquivo.lp [args]",2);
+    char caminho[CAMINHO_MAX];if(!resolver_execucao(v[i],caminho)||!p_extensao(caminho))return pt_erro("P exige um arquivo .lp existente.",1);
+    const entrada_arquivo *e=arquivos_obter(caminho);if(!e||e->tipo!=1)return pt_erro("P exige um arquivo .lp existente.",1);
+    if(!fonte_p_valida(e))return pt_erro("P: fonte vazio, binário ou inválido.",1);
+    if(verificar){
+        p_diagnostico d={0};
+        if(programa_verificar_arquivo(caminho,e->dados,&d)){brsh_escrever("P: fonte verificado: ");brsh_linha(caminho);return 0;}
+        brsh_erro("P: ");brsh_erro(d.arquivo[0]?d.arquivo:caminho);char num[12];
+        brsh_erro(":");numero_texto(d.linha,num);brsh_erro(num);brsh_erro(":");numero_texto(d.coluna,num);brsh_erro(num);
+        brsh_erro(" ");brsh_erro(d.mensagem[0]?d.mensagem:"Falha de compilação");brsh_erro("\n");return 1;
+    }
+    p_argumentos a;if(!programa_argumentos_vetor(n-i-1,v+i+1,&a))return pt_erro("P: limite de 9 argumentos.",2);
+    ambiente_processo ambiente;brsh_ambiente_exportar(&ambiente);
+    int st=lancar_p(caminho,&a,&ambiente);if(!st&&depurar&&!programa_debug_pausar(programa_ultimo_pid()))return 1;return st;
+}
 static int executar_pt(shell_palavras *p){
     unsigned n=p->argc;char **v=p->argv;if(!n)return 0;
     const char *cmd=apelido_alvo(v[0]);
+    if(pt_nome(cmd,"P",0))return pt_p_cli(v,n);
     if(pt_nome(cmd,"APELIDO","REMOVER-APELIDO"))return pt_apelido(cmd,v,n);
     if(pt_nome(cmd,"AJUDA",0)&&n==2){
         const char *alvo=apelido_alvo(v[1]);if(alvo!=v[1]){brsh_escrever("Apelido: ");brsh_escrever(v[1]);brsh_escrever(" -> ");brsh_linha(alvo);}
@@ -949,6 +978,11 @@ static int executar_pt(shell_palavras *p){
             pt_nome(cmd,"DEP-PAUSAR",0)?programa_debug_pausar(pid):pt_nome(cmd,"DEP-CONTINUAR",0)?programa_debug_continuar(pid):
             programa_debug_passo(pid,pt_nome(cmd,"DEP-LINHA",0));
         return ok?0:pt_erro("DEP: PID, estado ou célula inválidos.",1);
+    }
+    if(pt_nome(cmd,"DATA",0)){
+        if(n!=1)return pt_erro("Uso: DATA",2);
+        data_rtc d;char b[20];if(!rtc_agora(&d))return pt_erro("RTC indisponível ou inválido.",1);
+        rtc_formatar(&d,b);brsh_escrever("RTC: ");brsh_linha(b);return 0;
     }
     if(pt_nome(cmd,"CONFIGURACOES",0)){if(n!=1)return pt_erro("Uso: CONFIGURACOES",2);area_configurar();return 0;}
     if(pt_nome(cmd,"TEMA",0)){
@@ -1086,7 +1120,7 @@ static bool comando_fluxo(const shell_palavras *p,bool tem_entrada){
     if(pt_nome(n,"LER",0))return tem_entrada;
     return pt_nome(n,"IMPRIMIR","LER-ARQUIVO")||pt_nome(n,"CONTAR","BUSCAR")||pt_nome(n,"ORDENAR",0)||
            pt_nome(n,"LISTAR","LISTAR-PASTA")||pt_nome(n,"MOSTRAR-DIR","PRINTAR-DIR")||
-           (!tem_entrada&&(pt_nome(n,"ARVORE","ESPACO")||pt_nome(n,"BUSCAR-ARQUIVO",0)));
+           (!tem_entrada&&(pt_nome(n,"ARVORE","ESPACO")||pt_nome(n,"BUSCAR-ARQUIVO","DATA")));
 }
 static bool carregar_fluxo(const char *p){
     const entrada_arquivo *e=arquivos_obter(p);

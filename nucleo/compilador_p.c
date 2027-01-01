@@ -9,7 +9,7 @@ typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO,REAL=
 #define P_TRANSICOES_MAX 256u
 typedef struct {char nome[24];tipo_p tipo;bool logico;int registro;unsigned offset;} campo_p;
 typedef struct {char nome[24];unsigned n,celulas;campo_p campos[P_CAMPOS_MAX];} registro_p;
-typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro,refinamento,origem_emprestimo;unsigned escopo,emprestimos,debug_ind,referencia;bool enderecado,vetor,constante,logico,movido,alias_leitura,campo_indexado;} simbolo_p;
+typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro,refinamento,origem_emprestimo;unsigned escopo,emprestimos,debug_ind,referencia;bool global,enderecado,vetor,constante,logico,movido,alias_leitura,campo_indexado;} simbolo_p;
 typedef struct {unsigned inicio,primeiro_pare;} laco_p;
 typedef struct {uint8_t origem,destino;bool habilitada;} transicao_p;
 typedef struct {
@@ -24,6 +24,8 @@ static modelo_p modelos[P_MODELOS_MAX];
 typedef struct {
     p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;unsigned unidade;
     simbolo_p vars[P_VARS];unsigned total_vars,celulas,prof,escopo;bool proibir_alias;
+    simbolo_p globais[P_GLOBAIS_MAX];const char *global_inicio[P_GLOBAIS_MAX],*global_valor[P_GLOBAIS_MAX],*global_fim[P_GLOBAIS_MAX];
+    unsigned total_globais,globais_visiveis;bool em_global_init;
     registro_p registros[P_REGISTROS_MAX];unsigned total_registros;
     tipo_p retorno;unsigned retorno_registro;int retorno_refinamento;bool retorno_logico,em_teste;
     laco_p lacos[8];unsigned total_lacos;
@@ -64,7 +66,11 @@ static bool nome_ler(compilador *c,char *nome){
     espaco(c);unsigned n=0;if(!letra(*c->p)){erro(c,"Identificador esperado");return false;}
     while(letra(*c->p)||digito(*c->p)){if(n>=23){erro(c,"Identificador longo");return false;}nome[n++]=*c->p++;}nome[n]=0;return true;
 }
-static simbolo_p *procurar(compilador *c,const char *nome){for(unsigned i=c->total_vars;i>0;i--)if(!strcmp(c->vars[i-1].nome,nome))return &c->vars[i-1];return 0;}
+static simbolo_p *procurar_global(compilador *c,const char *nome,unsigned total){for(unsigned i=0;i<total;i++)if(!strcmp(c->globais[i].nome,nome))return &c->globais[i];return 0;}
+static simbolo_p *procurar(compilador *c,const char *nome){
+    for(unsigned i=c->total_vars;i>0;i--)if(!strcmp(c->vars[i-1].nome,nome))return &c->vars[i-1];
+    return procurar_global(c,nome,c->globais_visiveis);
+}
 static int procurar_funcao(compilador *c,const char *nome){
     for(unsigned i=0;i<c->codigo->total_funcoes;i++)if(!strcmp(c->codigo->funcoes[i].nome,nome))return (int)i;
     return -1;
@@ -75,7 +81,7 @@ static int procurar_registro(compilador *c,const char *nome){
 }
 static simbolo_p *declarar(compilador *c,const char *nome,tipo_p tipo,unsigned n,bool vetor){
     if(reservada(nome)||procurar_registro(c,nome)>=0){erro(c,"Identificador reservado ou nome de registro");return 0;}
-    simbolo_p *anterior=procurar(c,nome);if(anterior&&anterior->escopo==c->escopo){erro(c,"Variável repetida");return 0;}
+    simbolo_p *anterior=procurar(c,nome);if(anterior&&!anterior->global&&anterior->escopo==c->escopo){erro(c,"Variável repetida");return 0;}
     if(!n||n>P_CELULAS-c->celulas||c->total_vars>=P_VARS){erro(c,"Limite de variáveis locais excedido");return 0;}
     simbolo_p *s=&c->vars[c->total_vars++];memset(s,0,sizeof *s);s->escopo=c->escopo;s->origem_emprestimo=-1;copiar_texto(s->nome,nome,sizeof s->nome);
     s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->colunas=0;s->registro=-1;s->refinamento=-1;s->vetor=vetor;s->constante=s->logico=false;c->celulas+=n;return s;
@@ -268,6 +274,7 @@ static const nativa_p nativas[]={
     {"raiz",REAL,1,{REAL},P_REAL_RAIZ},
     {"potencia",REAL,2,{REAL,INTEIRO},P_REAL_POTENCIA},
     {"agora",INTEIRO,0,{0},P_AGORA},
+    {"data_hora",TEXTO,0,{0},P_DATA_HORA},
     {"esperar",VAZIO,1,{INTEIRO},P_ESPERAR},
     {"aleatorio",INTEIRO,0,{0},P_ALEATORIO},
     {"requisitar",TEXTO,1,{TEXTO},P_HTTP_GET},
@@ -278,6 +285,7 @@ static const nativa_p *nativa_procurar(const char *nome){
     return 0;
 }
 static tipo_p chamada_modo(compilador *c,const char *nome,int registro_esperado){
+    if(c->em_global_init){erro(c,"GLO003: inicialização global não chama funções");return INTEIRO;}
     const nativa_p *na=nativa_procurar(nome);int ind=procurar_funcao(c,nome);
     if(!na&&ind<0){erro(c,"Função não declarada");return INTEIRO;}
     const p_funcao *f=ind>=0?&c->codigo->funcoes[ind]:0;
@@ -322,7 +330,7 @@ static simbolo_p *ref_desreferenciar(compilador *c,unsigned n){
 static void ref_valor(compilador *c,simbolo_p *dest){
     bool endereco=simbolo(c,"&");char nome[24];if(!nome_ler(c,nome))return;
     simbolo_p *o=procurar(c,nome);
-    if(!o||o->registro>=0||o->vetor||o->tipo!=dest->tipo||o->logico!=dest->logico||
+    if(!o||o->global||o->registro>=0||o->vetor||o->tipo!=dest->tipo||o->logico!=dest->logico||
        o->referencia+(endereco?1u:0u)!=dest->referencia||!dest->referencia){
         erro(c,"PTR002: tipos de referência incompatíveis");return;
     }
@@ -376,7 +384,7 @@ static tipo_p fator(compilador *c){
                 }else if(s->vetor){
                     indices(c,s);t=s->tipo;
                     emitir(c,s->colunas?P_LER_MATRIZ:P_LER_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));
-                }else{t=s->tipo;emitir(c,P_LER,(int32_t)s->base);}
+                }else{t=s->tipo;emitir(c,s->global?P_LER_GLOBAL:P_LER,(int32_t)s->base);}
             }
         }
     }
@@ -503,7 +511,7 @@ static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logic
             if(mover||emprestar){
                 char nome_origem[24];if(!nome_ler(c,nome_origem)){c->total_vars++;return;}
                 simbolo_p *o=procurar(c,nome_origem);c->total_vars++;
-                if(!o||o->registro>=0||o->vetor||o->referencia||o->enderecado||o->refinamento>=0||s->refinamento>=0||o->tipo!=s->tipo||o->logico!=s->logico){
+                if(!o||o->global||o->registro>=0||o->vetor||o->referencia||o->enderecado||o->refinamento>=0||s->refinamento>=0||o->tipo!=s->tipo||o->logico!=s->logico){
                     erro(c,"OWN003: posse exige origem escalar de mesmo tipo sem refinamento");return;
                 }
                 if(o->movido){erro(c,"OWN001: uso após mover");return;}
@@ -593,14 +601,14 @@ static void atribuicao(compilador *c,simbolo_p *s){
         if(s->tipo==TEXTO&&op==P_SOMAR&&!uni)op=P_JUNTAR;
         else if(s->tipo==REAL){if(op==P_RESTO)erro(c,"Resto exige inteiros");}
         else exigir_tipo(c,s->tipo,INTEIRO);
-        emitir(c,P_LER,(int32_t)s->base);
+        emitir(c,s->global?P_LER_GLOBAL:P_LER,(int32_t)s->base);
     }
     unsigned inicio=c->codigo->tamanho;
     if(uni)emitir(c,P_VALOR,s->tipo==REAL?P_REAL_ESCALA:1);else{bool anterior=c->proibir_alias;c->proibir_alias=true;tipo_p recebido=expressao(c);c->proibir_alias=anterior;exigir_tipo(c,recebido,s->tipo);}
     guardar_refinamento(c,s,inicio);
     if(op!=P_VALOR)emitir(c,op,s->tipo==REAL?P_REAL_ESQ|P_REAL_DIR:0);
     if(s->logico)emitir(c,P_BOOL,0);
-    emitir(c,P_GUARDAR,(int32_t)s->base);
+    emitir(c,s->global?P_GUARDAR_GLOBAL:P_GUARDAR,(int32_t)s->base);
 }
 static void para(compilador *c){
     if(c->total_lacos>=sizeof c->lacos/sizeof c->lacos[0]){erro(c,"Laços profundos demais");return;}
@@ -608,7 +616,7 @@ static void para(compilador *c){
     exigir(c,"(");bool nova=palavra(c,"inteiro");char nome[24];
     if(!nome_ler(c,nome))return;
     simbolo_p *v=nova?declarar(c,nome,INTEIRO,1,false):procurar(c,nome);
-    if(!v||!mutavel_posse(c,v)||v->constante||v->vetor||v->logico||v->referencia||v->refinamento>=0||v->tipo!=INTEIRO){erro(c,"PARA exige variável inteira mutável");return;}
+    if(!v||!mutavel_posse(c,v)||v->global||v->constante||v->vetor||v->logico||v->referencia||v->refinamento>=0||v->tipo!=INTEIRO){erro(c,"PARA exige variável inteira mutável");return;}
     unsigned inicio,teste,corpo,incremento;
     if(palavra(c,"de")||palavra(c,"DE")){
         exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);if(nova)debug_iniciar_var(c,v);
@@ -727,7 +735,7 @@ static void comando(compilador *c){
     }else if(palavra(c,"ler")){
         char nome[24];exigir(c,"(");if(!nome_ler(c,nome))return;
         simbolo_p *s=procurar(c,nome),campo;
-        if(!s||s->constante||s->referencia){erro(c,"ler exige variável mutável escalar ou indexada, sem referência");return;}
+        if(!s||s->global||s->constante||s->referencia){erro(c,"ler exige variável mutável local escalar ou indexada, sem referência");return;}
         if(!mutavel_posse(c,s))return;
         if(s->registro>=0){if(!campo_ler(c,s,&campo))return;s=&campo;}
         if(s->refinamento>=0){erro(c,"REF001: ler exige temporário sem refinamento");return;}
@@ -775,9 +783,9 @@ static void comando(compilador *c){
                 simbolo_p *s=procurar(c,alvo);
                 if(!s||s->tipo!=TEXTO||s->vetor||s->referencia||s->registro>=0||s->constante){erro(c,"OWN005: juntar exige destino cadeia escalar mutável");return;}
                 if(!mutavel_posse(c,s))return;
-                exigir(c,",");emitir(c,P_LER,(int32_t)s->base);
+                exigir(c,",");emitir(c,s->global?P_LER_GLOBAL:P_LER,(int32_t)s->base);
                 exigir_tipo(c,expressao(c),TEXTO);exigir(c,")");exigir(c,";");
-                emitir(c,P_JUNTAR,0);emitir(c,P_GUARDAR,(int32_t)s->base);return;
+                emitir(c,P_JUNTAR,0);emitir(c,s->global?P_GUARDAR_GLOBAL:P_GUARDAR,(int32_t)s->base);return;
             }
             chamada(c,nome);emitir(c,P_DESCARTAR,0);exigir(c,";");return;
         }
@@ -810,7 +818,7 @@ static bool registro_ler(compilador *c,bool primeira){
     registro_p r;memset(&r,0,sizeof r);
     if(!nome_ler(c,r.nome))return false;
     if(primeira){
-        if(reservada(r.nome)||nativa_procurar(r.nome)||procurar_registro(c,r.nome)>=0||c->total_registros>=P_REGISTROS_MAX){
+        if(reservada(r.nome)||nativa_procurar(r.nome)||procurar_registro(c,r.nome)>=0||procurar_global(c,r.nome,c->total_globais)||c->total_registros>=P_REGISTROS_MAX){
             erro(c,"Registro repetido, reservado ou limite excedido");return false;
         }
     }else if(procurar_registro(c,r.nome)<0){erro(c,"Registro ausente na pré-análise");return false;}
@@ -856,7 +864,7 @@ static void pular_bloco(compilador *c){
 }
 typedef struct {const char *nome;unsigned bit;} nome_efeito;
 static const nome_efeito nomes_efeitos[]={
-    {"io",P_EFX_IO},{"fs",P_EFX_FS},{"rede",P_EFX_REDE},{"relogio",P_EFX_RELOGIO},{"hardware",P_EFX_HARDWARE},{"aleatorio",P_EFX_ALEATORIO}
+    {"io",P_EFX_IO},{"fs",P_EFX_FS},{"rede",P_EFX_REDE},{"relogio",P_EFX_RELOGIO},{"hardware",P_EFX_HARDWARE},{"aleatorio",P_EFX_ALEATORIO},{"estado",P_EFX_ESTADO}
 };
 static unsigned efeito_bit(const char *nome){
     for(unsigned i=0;i<sizeof nomes_efeitos/sizeof *nomes_efeitos;i++)if(!strcmp(nome,nomes_efeitos[i].nome))return nomes_efeitos[i].bit;
@@ -868,7 +876,7 @@ static bool efeitos_ler(compilador *c,bool *explicito,unsigned *mascara){
     if(palavra(c,"nenhum")){if(simbolo(c,","))erro(c,"EFX002: nenhum deve ser o único efeito");return !c->erro;}
     do{
         char nome[24];if(!nome_ler(c,nome))return false;unsigned bit=efeito_bit(nome);
-        if(!bit){erro(c,"EFX002: efeito desconhecido (io, fs, rede, relogio, hardware, aleatorio)");return false;}
+        if(!bit){erro(c,"EFX002: efeito desconhecido (io, fs, rede, relogio, hardware, aleatorio, estado)");return false;}
         if(*mascara&bit){erro(c,"EFX002: efeito repetido");return false;}
         *mascara|=bit;
     }while(simbolo(c,","));
@@ -878,10 +886,11 @@ static unsigned efeito_instrucao(p_operacao op){
     switch(op){
     case P_EXIBIR:case P_EXIBIR_TEXTO:case P_EXIBIR_REAL:case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:return P_EFX_IO;
     case P_FS_LER:case P_FS_ESCREVER:case P_FS_EXISTE:return P_EFX_FS;
-    case P_AGORA:return P_EFX_RELOGIO;
+    case P_AGORA:case P_DATA_HORA:return P_EFX_RELOGIO;
     case P_ESPERAR:return P_EFX_RELOGIO|P_EFX_HARDWARE;
     case P_ALEATORIO:return P_EFX_ALEATORIO;
     case P_HTTP_GET:case P_HTTP_TRECHO:return P_EFX_REDE;
+    case P_LER_GLOBAL:case P_GUARDAR_GLOBAL:return P_EFX_ESTADO;
     default:return 0;}
 }
 static bool efeitos_verificar(compilador *c,const p_unidade *unidades){
@@ -894,7 +903,7 @@ static bool efeitos_verificar(compilador *c,const p_unidade *unidades){
             if(ins->op==P_CHAMAR&&ins->arg>=0&&(unsigned)ins->arg<n)chamadas[i]|=(uint8_t)(1u<<(unsigned)ins->arg);
         }
     }
-    // Ponto fixo finito sobre os seis bits: inclui chamadas mútuas e recursão.
+    // Ponto fixo finito sobre os sete bits: inclui chamadas mútuas e recursão.
     for(unsigned volta=0;volta<n;volta++)for(unsigned i=0;i<n;i++)for(unsigned j=0;j<n;j++)
         if(chamadas[i]&(1u<<j))usados[i]|=usados[j]|cod->funcoes[j].efeitos_declarados;
     for(unsigned i=0;i<n;i++){
@@ -928,7 +937,7 @@ static bool assinatura(compilador *c,bool primeira){
     int ref_retorno=refinamento_ler(c,retorno,logico);if(c->erro||!nome_ler(c,nome))return false;
     p_funcao *f;
     if(primeira){
-        if(reservada(nome)||nativa_procurar(nome)||procurar_registro(c,nome)>=0||procurar_funcao(c,nome)>=0||c->codigo->total_funcoes>=P_FUNCOES){erro(c,"Função repetida, reservada ou limite excedido");return false;}
+        if(reservada(nome)||nativa_procurar(nome)||procurar_registro(c,nome)>=0||procurar_funcao(c,nome)>=0||procurar_global(c,nome,c->total_globais)||c->codigo->total_funcoes>=P_FUNCOES){erro(c,"Função repetida, reservada ou limite excedido");return false;}
         unsigned i=c->codigo->total_funcoes++;c->assinaturas[i]=pos_assinatura;c->unidades_assinatura[i]=(uint8_t)c->unidade;
         f=&c->codigo->funcoes[i];
         copiar_texto(f->nome,nome,sizeof f->nome);f->retorno=(uint8_t)retorno;f->retorno_logico=logico;f->registro_retorno=(uint8_t)(reg_retorno+1);f->refinamento_retorno=(uint8_t)(ref_retorno+1);
@@ -1094,6 +1103,53 @@ static void ignorar_usos(compilador *c,bool permitir){
 static void selecionar_unidade(compilador *c,const p_unidade *u,unsigned i){
     c->p=c->inicio=u->fonte;c->unidade=i;
 }
+/* Escalares globais do fonte principal: pré-declaração sem código e
+ * inicialização em ordem antes dos testes e de inicio(). */
+static bool global_topo(compilador *c,bool primeira){
+    espaco(c);const char *ini=c->p;
+    if(!primeira){
+        for(unsigned i=0;i<c->total_globais;i++)if(c->global_inicio[i]==ini){c->p=c->global_fim[i];return true;}
+        return false;
+    }
+    bool constante=palavra(c,"constante"),logico=false;tipo_p tipo;
+    if(palavra(c,"inteiro"))tipo=INTEIRO;
+    else if(palavra(c,"real"))tipo=REAL;
+    else if(palavra(c,"cadeia")||palavra(c,"texto"))tipo=TEXTO;
+    else if(palavra(c,"logico")){tipo=INTEIRO;logico=true;}
+    else {c->p=ini;if(constante)erro(c,"GLO001: tipo global escalar esperado");return constante;}
+    int ref=refinamento_ler(c,tipo,logico);char nome[24];if(c->erro||!nome_ler(c,nome))return true;
+    if(c->total_globais>=P_GLOBAIS_MAX||reservada(nome)||nativa_procurar(nome)||procurar_registro(c,nome)>=0||procurar_funcao(c,nome)>=0||procurar_global(c,nome,c->total_globais)){
+        erro(c,"GLO001: global repetida, reservada ou limite");return true;
+    }
+    unsigned i=c->total_globais++;simbolo_p *s=&c->globais[i];memset(s,0,sizeof *s);
+    copiar_texto(s->nome,nome,sizeof s->nome);s->tipo=tipo;s->global=true;s->base=i;s->comprimento=1;
+    s->registro=-1;s->refinamento=ref;s->origem_emprestimo=-1;s->constante=constante;s->logico=logico;
+    c->global_inicio[i]=ini;c->global_valor[i]=0;
+    if(simbolo(c,"=")){
+        c->global_valor[i]=c->p;
+        while(*c->p&&!c->erro){
+            espaco(c);if(*c->p==';')break;if(!*c->p)break;
+            if(*c->p=='"'){
+                c->p++;while(*c->p&&*c->p!='"'){if(*c->p=='\\'&&c->p[1])c->p++;c->p++;}
+                if(*c->p!='"'){erro(c,"GLO001: cadeia global não fechada");break;}c->p++;
+            }else c->p++;
+        }
+    }else if(constante||ref>=0){erro(c,"GLO001: global constante/refinada exige inicialização");return true;}
+    exigir(c,";");c->global_fim[i]=c->p;return true;
+}
+static void globais_inicializar(compilador *c){
+    const char *retomar=c->p;c->em_global_init=true;c->codigo->total_globais=c->total_globais;
+    for(unsigned i=0;i<c->total_globais&&!c->erro;i++){
+        simbolo_p *s=&c->globais[i];c->globais_visiveis=i;c->p=c->global_valor[i]?c->global_valor[i]:c->global_inicio[i];
+        unsigned inicio=c->codigo->tamanho;
+        if(c->global_valor[i]){exigir_tipo(c,expressao(c),s->tipo);exigir(c,";");if(c->p!=c->global_fim[i]&&!c->erro)erro(c,"GLO001: inicializador inválido");}
+        else emitir(c,P_VALOR,0);
+        guardar_refinamento(c,s,inicio);if(s->logico)emitir(c,P_BOOL,0);
+        emitir(c,P_GUARDAR_GLOBAL,(int32_t)i);
+        p_debug_var *d=&c->codigo->globais[i];copiar_texto(d->nome,s->nome,sizeof d->nome);d->base=(uint8_t)i;d->tipo=(uint8_t)s->tipo;d->n=1;d->movido=UINT16_MAX;d->flags=(s->logico?P_DEP_LOGICO:0)|(s->constante?P_DEP_CONST:0);
+    }
+    c->globais_visiveis=c->total_globais;c->em_global_init=false;if(!c->erro)c->p=retomar;
+}
 bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned total,p_diagnostico *d,bool mostrar,bool permitir_usar){
     if(d)memset(d,0,sizeof *d);
     if(!codigo||!unidades||!total||total>P_UNIDADES_MAX)return false;
@@ -1109,10 +1165,12 @@ bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned tot
             else if(palavra(&c,"verificar")){if(!pular_modelo(&c,false))break;}
             else if(palavra(&c,"registro")){if(!registro_ler(&c,true))break;}
             else if(palavra(&c,"funcao")){if(!assinatura(&c,true))break;pular_bloco(&c);}
+            else if(i+1==total&&global_topo(&c,true)){}
             else break;
         }
         if(i+1<total&&!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}
     }
+    c.globais_visiveis=c.total_globais;
     for(unsigned i=0;i<total&&!c.erro;i++){
         selecionar_unidade(&c,&unidades[i],i);ignorar_usos(&c,permitir_usar);
         while(!c.erro){
@@ -1120,11 +1178,13 @@ bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned tot
             else if(palavra(&c,"verificar")){if(!modelo_verificar(&c))break;}
             else if(palavra(&c,"registro")){if(!registro_ler(&c,false))break;}
             else if(palavra(&c,"funcao")){if(!assinatura(&c,false))break;bloco(&c);if(c.retorno_registro)emitir(&c,P_FALHA_RETORNO,0);else if(c.retorno_refinamento>=0)emitir(&c,P_FALHA_RETORNO_REFINADO,0);else{emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}debug_fechar_vars(&c,0);}
+            else if(i+1==total&&global_topo(&c,false)){}
             else break;
         }
         if(i+1<total){if(!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}continue;}
         c.total_vars=c.celulas=c.escopo=0;c.proibir_alias=false;c.retorno=INTEIRO;c.retorno_logico=false;c.retorno_registro=0;c.retorno_refinamento=-1;
         codigo->entrada=codigo->tamanho;
+        globais_inicializar(&c);
         for(unsigned m=0;m<codigo->total_modelos;m++)emitir(&c,P_MODELO_RELATORIO,(int32_t)m);
         while(!c.erro&&palavra(&c,"blood"))if(!compilar_teste(&c))break;
         if(codigo->total_testes)emitir(&c,P_TESTE_RESUMO,0);
