@@ -32,7 +32,7 @@ jobs:
     steps:
       - name: Instalar ferramentas no contêiner
         run: |
-          dnf -y --allowerasing install git gcc binutils nasm make python3 coreutils \
+          dnf -y install --allowerasing git gcc binutils nasm make python3 coreutils \
             grub2-tools grub2-pc-modules genisoimage qemu-system-x86-core seabios-bin seavgabios-bin \
             dosfstools mtools findutils grep sed gawk tar gzip diffutils glibc-devel
       - name: Checkout
@@ -80,7 +80,7 @@ jobs:
     steps:
       - name: Instalar ferramentas no contêiner
         run: |
-          dnf -y --allowerasing install git gcc binutils nasm make python3 coreutils \
+          dnf -y install --allowerasing git gcc binutils nasm make python3 coreutils \
             grub2-tools grub2-pc-modules genisoimage qemu-system-x86-core seabios-bin seavgabios-bin \
             dosfstools mtools findutils grep sed gawk tar gzip diffutils glibc-devel
       - name: Checkout
