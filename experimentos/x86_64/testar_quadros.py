@@ -78,3 +78,8 @@ assert reserva(6,valido+entrada(0x2900000,4096,2))==0
 assert reserva(5,valido+entrada(0x2100000,4096,2))==0
 assert reserva(6,valido+entrada(0x2100000,4096,2))==1
 print("OK reservas independentes libc e BRFS, insuficiência e regiões reservadas")
+
+assert reserva(7,valido)==1
+assert reserva(7,valido+entrada(0x3500000,4096,2))==0
+assert reserva(7,entrada(0,0x9f000,1)+entrada(0x100000,0x3300000,1))==0
+print("OK reserva scratch transacional de 48–60 MiB, RAM insuficiente/ocupada recusadas")

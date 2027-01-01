@@ -175,6 +175,11 @@ brfs_iniciar:
     pop rbp
     test eax,eax
     jz .ausente
+%ifdef BRFS_TX64
+    call brfs_tx_teste
+    test eax,eax
+    jz .ausente
+%endif
     ; Payload validado permanece supervisor, somente leitura e NX.
     ; O pool de 4096 quadros termina em 32 MiB, antes do volume.
     lea rbx,[rel pd+(BRFS_BUFFER/0x200000)*8]

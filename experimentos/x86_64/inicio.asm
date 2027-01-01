@@ -351,6 +351,9 @@ pilha_topo:
 %include "quadros.inc"
 %ifdef BRFS_LOCAL64
 %include "ata_brfs64.inc"
+%ifdef BRFS_TX64
+%include "ata_brfs_tx64.inc"
+%endif
 %endif
 %include "tempo_linux.inc"
 %include "aleatorio_linux.inc"

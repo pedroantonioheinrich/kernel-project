@@ -95,3 +95,7 @@ A unidade virtual C:\ é uma visão do namespace Furya, não duplica arquivos. P
 ## Transações recuperáveis do BRFS3 (Marco 30)
 
 Motor de commit alterna bancos validando payload antes da escrita, grava cabeçalho invalidado, dados e cabeçalho definitivo com sincronizações; mantém banco ativo intacto. Cria arquivos/pastas, substitui, remove pasta vazia/arquivo e renomeia subárvores, com paths UTF-8 canônicos. Teste injetado de 33 quedas recupera somente árvores completas. Banco produzido em imagem descartável é legível pelas edições x86-32 e x64. O perfil ATA normal ainda não grava; próximo teste hardware exclusivamente em volume sintético marcado.
+
+## Persistência ATA comprovada em laboratório (Marco 31)
+
+A transação BRFS3 agora tem uma prova de WRITE/FLUSH ATA PIO de verdade no kernel x64, em disco descartável de geometria, marcador e conteúdo exatos, sem escrita geral. Commit confirmado g9 lido pelo Furya x86-32 e pelos runtimes do x64. Interrupções antes do payload e antes da publicação preservam g8; marcador/fixture/RAM insuficiente recusam gravação, imagem íntegra. Próximo: permissões, ciclo de vida de descritores e escrita VFS controlada, mantendo a edição normal somente leitura enquanto não validada.
