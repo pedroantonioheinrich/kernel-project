@@ -408,3 +408,19 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral checkpoint 5a5f97b: 1693 confirmações OK, exit 0 às 10:02 BRT. Validação isolada combinada 92–101: 142 confirmações OK, exit 0.
 
 - Validação focada 92–101 no checkout principal: 142 confirmações OK, exit 0 às 10:04 BRT.
+
+
+## Etapas 102–113
+- 102–103: novo buffer e pesquisa BRFS no IDE, arquivos não salvos, 36 OK exit0 (233–237).
+- 104–105: geração segura de projeto e exportação BRFS host somente leitura, 62 OK exit0 (238–239).
+- 106: inspeção de elementos P, 86 OK exit0 (240).
+- 107: depuração gráfica integrada ao IDE, 49 OK exit0 (241–242).
+- 108: superfícies privadas P e biblioteca gráfica, host UBSan e 105 OK exit0 (243–244).
+- 109: linhas, círculos e mouse P, 81 OK exit0 (245–246).
+- 110: jogo da velha P com clique, vitória de ambos, reinício e capacidade de 2048 instruções, 8 OK exit0 (247–249).
+- 111–112: geração de projetos gráficos P, catálogo de exemplos e página inicial Web offline, 136 OK exit0 (250–252).
+- 113: fonte HTML por aba, busca, cópia/exportação inerte e retorno à leitura (253–254).
+
+- Regressão integral checkpoint 0a86612: 1798 confirmações OK, exit 0 às 10:25 BRT. Validação isolada combinada 102–113: 136 confirmações OK, exit 0.
+
+- Validação focada 102–113 no checkout principal: 136 confirmações OK, exit 0.

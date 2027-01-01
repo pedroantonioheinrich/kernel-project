@@ -498,3 +498,8 @@ Furya OS: IPC P↔nativos real (texto/hex); Ctrl+Shift+G para definições P ent
 Experiência integrada: clipboard de texto em RAM, Ctrl+/ no editor P, perfil de atalhos BRSH, histórico limpo com HISTORICO --LIMPAR, links em nova aba e cópia de página Web, globais em módulos P e scrollback Ctrl+PgUp/PgDn. Capítulos 135–140.
 
 P: sugestões de módulos no Furya Code, ler/para global, arquivos privados em blocos, globais vetores/matrizes/registros por valor e biblioteca textual PT-BR. Furya OS: teclado persistente, prancheta limpa, cabeçalho BRSH, menu pesquisável Ctrl+Esc e monitor real P/nativos. Capítulos 141–150.
+
+
+### Desenvolvimento nativo ampliado
+
+IDE com novos buffers, pesquisa de projeto, depurador gráfico e terminal integrado. A Linguagem P residente possui biblioteca de desenho, entrada de teclado/mouse em superfície privada e jogo da velha de exemplo; `P --NOVO` e `P --NOVO-GUI` geram projetos modulares. Furya Web abre `furya:inicio` sem rede e permite visualizar HTML inerte (Ctrl+U). Para exportar um projeto BRFS a partir de uma cópia de imagem com a VM desligada, consulte o capítulo 154 do manual. Não existe compatibilidade geral com VS Code, JavaScript ou navegador moderno.

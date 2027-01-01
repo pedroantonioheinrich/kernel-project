@@ -212,6 +212,44 @@ bool programa_debug_variaveis(uint32_t pid,const char *nome){
     if(p->codigo.debug_incompleto)brsh_linha("DEP: limite de metadados; listagem pode estar incompleta.");
     return nome?n!=0:true;
 }
+/* Inspeção tipada de elemento escalar; não lê qualquer endereço arbitrário. */
+bool programa_debug_elemento(uint32_t pid,const char *nome,uint32_t linha,bool duas,uint32_t coluna){
+    p_processo *p=debug_processo(pid);if(!p||p->info.estado!=PROG_EXECUTANDO||!p->info.depuracao_pausada||pendente(p)||!nome||!*nome)return false;
+    const p_debug_var *d=0;bool global=false;
+    for(unsigned i=p->codigo.total_debug_vars;i>0;i--){
+        const p_debug_var *c=&p->codigo.debug_vars[i-1];
+        if(debug_visivel(p,i-1)&&!strcmp(nome,c->nome)){d=c;break;}
+    }
+    if(!d)for(unsigned i=0;i<p->codigo.total_globais&&i<P_GLOBAIS_MAX;i++){
+        const p_debug_var *c=&p->codigo.globais[i];
+        if((p->globais_definidas&(1u<<i))&&!strcmp(nome,c->nome)){d=c;global=true;break;}
+    }
+    if(!d||!(d->flags&P_DEP_VETOR)||(d->flags&P_DEP_REGISTRO)||d->ref||p->pc>=d->movido||!d->n||d->n>P_CELULAS)return false;
+    unsigned cel=linha;
+    if(duas){
+        if(!d->colunas||d->colunas>d->n||d->n%d->colunas||linha>=d->n/d->colunas||coluna>=d->colunas)return false;
+        cel=(unsigned)linha*d->colunas+(unsigned)coluna;
+    }
+    if(cel>=d->n)return false;
+    int32_t v;
+    if(global){
+        if(d->base>=P_GLOBAIS_MAX||!(p->globais_definidas&(1u<<d->base)))return false;
+        v=p->globais_ag[d->base][cel];
+        brsh_escrever("global ");
+    }else{
+        if(d->base>=P_CELULAS||cel>=(unsigned)P_CELULAS-d->base)return false;
+        v=p->quadros[p->profundidade].locais[d->base+cel];
+    }
+    brsh_escrever(d->nome);brsh_escrever("[");brsh_numero(linha);brsh_escrever("]");
+    if(duas){brsh_escrever("[");brsh_numero(coluna);brsh_escrever("]");}
+    brsh_escrever(" : ");brsh_escrever(d->flags&P_DEP_LOGICO?"logico":d->tipo==P_TIPO_TEXTO?"cadeia":d->tipo==P_TIPO_REAL?"real":"inteiro");
+    brsh_escrever(" = ");char buf[20];
+    if(d->flags&P_DEP_LOGICO)brsh_escrever(v?"verdadeiro":"falso");
+    else if(d->tipo==P_TIPO_TEXTO)debug_mostrar_texto(debug_texto(p,v));
+    else if(d->tipo==P_TIPO_REAL){p_real_texto(v,buf);brsh_escrever(buf);}
+    else{inteiro_texto(v,buf);brsh_escrever(buf);}
+    brsh_linha("");return true;
+}
 const info_programa *programa_info(unsigned i){return i<PROG_MAX&&processos[i].info.estado!=PROG_LIVRE?&processos[i].info:0;}
 bool programa_parar(uint32_t pid){for(unsigned i=0;i<PROG_MAX;i++)if(processos[i].info.pid==pid&&processos[i].info.estado==PROG_EXECUTANDO){console_usuario_liberar(CONSOLE_DONO_P,processos[i].info.pid);p_http_cancelar(pid);p_ipc_cancelar(&processos[i]);processos[i].info.estado=PROG_PARADO;processos[i].info.depuracao_pausada=false;memset(&processos[i].ambiente,0,sizeof processos[i].ambiente);memset(&processos[i].argumentos,0,sizeof processos[i].argumentos);return true;}return false;}
 unsigned programas_ipc_status(void){

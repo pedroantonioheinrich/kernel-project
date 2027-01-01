@@ -112,7 +112,7 @@ static void debug_iniciar_var(compilador *c,simbolo_p *s){
     p_debug_var *d=&c->codigo->debug_vars[i];copiar_texto(d->nome,s->nome,sizeof d->nome);
     d->inicio=d->fim=(uint16_t)c->codigo->tamanho;d->movido=UINT16_MAX;
     d->base=(uint8_t)s->base;d->tipo=(uint8_t)s->tipo;d->n=(uint8_t)s->comprimento;
-    d->ref=(uint8_t)s->referencia;d->flags=(s->logico?P_DEP_LOGICO:0)|(s->registro>=0?P_DEP_REGISTRO:0)|
+    d->ref=(uint8_t)s->referencia;d->colunas=(uint8_t)s->colunas;d->flags=(s->logico?P_DEP_LOGICO:0)|(s->registro>=0?P_DEP_REGISTRO:0)|
              (s->vetor?P_DEP_VETOR:0)|(s->constante?P_DEP_CONST:0)|(s->alias_leitura?P_DEP_ALIAS:0);
 }
 static void debug_fechar_vars(compilador *c,unsigned vars){
@@ -253,7 +253,7 @@ static unsigned literal_texto(compilador *c){
     if(c->erro)return 0;
     c->codigo->textos[c->codigo->texto_usado++]=0;return inicio;
 }
-typedef struct {const char *nome;tipo_p retorno;unsigned n;tipo_p args[3];p_operacao op;} nativa_p;
+typedef struct {const char *nome;tipo_p retorno;unsigned n;tipo_p args[5];p_operacao op;} nativa_p;
 static const nativa_p nativas[]={
     {"juntar",TEXTO,2,{TEXTO,TEXTO},P_JUNTAR},
     {"tamanho_texto",INTEIRO,1,{TEXTO},P_TAMANHO_TEXTO},
@@ -309,7 +309,18 @@ static const nativa_p nativas[]={
     {"esperar",VAZIO,1,{INTEIRO},P_ESPERAR},
     {"aleatorio",INTEIRO,0,{0},P_ALEATORIO},
     {"requisitar",TEXTO,1,{TEXTO},P_HTTP_GET},
-    {"requisitar_trecho",TEXTO,1,{TEXTO},P_HTTP_TRECHO}
+    {"requisitar_trecho",TEXTO,1,{TEXTO},P_HTTP_TRECHO},
+    {"cor_rgb",INTEIRO,3,{INTEIRO,INTEIRO,INTEIRO},P_COR_RGB},
+    {"grafico_abrir",INTEIRO,0,{0},P_GRAF_ABRIR},
+    {"grafico_limpar",INTEIRO,1,{INTEIRO},P_GRAF_LIMPAR},
+    {"grafico_retangulo",INTEIRO,5,{INTEIRO,INTEIRO,INTEIRO,INTEIRO,INTEIRO},P_GRAF_RET},
+    {"grafico_texto",INTEIRO,4,{INTEIRO,INTEIRO,INTEIRO,TEXTO},P_GRAF_TEXTO},
+    {"grafico_apresentar",INTEIRO,0,{0},P_GRAF_APRES},
+    {"grafico_tecla",INTEIRO,0,{0},P_GRAF_TECLA},
+    {"grafico_fechar",INTEIRO,0,{0},P_GRAF_FECHAR},
+    {"grafico_linha",INTEIRO,5,{INTEIRO,INTEIRO,INTEIRO,INTEIRO,INTEIRO},P_GRAF_LINHA},
+    {"grafico_circulo",INTEIRO,4,{INTEIRO,INTEIRO,INTEIRO,INTEIRO},P_GRAF_CIRCULO},
+    {"grafico_clique",INTEIRO,0,{0},P_GRAF_CLIQUE}
 };
 static const nativa_p *nativa_procurar(const char *nome){
     for(unsigned i=0;i<sizeof nativas/sizeof *nativas;i++)if(!strcmp(nome,nativas[i].nome))return &nativas[i];
@@ -923,7 +934,7 @@ static bool efeitos_ler(compilador *c,bool *explicito,unsigned *mascara){
 }
 static unsigned efeito_instrucao(p_operacao op){
     switch(op){
-    case P_EXIBIR:case P_EXIBIR_TEXTO:case P_EXIBIR_REAL:case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:return P_EFX_IO;
+    case P_EXIBIR:case P_EXIBIR_TEXTO:case P_EXIBIR_REAL:case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:case P_GRAF_ABRIR:case P_GRAF_LIMPAR:case P_GRAF_RET:case P_GRAF_TEXTO:case P_GRAF_APRES:case P_GRAF_TECLA:case P_GRAF_FECHAR:case P_GRAF_LINHA:case P_GRAF_CIRCULO:case P_GRAF_CLIQUE:return P_EFX_IO;
     case P_FS_LER:case P_FS_ESCREVER:case P_FS_EXISTE:case P_FS_LISTAR:case P_FS_REMOVER:case P_FS_RENOMEAR:case P_FS_ANEXAR:case P_FS_TAMANHO:case P_FS_TRECHO:return P_EFX_FS;
     case P_AGORA:case P_DATA_HORA:return P_EFX_RELOGIO;
     case P_ESPERAR:return P_EFX_RELOGIO|P_EFX_HARDWARE;
@@ -1210,7 +1221,7 @@ static void globais_inicializar(compilador *c){
             guardar_refinamento(c,s,inicio);if(s->logico)emitir(c,P_BOOL,0);
             emitir(c,P_GUARDAR_GLOBAL,(int32_t)i);
         }
-        p_debug_var *d=&c->codigo->globais[i];copiar_texto(d->nome,s->nome,sizeof d->nome);d->base=(uint8_t)i;d->tipo=(uint8_t)s->tipo;d->n=(uint8_t)s->comprimento;d->movido=UINT16_MAX;d->flags=(s->logico?P_DEP_LOGICO:0)|(s->constante?P_DEP_CONST:0)|(s->vetor?P_DEP_VETOR:0)|(s->registro>=0?P_DEP_REGISTRO:0);
+        p_debug_var *d=&c->codigo->globais[i];copiar_texto(d->nome,s->nome,sizeof d->nome);d->base=(uint8_t)i;d->tipo=(uint8_t)s->tipo;d->n=(uint8_t)s->comprimento;d->movido=UINT16_MAX;d->colunas=(uint8_t)s->colunas;d->flags=(s->logico?P_DEP_LOGICO:0)|(s->constante?P_DEP_CONST:0)|(s->vetor?P_DEP_VETOR:0)|(s->registro>=0?P_DEP_REGISTRO:0);
         c->codigo->global_colunas[i]=(uint8_t)(s->registro>=0?0:s->colunas);
     }
     c->globais_visiveis=c->total_globais;c->em_global_init=false;if(!c->erro){c->p=retomar;c->inicio=fonte;c->unidade=unidade;}

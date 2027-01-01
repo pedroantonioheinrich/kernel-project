@@ -668,6 +668,43 @@ void p_passo(p_processo *p){
             int32_t ind=0;if(i.op==P_TEXTO_PARTE&&!retirar(p,&ind))return;
             if(retirar(p,&b)&&retirar(p,&a)){const char *s=texto(p,a),*t=texto(p,b);if(s&&t)texto_particionar(p,s,t,ind,i.op==P_TEXTO_PARTES);}return;
         }
+        case P_COR_RGB:{
+            int32_t c;if(retirar(p,&c)&&retirar(p,&b)&&retirar(p,&a)){
+                if(a<0||a>255||b<0||b>255||c<0||c>255){falha(p,"cor_rgb exige componentes entre 0 e 255");return;}
+                empilhar(p,(int32_t)(((uint32_t)a<<16)|((uint32_t)b<<8)|(uint32_t)c));
+            }return;
+        }
+        case P_GRAF_ABRIR:empilhar(p,p->em_teste?-13:p_grafico_abrir(p->info.pid));return;
+        case P_GRAF_APRES:empilhar(p,p->em_teste?-13:p_grafico_apresentar(p->info.pid));return;
+        case P_GRAF_TECLA:empilhar(p,p->em_teste?-13:p_grafico_tecla(p->info.pid));return;
+        case P_GRAF_FECHAR:empilhar(p,p->em_teste?-13:p_grafico_fechar(p->info.pid));return;
+        case P_GRAF_CLIQUE:empilhar(p,p->em_teste?-13:p_grafico_clique(p->info.pid));return;
+        case P_GRAF_LIMPAR:
+            if(retirar(p,&a))empilhar(p,p->em_teste?-13:p_grafico_retangulo(p->info.pid,0,0,320,200,a));
+            return;
+        case P_GRAF_LINHA:{
+            int32_t fx,fy,cor;if(retirar(p,&cor)&&retirar(p,&fy)&&retirar(p,&fx)&&retirar(p,&b)&&retirar(p,&a))
+                empilhar(p,p->em_teste?-13:p_grafico_linha(p->info.pid,a,b,fx,fy,cor));
+            return;
+        }
+        case P_GRAF_CIRCULO:{
+            int32_t raio,cor;if(retirar(p,&cor)&&retirar(p,&raio)&&retirar(p,&b)&&retirar(p,&a))
+                empilhar(p,p->em_teste?-13:p_grafico_circulo(p->info.pid,a,b,raio,cor));
+            return;
+        }
+        case P_GRAF_RET:{
+            int32_t l,alt,cor;
+            if(retirar(p,&cor)&&retirar(p,&alt)&&retirar(p,&l)&&retirar(p,&b)&&retirar(p,&a))
+                empilhar(p,p->em_teste?-13:p_grafico_retangulo(p->info.pid,a,b,l,alt,cor));
+            return;
+        }
+        case P_GRAF_TEXTO:{
+            int32_t cor,txt;
+            if(retirar(p,&txt)&&retirar(p,&cor)&&retirar(p,&b)&&retirar(p,&a)){
+                const char *s=texto(p,txt);if(!s)return;
+                empilhar(p,p->em_teste?-13:p_grafico_texto(p->info.pid,a,b,cor,s));
+            }return;
+        }
         case P_TAMANHO_TEXTO:if(retirar(p,&a)){const char *s=texto(p,a);if(s)empilhar(p,(int32_t)comprimento(s));}return;
         case P_INTEIRO_TEXTO:if(retirar(p,&a)){inteiro_texto(a,buf);criar_cadeia(p,buf);}return;
         case P_ABSOLUTO:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,a<0?-a:a);}return;

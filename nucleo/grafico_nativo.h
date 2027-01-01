@@ -14,4 +14,14 @@ void grafico_tecla(uint16_t tecla);
 void grafico_clicar(int x,int y,int largura,int altura);
 void grafico_desenhar(int x,int y,int largura,int altura);
 void grafico_fechar(void);
+int32_t p_grafico_abrir(uint32_t pid);
+int32_t p_grafico_retangulo(uint32_t pid,int32_t x,int32_t y,int32_t l,int32_t a,int32_t cor);
+int32_t p_grafico_texto(uint32_t pid,int32_t x,int32_t y,int32_t cor,const char *texto);
+int32_t p_grafico_apresentar(uint32_t pid);
+int32_t p_grafico_tecla(uint32_t pid);
+int32_t p_grafico_fechar(uint32_t pid);
+int32_t p_grafico_linha(uint32_t pid,int32_t x,int32_t y,int32_t fx,int32_t fy,int32_t cor);
+int32_t p_grafico_circulo(uint32_t pid,int32_t x,int32_t y,int32_t r,int32_t cor);
+int32_t p_grafico_clique(uint32_t pid);
+
 #endif

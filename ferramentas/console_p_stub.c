@@ -23,3 +23,15 @@ int32_t p_ipc_enviar(p_processo *p,uint32_t destino,const void *dados,unsigned n
 int32_t p_ipc_receber(p_processo *p,void *dados,unsigned cap,uint32_t *origem){(void)p;(void)dados;(void)cap;(void)origem;return -13;}
 int32_t p_ipc_fechar(p_processo *p){(void)p;return -13;}
 #endif
+
+/* Host de teste não possui superfície de guest. */
+int32_t p_grafico_abrir(uint32_t pid){(void)pid;return -100;}
+int32_t p_grafico_retangulo(uint32_t pid,int32_t x,int32_t y,int32_t l,int32_t a,int32_t cor){(void)pid;(void)x;(void)y;(void)l;(void)a;(void)cor;return -100;}
+int32_t p_grafico_texto(uint32_t pid,int32_t x,int32_t y,int32_t cor,const char *texto){(void)pid;(void)x;(void)y;(void)cor;(void)texto;return -100;}
+int32_t p_grafico_apresentar(uint32_t pid){(void)pid;return -100;}
+int32_t p_grafico_tecla(uint32_t pid){(void)pid;return -100;}
+int32_t p_grafico_fechar(uint32_t pid){(void)pid;return -100;}
+
+int32_t p_grafico_linha(uint32_t pid,int32_t x,int32_t y,int32_t fx,int32_t fy,int32_t cor){(void)pid;(void)x;(void)y;(void)fx;(void)fy;(void)cor;return -100;}
+int32_t p_grafico_circulo(uint32_t pid,int32_t x,int32_t y,int32_t r,int32_t cor){(void)pid;(void)x;(void)y;(void)r;(void)cor;return -100;}
+int32_t p_grafico_clique(uint32_t pid){(void)pid;return -100;}

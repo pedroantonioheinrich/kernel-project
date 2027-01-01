@@ -415,7 +415,7 @@ A VM usa a pilha de operandos: coloca os números, retira dois operandos, calcul
 - Quatro programas ativos simultaneamente.
 - 32 nomes locais e 64 células por quadro de chamada, pilha de 128 operandos.
 - Oito funções além de inicio(), até oito parâmetros inteiros por função, 12 quadros de chamada incluindo inicio().
-- 512 instruções compiladas e 100 mil passos por programa; até 64 chamadas escritas no código.
+- 2048 instruções compiladas e 100 mil passos por programa; até 64 chamadas escritas no código.
 - Área de literais de texto de 2048 bytes por programa.
 - Profundidade limitada de expressões, blocos e laços.
 - Verificação de divisão por zero, estouro de inteiro e limites.
@@ -2596,3 +2596,52 @@ Clique Iniciar ou Ctrl+Esc/Super no teclado virtual. Digite nome ou descrição 
 ## 150 | Monitor de programas P e nativos
 
 F4 abre Monitor; 1 Nativos ou 2 Linguagem P, Tab alterna, setas/PgUp/PgDn revisam tabelas sem passar do rodapé. Nativos: PID, estado, programa, fatias, chamadas, IPC e pai conforme espaço. P: PID, estado/pausa, fonte, passos reais e retorno quando finalizado. Cartões mostram heap e quadros físicos ocupados, tempo e apps ativos; não simulam porcentagem de CPU. PARAR <pid> (P) e ENCERRAR <pid> (nativo) no terminal. make testar-monitor-vm.
+
+
+## 151 | Novo arquivo no IDE
+
+Ctrl+N cria um buffer novo; informe caminho BRFS válido, confirme e salve com Ctrl+S. O editor não sobrescreve arquivo ocupado ao criar. Abas alteradas continuam protegidas; o menu de comandos oferece a mesma opção.
+
+## 152 | Pesquisa no projeto
+
+Ctrl+Shift+F procura texto literal na pasta BRFS atual, sem distinguir maiúsculas ASCII. Considera buffers abertos ainda não salvos. Selecionar resultado abre arquivo na linha correspondente. Limites: 64 KiB examinados, 48 resultados. Não pesquisa disco físico do host.
+
+## 153 | Projeto modular P
+
+P --NOVO pasta cria pasta nova, principal.lp, util.lp e README.txt. Use P pasta/principal.lp; consulte P --AJUDA. A criação recusa colisões e desfaz alterações próprias se falhar.
+
+## 154 | Exportar BRFS em segurança
+
+Com a VM desligada e uma cópia do disco virtual, use make exportar-brfs IMAGEM=/caminho/copia.img ORIGEM=/projeto DESTINO=/caminho/destino-novo. O extrator lê BRFS1/2/3, valida bancos, gerações, hash e caminhos, usa destino inexistente e nunca grava a imagem. Não aponte para dispositivo físico. make testar-brfs-exportar.
+
+## 155 | Inspecionar elementos P
+
+DEP-ELEMENTO pid nome indice [coluna] lê um elemento escalar de vetor/matriz enquanto o processo está pausado. Respeita escopo local/global, tipo e limites de cada dimensão. Não altera dados.
+
+## 156 | Depurador no editor
+
+Ctrl+Shift+D inicia o painel de depuração P do IDE. Controles gráficos permitem passo, continuar, inspecionar variáveis e parar; a linha indicada corresponde ao fonte compilado. Salve alterações antes da execução/depuração.
+
+## 157 | Interface gráfica P residente
+
+Na VM P, grafico_abrir() reserva uma superfície privada 320x200. grafico_limpar(cor), grafico_retangulo(x,y,l,a,cor), grafico_texto(x,y,cor,texto), grafico_apresentar(), grafico_tecla() e grafico_fechar() manipulam somente sua própria janela; cor_rgb(r,g,b) calcula RGB. Efeito io, exceto cor_rgb puro. Uma superfície P por vez, apresentação em buffer duplo, encerramento recupera recursos. Blood não abre UI real.
+
+## 158 | Linhas, círculos e mouse P
+
+grafico_linha(x,y,fx,fy,cor), grafico_circulo(x,y,raio,cor) desenham dentro da superfície. grafico_clique() retorna 0 sem evento ou 1+x+y*65536 para clique recebido na superfície selecionada. Decodifique n-1 com resto/divisão por 65536. Não acessa mouse físico do host.
+
+## 159 | Jogo da velha nativo em P
+
+EXEMPLO jogo-velha disponibiliza um jogo gráfico para duas pessoas, com vitória, empate, reinício e saída. O fonte também está em programas/p/jogos/jogo_da_velha.lp. A capacidade da VM residente aumenta de 512 para 2048 instruções compiladas; os demais limites continuam documentados. Não é um motor gráfico geral.
+
+## 160 | Projetos gráficos P
+
+P --NOVO-GUI pasta gera projeto modular interativo com interface de exemplo. EXEMPLO --LISTAR mostra catálogo atual, inclusive jogos e gráficos; consulte o fonte para adaptar. Make testar-p-projeto-gui comprova o fluxo.
+
+## 161 | Página inicial offline do Furya Web
+
+furya:inicio é página interna do navegador, disponível mesmo sem rede. O botão Início retorna à página local; com REDE=1 o laboratório continua acessível, com REDE=2 o gateway é opcional. Nenhum GET é emitido para a página interna.
+
+## 162 | Visualizar fonte HTML
+
+Ctrl+U alterna a exibição inerte do HTML retido na aba. Use pesquisa e Ctrl+S para exportar os bytes do original a um arquivo .txt em BRFS. Voltar à leitura normal não faz novo GET. Não executa scripts nem adiciona suporte a JavaScript, estende apenas inspeção de HTML textual.

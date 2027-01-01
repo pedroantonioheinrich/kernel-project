@@ -215,6 +215,7 @@ void rede_http(const char *rota){
     if(!arp_enviar(1,broadcast,servidor_http)){fase=0;brsh_linha("HTTP: falha ao enviar ARP.");}
 }
 void rede_tcp(void){tcp_http_status();}
+bool rede_pronta(void){return rtl_ativo()&&dhcp_estado==3;}
 int32_t rede_socket_abrir(unsigned dono){
     if(socket_dono>=0||fase)return -16;
     if(!rtl_ativo()||dhcp_estado!=3)return -100;

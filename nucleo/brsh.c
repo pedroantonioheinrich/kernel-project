@@ -545,7 +545,12 @@ static void executar_legado(char *comando,shell_palavras *palavras){
     else if(iguais_sem_caixa(nome,"APLICATIVOS")){if(arquivos_diretorio(BRX_PASTA))listar(BRX_PASTA);else brsh_linha("Nenhum aplicativo instalado. Use INSTALAR ou IMPORTAR.");}
     else if(iguais_sem_caixa(nome,"EXEMPLO")){
         const char *caminho,*fonte=programa_exemplo(arg,&caminho);
-        if(!fonte){brsh_linha("Exemplos: funcoes, vetores, textos, fluxo, cadeias, matrizes, registros.");brsh_linha("reais, escolha, refinamento, testes, posse, modelo, regvetor, argumentos, estruturas, copia, funcoes-registro, textos2, ref-funcao, referencias, globais, ipc-receptor, ipc-emissor, json, arquivos-util.");return;}
+        if(!fonte){
+            if(*arg&&!iguais_sem_caixa(arg,"--LISTAR"))brsh_linha("Exemplo não encontrado; opções:");
+            else brsh_linha("Exemplos reais da Linguagem P:");
+            const char *ex;for(unsigned i=0;(ex=programa_exemplo_nome(i))!=0;i++){brsh_escrever("  ");brsh_linha(ex);}
+            brsh_linha("Use EXEMPLO nome para abrir o fonte.");return;
+        }
         if(!arquivos_obter(caminho)){if(!arquivos_gravar(caminho,fonte,comprimento(fonte))){brsh_linha(arquivos_erro());return;}brsh_escrever("Exemplo criado: ");brsh_linha(caminho);}
         else brsh_linha("Exemplo já existe; abrindo a versão guardada.");
         if(editor_caminho(caminho))area_abrir(APP_EDITOR);else brsh_linha("Salve uma aba ou verifique o arquivo antes de abrir o exemplo.");
@@ -607,9 +612,9 @@ static const ajuda_pt lista_pt[]={
     {"EXECUTAR-APP","EXECUTAR-APP caminho [args] - usa argumentos expandidos"},
     {"TRABALHOS","TRABALHOS - processos nativos e P"},
     {"QUAL","QUAL nome - identifica comando interno ou executável no PATH"},
-    {"DEP-VARS","DEP-VARS [pid]"},{"DEP-VALOR","DEP-VALOR pid nome"},
+    {"DEP-VARS","DEP-VARS [pid]"},{"DEP-VALOR","DEP-VALOR pid nome"},{"DEP-ELEMENTO","DEP-ELEMENTO pid nome índice [coluna]"},
     {"DEP-PONTO","DEP-PONTO pid linha [fonte]"},{"DEP-PONTOS","DEP-PONTOS [pid]"},{"DEP-REMOVER-PONTO","DEP-REMOVER-PONTO pid linha [fonte]"},
-    {"P","P [--VERIFICAR|--DEPURAR] arquivo.lp [args] - CLI P nativa"},
+    {"P","P --NOVO/--NOVO-GUI pasta | P [--VERIFICAR|--DEPURAR] arquivo.lp [args]"},
     {"DEPURAR","DEPURAR arquivo.lp [args] - inicia P pausado"},
     {"DEP-PASSO","DEP-PASSO [pid] - uma instrução VM"},
     {"DEP-LINHA","DEP-LINHA [pid] - até próxima linha, máximo 128 instruções"},
@@ -894,7 +899,7 @@ static void script_terminar(unsigned codigo){
     brsh_escrever("BRSH: script finalizado, status ");brsh_numero(codigo);brsh_linha(".");
     memset(&script,0,sizeof script);area_sujar();
 }
-static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APELIDO", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONFIGURACOES", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DATA", "DEP-CONTINUAR", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEP-PONTO", "DEP-PONTOS", "DEP-REMOVER-PONTO", "DEP-VALOR", "DEP-VARS", "DEPURAR", "DHCP", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRANCHETA", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-APELIDO", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
+static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APELIDO", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONFIGURACOES", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DATA", "DEP-CONTINUAR", "DEP-ELEMENTO", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEP-PONTO", "DEP-PONTOS", "DEP-REMOVER-PONTO", "DEP-VALOR", "DEP-VARS", "DEPURAR", "DHCP", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PARAR", "PASTA", "PCI", "PING", "PRANCHETA", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-APELIDO", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
 static bool comando_interno(const char *nome){
     nome=apelido_alvo(nome);
     for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++)if(iguais_sem_caixa(nome,nomes_internos[i]))return true;
@@ -984,9 +989,49 @@ static int pt_apelido(const char *cmd,char **v,unsigned n){
     copiar_texto(apelidos_usuario[pos].nome,v[1],sizeof apelidos_usuario[pos].nome);apelidos_usuario[pos].alvo=alvo;
     brsh_escrever("Apelido definido: ");brsh_escrever(apelidos_usuario[pos].nome);brsh_escrever(" -> ");brsh_linha(alvo);return 0;
 }
+/* Projeto inicial para aprender P dentro do próprio Furya, sem ferramentas
+ * hospedadas. Pré-validação completa e rollback apenas dos itens criados. */
+static int p_novo_projeto(const char *arg,bool gui){
+    char pasta[CAMINHO_MAX],pai[CAMINHO_MAX],caminhos[3][CAMINHO_MAX];
+    const char *nomes[]={"principal.lp",gui?"ui.lp":"util.lp","README.txt"};
+    const char *fontes[]={
+        "usar \"util.lp\";\n\ninicio() {\n    cadeia nome;\n    exibir(\"Seu nome: \");\n    ler(nome);\n    exibir(saudacao(nome));\n    retorne 0;\n}\n",
+        "funcao cadeia saudacao(cadeia nome) efeitos nenhum {\n    retorne \"Ola, \" + aparar_texto(nome) + \"!\";\n}\n",
+        "PROJETO LINGUAGEM P\n\n1. IR-PARA nesta pasta.\n2. P --VERIFICAR principal.lp\n3. P principal.lp\n4. EDITOR principal.lp\n\nFurya Code: Ctrl+N novo, Ctrl+S salvar, Ctrl+J verificar, F7 executar, Ctrl+Shift+G definicao e Ctrl+Shift+F buscar.\nManual: F9.\n"
+    };
+    if(gui){
+        fontes[0]="usar \"ui.lp\";\n\ninicio(){\n    se(grafico_abrir()!=0){retorne 1;}\n    inteiro cliques=0;desenhar(cliques);\n    sempre{\n        inteiro t=grafico_tecla();\n        se(t==113||t==81||t==265){pare;}\n        inteiro ev=grafico_clique();\n        se(dentro(ev,80,90,160,40)){cliques+=1;exibir(\"GUI: clique \");exibir(cliques);desenhar(cliques);}\n        esperar(10);\n    }\n    grafico_fechar();retorne 0;\n}\n";
+        fontes[1]="funcao logico dentro(inteiro ev,inteiro x,inteiro y,inteiro l,inteiro a) efeitos nenhum{\n    se(ev<=0){retorne falso;}\n    inteiro cx=(ev-1)%65536;inteiro cy=(ev-1)/65536;\n    retorne cx>=x&&cx<x+l&&cy>=y&&cy<y+a;\n}\n\nfuncao vazio desenhar(inteiro n) efeitos io{\n    grafico_limpar(cor_rgb(11,20,30));\n    grafico_retangulo(12,12,296,176,cor_rgb(24,39,49));\n    grafico_texto(20,30,cor_rgb(95,241,190),\"MEU APP P\");\n    grafico_retangulo(80,90,160,40,cor_rgb(30,63,62));\n    grafico_texto(105,103,cor_rgb(95,241,190),\"CLIQUE AQUI\");\n    grafico_texto(20,150,cor_rgb(238,247,248),\"Cliques: \"+inteiro_para_cadeia(n));\n    grafico_apresentar();\n}\n";
+        fontes[2]="PROJETO GRAFICO P\n\nIR-PARA nesta pasta. P --VERIFICAR principal.lp e P principal.lp. Clique no botao para contar; Q ou Esc encerra.\nui.lp: modulo com desenho e hit-test. Canvas 320x200, sem acesso ao host.\nEDITOR principal.lp; Ctrl+Shift+G para definicoes; F7 executa.\n";
+    }
+    if(!resolver(arg,pasta)||pt_reservado(pasta)||arquivos_subarvore("/dados-p",pasta)||arquivos_diretorio(pasta)||arquivos_obter(pasta)||
+       !caminho_resolver(pasta,"..",pai)||!arquivos_diretorio(pai)||editor_arquivo_em_uso(pasta))
+        return pt_erro("P --NOVO exige pasta inexistente dentro de diretório BRFS válido.",1);
+    for(const char *c=pasta;*c;c++)if(!((*c>='a'&&*c<='z')||(*c>='A'&&*c<='Z')||(*c>='0'&&*c<='9')||*c=='/'||*c=='-'||*c=='_'||*c=='.'))
+        return pt_erro("P --NOVO: use letras, números, hífen, sublinhado e ponto no caminho.",2);
+    for(unsigned i=0;i<3;i++){
+        if(!caminho_resolver(pasta,nomes[i],caminhos[i])||!arquivos_subarvore(pasta,caminhos[i])||
+           arquivos_obter(caminhos[i])||editor_arquivo_em_uso(caminhos[i])||comprimento(fontes[i])>arquivos_limite_bytes())
+            return pt_erro("P --NOVO não pode criar arquivos nesse caminho/volume.",1);
+    }
+    if(!arquivos_criar_pasta(pasta))return pt_erro(arquivos_erro(),1);
+    unsigned feitos=0;
+    for(;feitos<3;feitos++)if(!arquivos_gravar(caminhos[feitos],fontes[feitos],comprimento(fontes[feitos])))break;
+    if(feitos!=3){
+        bool rollback=true;while(feitos){feitos--;if(!arquivos_apagar(caminhos[feitos]))rollback=false;}
+        if(!arquivos_apagar(pasta))rollback=false;
+        return pt_erro(rollback?"P --NOVO: não foi possível criar; arquivos recém-criados removidos.":"P --NOVO: criação incompleta; confira a nova pasta.",1);
+    }
+    brsh_escrever("P: projeto criado: ");brsh_linha(pasta);
+    brsh_escrever("Verificar: P --VERIFICAR ");brsh_linha(caminhos[0]);
+    brsh_escrever("Executar: P ");brsh_linha(caminhos[0]);
+    brsh_escrever("Editar: EDITOR ");brsh_linha(caminhos[0]);
+    return 0;
+}
 static int pt_p_cli(char **v,unsigned n){
     if(n==1)return -1; // demonstração histórica pré-compilada
-    if(n==2&&iguais_sem_caixa(v[1],"--AJUDA"))return pt_erro("P arquivo.lp [args] | P --VERIFICAR arquivo.lp | P --DEPURAR arquivo.lp [args]",0);
+    if(n==2&&iguais_sem_caixa(v[1],"--AJUDA"))return pt_erro("P --NOVO/--NOVO-GUI pasta | P arquivo.lp [args] | P --VERIFICAR arquivo.lp | P --DEPURAR arquivo.lp [args]",0);
+    if(iguais_sem_caixa(v[1],"--NOVO")||iguais_sem_caixa(v[1],"--NOVO-GUI"))return n==3?p_novo_projeto(v[2],iguais_sem_caixa(v[1],"--NOVO-GUI")):pt_erro("Uso: P --NOVO/--NOVO-GUI pasta",2);
     bool verificar=iguais_sem_caixa(v[1],"--VERIFICAR"),depurar=iguais_sem_caixa(v[1],"--DEPURAR");unsigned i=(verificar||depurar)?2:1;
     if(i>=n||(verificar&&n!=i+1))return pt_erro("Uso: P [--VERIFICAR|--DEPURAR] arquivo.lp [args]",2);
     char caminho[CAMINHO_MAX];if(!resolver_execucao(v[i],caminho)||!p_extensao(caminho))return pt_erro("P exige um arquivo .lp existente.",1);
@@ -1036,6 +1081,12 @@ static int executar_pt(shell_palavras *p){
         p_argumentos a;if(!programa_argumentos_vetor(n-2,v+2,&a))return pt_erro("P: limite de 9 argumentos.",2);
         ambiente_processo ambiente;brsh_ambiente_exportar(&ambiente);
         int st=lancar_p(alvo,&a,&ambiente);if(!st&&!programa_debug_pausar(programa_ultimo_pid()))return 1;return st;
+    }
+    if(iguais_sem_caixa(cmd,"DEP-ELEMENTO")){
+        uint32_t pid,linha,coluna=0;
+        if((n!=4&&n!=5)||!pid_ler(v[1],&pid)||!pid||!pid_ler(v[3],&linha)||(n==5&&!pid_ler(v[4],&coluna)))
+            return pt_erro("Uso: DEP-ELEMENTO pid nome índice [coluna]",2);
+        return programa_debug_elemento(pid,v[2],linha,n==5,coluna)?0:pt_erro("DEP: elemento fora do limite, tipo, escopo ou estado incompatível.",1);
     }
     if(pt_nome(cmd,"DEP-VARS","DEP-VALOR")){
         uint32_t pid=programa_ultimo_pid();bool valor=pt_nome(cmd,"DEP-VALOR",0);

@@ -18,6 +18,7 @@ bool programa_iniciar_detalhado(const char *caminho,const char *fonte,p_diagnost
 bool programa_iniciar_detalhado_ambiente(const char *caminho,const char *fonte,p_diagnostico *d,const ambiente_processo *ambiente);
 bool programa_iniciar_detalhado_args(const char *caminho,const char *fonte,p_diagnostico *d,const ambiente_processo *ambiente,const p_argumentos *args);
 const char *programa_exemplo(const char *nome,const char **caminho);
+const char *programa_exemplo_nome(unsigned indice);
 bool programa_iniciar(const char *caminho,const char *fonte);
 void programas_atualizar(void);
 const info_programa *programa_info(unsigned i);
@@ -30,6 +31,7 @@ bool programa_debug_local(uint32_t pid,unsigned celula);
 bool programa_debug_ponto(uint32_t pid,unsigned linha,const char *unidade,bool remover);
 bool programa_debug_pontos(uint32_t pid);
 bool programa_debug_variaveis(uint32_t pid,const char *nome);
+bool programa_debug_elemento(uint32_t pid,const char *nome,uint32_t linha,bool duas,uint32_t coluna);
 unsigned programas_ipc_status(void);
 uint32_t programas_ativos(void);
 uint32_t programa_ultimo_pid(void);

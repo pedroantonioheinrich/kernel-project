@@ -4,6 +4,7 @@
 void rede_iniciar(void);
 void rede_atualizar(void);
 void rede_status(void);
+bool rede_pronta(void);
 void rede_ping(const char *destino);
 void rede_dhcp(void);
 void rede_udp(void);
