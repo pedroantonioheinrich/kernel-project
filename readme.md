@@ -330,3 +330,10 @@ No Explorador BRFS, F7 abre Ações: criar pasta/texto, copiar, recortar,
 colar, renomear e solicitar exclusão. Nenhuma sobrescrita automática;
 exclusão exige confirmação e pastas do sistema são protegidas.
 Teste: `make testar-gerencia`, capítulo 55.
+
+### Arquivos binários nativos
+A ABI 64–70 oferece três descritores por processo, leitura por snapshot,
+gravação binária em blocos de 256 bytes, busca, tamanho, fechamento
+transacional e aborto. O diretório de dados continua privado do aplicativo.
+Conflitos são recusados antes do commit BRFS. Exemplo `elf_arquivos.elf`.
+Teste: `make testar-fd`, capítulo 56.

@@ -8,6 +8,7 @@
 #include "grafico_nativo.h"
 #include "rede.h"
 #include "ipc.h"
+#include "arquivo_fd.h"
 #include "fpu.h"
 #include "nativos_dados.h"
 #define FATIAS_MAX 3000u
@@ -43,7 +44,7 @@ static void liberar_recursos(unsigned slot){
         if(outro->info.pai==p->info.pid)outro->info.pai=0;
     }
     memset(p->filhos,0,sizeof p->filhos);p->filho_espera=0;
-    rede_socket_liberar(slot);ipc_resetar(slot);fpu_limpar(slot);paginacao_encerrar(slot);
+    rede_socket_liberar(slot);arquivo_fd_resetar(slot);ipc_resetar(slot);fpu_limpar(slot);paginacao_encerrar(slot);
 }
 
 static void finalizar(processo *p,estado_nativo estado,int32_t r){
@@ -61,7 +62,7 @@ static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho
     if(entrada>=tamanho)return -8;
     if(!paginacao_processo(slot,codigo,tamanho))return -12;
     if(img&&!paginacao_carregar_imagem(slot,img->dados,img->permissoes)){paginacao_encerrar(slot);brsh_linha("Memória insuficiente para a imagem.");return -12;}
-    grafico_resetar(slot);ipc_resetar(slot);fpu_novo(slot);processo *p=&lista[slot];memset(p,0,sizeof *p);p->info.pid=proximo_pid++;p->info.pai=pai;
+    grafico_resetar(slot);arquivo_fd_resetar(slot);ipc_resetar(slot);fpu_novo(slot);processo *p=&lista[slot];memset(p,0,sizeof *p);p->info.pid=proximo_pid++;p->info.pai=pai;
     copiar_texto(p->nome,nome,sizeof p->nome);p->info.nome=p->nome;p->info.estado=NAT_PRONTO;
     p->tipo=img?img->tipo:0;
     if(disco){p->base_dados=p->tipo==EXEC_ELF?ELF_DADOS:p->tipo==EXEC_PE?PE_DADOS:BRX_DADOS;copiar_texto(p->pasta,p->base_dados,sizeof p->pasta);size_t n=comprimento(p->pasta);p->pasta[n++]='/';copiar_texto(p->pasta+n,nome,sizeof p->pasta-n);}
@@ -409,6 +410,22 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
             if(!paginacao_escrita_usuario(ctx->ecx,sizeof f->resultado)){ctx->eax=(uint32_t)-14;return 0;}
             memcpy((void*)(uintptr_t)ctx->ecx,&f->resultado,sizeof f->resultado);memset(f,0,sizeof *f);ctx->eax=0;return 0;
         }
+        case 64:{
+            char caminho[CAMINHO_MAX];int32_t r=nome_dados(p,ctx->ebx,caminho);
+            ctx->eax=(uint32_t)(r<0?r:arquivo_fd_abrir((unsigned)atual,caminho,ctx->ecx));return 0;
+        }
+        case 65:case 66:{
+            uint32_t n=ctx->edx,e=ctx->ecx;
+            if(!n||n>ARQUIVO_FD_BLOCO){ctx->eax=(uint32_t)-22;return 0;}
+            bool ler=ctx->eax==65;
+            if(!(ler?paginacao_escrita_usuario(e,n):paginacao_leitura_usuario(e,n))){ctx->eax=(uint32_t)-14;return 0;}
+            ctx->eax=(uint32_t)(ler?arquivo_fd_ler((unsigned)atual,ctx->ebx,(void*)(uintptr_t)e,n):
+                arquivo_fd_gravar((unsigned)atual,ctx->ebx,(const void*)(uintptr_t)e,n));return 0;
+        }
+        case 67:ctx->eax=(uint32_t)arquivo_fd_buscar((unsigned)atual,ctx->ebx,(int32_t)ctx->ecx,ctx->edx);return 0;
+        case 68:ctx->eax=(uint32_t)arquivo_fd_tamanho((unsigned)atual,ctx->ebx);return 0;
+        case 69:ctx->eax=(uint32_t)arquivo_fd_fechar((unsigned)atual,ctx->ebx,p->base_dados,p->pasta);return 0;
+        case 70:ctx->eax=(uint32_t)arquivo_fd_abortar((unsigned)atual,ctx->ebx);return 0;
         default:ctx->eax=(uint32_t)-38;return 0;
     }
 }

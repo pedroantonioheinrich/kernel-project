@@ -54,6 +54,18 @@ _Static_assert(sizeof(sistema_resultado_filho)==16,"ABI filho");
 static inline int32_t sistema_criar_processo(const char *p,uint32_t n){return sistema_chamada(29,(uint32_t)(uintptr_t)p,n);}
 static inline int32_t sistema_aguardar_filho(uint32_t pid,uint32_t pulsos){return sistema_chamada(30,pid,pulsos);}
 static inline int32_t sistema_colher_filho(uint32_t pid,sistema_resultado_filho *r){return sistema_chamada(31,pid,(uint32_t)(uintptr_t)r);}
+/* Arquivos binários privados: 3 descritores, blocos de 1 a 256 bytes. */
+enum {SISTEMA_ARQ_LER=1,SISTEMA_ARQ_GRAVAR=2,SISTEMA_ARQ_ATUALIZAR=3};
+enum {SISTEMA_ARQ_INICIO=0,SISTEMA_ARQ_ATUAL=1,SISTEMA_ARQ_FIM=2};
+#define SISTEMA_ARQ_BLOCO_MAX 256u
+#define SISTEMA_ARQ_DESCRITORES_MAX 3u
+static inline int32_t sistema_arquivo_abrir(const char *nome,uint32_t modo){return sistema_chamada(64,(uint32_t)(uintptr_t)nome,modo);}
+static inline int32_t sistema_arquivo_ler(int32_t id,void *buf,uint32_t n){return sistema_chamada3(65,(uint32_t)id,(uint32_t)(uintptr_t)buf,n);}
+static inline int32_t sistema_arquivo_gravar(int32_t id,const void *buf,uint32_t n){return sistema_chamada3(66,(uint32_t)id,(uint32_t)(uintptr_t)buf,n);}
+static inline int32_t sistema_arquivo_buscar(int32_t id,int32_t desloc,uint32_t origem){return sistema_chamada3(67,(uint32_t)id,(uint32_t)desloc,origem);}
+static inline int32_t sistema_arquivo_tamanho(int32_t id){return sistema_chamada(68,(uint32_t)id,0);}
+static inline int32_t sistema_arquivo_fechar(int32_t id){return sistema_chamada(69,(uint32_t)id,0);}
+static inline int32_t sistema_arquivo_abortar(int32_t id){return sistema_chamada(70,(uint32_t)id,0);}
 static inline __attribute__((noreturn)) void sistema_sair(int32_t codigo){
     (void)sistema_chamada(0,(uint32_t)codigo,0);
     for(;;)__asm__ volatile("ud2");

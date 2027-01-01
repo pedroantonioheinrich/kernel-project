@@ -58,3 +58,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Explorador F7/Ações: criar pasta/texto, copiar, recortar/colar, renomear, exclusão com confirmação. Proteção de arquivos existentes, volumes externos, pastas de sistema, editor, diretório atual do terminal e seleção alterada. Prancheta em RAM.
 - Testes testar-gerencia, testar-desktop e testar-explorador-fat aprovados; reinicialização persistente, conflitos e confirmação antiga bloqueada. Capturas 80-explorador-acoes.png e 81-explorador-confirmacao.png. Manual 55 capítulos.
 - Próxima prioridade: API de descritores de arquivos binários para aplicativos nativos, leitura/escrita em blocos, seek, commit explícito e isolamento da pasta de dados já existente.
+
+## Etapa 7 — descritores de arquivo para aplicativos nativos
+- Gerenciador gráfico publicado em fcbf7723531ac5280af5aceabe097edc1bb8ff9d.
+- ABI 64–70 (faixa Win32 32–56 preservada): 3 descritores por processo, dados binários, blocos de 256 bytes, snapshot de leitura, busca, tamanho, escrita em lote com comparação exata do original, fechamento explícito e aborto automático no encerramento. SDK elf_arquivos.elf.
+- Teste inicial ELF detectou colisão numérica com Win32; corrigida para 64–70 e teste dedicado aprovado (4096 bytes binários, conflitos, dois boots, quadros recuperados). Testes de filhos e RAM aprovados. Limite do kernel de 32 MiB verificado em link. Manual 56 capítulos.
+- Próxima prioridade: argumentos de linha de comando para processos BRX/ELF/PE, APIs SDK, testes de passagem segura e compatibilidade.

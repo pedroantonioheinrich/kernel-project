@@ -1526,3 +1526,21 @@ No Explorador (F8), selecione o volume BRFS e abra Ações (F7). O painel aprese
 As operações não sobrescrevem nomes existentes. Nomes executáveis e pastas reservadas de aplicativos/dados são protegidos. A pasta atual do terminal não pode ser movida ou removida enquanto estiver em uso; documentos abertos no editor não podem ser excluídos. Renomeações/movimentos válidos atualizam o caminho do editor. Caso a seleção tenha sido modificada desde que o painel foi aberto ou o item colocado na prancheta, a operação é recusada. O FAT externo continua somente leitura; Importar é uma operação separada e explícita.
 
 make testar-gerencia testa o painel com mouse, criação, cópia, recorte, colagem, renomeação, exclusão confirmada/cancelada, recusa de conflitos e reinicialização em disco descartável.
+
+## 56 | Descritores de arquivos binários
+### Aplicativos nativos e ABI
+Executáveis BRX, ELF32 e PE32 instalados podem abrir até três descritores privados. Os nomes continuam confinados à pasta de dados do aplicativo (dados-apps, dados-elf ou dados-win). Não se aceitam caminhos absolutos, travessia de diretório ou extensões executáveis. A API antiga (5/6) permanece compatível.
+
+As chamadas INT 0x80 64–70 usam registradores EBX/ECX/EDX:
+- 64 ABRIR: nome terminado por NUL, modo 1 ler, 2 gravar (truncar na confirmação) ou 3 atualizar (preservar conteúdo e cursor inicialmente no fim).
+- 65 LER: descritor, buffer, quantidade de 1 a 256 bytes. Retorna bytes lidos; 0 indica fim. A leitura usa o snapshot consistente da abertura.
+- 66 GRAVAR: descritor, buffer, quantidade de 1 a 256 bytes. Aceita bytes zero e dados binários. Escreve na cópia de trabalho sem alterar o volume.
+- 67 BUSCAR: descritor, deslocamento assinado, origem 0 início / 1 cursor / 2 fim. Não permite posição fora do arquivo nem criar lacunas.
+- 68 TAMANHO: descritor. Retorna o tamanho da cópia/snapshot.
+- 69 FECHAR: descritor. Confirma a gravação em uma única operação BRFS; compara o original byte a byte antes de gravar. Em conflito (-116) ou falha de gravação, o descritor permanece aberto e a versão persistida não é sobrescrita.
+- 70 ABORTAR: descritor. Descarta alterações não confirmadas. Encerramento normal, exceção ou término externo também descarta descritores abertos.
+
+Os modos 2/3 são para gravação; para ler use modo 1. Limites dependem do volume: 2047 bytes BRFS1, 6143 BRFS2, 65535 BRFS3. Erros incluem -9 descritor inválido/modo incorreto, -14 ponteiro inválido, -22 parâmetro inválido, -24 limite de descritores, -28 limite do arquivo, -116 conflito. IDs não são compartilhados entre processos. Instâncias do mesmo aplicativo compartilham a pasta existente, mas têm descritores próprios. O mecanismo não constitui um sistema POSIX completo.
+
+### SDK e teste
+Inclua abi.h e use sistema_arquivo_abrir, sistema_arquivo_ler, sistema_arquivo_gravar, sistema_arquivo_buscar, sistema_arquivo_tamanho, sistema_arquivo_fechar e sistema_arquivo_abortar. O exemplo sdk/aplicativos/elf_arquivos.c valida 4096 bytes binários e conflitos entre duas gravações. make testar-fd verifica isolamento e falhas no host e executa o exemplo ELF em dois boots de QEMU descartável. A região do kernel fica limitada a 32 MiB pelo linker para preservar a área de quadros físicos.

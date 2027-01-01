@@ -8,5 +8,6 @@ SECTIONS {
  .data ALIGN(4K) : { *(.data*) }
  .bss ALIGN(4K) : { *(COMMON) *(.bss*) }
  fim_nucleo = .;
+ ASSERT(fim_nucleo < 0x02000000, "Nucleo excede a regiao reservada de 32 MiB")
  /DISCARD/ : { *(.comment) *(.eh_frame*) }
 }
