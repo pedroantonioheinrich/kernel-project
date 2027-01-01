@@ -1613,3 +1613,35 @@ IMPRIMIR --ERRO aviso 2>&1 | CONTAR LINHAS
 < lê arquivo de texto, > grava, >> acrescenta, 2> e 2>> redirecionam erros, 2>&1 junta erros à saída normal. Aspas preservam os operadores como texto. Não se aceitam destinos binários/executáveis ou áreas reservadas, conflitos do editor ou saída excedente. A gravação de cada arquivo BRFS é transacional; a saída normal só é gravada após sucesso do comando, os erros explicitamente redirecionados podem ser gravados em falha. Não há transação global de múltiplos destinos. A mesclagem 2>&1 independe da ordem dos operadores.
 
 CONTAR [LINHAS|BYTES], BUSCAR <texto> (sensível a maiúsculas, status 1 se nenhum resultado) e ORDENAR (até 128 linhas) trabalham sobre a entrada de texto. LER-ARQUIVO sem caminho repassa a entrada; LER NOME lê a primeira linha. IMPRIMIR, LISTAR-PASTA, MOSTRAR-DIR e VARIAVEIS (consulta) também podem participar. Comandos assíncronos são recusados antes de executar o fluxo. make testar-shell-fluxos valida os redirecionamentos, filtros e preservação de arquivos em QEMU temporário.
+
+## 62 | Cadeias dinâmicas e funções tipadas P
+A LinguagemP nativa possui cadeias imutáveis em tempo de execução. Use + para
+concatenar duas cadeias, juntar(a,b), tamanho_texto(cadeia), iguais(a,b),
+inteiro_para_cadeia(inteiro) e valor_absoluto(inteiro). Cada cadeia dinâmica
+pode ter até 511 bytes. Cada processo tem 64 espaços privados; ao esgotar,
+o coletor marca referências presentes na pilha de valores e quadros de função
+ativos e libera cadeias inalcançáveis. Como a marcação é conservadora, inteiros
+coincidentes com identificadores podem reter cadeias, mas não liberam uma
+cadeia viva. O encerramento limpa todo o espaço do processo. Não é o GC geral
+de objetos e ponteiros do compilador hosted original.
+
+Funções podem receber e devolver inteiro, logico ou cadeia/texto, ou declarar
+retorno vazio. Assinaturas são analisadas antes dos corpos, permitindo chamadas
+futuras e recursivas com aridade e tipos verificados. Função vazia pode terminar
+com retorno; ou pelo fim do bloco, e não pode ser usada como valor. Logico é
+normalizado a 0/1. Funções devem preceder inicio() nesta VM.
+
+~~~lp
+funcao cadeia saudacao(cadeia nome) {
+    retorno juntar("Ola ",nome);
+}
+inicio() {
+    cadeia msg=saudacao("Pedro");
+    exibir(msg+"!");
+    retorno 0;
+}
+~~~
+Digite EXEMPLO cadeias e F7: a VM concatena 200 vezes, coleta cadeias temporárias,
+preserva a saudação e exibe P CADEIAS: Ola Pedro | Valor: 199.
+make testar-p-cadeias verifica coleta, chamadas futuras, recursão, tipos,
+limites e execução real. make testar-manual também valida os exemplos.

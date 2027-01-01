@@ -19,9 +19,49 @@ static bool vetor(p_processo *p,int32_t arg,int32_t indice,unsigned *celula){
     if(indice<0||(uint32_t)indice>=n){falha(p,"Índice fora do vetor");return false;}
     *celula=base+(unsigned)indice;return true;
 }
+static int indice_cadeia(int32_t v){
+    if(v<P_CADEIA_BASE+(int32_t)P_CADEIAS)return (int)(v-P_CADEIA_BASE);
+    return -1;
+}
 static const char *texto(p_processo *p,int32_t i){
+    int k=indice_cadeia(i);
+    if(k>=0){
+        if(p->cadeias[k].usada)return p->cadeias[k].texto;
+        falha(p,"Cadeia dinâmica inválida");return 0;
+    }
     if(i<0||(unsigned)i>=p->codigo.texto_usado){falha(p,"Texto inválido");return 0;}
     return p->codigo.textos+i;
+}
+static void marcar_cadeia(p_processo *p,bool *marcas,int32_t v){
+    int i=indice_cadeia(v);if(i>=0&&p->cadeias[i].usada)marcas[i]=true;
+}
+static void coletar_cadeias(p_processo *p){
+    // Strings são imutáveis e não contêm referências a outros objetos.
+    // Valores inteiros coincidentes com handles podem conservar uma string,
+    // nunca liberar uma string viva. Marcos de retorno inativos não são raízes.
+    bool marcas[P_CADEIAS]={0};
+    for(unsigned i=0;i<p->sp;i++)marcar_cadeia(p,marcas,p->pilha[i]);
+    for(unsigned q=0;q<=p->profundidade;q++)for(unsigned i=0;i<P_CELULAS;i++)marcar_cadeia(p,marcas,p->quadros[q].locais[i]);
+    for(unsigned i=0;i<P_CADEIAS;i++)if(p->cadeias[i].usada&&!marcas[i])memset(&p->cadeias[i],0,sizeof p->cadeias[i]);
+    p->coletas++;
+}
+static bool criar_cadeia(p_processo *p,const char *s){
+    unsigned n=(unsigned)comprimento(s);
+    if(n>=P_CADEIA_BYTES){falha(p,"Cadeia excede 511 bytes");return false;}
+    unsigned i=0;while(i<P_CADEIAS&&p->cadeias[i].usada)i++;
+    if(i==P_CADEIAS){
+        coletar_cadeias(p);i=0;while(i<P_CADEIAS&&p->cadeias[i].usada)i++;
+        if(i==P_CADEIAS){falha(p,"Limite de cadeias vivas");return false;}
+    }
+    p->cadeias[i].usada=true;memcpy(p->cadeias[i].texto,s,n+1);
+    return empilhar(p,P_CADEIA_BASE+(int32_t)i);
+}
+static void juntar(p_processo *p,int32_t a,int32_t b){
+    const char *x=texto(p,a),*y=texto(p,b);if(!x||!y)return;
+    unsigned nx=(unsigned)comprimento(x),ny=(unsigned)comprimento(y);
+    if(nx>=P_CADEIA_BYTES||ny>=P_CADEIA_BYTES-nx){falha(p,"Cadeia excede 511 bytes");return;}
+    // Copiar antes de coletar: operandos já foram retirados da pilha.
+    char local[P_CADEIA_BYTES];memcpy(local,x,nx);memcpy(local+nx,y,ny+1);criar_cadeia(p,local);
 }
 static void chamar(p_processo *p,int32_t i){
     if(i<0||(unsigned)i>=p->codigo.total_funcoes){falha(p,"Função inválida");return;}
@@ -65,6 +105,10 @@ void p_passo(p_processo *p){
         case P_EXIBIR:if(retirar(p,&a)){inteiro_texto(a,buf);brsh_escrever(buf);}return;
         case P_EXIBIR_TEXTO:if(retirar(p,&a)){const char *s=texto(p,a);if(s)brsh_escrever(s);}return;
         case P_RETORNAR:retornar(p);return;
+        case P_TAMANHO_TEXTO:if(retirar(p,&a)){const char *s=texto(p,a);if(s)empilhar(p,(int32_t)comprimento(s));}return;
+        case P_INTEIRO_TEXTO:if(retirar(p,&a)){inteiro_texto(a,buf);criar_cadeia(p,buf);}return;
+        case P_ABSOLUTO:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,a<0?-a:a);}return;
+        case P_JUNTAR:if(retirar(p,&b)&&retirar(p,&a))juntar(p,a,b);return;
         default:break;
     }
     if(!retirar(p,&b)||!retirar(p,&a))return;

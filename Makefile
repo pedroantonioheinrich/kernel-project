@@ -186,6 +186,11 @@ testar-navegador: iso
 .PHONY: testar-ide
 testar-ide: iso
 	python3 ferramentas/testar_ide_vm.py $(PASTA)/kernel.iso
+.PHONY: testar-p-cadeias
+testar-p-cadeias: iso
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_cadeias.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/exemplos_p.c -o $(PASTA)/teste_p_cadeias
+	$(PASTA)/teste_p_cadeias
+	python3 ferramentas/testar_p_cadeias_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-fluxo
 testar-p-fluxo: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_fluxo.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/exemplos_p.c -o $(PASTA)/teste_p_fluxo
@@ -224,7 +229,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-shell-fluxos testar-ide testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-p-cadeias testar-shell-fluxos testar-ide testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:

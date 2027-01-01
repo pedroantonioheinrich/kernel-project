@@ -366,3 +366,9 @@ Teste: `make testar-ide`, capítulo 60.
 Pipelines com `|`, entrada `<`, saída `>`/`>>`, erros `2>`/`2>>` e
 `2>&1` para comandos síncronos. Filtros BUSCAR, CONTAR e ORDENAR.
 Teste: `make testar-shell-fluxos`, capítulo 61.
+
+### Cadeias dinâmicas e funções P
+Concatenação, `juntar`, `tamanho_texto`, `iguais`, conversão inteira e
+coleta limitada de cadeias privadas; funções inteiro/logico/cadeia/vazio
+com tipos verificados e chamadas futuras. `EXEMPLO cadeias`, F7.
+Teste: `make testar-p-cadeias`, capítulo 62.

@@ -104,7 +104,7 @@ static void ajuda(void){
     brsh_linha("IPC / NATIVO IPCDUPLA / NATIVO IPCTESTE");
     brsh_linha("FPU / NATIVO FPUDUPLA / NATIVO FLUTUANTE");
     brsh_linha("NATIVO LANCADOR       Criação de processos filhos");
-    brsh_linha("EXEMPLO <funcoes|vetores|textos|fluxo>  Abre exemplo");
+    brsh_linha("EXEMPLO <funcoes|vetores|textos|fluxo|cadeias>  Abre exemplo");
     brsh_linha("NATIVO <nome> / PROCESSOS / ENCERRAR <pid>");
     brsh_linha("REDE / DHCP / PING    Rede virtual e endereço DHCP");
     brsh_linha("UDP / BAIXAR ola.txt   Estatísticas e TFTP local");
@@ -360,7 +360,7 @@ static void executar_legado(char *comando){
     else if(iguais_sem_caixa(nome,"APLICATIVOS")){if(arquivos_diretorio(BRX_PASTA))listar(BRX_PASTA);else brsh_linha("Nenhum aplicativo instalado. Use INSTALAR ou IMPORTAR.");}
     else if(iguais_sem_caixa(nome,"EXEMPLO")){
         const char *caminho,*fonte=programa_exemplo(arg,&caminho);
-        if(!fonte){brsh_linha("Exemplos: funcoes, vetores, textos, fluxo.");return;}
+        if(!fonte){brsh_linha("Exemplos: funcoes, vetores, textos, fluxo, cadeias.");return;}
         if(!arquivos_obter(caminho)){if(!arquivos_gravar(caminho,fonte,comprimento(fonte))){brsh_linha(arquivos_erro());return;}brsh_escrever("Exemplo criado: ");brsh_linha(caminho);}
         else brsh_linha("Exemplo já existe; abrindo a versão guardada.");
         if(editor_caminho(caminho))area_abrir(APP_EDITOR);else brsh_linha("Guarde o documento atual antes de abrir o exemplo.");

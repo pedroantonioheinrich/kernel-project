@@ -94,3 +94,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - BRSH: | entre comandos síncronos, < > >> 2> 2>> 2>&1, filtros BUSCAR/CONTAR/ORDENAR, entrada LER, saída e erros separados. Captura de 4096 bytes por fluxo, destinos protegidos, gravação transacional BRFS após sucesso e sem saída parcial em overflow. Sem pipes de processos assíncronos.
 - testar-shell-fluxos, testar-shell-pt e testar-p-fluxo aprovados no host/QEMU. Manual 61 capítulos, captura 90-brsh-fluxos.png.
 - Próximo: cadeia dinâmica, funções tipadas e biblioteca de texto no compilador/VM P; depois continuar paridade BRSH/IDE e avaliar toolchain original.
+
+## Etapa 13 — cadeias dinâmicas e funções tipadas P
+- Fluxos do BRSH publicados em 52305bd48b983d99b1b1b296b2944f8eb14b7dc3.
+- P: cadeias dinâmicas imutáveis, 64 slots privados de 511 bytes com coleta conservadora; +, juntar, tamanho_texto, iguais, inteiro_para_cadeia e valor_absoluto. Pré-análise de assinaturas, funções inteiro/logico/cadeia/vazio, chamadas futuras, parâmetros tipados, recursão preservada.
+- testar-p-cadeias, testar-p-fluxo e testar-manual aprovados; 200 concatenações reais e GC, P CADEIAS: Ola Pedro | Valor: 199. Manual 62 capítulos, capturas 91-p-cadeias-ide.png, 92-p-cadeias-terminal.png. Atualizado teste do manual para exemplos acrescentados.
+- Próxima prioridade: números reais e matriz/registro no P nativo, ou integração explícita do frontend hosted original com runtime ELF freestanding; evoluir o IDE para multi-buffer/diagnósticos.

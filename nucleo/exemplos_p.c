@@ -57,6 +57,25 @@ static const exemplo exemplos[]={
      "    logico ok = (soma==20) E nao falso;\n"
      "    se(ok OU falso) { exibir(msg); exibir(soma); }\n"
      "    retorno 0;\n"
+     "}\n"},
+    {"cadeias","/exemplo-cadeias.lp",
+     "# Funcoes tipadas e biblioteca de cadeia\n"
+     "funcao cadeia saudacao(cadeia nome) {\n"
+     "    retorno juntar(\"Ola \",nome);\n"
+     "}\n"
+     "funcao vazio mostrar(cadeia mensagem) {\n"
+     "    exibir(mensagem);\n"
+     "}\n"
+     "inicio() {\n"
+     "    cadeia msg=saudacao(\"Pedro\");\n"
+     "    cadeia temporario;\n"
+     "    para(inteiro i=0;i<200;i++){\n"
+     "        temporario=\"Valor: \"+inteiro_para_cadeia(i);\n"
+     "    }\n"
+     "    se(iguais(msg,\"Ola Pedro\")){\n"
+     "        mostrar(\"P CADEIAS: \"+msg+\" | \"+temporario);\n"
+     "    }\n"
+     "    retorno 0;\n"
      "}\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){

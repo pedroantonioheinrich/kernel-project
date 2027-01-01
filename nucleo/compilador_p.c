@@ -1,15 +1,14 @@
 #include "p_interno.h"
 #include "brsh.h"
 
-// Compilador de descida recursiva: produz bytecode e resolve chamadas no fim.
-typedef enum {INTEIRO,TEXTO} tipo_p;
+// Compilador de descida recursiva: pré-declara assinaturas e produz bytecode.
+typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO} tipo_p;
 typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento;bool vetor,constante,logico;} simbolo_p;
-typedef struct {char nome[24];unsigned instrucao,argumentos;} chamada_p;
 typedef struct {unsigned inicio,primeiro_pare;} laco_p;
 typedef struct {
     p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;
     simbolo_p vars[P_VARS];unsigned total_vars,celulas,prof;
-    chamada_p chamadas[64];unsigned total_chamadas;
+    tipo_p retorno;bool retorno_logico;
     laco_p lacos[8];unsigned total_lacos;
     unsigned pares[64],total_pares;
 } compilador;
@@ -39,7 +38,7 @@ static bool palavra(compilador *c,const char *s){
 }
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
-    const char *palavras[]={"inicio","funcao","inteiro","texto","cadeia","logico","constante","exibir","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
+    const char *palavras[]={"inicio","funcao","inteiro","texto","cadeia","logico","vazio","constante","exibir","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
     for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
     return false;
 }
@@ -71,7 +70,7 @@ static uint32_t numero(compilador *c){
     while(digito(*c->p)){uint32_t d=(uint32_t)(*c->p++-'0');if(n>(2147483647u-d)/10){erro(c,"Inteiro fora do limite");break;}n=n*10+d;}return n;
 }
 static void exigir_tipo(compilador *c,tipo_p recebido,tipo_p esperado){
-    if(recebido!=esperado)erro(c,esperado==INTEIRO?"Expressão inteira esperada":"Expressão de texto esperada");
+    if(recebido!=esperado)erro(c,esperado==INTEIRO?"Expressão inteira esperada":esperado==TEXTO?"Expressão de texto esperada":"Retorno vazio esperado");
 }
 static int32_t vetor_arg(const simbolo_p *s){return (int32_t)((s->base<<8)|s->comprimento);}
 static tipo_p expressao(compilador *c);
@@ -91,18 +90,36 @@ static unsigned literal_texto(compilador *c){
     if(c->erro)return 0;
     c->codigo->textos[c->codigo->texto_usado++]=0;return inicio;
 }
-static void chamada(compilador *c,const char *nome){
-    unsigned n=0;
+typedef struct {const char *nome;tipo_p retorno;unsigned n;tipo_p args[2];p_operacao op;} nativa_p;
+static const nativa_p nativas[]={
+    {"juntar",TEXTO,2,{TEXTO,TEXTO},P_JUNTAR},
+    {"tamanho_texto",INTEIRO,1,{TEXTO},P_TAMANHO_TEXTO},
+    {"iguais",INTEIRO,2,{TEXTO,TEXTO},P_TEXTO_IGUAL},
+    {"inteiro_para_cadeia",TEXTO,1,{INTEIRO},P_INTEIRO_TEXTO},
+    {"valor_absoluto",INTEIRO,1,{INTEIRO},P_ABSOLUTO}
+};
+static const nativa_p *nativa_procurar(const char *nome){
+    for(unsigned i=0;i<sizeof nativas/sizeof *nativas;i++)if(!strcmp(nome,nativas[i].nome))return &nativas[i];
+    return 0;
+}
+static tipo_p chamada(compilador *c,const char *nome){
+    const nativa_p *na=nativa_procurar(nome);int ind=procurar_funcao(c,nome);
+    if(!na&&ind<0){erro(c,"Função não declarada");return INTEIRO;}
+    const p_funcao *f=ind>=0?&c->codigo->funcoes[ind]:0;
+    unsigned esperado=na?na->n:f->parametros,n=0;
     if(!simbolo(c,")")){
         do{
-            if(n==P_PARAMS){erro(c,"Argumentos demais");return;}
-            exigir_tipo(c,expressao(c),INTEIRO);n++;
+            if(n>=esperado){erro(c,"Quantidade de argumentos inválida");return INTEIRO;}
+            exigir_tipo(c,expressao(c),na?na->args[n]:(tipo_p)f->tipos[n]);
+            if(f&&(f->logicos&(1u<<n)))emitir(c,P_BOOL,0);
+            n++;
         }while(!c->erro&&simbolo(c,","));
         exigir(c,")");
     }
-    if(c->erro)return;
-    if(c->total_chamadas>=sizeof c->chamadas/sizeof c->chamadas[0]){erro(c,"Limite de chamadas no código");return;}
-    chamada_p *fix=&c->chamadas[c->total_chamadas++];copiar_texto(fix->nome,nome,sizeof fix->nome);fix->argumentos=n;fix->instrucao=emitir(c,P_CHAMAR,0);
+    if(n!=esperado)erro(c,"Quantidade de argumentos inválida");
+    if(c->erro)return INTEIRO;
+    emitir(c,na?na->op:P_CHAMAR,na?0:ind);
+    return na?na->retorno:(tipo_p)f->retorno;
 }
 static tipo_p fator(compilador *c){
     if(c->erro)return INTEIRO;
@@ -118,7 +135,7 @@ static tipo_p fator(compilador *c){
     else{
         char nome[24];
         if(nome_ler(c,nome)){
-            if(simbolo(c,"("))chamada(c,nome);
+            if(simbolo(c,"("))t=chamada(c,nome);
             else{
                 simbolo_p *s=procurar(c,nome);
                 if(!s)erro(c,"Variável não declarada");
@@ -142,7 +159,9 @@ static tipo_p soma(compilador *c){
     tipo_p t=termo(c);
     while(!c->erro){
         p_operacao op;if(simbolo(c,"+"))op=P_SOMAR;else if(simbolo(c,"-"))op=P_SUBTRAIR;else break;
-        exigir_tipo(c,t,INTEIRO);exigir_tipo(c,termo(c),INTEIRO);emitir(c,op,0);t=INTEIRO;
+        tipo_p b=termo(c);
+        if(t==TEXTO&&op==P_SOMAR){exigir_tipo(c,b,TEXTO);emitir(c,P_JUNTAR,0);}
+        else{exigir_tipo(c,t,INTEIRO);exigir_tipo(c,b,INTEIRO);emitir(c,op,0);t=INTEIRO;}
     }return t;
 }
 static tipo_p comparacao(compilador *c){
@@ -236,7 +255,11 @@ static void atribuicao(compilador *c,simbolo_p *s){
     else if(simbolo(c,"*="))op=P_MULTIPLICAR;else if(simbolo(c,"/="))op=P_DIVIDIR;
     else if(simbolo(c,"%="))op=P_RESTO;
     else exigir(c,"=");
-    if(op!=P_VALOR){exigir_tipo(c,s->tipo,INTEIRO);emitir(c,P_LER,(int32_t)s->base);}
+    if(op!=P_VALOR){
+        if(s->tipo==TEXTO&&op==P_SOMAR&&!uni)op=P_JUNTAR;
+        else exigir_tipo(c,s->tipo,INTEIRO);
+        emitir(c,P_LER,(int32_t)s->base);
+    }
     if(uni)emitir(c,P_VALOR,1);else exigir_tipo(c,expressao(c),s->tipo);
     if(op!=P_VALOR)emitir(c,op,0);
     if(s->logico)emitir(c,P_BOOL,0);
@@ -290,9 +313,11 @@ static void comando(compilador *c){
     else if(palavra(c,"logico"))declarar_comando(c,INTEIRO,false,true);
     else if(palavra(c,"texto")||palavra(c,"cadeia"))declarar_comando(c,TEXTO,false,false);
     else if(palavra(c,"exibir")){
-        exigir(c,"(");tipo_p t=expressao(c);emitir(c,t==TEXTO?P_EXIBIR_TEXTO:P_EXIBIR,0);exigir(c,")");exigir(c,";");
+        exigir(c,"(");tipo_p t=expressao(c);if(t==VAZIO)erro(c,"Função vazia não produz valor");emitir(c,t==TEXTO?P_EXIBIR_TEXTO:P_EXIBIR,0);exigir(c,")");exigir(c,";");
     }else if(palavra(c,"retorne")||palavra(c,"retorno")){
-        exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_RETORNAR,0);exigir(c,";");
+        if(c->retorno==VAZIO){exigir(c,";");emitir(c,P_VALOR,0);}
+        else{exigir_tipo(c,expressao(c),c->retorno);if(c->retorno_logico)emitir(c,P_BOOL,0);exigir(c,";");}
+        emitir(c,P_RETORNAR,0);
     }else if(palavra(c,"enquanto"))enquanto(c);
     else if(palavra(c,"sempre"))sempre(c);
     else if(palavra(c,"para"))para(c);
@@ -317,41 +342,72 @@ static void bloco(compilador *c){
     while(!c->erro&&!simbolo(c,"}")){espaco(c);if(!*c->p){erro(c,"Bloco não fechado");break;}comando(c);}
     c->total_vars=vars;c->celulas=celulas;c->prof--;
 }
-static void funcao(compilador *c){
-    if(!palavra(c,"inteiro")){erro(c,"Esperado tipo de retorno inteiro");return;}
-    char nome[24];if(!nome_ler(c,nome))return;
-    if(reservada(nome)||procurar_funcao(c,nome)>=0||c->codigo->total_funcoes>=P_FUNCOES){erro(c,"Função repetida, reservada ou limite excedido");return;}
-    p_funcao *f=&c->codigo->funcoes[c->codigo->total_funcoes++];
-    copiar_texto(f->nome,nome,sizeof f->nome);f->entrada=(uint16_t)c->codigo->tamanho;f->parametros=0;
-    c->total_vars=c->celulas=0;exigir(c,"(");
+static bool ler_tipo(compilador *c,tipo_p *tipo,bool *logico,bool aceita_vazio){
+    *logico=false;
+    if(palavra(c,"inteiro"))*tipo=INTEIRO;
+    else if(palavra(c,"logico")){*tipo=INTEIRO;*logico=true;}
+    else if(palavra(c,"cadeia")||palavra(c,"texto"))*tipo=TEXTO;
+    else if(aceita_vazio&&palavra(c,"vazio"))*tipo=VAZIO;
+    else{erro(c,"Tipo de função não suportado");return false;}
+    return !c->erro;
+}
+static void pular_bloco(compilador *c){
+    exigir(c,"{");unsigned nivel=1;
+    while(!c->erro&&nivel){
+        espaco(c);char ch=*c->p;
+        if(!ch){erro(c,"Bloco não fechado");return;}
+        c->p++;
+        if(ch=='"'){
+            while(*c->p&&*c->p!='"'){if(*c->p=='\\'&&c->p[1])c->p++;c->p++;}
+            if(!*c->p){erro(c,"Texto sem aspas de fechamento");return;}c->p++;
+        }else if(ch=='{')nivel++;
+        else if(ch=='}')nivel--;
+    }
+}
+static bool assinatura(compilador *c,bool primeira){
+    tipo_p retorno;bool logico;char nome[24];
+    if(!ler_tipo(c,&retorno,&logico,true)||!nome_ler(c,nome))return false;
+    p_funcao *f;
+    if(primeira){
+        if(reservada(nome)||nativa_procurar(nome)||procurar_funcao(c,nome)>=0||c->codigo->total_funcoes>=P_FUNCOES){erro(c,"Função repetida, reservada ou limite excedido");return false;}
+        f=&c->codigo->funcoes[c->codigo->total_funcoes++];
+        copiar_texto(f->nome,nome,sizeof f->nome);f->retorno=(uint8_t)retorno;f->retorno_logico=logico;
+    }else{
+        int ind=procurar_funcao(c,nome);if(ind<0){erro(c,"Assinatura de função ausente");return false;}
+        f=&c->codigo->funcoes[ind];f->entrada=(uint16_t)c->codigo->tamanho;
+        c->total_vars=c->celulas=0;c->retorno=retorno;c->retorno_logico=logico;
+    }
+    unsigned n=0;exigir(c,"(");
     if(!simbolo(c,")")){
         do{
-            if(f->parametros>=P_PARAMS){erro(c,"Parâmetros demais");return;}
-            if(!palavra(c,"inteiro")){erro(c,"Parâmetro deve ser inteiro");return;}
-            if(!nome_ler(c,nome)||!declarar(c,nome,INTEIRO,1,false))return;
-            f->parametros++;
+            if(n>=P_PARAMS){erro(c,"Parâmetros demais");return false;}
+            tipo_p t;bool l;if(!ler_tipo(c,&t,&l,false)||!nome_ler(c,nome))return false;
+            if(primeira){f->tipos[n]=(uint8_t)t;if(l)f->logicos|=(uint8_t)(1u<<n);}
+            else{simbolo_p *v=declarar(c,nome,t,1,false);if(!v)return false;v->logico=l;}
+            n++;
         }while(!c->erro&&simbolo(c,","));
         exigir(c,")");
     }
-    bloco(c);emitir(c,P_VALOR,0);emitir(c,P_RETORNAR,0);
+    if(primeira)f->parametros=(uint16_t)n;
+    return !c->erro;
 }
 bool p_compilar(p_codigo *codigo,const char *fonte){
     if(!codigo||!fonte)return false;
-    memset(codigo,0,sizeof *codigo);codigo->texto_usado=1; // índice 0: texto vazio
+    memset(codigo,0,sizeof *codigo);codigo->texto_usado=1;
     compilador c={.codigo=codigo,.p=fonte,.inicio=fonte};
-    while(!c.erro&&palavra(&c,"funcao"))funcao(&c);
-    c.total_vars=c.celulas=0;
-    if(!c.erro&&!palavra(&c,"inicio"))erro(&c,"Esperado inicio()");
-    codigo->entrada=codigo->tamanho;exigir(&c,"(");exigir(&c,")");bloco(&c);
-    espaco(&c);if(*c.p)erro(&c,"Conteúdo após o programa");
-    emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);
-    for(unsigned i=0;i<c.total_chamadas&&!c.erro;i++){
-        chamada_p *fix=&c.chamadas[i];int f=procurar_funcao(&c,fix->nome);p_instrucao *b=&codigo->instrucoes[fix->instrucao];
-        if(f<0||fix->argumentos!=codigo->funcoes[f].parametros){
-            brsh_escrever("Compilação P: ");brsh_escrever(f<0?"Função não declarada: ":"Quantidade de argumentos inválida: ");brsh_escrever(fix->nome);
-            brsh_escrever(" (linha ");brsh_numero(b->linha);brsh_escrever(", coluna ");brsh_numero(b->coluna);brsh_linha(")");return false;
+    // Primeira passagem permite chamadas futuras e recursivas com tipos conhecidos.
+    while(!c.erro&&palavra(&c,"funcao")){if(!assinatura(&c,true))break;pular_bloco(&c);}
+    if(!c.erro){
+        c.p=fonte;
+        while(!c.erro&&palavra(&c,"funcao")){
+            if(!assinatura(&c,false))break;
+            bloco(&c);emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);
         }
-        b->arg=f;
+        c.total_vars=c.celulas=0;c.retorno=INTEIRO;c.retorno_logico=false;
+        if(!c.erro&&!palavra(&c,"inicio"))erro(&c,"Esperado inicio()");
+        codigo->entrada=codigo->tamanho;exigir(&c,"(");exigir(&c,")");bloco(&c);
+        espaco(&c);if(*c.p)erro(&c,"Conteúdo após o programa");
+        emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);
     }
     if(c.erro){
         uint16_t l,k;posicao(&c,c.pos_erro,&l,&k);
