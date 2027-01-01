@@ -34,6 +34,10 @@ O parser PE32+ AMD64 e DIR64 do laboratório já mapeia e executa um EXE própri
 - Montagens e aliases precisam prevenir .. fora do escopo, travessia por links, alteração de diretórios protegidos e vazamento entre contas/processos. Definir semântica de nomes, maiúsculas/minúsculas e permissões por VFS; não copiar regras de um sistema para outro de forma implícita.
 - Migração futura: inventário/manifesto, verificação de capacidade, cópias e hashes em volume temporário, operação transacional recuperável, manter aliases compatíveis e só alterar o volume do usuário com autorização explícita. Não modificar dados/disco.img no desenvolvimento.
 
+## Usabilidade do sistema estável (01/01/2027)
+
+Cursor independente do quadro composto no x86-32, restauração parcial do framebuffer, regiões de realce registradas e coleta atômica de bordas PS/2. Ver [medição e testes do mouse](FLUIDEZ_MOUSE.md). A seguir, organizar a ajuda do BRSH por categorias e manter sintaxe/aliases dos comandos; retornar ao heap Linux x64 depois dessas correções de usabilidade solicitadas por Pedro.
+
 ## Ordem de engenharia
 
 1. **Kernel x64 e Linux:** ELF real com glibc já foi comprovado no Marco 15. Expandir memória/heap, processos/threads, TLS, futex, sinais, descritores e VFS; testes com executáveis genuínos, falhas e limpeza de recursos. Depois rede/TLS e gráficos com isolamento.

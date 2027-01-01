@@ -999,6 +999,7 @@ static void hero_inicio(int x,int y,int w){
     ui_texto(x+115,y+WEB_Y+12,"Explore a web com Furya.",claro,w-380,1);
     ui_texto(x+115,y+WEB_Y+52,"Seu espaço de leitura, pesquisa e documentos.",muted,w-380,0);
     ui_texto(x+115,y+WEB_Y+76,rede_pronta()?"IPv4 disponível | Teste público mediante ação.":"Modo offline | Explore os arquivos locais.",menta,w-380,0);
+    area_hover_registrar(x+w-224,y+WEB_Y+34,200,36);
     bool hover=mouse_web_x>=w-224&&mouse_web_x<w-24&&mouse_web_y>=WEB_Y+34&&mouse_web_y<WEB_Y+70;
     retangulo_arredondado(x+w-224,y+WEB_Y+34,200,36,7,hover?TEMA_DESTAQUE:tema_variar(RGB(35,66,76)));
     ui_texto(x+w-212,y+WEB_Y+41,"Pesquisar  Ctrl+K",menta,176,0);
@@ -1027,6 +1028,7 @@ static void painel_web_desenhar(int x,int y,int l,int a,int w){
     retangulo(px+16,y+WEB_Y+91,pw-32,1,TEMA_BORDA);
     for(unsigned i=0;i<sizeof acoes_web/sizeof *acoes_web;i++){
         int yy=WEB_Y+105+(int)i*42;
+        area_hover_registrar(x+w+20,y+yy,l-w-40,36);
         bool hover=mouse_web_x>=w+20&&mouse_web_x<l-20&&mouse_web_y>=yy&&mouse_web_y<yy+36;
         retangulo_arredondado(px+8,y+yy,pw-16,36,6,hover?TEMA_DESTAQUE:TEMA_SUPERFICIE2);
         ui_texto(px+20,y+yy+8,acoes_web[i],claro,pw-135,0);
@@ -1111,6 +1113,7 @@ void navegador_desenhar(int x,int y,int l,int a){
     int yy=y+dy,lim=y+a-50;
     for(unsigned i=rolagem;i<doc.total;i++){
         const web_linha *linha=&doc.linhas[i];int h=altura_linha(linha,dw);if(yy+h>lim)break;visiveis++;
+        if(clicavel(linha)&&!editando)area_hover_registrar(x+10,yy,dw-22,h);
         bool hover=clicavel(linha)&&!editando&&mouse_web_x>=10&&mouse_web_x<dw-12&&mouse_web_y>=yy-y&&mouse_web_y<yy+h-y;
         if(hover&&linha->estilo==WEB_LINK)hover_link=(int)i;
         bool destacado=clicavel(linha)&&(link==(int)i||hover);

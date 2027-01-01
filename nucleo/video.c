@@ -11,6 +11,8 @@ static uint32_t *quadro=quadro_padrao;
 static volatile uint32_t *fb;
 static uint32_t pitch;
 static int largura,altura;
+static int cursor_x,cursor_y;
+static bool cursor_visivel;
 static uint8_t rp,gp,bp;
 static bool formato_rgb_valido(const uint8_t *c) {
     return c[1]==8&&c[3]==8&&c[5]==8&&c[0]<=24&&c[2]<=24&&c[4]<=24&&
@@ -110,6 +112,7 @@ void video_imagem_suave(int x,int y,int dl,int da,const uint32_t *dados,unsigned
 }
 void video_apresentar(void){
     if(!fb)return;
+    cursor_visivel=false; /* copia integral restaura qualquer cursor anterior */
     if(rp==16&&gp==8&&bp==0){
         if(pitch==(uint32_t)largura){
             const uint32_t *src=quadro;volatile uint32_t *dst=fb;unsigned n=(unsigned)largura*(unsigned)altura;
@@ -120,6 +123,27 @@ void video_apresentar(void){
         }
     }
     else for(int y=0;y<altura;y++)for(int x=0;x<largura;x++){uint32_t c=quadro[y*largura+x];fb[y*pitch+x]=((c>>16)&255u)<<rp|((c>>8)&255u)<<gp|(c&255u)<<bp;}
+}
+/* Cursor é uma camada de software no framebuffer: nunca contamina o quadro
+ * composto. Restaurar somente a área antiga permite até um update por loop
+ * sem rasterizar texto, gradiente, imagens e janelas em toda movimentação. */
+static void pixel_framebuffer(int x,int y,uint32_t c){
+    if(x<0||y<0||x>=largura||y>=altura)return;
+    fb[y*pitch+x]=((c>>16)&255u)<<rp|((c>>8)&255u)<<gp|(c&255u)<<bp;
+}
+void video_cursor(int x,int y,bool visivel){
+    if(!fb)return;
+    if(cursor_visivel&&visivel&&x==cursor_x&&y==cursor_y)return;
+    if(cursor_visivel){
+        for(int dy=0;dy<16;dy++)for(int dx=0;dx<=dy/2;dx++){
+            int xx=cursor_x+dx,yy=cursor_y+dy;
+            if(xx>=0&&yy>=0&&xx<largura&&yy<altura)
+                pixel_framebuffer(xx,yy,quadro[yy*largura+xx]);
+        }
+    }
+    cursor_visivel=visivel;cursor_x=x;cursor_y=y;
+    if(visivel)for(int dy=0;dy<16;dy++)for(int dx=0;dx<=dy/2;dx++)
+        pixel_framebuffer(x+dx,y+dy,(dx==0||dx==dy/2||dy==15)?RGB(0,0,0):RGB(255,255,255));
 }
 void retangulo_arredondado(int x,int y,int l,int a,int r,uint32_t cor){
     if(l<=0||a<=0)return;

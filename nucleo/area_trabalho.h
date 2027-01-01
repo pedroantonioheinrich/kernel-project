@@ -8,5 +8,7 @@ void area_recolher(enum aplicativo_id app);
 void area_tecla(uint16_t tecla);
 void area_atualizar(void);
 void area_sujar(void);
+/* Chamado pela rasterização para registrar regiões com realce ao passar o mouse. */
+void area_hover_registrar(int x,int y,int l,int a);
 void area_configurar(void);
 #endif

@@ -10,8 +10,10 @@ void teclado_layout(bool brasileiro);
 void teclado_carregar(void);
 int teclado_configurar(bool brasileiro);
 bool teclado_abnt(void);
-estado_mouse mouse_estado(void);
-/* Bordas do botão são entregues em ordem mesmo entre quadros gráficos. */
-bool mouse_evento_ler(estado_mouse *estado,uint32_t *pulso);
+#define MOUSE_BORDAS_MAX 128u
+typedef struct {estado_mouse estado;uint32_t pulso;} borda_mouse;
+/* Snapshot atômico das bordas e do movimento coalescido, sem corrida entre eles. */
+unsigned mouse_coletar(borda_mouse bordas[MOUSE_BORDAS_MAX],estado_mouse *vivo,uint32_t *pulso);
+void mouse_posicao(int *x,int *y);
 bool mouse_ativo(void);
 #endif

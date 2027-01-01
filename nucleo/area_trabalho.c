@@ -33,7 +33,28 @@ static const int min_a[TOTAL_APPS]={220,340,300,380,380,360,260,340};
 static bool suja=true,ultimo_botao,menu_aberto,config_aberta,desktop_recolhido,energia_aberta;
 static const char *energia_mensagem;
 static char config_mensagem[80];
-static uint32_t ultima_versao,ultimo_quadro=UINT32_MAX;
+static uint32_t ultimo_quadro=UINT32_MAX;
+typedef struct {int x,y,l,a;} area_hover;
+static area_hover hovers[128];
+static unsigned hovers_n;
+static bool hovers_excedeu;
+static int hover_x,hover_y;
+static borda_mouse bordas_mouse[MOUSE_BORDAS_MAX];
+void area_hover_registrar(int x,int y,int l,int a){
+    if(l<=0||a<=0)return;
+    if(hovers_n>=sizeof hovers/sizeof *hovers){hovers_excedeu=true;return;}
+    hovers[hovers_n++]=(area_hover){x,y,l,a};
+}
+static bool hover_dentro(const area_hover *h,int x,int y){
+    return x>=h->x&&x<h->x+h->l&&y>=h->y&&y<h->y+h->a;
+}
+static bool hover_mudou(int x,int y){
+    if(x==hover_x&&y==hover_y)return false;
+    if(hovers_excedeu)return true;
+    for(unsigned i=0;i<hovers_n;i++)
+        if(hover_dentro(&hovers[i],x,y)!=hover_dentro(&hovers[i],hover_x,hover_y))return true;
+    return false;
+}
 #define painel (TEMA_SUPERFICIE)
 #define claro (TEMA_TEXTO)
 #define menta (TEMA_ACENTO)
@@ -301,7 +322,7 @@ static int atalhos_x(int i){return 24+(i%2)*116;}
 static int atalhos_y(int i){return 90+(i/2)*76;}
 static void evento_mouse(estado_mouse m,uint32_t pulso){
     if(!m.disponivel)return;
-    if(m.versao!=ultima_versao){ultima_versao=m.versao;suja=true;}
+    if(m.esquerdo!=ultimo_botao||m.roda)suja=true;
     if(energia_aberta){if(m.esquerdo&&!ultimo_botao)energia_clicar(m.x,m.y);ultimo_botao=m.esquerdo;return;}
     if(config_aberta){if(m.esquerdo&&!ultimo_botao)config_clicar(m.x,m.y);ultimo_botao=m.esquerdo;return;}
     if(m.roda&&menu_aberto&&!m.esquerdo&&menu_total){
@@ -391,10 +412,10 @@ static void evento_mouse(estado_mouse m,uint32_t pulso){
         janela *j=&janelas[redimensionando];
         int ml=video_largura()-j->x,ma=video_altura()-43-j->y;
         int minimo_l=minimo(min_l[redimensionando],ml),minimo_a=minimo(min_a[redimensionando],ma);
-        j->l=limitar(resize_inicio_l+m.x-resize_inicio_x,minimo_l,ml);
-        j->a=limitar(resize_inicio_a+m.y-resize_inicio_y,minimo_a,ma);suja=true;
+        int nl=limitar(resize_inicio_l+m.x-resize_inicio_x,minimo_l,ml),na=limitar(resize_inicio_a+m.y-resize_inicio_y,minimo_a,ma);
+        if(nl!=j->l||na!=j->a){j->l=nl;j->a=na;suja=true;}
     }
-    if(arrastando>=0&&m.esquerdo){if(m.x-arraste_x>12||arraste_x-m.x>12||m.y-arraste_y>12||arraste_y-m.y>12){arraste_moveu=true;ultimo_titulo=-1;}janela *j=&janelas[arrastando];j->x=limitar(m.x-desloc_x,0,video_largura()-j->l);j->y=limitar(m.y-desloc_y,47,video_altura()-43-j->a);suja=true;}
+    if(arrastando>=0&&m.esquerdo){if(m.x-arraste_x>12||arraste_x-m.x>12||m.y-arraste_y>12||arraste_y-m.y>12){arraste_moveu=true;ultimo_titulo=-1;}janela *j=&janelas[arrastando];int nx=limitar(m.x-desloc_x,0,video_largura()-j->l),ny=limitar(m.y-desloc_y,47,video_altura()-43-j->a);if(nx!=j->x||ny!=j->y){j->x=nx;j->y=ny;suja=true;}}
     if(foco==APP_EDITOR&&arrastando<0&&redimensionando<0&&m.esquerdo){
         janela *j=&janelas[APP_EDITOR];editor_arrastar(m.x-j->x,m.y-j->y-30,j->a-30,true);
     }else editor_arrastar(0,0,0,false);
@@ -443,6 +464,7 @@ static void desenhar_janela(int id,estado_mouse m){
     if(foco==id)retangulo(j->x+9,j->y+1,j->l-18,2,menta);
     ui_texto(j->x+12,j->y+5,j->titulo,claro,j->l-114,0);
     for(int k=0;k<3;k++){int x=j->x+j->l-90+k*30;
+        area_hover_registrar(x,j->y+4,24,22);
         controle(x,j->y+4,k,m.x>=x&&m.x<x+24&&m.y>=j->y+4&&m.y<j->y+26);}
     if(id==APP_TERMINAL)brsh_desenhar(j->x,j->y+30,j->l,j->a-30,foco==id);
     else if(id==APP_MANUAL)manual_desenhar(j->x,j->y+30,j->l,j->a-30);
@@ -469,6 +491,7 @@ static void desenhar_menu(estado_mouse m){
     texto_limitado(x+18,y+34,menu_len?menu_filtro:"Digite para localizar...",menu_len?claro:muted,(l-34)/8);
     for(unsigned j=menu_inicio;j<menu_total&&j<menu_inicio+vis;j++){
         unsigned i=menu_resultados[j];int yy=111+(int)(j-menu_inicio)*32;
+        area_hover_registrar(x,yy,l,32);
         bool hover=m.x>=x&&m.x<x+l&&m.y>=yy&&m.y<yy+32;
         retangulo_arredondado(x+5,yy,l-10,30,5,hover||j==menu_pos?TEMA_DESTAQUE:TEMA_SUPERFICIE2);
         if(j==menu_pos)retangulo(x+6,yy+3,2,24,menta);
@@ -517,7 +540,7 @@ static void papel_de_parede(int l,int a,estado_mouse m){
     retangulo_arredondado(12,59,245,344,12,tema_variar(RGB(15,26,36)));
     ui_texto(24,66,"APLICATIVOS",muted,217,0);
     for(int i=0;i<TOTAL_APPS;i++){
-        int x=atalhos_x(i),y=atalhos_y(i);bool hover=m.x>=x&&m.x<x+106&&m.y>=y&&m.y<y+68;
+        int x=atalhos_x(i),y=atalhos_y(i);area_hover_registrar(x,y,106,68);bool hover=m.x>=x&&m.x<x+106&&m.y>=y&&m.y<y+68;
         if(hover)retangulo_arredondado(x,y,106,68,8,tema_variar(RGB(35,66,72)));
         icone(x+37,y+5,i);
         int n=ui_medida(nomes[i],0);ui_texto(x+(106-n)/2,y+44,nomes[i],claro,106,0);
@@ -544,7 +567,7 @@ static void papel_de_parede(int l,int a,estado_mouse m){
         texto_grafico(x+12,341,"BRFS:",muted);numero_texto(arquivos_versao(),b);texto_grafico(x+128,341,b,claro);
     }
     if(a>=560){
-        int yy=398;
+        int yy=398;area_hover_registrar(x,yy,w,66);
         retangulo_arredondado(x,yy,w,66,10,m.x>=x&&m.x<x+w&&m.y>=yy&&m.y<yy+66?TEMA_DESTAQUE:TEMA_SUPERFICIE);
         circulo(x+17,yy+20,5,rede_pronta()?menta:muted);
         const char *ultima=navegador_rede_ultima(0,0);
@@ -553,7 +576,7 @@ static void papel_de_parede(int l,int a,estado_mouse m){
         if(w>=310)ui_texto(x+w-27,yy+23,">",menta,18,0);
     }
     if(a>=700){
-        int yy=482;bool hover=m.x>=x&&m.x<x+w&&m.y>=yy&&m.y<yy+80;
+        int yy=482;area_hover_registrar(x,yy,w,80);bool hover=m.x>=x&&m.x<x+w&&m.y>=yy&&m.y<yy+80;
         retangulo_arredondado(x,yy,w,80,12,hover?TEMA_DESTAQUE:TEMA_SUPERFICIE2);
         ui_texto(x+17,yy+8,"FURYA CODE / ABRIR EDITOR",menta,w-54,0);
         ui_texto(x+17,yy+30,"Crie. Compile. Explore.",claro,w-54,1);
@@ -619,8 +642,11 @@ static void config_desenhar(void){
     texto_limitado(x+17,y+h-29,"1–5: selecionar | 6: limpar | 7: papel | Esc: fechar",muted,(w-34)/8);
 }
 static void desktop(estado_mouse m){
-    int l=video_largura(),a=video_altura();papel_de_parede(l,a,m);
+    int l=video_largura(),a=video_altura();
+    hovers_n=0;hovers_excedeu=false;hover_x=m.x;hover_y=m.y;
+    papel_de_parede(l,a,m);
     for(unsigned i=0;i<TOTAL_APPS;i++)desenhar_janela(ordem[i],m);
+    if(arrastando>=0&&arraste_moveu&&l>=1400){area_hover_registrar(0,0,16,a);area_hover_registrar(l-16,0,16,a);}
     if(arrastando>=0&&arraste_moveu&&l>=1400&&(m.x<16||m.x>=l-16)){
         int px=m.x<16?8:l/2+4,pw=(l-24)/2;
         moldura(px,53,pw,a-101,menta);moldura(px+1,54,pw-2,a-103,menta);
@@ -657,8 +683,9 @@ static void desktop(estado_mouse m){
     ui_texto(l-63,a-31,"F12",menta,50,0);
     if(config_aberta)config_desenhar();
     if(energia_aberta)energia_desenhar();
-    if(m.disponivel){for(int y=0;y<16;y++)for(int xx=0;xx<=y/2&&xx<9;xx++)pixel(m.x+xx,m.y+y,(xx==0||xx==y/2||y==15)?RGB(0,0,0):RGB(255,255,255));}
     video_apresentar();
+    /* Se houve movimento durante uma cena grande, apresentar já a posição viva. */
+    mouse_posicao(&m.x,&m.y);video_cursor(m.x,m.y,m.disponivel);
 }
 static void processar_mouse(estado_mouse m,uint32_t pulso){
     /* Se um arraste inteiro ocorreu entre quadros, aplicar a posição final
@@ -673,13 +700,17 @@ static void processar_mouse(estado_mouse m,uint32_t pulso){
     }else grafico_mouse(0,0,0,0,false,false);
 }
 void area_atualizar(void){
-    estado_mouse borda_mouse;uint32_t pulso;
-    /* Eventos de clique não desaparecem durante rasterização Full HD.
-       Movimento continua coalescido no estado vivo para evitar atraso. */
-    for(unsigned i=0;i<32&&mouse_evento_ler(&borda_mouse,&pulso);i++)processar_mouse(borda_mouse,pulso);
-    estado_mouse m=mouse_estado();uint32_t agora=relogio_pulsos();processar_mouse(m,agora);
-    if(suja||ultimo_quadro==UINT32_MAX||agora/25!=ultimo_quadro/25){
+    estado_mouse m;uint32_t agora;
+    unsigned n=mouse_coletar(bordas_mouse,&m,&agora);
+    for(unsigned i=0;i<n;i++)processar_mouse(bordas_mouse[i].estado,bordas_mouse[i].pulso);
+    processar_mouse(m,agora);
+    if(hover_mudou(m.x,m.y))suja=true;
+    /* Movimento independente do limite de quadros da composição completa. */
+    if(ultimo_quadro!=UINT32_MAX)video_cursor(m.x,m.y,m.disponivel);
+    /* Atualização de relógio/monitor e piscada do terminal: 0,5 s após
+       concluir, em vez de enfileirar outra rasterização já atrasada. */
+    if(suja||ultimo_quadro==UINT32_MAX||agora-ultimo_quadro>=50u){
         if(ultimo_quadro!=UINT32_MAX&&agora-ultimo_quadro<3)return;
-        desktop(m);ultimo_quadro=agora;suja=false;
+        desktop(m);ultimo_quadro=relogio_pulsos();suja=false;
     }
 }

@@ -14,7 +14,11 @@ with tempfile.TemporaryDirectory(prefix="teste-menu-pesquisa-") as tmp:
         q.tecla("esc");q.comando("imprimir terminal ativo");t.exigir("\nterminal ativo\n")
         assert "Comando desconhecido: zzzz" not in t.ler_serial()
         q.tecla("ctrl+esc");q.digitar("graf");q.tecla("ret");t.exigir("MENU: abrir Gráficos")
-        q.tecla("f1");q.tecla("ctrl+esc");q.tecla("end");q.tecla("ret");t.aguardar(lambda:t.ler_serial().count("MENU: abrir Furya Web")==2)
+        # Desligar é a última ação desde a inclusão da saída segura.
+        q.tecla("f1");q.tecla("ctrl+esc");q.tecla("end");q.tecla("ret")
+        t.exigir("ENERGIA: confirmação aberta");q.tecla("esc");t.exigir("ENERGIA: cancelado")
+        q.tecla("ctrl+esc");q.tecla("end");q.tecla("up");q.tecla("ret")
+        t.aguardar(lambda:t.ler_serial().count("MENU: abrir Furya Web")==2)
         assert q.enviar("query-status")["running"]
         print("OK menu Iniciar: Ctrl+Esc, busca, ausência, acentos, Enter e foco preservado.")
     except Exception:

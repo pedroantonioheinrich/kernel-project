@@ -10,7 +10,7 @@ static volatile int roda;
 static volatile int mouse_x,mouse_y;
 static volatile bool mouse_botao,mouse_ok;
 static volatile uint32_t versao;
-#define MOUSE_EVENTOS 32u
+#define MOUSE_EVENTOS MOUSE_BORDAS_MAX
 typedef struct {int x,y;bool esquerdo;uint32_t versao,pulso;} evento_mouse_fila;
 static evento_mouse_fila eventos_mouse[MOUSE_EVENTOS];
 static volatile unsigned mouse_evento_ini,mouse_evento_fim;
@@ -93,7 +93,10 @@ void entrada_iniciar(int l,int a){
 static void mouse_byte(uint8_t c){
     if(!pos_pacote&&!(c&8))return;
     pacote[pos_pacote++]=c;if(pos_pacote<tamanho_pacote)return;pos_pacote=0;
-    if(!(pacote[0]&0xc0)){mouse_x+=(int8_t)pacote[1];mouse_y-=(int8_t)pacote[2];}
+    /* PS/2 delta de nove bits: sinais ficam no primeiro byte, não no
+       bit 7 do deslocamento. Overflow invalida apenas o eixo afetado. */
+    if(!(pacote[0]&0x40))mouse_x+=(int)pacote[1]-((pacote[0]&0x10)?256:0);
+    if(!(pacote[0]&0x80))mouse_y-=(int)pacote[2]-((pacote[0]&0x20)?256:0);
     if(mouse_x<0)mouse_x=0;
     if(mouse_y<0)mouse_y=0;
     if(mouse_x>max_x)mouse_x=max_x;
@@ -101,9 +104,9 @@ static void mouse_byte(uint8_t c){
     bool pressionado=(pacote[0]&1)!=0;
     if(pressionado!=mouse_botao){
         unsigned proximo=(mouse_evento_fim+1u)%MOUSE_EVENTOS;
-        /* Em saturação descarta a fila antiga e mantém a borda recente.
-           O estado vivo sempre reconcilia o último botão. */
-        if(proximo==mouse_evento_ini)mouse_evento_ini=mouse_evento_fim;
+        /* Saturação excepcional: conserva as 127 bordas mais recentes
+           em vez de perder toda a fila. O estado vivo reconcilia o botão. */
+        if(proximo==mouse_evento_ini)mouse_evento_ini=(mouse_evento_ini+1u)%MOUSE_EVENTOS;
         eventos_mouse[mouse_evento_fim]=(evento_mouse_fila){mouse_x,mouse_y,pressionado,versao+1u,relogio_pulsos()};
         mouse_evento_fim=proximo;
     }
@@ -118,16 +121,19 @@ void entrada_tratar_byte(void){uint8_t status=porta_ler(0x64);if(!(status&1))ret
 uint16_t teclado_ler(void){uint32_t f=suspender_interrupcoes();uint16_t t=0;if(inicio!=fim){t=fila[inicio];inicio=(uint8_t)((inicio+1)&127);}restaurar_interrupcoes(f);return t;}
 void teclado_layout(bool b){uint32_t f=suspender_interrupcoes();abnt=b;acento=0;restaurar_interrupcoes(f);}
 bool teclado_abnt(void){return abnt;}
-estado_mouse mouse_estado(void){uint32_t f=suspender_interrupcoes();estado_mouse m={mouse_x,mouse_y,mouse_botao,mouse_ok,versao,roda};roda=0;restaurar_interrupcoes(f);return m;}
 bool mouse_ativo(void){return mouse_ok;}
-bool mouse_evento_ler(estado_mouse *m,uint32_t *pulso){
-    if(!m||!pulso)return false;
-    uint32_t f=suspender_interrupcoes();
-    if(mouse_evento_ini==mouse_evento_fim){restaurar_interrupcoes(f);return false;}
-    evento_mouse_fila e=eventos_mouse[mouse_evento_ini];
-    mouse_evento_ini=(mouse_evento_ini+1u)%MOUSE_EVENTOS;
-    *m=(estado_mouse){e.x,e.y,e.esquerdo,mouse_ok,e.versao,0};*pulso=e.pulso;
-    restaurar_interrupcoes(f);return true;
+unsigned mouse_coletar(borda_mouse bordas[MOUSE_BORDAS_MAX],estado_mouse *vivo,uint32_t *pulso){
+    uint32_t f=suspender_interrupcoes();unsigned n=0;
+    while(mouse_evento_ini!=mouse_evento_fim){
+        evento_mouse_fila e=eventos_mouse[mouse_evento_ini];
+        mouse_evento_ini=(mouse_evento_ini+1u)%MOUSE_EVENTOS;
+        bordas[n++]=(borda_mouse){{e.x,e.y,e.esquerdo,mouse_ok,e.versao,0},e.pulso};
+    }
+    *vivo=(estado_mouse){mouse_x,mouse_y,mouse_botao,mouse_ok,versao,roda};
+    roda=0;*pulso=relogio_pulsos();restaurar_interrupcoes(f);return n;
+}
+void mouse_posicao(int *x,int *y){
+    uint32_t f=suspender_interrupcoes();*x=mouse_x;*y=mouse_y;restaurar_interrupcoes(f);
 }
 
 /* Preferência virtual explícita, sem acessar configurações do computador. */

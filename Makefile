@@ -838,3 +838,8 @@ testar: testar-web-fila testar-web-progresso testar-web-home-fhd testar-janelas-
 .PHONY: testar-desligamento
 testar-desligamento: iso iso-fhd
 	python3 ferramentas/testar_desligamento.py "$(PASTA)/kernel.iso" "$(PASTA)/kernel-fhd.iso"
+
+.PHONY: testar-mouse-fluidez
+testar-mouse-fluidez: iso iso-fhd
+	python3 ferramentas/testar_mouse_fluidez.py "$(PASTA)/kernel.iso"
+	python3 ferramentas/testar_mouse_fluidez.py "$(PASTA)/kernel-fhd.iso"
