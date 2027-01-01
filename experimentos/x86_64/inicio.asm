@@ -180,6 +180,8 @@ modo64:
     call texto64
 .app_fim:
 %endif
+    mov qword [rel amplo_passo],19
+    call amplo_testar
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64

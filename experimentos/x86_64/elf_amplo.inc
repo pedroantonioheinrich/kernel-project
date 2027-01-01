@@ -16,6 +16,48 @@
 section .text
 bits 64
 amplo_testar:
+    cmp qword [rel amplo_passo],19
+    jne .elf
+    ; Rejeicao transacional sem tocar as tabelas do processo.
+    mov qword [rel amplo_plano],0x12345678
+    mov qword [rel amplo_reloc],0x12345678
+    lea rdi,[rel amplo_pe]
+    mov esi,63
+    mov edx,0x440000
+    lea rcx,[rel amplo_plano]
+    lea r8,[rel amplo_reloc]
+    push rbp
+    mov rbp,rsp
+    and rsp,-16
+    call amplo_pe_planejar
+    mov rsp,rbp
+    pop rbp
+    test eax,eax
+    jns falha64
+    cmp qword [rel amplo_plano],0x12345678
+    jne falha64
+    cmp qword [rel amplo_reloc],0x12345678
+    jne falha64
+    lea rdi,[rel amplo_pe]
+    mov esi,amplo_pe_fim-amplo_pe
+    mov edx,0x440000
+    mov [rel amplo_origem],rdi
+    mov [rel amplo_tamanho],rsi
+    mov [rel amplo_bias],rdx
+    lea rcx,[rel amplo_plano]
+    lea r8,[rel amplo_reloc]
+    push rbp
+    mov rbp,rsp
+    and rsp,-16
+    call amplo_pe_planejar
+    mov rsp,rbp
+    pop rbp
+    test eax,eax
+    jnz falha64
+    cmp qword [rel amplo_reloc],1
+    jne falha64
+    jmp .raiz
+.elf:
     lea rdi,[rel amplo_elf]
     mov rsi,amplo_elf_fim-amplo_elf
     xor edx,edx
@@ -286,10 +328,13 @@ amplo_testar:
     jb .pilha
 
 .executar:
+    cmp qword [rel amplo_passo],19
+    je .aplicar_pe
     cmp qword [rel amplo_passo],5
     jb .configurar
     cmp qword [rel amplo_passo],8
     jae .configurar
+.aplicar_pe:
     call amplo_aplicar_reloc
 .configurar:
     ; Elimina os endereços fixos do runtime: brk segue o topo da imagem,
@@ -379,6 +424,11 @@ amplo_testar:
     mov r8,[rel amplo_plano+16]
     mov r9,[rel amplo_plano+24]
     call linux_pilha_inicial
+    cmp qword [rel amplo_passo],19
+    jne .pilha_pronta
+    mov rax,[rel amplo_pilha_sup]
+    sub rax,16
+.pilha_pronta:
     mov [rel linux_rsp_inicial],rax
 %ifdef ARQUIVO_GLIBC64
 %ifdef MODULO_LIBC64
@@ -450,6 +500,8 @@ amplo_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
+    cmp qword [rel amplo_passo],19
+    je .pe_retorno
 %ifdef ARQUIVO_GLIBC64
 %ifdef MODULO_LIBC64
     cmp qword [rel amplo_passo],18
@@ -582,6 +634,56 @@ amplo_retorno:
     call ipc_final
     jmp .liberar_raiz
 %endif
+.pe_retorno:
+    cmp qword [rel linux_exit_status],0
+    jne falha64
+    cmp qword [rel linux_falta_vetor],0
+    jne falha64
+    cmp qword [rel chamadas_linux],1
+    jne falha64
+    ; Verifica PTEs reais de todas as paginas PE mapeadas, inclusive header R/NX.
+    xor r14d,r14d
+.pe_pagina:
+    lea rbx,[rel amplo_plano+AMPLA_PERMS]
+    movzx r15d,byte [rbx+r14]
+    test r15d,r15d
+    jz .pe_proxima
+    mov rax,r14
+    shl rax,12
+    add rax,U_CODIGO
+    mov r11,[rel linux_pd_ativo]
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    mov rax,[rax]
+    mov edx,5
+    test r15d,2
+    jz .pe_read_only
+    or edx,2
+.pe_read_only:
+    test r15d,1
+    jnz .pe_exec
+    bt rax,63
+    jnc falha64
+    jmp .pe_perms
+.pe_exec:
+    bt rax,63
+    jc falha64
+.pe_perms:
+    and eax,7
+    cmp eax,edx
+    jne falha64
+.pe_proxima:
+    inc r14
+    cmp r14,AMPLA_NP
+    jb .pe_pagina
+    call linux_recolher_recursos
+    call memoria_linux_final
+    call runtime_linux_final
+    call arquivos_linux_final
+    call ipc_final
+    call tempo_final
+    jmp .liberar_raiz
 .grande_retorno:
     cmp qword [rel linux_exit_status],0
     jne falha64
@@ -801,6 +903,12 @@ amplo_retorno:
     call quadros_chamar
     cmp rax,4096
     jne falha64
+    cmp qword [rel amplo_passo],19
+    jne .nao_pe
+    lea rsi,[rel msg_pe]
+    call texto64
+    ret
+.nao_pe:
 %ifdef ARQUIVO_GLIBC64
 %ifdef MODULO_LIBC64
     cmp qword [rel amplo_passo],18
@@ -1595,6 +1703,12 @@ amplo_pte_indice:
     pop rax
     ret
 
+align 16
+amplo_pe_planejar: incbin ARQUIVO_PE_PLANO64
+align 16
+amplo_pe: incbin ARQUIVO_PE64
+amplo_pe_fim:
+msg_pe db "FURYA64: PE32+ DIR64 BSS ABI MS X64 PTE E 4096 QUADROS LIVRES OK",10,0
 align 16
 amplo_planejar: incbin ARQUIVO_PLANO64
 align 16

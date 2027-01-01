@@ -23,6 +23,10 @@ O explorador deve apresentar primeiro documentos, programas e volumes, não uma 
 
 No laboratório x64 a árvore acima já é navegável por openat/getdents64/stat, com objetos reais do ramfs: biblioteca em /sistema/bibliotecas, documento de prova em /usuarios/sessao/documentos e outros diretórios vazios, aliases de inode para /lib64, /usr/lib64 e caminhos legados. A listagem da raiz nativa não mostra aliases. O namespace é integralmente somente leitura, rejeita escape acima da raiz, travessia de arquivo como diretório e escrita. Não representa contas reais ou montagens persistentes, nem modifica o volume do usuário. O caminho /compat/windows está preparado como diretório virtual vazio, não indica compatibilidade Win64.
 
+## Windows x64: prova inicial (Marco 17)
+
+O parser PE32+ AMD64 e DIR64 do laboratório já mapeia e executa um EXE próprio em ring 3, com BSS, chamada Microsoft x64 de cinco argumentos, shadow space, PTEs R/RX/RW e limpeza de 4096 quadros. Saída pela syscall de teste Linux; sem imports Win32 efetivos, PEB/TEB, DLL ou programas comerciais. A visão /compat/windows ainda está reservada. Próximo: módulos próprios e IAT/ILT validados, API de saída e identidade do processo, depois integração VFS, nunca DLL proprietária distribuída.
+
 ## Compatibilidade e migração
 
 - O BRFS estável atualmente usa /apps, /dados-apps, /dados-elf, /dados-win, /dados-p e configurações /furya-*.txt. **Não mover nem apagar dados existentes.** Primeiro criar uma resolução VFS de aliases, com testes sobre discos temporários e revisão de caminhos reservados. A organização está implementada inicialmente como VFS read-only no laboratório x64 (Marco 16); o BRFS e explorador estáveis ainda não foram migrados.
