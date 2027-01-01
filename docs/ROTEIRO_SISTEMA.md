@@ -167,3 +167,7 @@ Epoll de nível com tempo zero para pipes/eventfd, ADD/MOD/DEL, máscara e dados
 ## Alocação virtual Win64 (Marco 47)
 
 VirtualAlloc/VirtualFree em oito regiões privadas de até 64 KiB, alinhamento 64 KiB, RW/NX ou RO/NX, release exato e verificação de grupo; prova de reuso, limites, proteção e recolhimento. Onze APIs Win64 no perfil PE próprio. Próximo: VirtualProtect/heap, timerfd/epoll com espera e execução de binários externos conforme ABI.
+
+## Timerfd Linux monotônico (Marco 48)
+
+Timer virtual por descrição aberta, relógio PIT 100 Hz, one-shot/periódico/absoluto, contagem de expirações, poll/epoll e encerramento seguro. Prova glibc valida prazos reais, alias, parâmetros e buffers inválidos. Próximo: poll/epoll com espera temporizada e carregamento de executáveis a partir do volume nativo.

@@ -195,7 +195,14 @@ linux_poll:
     je .pipe_escrita
     cmp byte [rbx+r12],FD_EVENT64
     je .evento
+    cmp byte [rbx+r12],FD_TIMER64
+    je .timer
     jmp .invalido
+.timer:
+    call timerfd_ready
+    test eax,eax
+    jz .contar
+    jmp .leitura
 .evento:
     lea rbx,[rel eventfd_cont]
     mov rax,[rbx+r12*8]
@@ -255,6 +262,7 @@ linux_poll:
 ipc_final:
     call eventfd_final
     call epoll_final
+    call timerfd_final
     cmp byte [rel pipe_leitor],0
     jne falha64
     cmp byte [rel pipe_escritor],0

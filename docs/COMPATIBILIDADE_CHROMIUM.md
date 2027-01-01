@@ -470,3 +470,11 @@ Até 11 imports suportados por nome de KERNEL32.dll em qualquer subconjunto/orde
 Prova PE real: duas páginas RW zeradas/escritas, slot RO separado e ReadFile não pode escrever nele, flags/tamanho/bases inválidos recusados, liberação exata, double-free recusado, reuso com bytes zerados, oito slots simultâneos e nona reserva recusada, retorno dos sete RW e RO restante recolhido no ExitProcess. Após recolher a VM, o kernel verifica 4096 quadros livres e IAT RO/NX, limpando a tabela de alocação. Prova host de imports flexíveis 1–11, negativos e IAT transacional. Sem escrita em discos reais.
 
 Validação final: PE 61/62 syscalls conforme RAMFS/BRFS, primeiro perfil isolado 168 confirmações, perfil máximo 192, dez ATA/ponte. Dez regressões 164/167/179/169/184/186/185/187/187/188, todos exit0. Kernel máximo em 0x1f9d10, ASSERT abaixo de 2 MiB.
+
+## Marco 48: timerfd Linux no relógio monotônico (01/01/2027)
+
+timerfd_create(283), timerfd_settime(286) e timerfd_gettime(287) em CLOCK_MONOTONIC real do PIT, com TFD_NONBLOCK obrigatório e CLOEXEC opcional. Por descrição aberta, prazo, período e contagem pendente privativos em supervisor. Resolução de 10 ms, arredondamento conservador, limite de sete dias, prazo relativo ou TFD_TIMER_ABSTIME. Atualização preguiçosa calcula expirações acumuladas por divisão sem laço, inclusive timer periódico, e satura contador no overflow. read >=8 devolve exatamente 8 e limpa pendência; sem vencimento EAGAIN. Poll/epoll prontos com POLLIN; fstat anônimo, dup, último close, F_GETFL e flags não bloqueantes. Não há CLOCK_REALTIME, CANCEL_ON_SET nem leitura bloqueante nesta etapa.
+
+A prova glibc arma one-shot e observa epoll/poll antes/depois do prazo real, confirma uma expiração, EFAULT preserva pendência, programa periódico acumula pelo menos quatro, gettime e intervalos, disarm, ABS monotônico, old_value/new_value sobrepostos, ponteiros inválidos sem alterar timer, aliases e limpeza de inscrições no último close. Todos os buffers são validados antes de publicação. Sem acesso a relógio/dispositivos do host além do RTC e PIT emulados.
+
+Validação final: 456 syscalls glibc, perfil máximo 192 confirmações, dez ATA/ponte e dez regressões 164/167/179/169/184/186/185/187/187/188, todos exit0.

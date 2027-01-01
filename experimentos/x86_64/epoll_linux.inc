@@ -48,6 +48,8 @@ linux_epoll_ctl:
     cmp byte [rbx+r12],3
     je .alvo_ok
     cmp byte [rbx+r12],FD_EVENT64
+    je .alvo_ok
+    cmp byte [rbx+r12],FD_TIMER64
     jne ep_eperm
 .alvo_ok:
     cmp r14d,1
@@ -183,6 +185,8 @@ ep_prontidao:
     je .pipe_rd
     cmp byte [rbx+r12],3
     je .pipe_wr
+    cmp byte [rbx+r12],FD_TIMER64
+    je timerfd_ready
     cmp byte [rbx+r12],FD_EVENT64
     jne falha64
     lea rbx,[rel eventfd_cont]

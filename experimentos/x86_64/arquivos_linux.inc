@@ -413,6 +413,8 @@ linux_read:
     je pipe_read
     cmp byte [rbx+r12],FD_EVENT64
     je eventfd_read
+    cmp byte [rbx+r12],FD_TIMER64
+    je timerfd_read
     cmp byte [rbx+r12],VFS_DIR
     je .eisdir
     cmp byte [rbx+r12],1
@@ -545,8 +547,14 @@ linux_close:
     jmp .limpar_tipo
 .ver_evento:
     cmp byte [rbx+r12],FD_EVENT64
-    jne .limpar_tipo
+    jne .ver_timer
     call eventfd_fechar
+    jmp .tipo_restaurar
+.ver_timer:
+    cmp byte [rbx+r12],FD_TIMER64
+    jne .limpar_tipo
+    call timerfd_fechar
+.tipo_restaurar:
     lea rbx,[rel fd_tipo]
 .limpar_tipo:
     mov byte [rbx+r12],0
@@ -596,6 +604,8 @@ linux_fstat:
     cmp byte [rbx+r12],FD_EVENT64
     je .evento
     cmp byte [rbx+r12],FD_EPOLL64
+    je .evento
+    cmp byte [rbx+r12],FD_TIMER64
     je .evento
     cmp byte [rbx+r12],VFS_REG
     jne .ebadf
@@ -750,6 +760,8 @@ linux_fcntl:
     cmp byte [rbx+r12],3
     je .pipe
     cmp byte [rbx+r12],FD_EVENT64
+    je .pipe
+    cmp byte [rbx+r12],FD_TIMER64
     jne .mudar_status
 .pipe:
     test edx,0x800 ; pipe só não bloqueante por enquanto

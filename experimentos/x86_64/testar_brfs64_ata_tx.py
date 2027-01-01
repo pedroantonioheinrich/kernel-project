@@ -42,6 +42,7 @@ def prova(iso,d,ram,esperada,geracao,conteudo,alterou,cat_local,pthread_local,st
             assert f"GLIBC BRFS VFS {tag} OPEN FSTAT PREAD READ READDIR EROFS OK" in txt,txt
             assert "GLIBC EVENTFD CONTADOR POLL SEMAFORO DUP OK" in txt,txt
             assert "GLIBC EPOLL EVENTFD PIPE PRONTIDAO ALIASES OK" in txt,txt
+            assert "GLIBC TIMERFD PIT POLL EPOLL PERIODICO ABSOLUTO OK" in txt,txt
             if cat_local:assert "CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in txt
             if pthread_local:assert "PTHREAD GLIBC EXIT0 E 4096 QUADROS LIVRES OK" in txt
             if "--proc-preempt" in sys.argv[3:]:

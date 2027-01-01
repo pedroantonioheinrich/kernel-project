@@ -184,6 +184,12 @@ linux_syscall:
     je .epoll_ctl
     cmp rax,232
     je .epoll_wait
+    cmp rax,283
+    je .timerfd_create
+    cmp rax,286
+    je .timerfd_settime
+    cmp rax,287
+    je .timerfd_gettime
     cmp rax,8
     je .lseek
     cmp rax,2
@@ -338,6 +344,15 @@ linux_syscall:
     jmp .retorno
 .epoll_wait:
     call linux_epoll_wait
+    jmp .retorno
+.timerfd_create:
+    call linux_timerfd_create
+    jmp .retorno
+.timerfd_settime:
+    call linux_timerfd_settime
+    jmp .retorno
+.timerfd_gettime:
+    call linux_timerfd_gettime
     jmp .retorno
 .lseek:
     call linux_lseek
@@ -618,6 +633,8 @@ linux_syscall:
     je .pipe
     cmp byte [rbx+r12],FD_EVENT64
     je .eventfd_write
+    cmp byte [rbx+r12],FD_TIMER64
+    je .einval
     cmp byte [rbx+r12],1
     jne .ebadf
     call temporario_write

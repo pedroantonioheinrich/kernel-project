@@ -2,6 +2,7 @@
 %define SUP_SCRATCH_QWORDS 4096
 %define FD_EVENT64 5
 %define FD_EPOLL64 6
+%define FD_TIMER64 7
 ; Prova independente de inicialização x86-64. Não substitui o kernel Furya.
 bits 32
 section .multiboot align=4
@@ -387,5 +388,6 @@ pilha_topo:
 %include "ipc_linux.inc"
 %include "eventfd_linux.inc"
 %include "epoll_linux.inc"
+%include "timerfd_linux.inc"
 %include "elf_amplo.inc"
 section .note.GNU-stack noalloc noexec nowrite progbits
