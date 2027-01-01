@@ -1,0 +1,103 @@
+name: Furya OS · CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      completa:
+        description: "Executar a suíte x86-32 completa e todos os dez perfis x64"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: furya-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  estavel-x86:
+    name: x86-32 · ISO e integração
+    runs-on: ubuntu-24.04
+    container:
+      image: registry.fedoraproject.org/fedora:44
+    timeout-minutes: 90
+    steps:
+      - name: Instalar ferramentas no contêiner
+        run: |
+          dnf -y --allowerasing install git gcc binutils nasm make python3 coreutils \
+            grub2-tools grub2-pc-modules genisoimage qemu-system-x86-core seabios-bin seavgabios-bin \
+            dosfstools mtools findutils grep sed gawk tar gzip diffutils glibc-devel
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Construir e testar a edição estável
+        env:
+          FURYA_SUITE: ${{ github.event_name == 'workflow_dispatch' && inputs.completa && 'completa' || 'rapida' }}
+        run: |
+          set -o pipefail
+          bash ferramentas/ci_furya.sh x86-32 "$FURYA_SUITE" 2>&1 | tee ci-x86-32.log
+      - name: Guardar diagnóstico
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: diagnostico-x86-32
+          path: |
+            ci-x86-32.log
+            build/diagnostico/*.txt
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Entregar ISO x86-32 validada
+        if: success()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: FuryaOS-x86-32-${{ github.sha }}
+          path: |
+            build/kernel.iso
+            build/kernel.iso.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  laboratorio-x64:
+    name: x86-64 · ${{ matrix.perfil }}
+    runs-on: ubuntu-24.04
+    container:
+      image: registry.fedoraproject.org/fedora:44
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        perfil: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.completa && '["padrao","loader","glibc","brfs","combinado","cat","pthread","tudo","ata","preempt-ata"]' || '["padrao","preempt-ata"]') }}
+    steps:
+      - name: Instalar ferramentas no contêiner
+        run: |
+          dnf -y --allowerasing install git gcc binutils nasm make python3 coreutils \
+            grub2-tools grub2-pc-modules genisoimage qemu-system-x86-core seabios-bin seavgabios-bin \
+            dosfstools mtools findutils grep sed gawk tar gzip diffutils glibc-devel
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Construir e testar o laboratório x64
+        env:
+          FURYA_PERFIL: ${{ matrix.perfil }}
+        run: |
+          set -o pipefail
+          bash ferramentas/ci_furya.sh x86-64 "$FURYA_PERFIL" 2>&1 | tee "ci-x64-$FURYA_PERFIL.log"
+      - name: Guardar diagnóstico
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: diagnostico-x64-${{ matrix.perfil }}
+          path: ci-x64-${{ matrix.perfil }}.log
+          if-no-files-found: warn
+          retention-days: 7

@@ -1,0 +1,24 @@
+# CI/CD do Furya OS
+
+O GitHub Actions valida o código em um ambiente efêmero Fedora 44, próximo ao Nobara usado no desenvolvimento. Não usa dados/disco.img, discos físicos, KVM, SSH ou segredos. As VMs de teste executam com QEMU TCG e discos descartáveis.
+
+## Quando executa
+
+- Push e pull request: suíte rápida x86-32 (build, executáveis, BRFS3, desktop, FD/IPC, mouse, parsers e integração) e dois perfis x64 (padrão e completo PREEMPT+ATA).
+- Actions → Furya OS · CI → Run workflow: opção completa executa a suíte x86-32 integral e os dez perfis x64. Os perfis ATA também verificam o disco de teste e leitura pela edição x86-32.
+- Uma execução nova do mesmo evento/ref cancela a anterior, sem cancelar a suíte manual por causa de um push.
+
+## Resultado
+
+Cada job falha quando um teste ou build retorna código não zero. A edição x86-32 passa o arquivo ISO testado e SHA256 como artefato do job bem-sucedido; logs ficam disponíveis por sete dias. Não há deploy externo ou release automática. O laboratório x64 publica somente logs: suas ISOs com cópia da glibc/cat locais não são distribuídas.
+
+## Reproduzir localmente
+
+```sh
+bash ferramentas/ci_furya.sh x86-32 rapida
+bash ferramentas/ci_furya.sh x86-32 completa
+bash ferramentas/ci_furya.sh x86-64 padrao
+bash ferramentas/ci_furya.sh x86-64 preempt-ata
+```
+
+Os testes x86-32 são executados em série, pois compartilham arquivos de diagnóstico. O workflow usa permissões de leitura do repositório e ações de checkout/upload fixadas pelo SHA. O `make executar` e os alvos de disco real não fazem parte do CI.
