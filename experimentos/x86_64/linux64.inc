@@ -169,6 +169,8 @@ linux_syscall:
     je .munmap
     cmp rax,12
     je .brk
+    cmp rax,14
+    je .sigprocmask
     cmp rax,158
     je .arch_prctl
     cmp rax,228
@@ -208,6 +210,9 @@ linux_syscall:
     cmp rax,231
     je .exit
     mov rax,-38
+    jmp .retorno
+.sigprocmask:
+    call linux_sigprocmask
     jmp .retorno
 .read:
     call linux_read

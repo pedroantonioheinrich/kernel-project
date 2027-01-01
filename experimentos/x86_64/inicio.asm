@@ -353,6 +353,7 @@ pilha_topo:
 %include "elf64.inc"
 %include "linux64.inc"
 %include "threads_linux.inc"
+%include "sinais_linux.inc"
 %include "memoria_linux.inc"
 %include "runtime_linux.inc"
 %include "vm_linux.inc"

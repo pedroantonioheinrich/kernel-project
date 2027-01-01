@@ -115,3 +115,7 @@ A glibc usa clock_nanosleep real e nanosleep relativo; a thread dorme até o pra
 ## Preempção de usuário pelo PIT (Marco 35)
 
 Perfil x64 de laboratório opcional alterna tarefas em execução pelo IRQ0, com fatia aproximada de 20 ms. Salva o quadro real de interrupção, todos os registradores gerais, flags, FS/TLS, FPU/SSE, limites da pilha e clear_child_tid; nunca preempta o kernel. Prova glibc com duas filhas e principal CPU-bound que dependem de progresso mútuo, sem yield/sleep e com padrões distintos de registradores, flags DF e SSE. O perfil normal continua cooperativo. Próximo: máscaras de sinais reais e entrega segura, processos/IPC e VFS gravável controlada.
+
+## Máscaras Linux por thread (Marco 36)
+
+rt_sigprocmask mantém 64 bits de máscara por slot, com BLOCK/UNBLOCK/SETMASK, herança no clone, SIGKILL/SIGSTOP nunca bloqueáveis, validação integral de buffers e limpeza no exit. A glibc executa pthread_sigmask real, três criações verificam herança e mudanças isoladas; a prova preemptiva também mantém máscaras distintas. Registro de handlers e entrega de sinais continuam pendentes.

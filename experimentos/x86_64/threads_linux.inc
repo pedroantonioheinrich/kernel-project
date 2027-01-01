@@ -88,6 +88,12 @@ thread_reservar_slot:
 
 thread_publicar:
     movzx ecx,byte [rel thread_novo_slot]
+    lea r8,[rel sinais_mascaras]
+    cmp qword [r8+rcx*8],0
+    jne falha64
+    movzx edx,byte [rel thread_atual]
+    mov rdx,[r8+rdx*8]
+    mov [r8+rcx*8],rdx ; clone herda a máscara da thread criadora
     lea rdx,[rel thread_slots]
     mov byte [rdx+rcx],1
     inc byte [rel thread_ativo]
@@ -1010,6 +1016,8 @@ thread_sair:
 .encerrar:
     lea rbx,[rel thread_slots]
     mov byte [rbx+r13],0
+    lea rbx,[rel sinais_mascaras]
+    mov qword [rbx+r13*8],0
     dec byte [rel thread_ativo]
     inc byte [rel thread_concluiu]
     lea rbx,[rel thread_guard_inf]

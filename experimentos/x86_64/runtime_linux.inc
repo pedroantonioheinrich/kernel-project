@@ -206,6 +206,14 @@ runtime_linux_final:
     rdmsr
     or eax,edx
     jnz falha64
+    lea rbx,[rel sinais_mascaras]
+    xor ecx,ecx
+.verificar_sinais:
+    cmp qword [rbx+rcx*8],0
+    jne falha64
+    inc ecx
+    cmp ecx,THREAD_MAX
+    jb .verificar_sinais
     lea rsi,[rel msg_runtime]
     call texto64
     ret

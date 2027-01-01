@@ -8,11 +8,14 @@
 #include <stdatomic.h>
 #include <errno.h>
 #include <time.h>
+#include "prova_mascara64.h"
 static _Thread_local int local=17;
 static volatile int compartilhado;
 static pid_t pai,filho;
 static void *executar(void *arg){
     if(local!=17||getpid()!=pai)return (void*)(uintptr_t)1;
+    if(mascara_conferir(SIGUSR1,SIGUSR2)||mascara_configurar(SIGUSR2,NULL)||
+       mascara_conferir(SIGUSR2,SIGUSR1))return (void*)(uintptr_t)3;
     filho=(pid_t)syscall(SYS_gettid);
     if(filho==pai)return (void*)(uintptr_t)2;
     local=29;
@@ -97,6 +100,9 @@ int main(int argc,char **argv){
     if(pthread_attr_init(&attr))return 71;
     if(pthread_attr_setstacksize(&attr,64*1024))return 72;
     if(pthread_attr_setguardsize(&attr,4096))return 73;
+    sigset_t anterior;
+    if(mascara_configurar(SIGUSR1,&anterior)||mascara_conferir(SIGUSR1,SIGUSR2))return 97;
+    int ms=mascara_raw(host);if(ms)return 150+ms;
     pid_t anteriores[3]={0,0,0};
     for(unsigned i=0;i<3;i++){
         uintptr_t dado=123+i;
@@ -105,10 +111,11 @@ int main(int argc,char **argv){
         int r=pthread_create(&t,&attr,executar,(void*)dado);
         if(r)return 100+r;
         if(pthread_join(t,&retorno))return 75;
-        if(local!=41||compartilhado!=29+(int)dado||retorno!=(void*)dado||filho<=0||filho==pai)return 76;
+        if(mascara_conferir(SIGUSR1,SIGUSR2)||local!=41||compartilhado!=29+(int)dado||retorno!=(void*)dado||filho<=0||filho==pai)return 76;
         for(unsigned j=0;j<i;j++)if(filho==anteriores[j])return 78;
         anteriores[i]=filho;
     }
+    if(pthread_sigmask(SIG_SETMASK,&anterior,NULL))return 98;
     pthread_t ts[3];
     if(pthread_barrier_init(&barreira,NULL,3))return 79;
     for(unsigned i=0;i<3;i++){
@@ -128,7 +135,7 @@ int main(int argc,char **argv){
     int timeout=prova_timeout(CLOCK_REALTIME);if(timeout)return timeout;
     timeout=prova_timeout(CLOCK_MONOTONIC);if(timeout)return timeout;
     timeout=prova_sono();if(timeout)return timeout;
-    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\nFURYA64: PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK\nFURYA64: PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK\n";
+    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\nFURYA64: PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK\nFURYA64: PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK\nFURYA64: PTHREAD MASCARA SINAIS HERANCA ISOLAMENTO E ERROS OK\n";
     if(write(1,msg,sizeof msg-1)!=(ssize_t)(sizeof msg-1))return 77;
     if(!host){
         static const char limite[]="FURYA64: PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK\n";
