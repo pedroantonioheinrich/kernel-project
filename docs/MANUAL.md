@@ -2061,3 +2061,14 @@ Selecione texto com Shift + setas, Shift + Home/End, Ctrl+A (documento inteiro) 
 - Salvar usa F5/Ctrl+S; F7 salva e executa P. O estado alterado e o histórico permanecem separados em cada aba.
 
 make testar-ide-selecao comprova seleção por teclado e arraste, cópia entre abas, desfazer/refazer de bloco e trecho de 512 bytes salvo em BRFS.
+
+
+## 84 | Recuo automático e ir para linha no Furya Code
+
+Na edição de código .lp, Enter mantém o recuo da linha atual e acrescenta quatro espaços depois de uma chave de abertura. Ao digitar uma chave de fechamento no começo de uma linha recuada, reduz quatro espaços. Enter entre {} abre a linha interna e posiciona o cursor nela. Ctrl+I alterna o recuo automático P; arquivos de texto comuns não recebem esse recuo automático.
+
+Tab sem seleção insere espaços até a próxima coluna múltipla de quatro. Com seleção, Tab recua as linhas selecionadas; Shift+Tab reduz até quatro espaços de suas margens, ou reduz a margem da linha atual sem seleção. Um recuo de bloco é uma única alteração no histórico: Ctrl+Z desfaz todo o bloco, Ctrl+Y refaz.
+
+Ctrl+G abre Ir para linha, digite o número da linha de fonte a partir de 1 e pressione Enter. Linhas quebradas visualmente não alteram a numeração. Esc fecha o campo e um número fora do documento não muda a posição do cursor.
+
+make testar-ide-recuo comprova código P digitado com recuo, execução, ir para linha, blocos com undo/redo, Enter antes de uma chave de fechamento e toggle.

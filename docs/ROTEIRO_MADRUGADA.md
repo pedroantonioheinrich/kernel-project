@@ -247,3 +247,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Furya Code com seleção por teclado/arraste, clipboard interno de 8 KiB por aplicação, cut/copy/paste entre abas, substituição em um passo e undo/redo de blocos. Histórico separado de 128 operações/16 KiB por aba, proteção contra alterações excessivas, seleção na barra de estado.
 - Proposta isolada passou testar-ide, testar-ide-diagnosticos e testar_ide_selecao.py com teclado e mouse, 512 bytes persistidos e undo/redo. Manual capítulo 83, capturas 122–124.
 - Próximo: recuo automático e Ctrl+G; projeto P continua em evolução.
+
+
+## Etapa 35 — recuo automático e navegação por linha no editor
+- Seleção e clipboard publicados em d9b65b40d56f21b631ad4595ac5a120876f121a4. Testes integrados testar-ide, testar-ide-diagnosticos e testar-ide-selecao passaram.
+- Autoindentação P em Enter e chaves, Ctrl+I configurável, Tab/Shift+Tab para linhas/blocos e Ctrl+G para linha real. Undo de bloco preservado, texto simples sem recuo P.
+- Proposta isolada passou testar-ide, testar-ide-diagnosticos, testar-p-vm-entrada e testar_ide_recuo.py, código recuado executou 42, bloco/undo, linha 4 e toggle. Manual capítulo 84, capturas 127–128.
+- Próximo: compatibilidade adicional da VM LinguagemP (efeitos e serviços de tempo), ergonomia e robustez.

@@ -86,3 +86,6 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Seleção/clipboard IDE:** Shift+setas/Home/End, Ctrl+A, arraste, Ctrl+C/X/V entre abas, colagem/substituição/Tab/sugestão como operação de undo. 8192 bytes de clipboard interno, 16384 bytes de histórico por aba, descarte apenas de entradas completas e proteção de alterações grandes. Nenhum clipboard do host.
+
+
+**Ergonomia IDE:** autoindentação P após chaves/Enter, toggle Ctrl+I, Tab/Shift+Tab para recuo de linhas/seleções em uma operação e Ctrl+G para linha real de fonte. Mantém texto comum sem recuo P.

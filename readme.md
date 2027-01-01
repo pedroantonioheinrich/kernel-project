@@ -426,3 +426,6 @@ Ctrl+F no Furya Web: localização de texto renderizado por aba, contagem, desta
 
 
 Furya Code: seleção com Shift/setas, Ctrl+A e mouse, clipboard interno Ctrl+C/X/V entre abas, histórico atômico por bloco e Undo/Redo. Limite de 8 KiB de clipboard e histórico de 16 KiB por aba. `make testar-ide-selecao`, capítulo 83.
+
+
+Furya Code: autoindentação P (Ctrl+I alterna), Tab/Shift+Tab para recuos de bloco com undo de uma operação e Ctrl+G para linha de fonte. `make testar-ide-recuo`, capítulo 84.

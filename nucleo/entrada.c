@@ -30,7 +30,7 @@ static void tecla(uint8_t c){
     if(c==1){enfileirar(TECLA_ESC);return;}if(c==58){caps=!caps;return;}if(c>=59&&c<=68){enfileirar(TECLA_F1+c-59);return;}if(c==87||c==88){enfileirar(c==87?TECLA_F11:TECLA_F12);return;}
     bool shift=shift_e||shift_d;uint8_t k=normal[c];
     if(ctrl_e||ctrl_d){
-        switch(k){case 'a':enfileirar(TECLA_CTRL_A);break;case 'e':enfileirar(TECLA_CTRL_E);break;case 'u':enfileirar(TECLA_CTRL_U);break;case 'c':enfileirar(TECLA_CTRL_C);break;case 's':enfileirar(TECLA_CTRL_S);break;case 'f':enfileirar(TECLA_CTRL_F);break;case 'z':enfileirar(TECLA_CTRL_Z);break;case 'y':enfileirar(TECLA_CTRL_Y);break;case 'b':enfileirar(TECLA_CTRL_B);break;case 'w':enfileirar(TECLA_CTRL_W);break;case 9:enfileirar(TECLA_CTRL_TAB);break;case 'j':enfileirar(TECLA_CTRL_J);break;case ' ':enfileirar(TECLA_CTRL_ESPACO);break;case 't':enfileirar(TECLA_CTRL_T);break;case 'l':enfileirar(TECLA_CTRL_L);break;case 'r':enfileirar(TECLA_CTRL_R);break;case 'x':enfileirar(TECLA_CTRL_X);break;case 'v':enfileirar(TECLA_CTRL_V);break;default:break;}return;
+        switch(k){case 'a':enfileirar(TECLA_CTRL_A);break;case 'e':enfileirar(TECLA_CTRL_E);break;case 'u':enfileirar(TECLA_CTRL_U);break;case 'c':enfileirar(TECLA_CTRL_C);break;case 's':enfileirar(TECLA_CTRL_S);break;case 'f':enfileirar(TECLA_CTRL_F);break;case 'z':enfileirar(TECLA_CTRL_Z);break;case 'y':enfileirar(TECLA_CTRL_Y);break;case 'b':enfileirar(TECLA_CTRL_B);break;case 'w':enfileirar(TECLA_CTRL_W);break;case 9:enfileirar(TECLA_CTRL_TAB);break;case 'j':enfileirar(TECLA_CTRL_J);break;case ' ':enfileirar(TECLA_CTRL_ESPACO);break;case 't':enfileirar(TECLA_CTRL_T);break;case 'l':enfileirar(TECLA_CTRL_L);break;case 'r':enfileirar(TECLA_CTRL_R);break;case 'x':enfileirar(TECLA_CTRL_X);break;case 'v':enfileirar(TECLA_CTRL_V);break;case 'g':enfileirar(TECLA_CTRL_G);break;case 'i':enfileirar(TECLA_CTRL_I);break;default:break;}return;
     }
     if(k>='a'&&k<='z'){if(shift^caps)k-=32;}
     else if(shift&&shifted[c])k=shifted[c];
@@ -45,7 +45,7 @@ static void tecla(uint8_t c){
         if(c==53)k=shift?':':';';
     }
     if(acento&&k>=32){uint8_t resultado=compor(acento,k);if(resultado)k=resultado;else enfileirar(acento==1?180:acento==2?'`':acento==3?'^':'~');acento=0;}
-    if(k)enfileirar(k);
+    if(k==9&&shift)enfileirar(TECLA_SHIFT_TAB);else if(k)enfileirar(k);
 }
 static bool aguardar_escrita(void){for(unsigned i=0;i<100000;i++)if(!(porta_ler(0x64)&2))return true;return false;}
 static bool aguardar_leitura(void){for(unsigned i=0;i<100000;i++)if(porta_ler(0x64)&1)return true;return false;}
