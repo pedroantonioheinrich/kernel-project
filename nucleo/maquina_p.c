@@ -143,6 +143,7 @@ static void entrada_iniciar(p_processo *p,unsigned base,unsigned tipo){
 }
 void p_passo(p_processo *p){
     if(p->entrada_pendente){entrada_atualizar(p);return;}
+    if(p->dormindo){if((int32_t)(p_tempo_pulsos()-p->acordar)<0)return;p->dormindo=false;}
     if(p->info.passos++>=P_PASSOS_MAX||p->pc>=p->codigo.tamanho){falha(p,"Limite de execução");return;}
     p_instrucao i=p->codigo.instrucoes[p->pc++];int32_t a,b;int64_t r=0;char buf[12];unsigned cel;
     int32_t *v=quadro(p)->locais;
@@ -186,6 +187,19 @@ void p_passo(p_processo *p){
         case P_SALTO_VERDADE:if(retirar(p,&a)&&a)salto(p,i.arg);return;
         case P_CHAMAR:chamar(p,i.arg);return;
         case P_DESCARTAR:retirar(p,&a);return;
+        case P_AGORA:empilhar(p,(int32_t)(p_tempo_pulsos()*10u));return;
+        case P_ESPERAR:
+            if(retirar(p,&a)){
+                if(a<0||a>600000){falha(p,"esperar exige 0 a 600000 ms");return;}
+                if(a){p->acordar=p_tempo_pulsos()+((uint32_t)a+9u)/10u;p->dormindo=true;}
+                empilhar(p,0);
+            }
+            return;
+        case P_ALEATORIO:{
+            uint32_t x=p->aleatorio;if(!x)x=(p_tempo_pulsos()+p->info.pid*0x9e3779b9u)^0x6d2b79f5u;
+            if(!x)x=1;
+            x^=x<<13;x^=x>>17;x^=x<<5;p->aleatorio=x;empilhar(p,(int32_t)(x&0x7fffffffu));return;
+        }
         case P_REAL_CONVERTER:if(retirar(p,&a)){if(!p_real_de_inteiro(a,&b))falha(p,"Real fora do limite");else empilhar(p,b);}return;
         case P_REAL_TEXTO:case P_EXIBIR_REAL:if(retirar(p,&a)){char t[20];p_real_texto(a,t);if(i.op==P_REAL_TEXTO)criar_cadeia(p,t);else brsh_escrever(t);}return;
         case P_REAL_RAIZ:if(retirar(p,&a)){if(!p_real_raiz(a,&b))falha(p,"Raiz real inválida");else empilhar(p,b);}return;

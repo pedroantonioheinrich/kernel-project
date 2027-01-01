@@ -254,3 +254,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Autoindentação P em Enter e chaves, Ctrl+I configurável, Tab/Shift+Tab para linhas/blocos e Ctrl+G para linha real. Undo de bloco preservado, texto simples sem recuo P.
 - Proposta isolada passou testar-ide, testar-ide-diagnosticos, testar-p-vm-entrada e testar_ide_recuo.py, código recuado executou 42, bloco/undo, linha 4 e toggle. Manual capítulo 84, capturas 127–128.
 - Próximo: compatibilidade adicional da VM LinguagemP (efeitos e serviços de tempo), ergonomia e robustez.
+
+
+## Etapa 36 — efeitos transitivos e relógio cooperativo na VM P
+- Recuo/Ctrl+G publicado em d972c1930dd1eb79db8392c8813502c92c1cb5ee. Regressão integral do checkpoint saiu 0 com 1014 confirmações OK (não testes distintos).
+- Efeitos declarados checados por ponto fixo de seis bits através de funções/módulos/recursão. Legados sem anotação mantidos, efeitos inferidos nos chamadores anotados, extensão nenhum e diagnósticos EFX001/002. agora, esperar(0..600000 ms), aleatorio não criptográfico.
+- Proposta isolada passou host, testar-manual/testar-p-modulos e QEMU: intervalo real de 3s, terminal responsivo, erro de efeito, aleatorio, captura 129–131. Manual capítulo 85.
+- Próximo: HTTP/HTTPS da VM, escolha e refinamentos escalares já aprovados isoladamente.

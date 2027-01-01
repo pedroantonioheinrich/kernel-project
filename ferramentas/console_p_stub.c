@@ -3,3 +3,6 @@
 int32_t console_usuario_abrir(unsigned tipo,uint32_t dono){(void)tipo;(void)dono;return -16;}
 int32_t console_usuario_ler(unsigned tipo,uint32_t dono,char *buf,unsigned cap){(void)tipo;(void)dono;(void)buf;(void)cap;return -11;}
 bool console_usuario_liberar(unsigned tipo,uint32_t dono){(void)tipo;(void)dono;return false;}
+
+/* Relógio determinístico do teste hospedado. Não consulta o relógio do host. */
+uint32_t p_tempo_pulsos(void){static uint32_t pulso;return pulso++;}

@@ -89,3 +89,6 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Ergonomia IDE:** autoindentação P após chaves/Enter, toggle Ctrl+I, Tab/Shift+Tab para recuo de linhas/seleções em uma operação e Ctrl+G para linha real de fonte. Mantém texto comum sem recuo P.
+
+
+**Efeitos/tempo VM:** funções anotadas com efeitos conferidas por ponto fixo da rede de chamadas, inclusive módulos e chamadas recursivas; funções sem anotação legada são inferidas. efeitos nenhum é extensão VM. agora() usa PIT em ms, esperar() cooperativo sem consumir passos e aleatorio() é pseudoaleatório por processo, não criptográfico.

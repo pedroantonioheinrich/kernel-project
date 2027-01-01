@@ -16,6 +16,7 @@ typedef struct {
     tipo_p retorno;bool retorno_logico;
     laco_p lacos[8];unsigned total_lacos;
     unsigned pares[64],total_pares;
+    const char *assinaturas[P_FUNCOES];uint8_t unidades_assinatura[P_FUNCOES];char erro_efeito[120];
 } compilador;
 
 static void posicao(const compilador *c,const char *p,uint16_t *linha,uint16_t *coluna){
@@ -43,7 +44,7 @@ static bool palavra(compilador *c,const char *s){
 }
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
-    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","real","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
+    const char *palavras[]={"inicio","usar","registro","funcao","efeitos","inteiro","real","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
     for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
     return false;
 }
@@ -153,7 +154,10 @@ static const nativa_p nativas[]={
     {"real_para_cadeia",TEXTO,1,{REAL},P_REAL_TEXTO},
     {"arredondar",INTEIRO,1,{REAL},P_REAL_ARREDONDAR},
     {"raiz",REAL,1,{REAL},P_REAL_RAIZ},
-    {"potencia",REAL,2,{REAL,INTEIRO},P_REAL_POTENCIA}
+    {"potencia",REAL,2,{REAL,INTEIRO},P_REAL_POTENCIA},
+    {"agora",INTEIRO,0,{0},P_AGORA},
+    {"esperar",VAZIO,1,{INTEIRO},P_ESPERAR},
+    {"aleatorio",INTEIRO,0,{0},P_ALEATORIO}
 };
 static const nativa_p *nativa_procurar(const char *nome){
     for(unsigned i=0;i<sizeof nativas/sizeof *nativas;i++)if(!strcmp(nome,nativas[i].nome))return &nativas[i];
@@ -481,13 +485,75 @@ static void pular_bloco(compilador *c){
         else if(ch=='}')nivel--;
     }
 }
+typedef struct {const char *nome;unsigned bit;} nome_efeito;
+static const nome_efeito nomes_efeitos[]={
+    {"io",P_EFX_IO},{"fs",P_EFX_FS},{"rede",P_EFX_REDE},{"relogio",P_EFX_RELOGIO},{"hardware",P_EFX_HARDWARE},{"aleatorio",P_EFX_ALEATORIO}
+};
+static unsigned efeito_bit(const char *nome){
+    for(unsigned i=0;i<sizeof nomes_efeitos/sizeof *nomes_efeitos;i++)if(!strcmp(nome,nomes_efeitos[i].nome))return nomes_efeitos[i].bit;
+    return 0;
+}
+static bool efeitos_ler(compilador *c,bool *explicito,unsigned *mascara){
+    *explicito=palavra(c,"efeitos");*mascara=0;
+    if(!*explicito)return true;
+    if(palavra(c,"nenhum")){if(simbolo(c,","))erro(c,"EFX002: nenhum deve ser o único efeito");return !c->erro;}
+    do{
+        char nome[24];if(!nome_ler(c,nome))return false;unsigned bit=efeito_bit(nome);
+        if(!bit){erro(c,"EFX002: efeito desconhecido (io, fs, rede, relogio, hardware, aleatorio)");return false;}
+        if(*mascara&bit){erro(c,"EFX002: efeito repetido");return false;}
+        *mascara|=bit;
+    }while(simbolo(c,","));
+    return !c->erro;
+}
+static unsigned efeito_instrucao(p_operacao op){
+    switch(op){
+    case P_EXIBIR:case P_EXIBIR_TEXTO:case P_EXIBIR_REAL:case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:return P_EFX_IO;
+    case P_FS_LER:case P_FS_ESCREVER:case P_FS_EXISTE:return P_EFX_FS;
+    case P_AGORA:return P_EFX_RELOGIO;
+    case P_ESPERAR:return P_EFX_RELOGIO|P_EFX_HARDWARE;
+    case P_ALEATORIO:return P_EFX_ALEATORIO;
+    default:return 0;}
+}
+static bool efeitos_verificar(compilador *c,const p_unidade *unidades){
+    p_codigo *cod=c->codigo;unsigned n=cod->total_funcoes;
+    uint8_t chamadas[P_FUNCOES]={0},usados[P_FUNCOES]={0};
+    for(unsigned i=0;i<n;i++){
+        unsigned fim=i+1<n?cod->funcoes[i+1].entrada:cod->entrada;
+        for(unsigned j=cod->funcoes[i].entrada;j<fim;j++){
+            const p_instrucao *ins=&cod->instrucoes[j];usados[i]|=(uint8_t)efeito_instrucao(ins->op);
+            if(ins->op==P_CHAMAR&&ins->arg>=0&&(unsigned)ins->arg<n)chamadas[i]|=(uint8_t)(1u<<(unsigned)ins->arg);
+        }
+    }
+    // Ponto fixo finito sobre os seis bits: inclui chamadas mútuas e recursão.
+    for(unsigned volta=0;volta<n;volta++)for(unsigned i=0;i<n;i++)for(unsigned j=0;j<n;j++)
+        if(chamadas[i]&(1u<<j))usados[i]|=usados[j]|cod->funcoes[j].efeitos_declarados;
+    for(unsigned i=0;i<n;i++){
+        p_funcao *f=&cod->funcoes[i];f->efeitos_reais=usados[i];
+        unsigned falta=usados[i]&~f->efeitos_declarados;
+        if(!f->efeitos_explicitos||!falta)continue; // compatibilidade com fontes VM antigas
+        copiar_texto(c->erro_efeito,"EFX001: efeito(s) não declarado(s) em ",sizeof c->erro_efeito);
+        unsigned k=(unsigned)comprimento(c->erro_efeito);
+        copiar_texto(c->erro_efeito+k,f->nome,sizeof c->erro_efeito-k);k=(unsigned)comprimento(c->erro_efeito);
+        copiar_texto(c->erro_efeito+k,": ",sizeof c->erro_efeito-k);
+        bool primeiro=true;
+        for(unsigned j=0;j<sizeof nomes_efeitos/sizeof *nomes_efeitos;j++)if(falta&nomes_efeitos[j].bit){
+            k=(unsigned)comprimento(c->erro_efeito);if(!primeiro&&k+2<sizeof c->erro_efeito){c->erro_efeito[k++]=',';c->erro_efeito[k++]=' ';c->erro_efeito[k]=0;}
+            copiar_texto(c->erro_efeito+k,nomes_efeitos[j].nome,sizeof c->erro_efeito-k);primeiro=false;
+        }
+        c->unidade=c->unidades_assinatura[i];c->inicio=unidades[c->unidade].fonte;c->p=c->assinaturas[i];erro(c,c->erro_efeito);
+        return false;
+    }
+    return true;
+}
 static bool assinatura(compilador *c,bool primeira){
+    espaco(c);const char *pos_assinatura=c->p;
     tipo_p retorno;bool logico;char nome[24];
     if(!ler_tipo(c,&retorno,&logico,true)||!nome_ler(c,nome))return false;
     p_funcao *f;
     if(primeira){
         if(reservada(nome)||nativa_procurar(nome)||procurar_registro(c,nome)>=0||procurar_funcao(c,nome)>=0||c->codigo->total_funcoes>=P_FUNCOES){erro(c,"Função repetida, reservada ou limite excedido");return false;}
-        f=&c->codigo->funcoes[c->codigo->total_funcoes++];
+        unsigned i=c->codigo->total_funcoes++;c->assinaturas[i]=pos_assinatura;c->unidades_assinatura[i]=(uint8_t)c->unidade;
+        f=&c->codigo->funcoes[i];
         copiar_texto(f->nome,nome,sizeof f->nome);f->retorno=(uint8_t)retorno;f->retorno_logico=logico;
     }else{
         int ind=procurar_funcao(c,nome);if(ind<0){erro(c,"Assinatura de função ausente");return false;}
@@ -505,7 +571,9 @@ static bool assinatura(compilador *c,bool primeira){
         }while(!c->erro&&simbolo(c,","));
         exigir(c,")");
     }
-    if(primeira)f->parametros=(uint16_t)n;
+    bool explicito;unsigned mascara;
+    if(!efeitos_ler(c,&explicito,&mascara))return false;
+    if(primeira){f->parametros=(uint16_t)n;f->efeitos_explicitos=explicito;f->efeitos_declarados=(uint8_t)mascara;}
     return !c->erro;
 }
 /* A resolução BRFS é feita antes da compilação. Esta etapa apenas consome
@@ -550,6 +618,7 @@ bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned tot
             espaco(&c);if(*c.p)erro(&c,"Conteúdo após o programa");
             emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}
     }
+    if(!c.erro)efeitos_verificar(&c,unidades);
     if(d)d->verificado=true;
     if(c.erro){
         uint16_t l,k;posicao(&c,c.pos_erro,&l,&k);

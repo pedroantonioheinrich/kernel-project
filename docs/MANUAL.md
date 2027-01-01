@@ -2072,3 +2072,25 @@ Tab sem seleção insere espaços até a próxima coluna múltipla de quatro. Co
 Ctrl+G abre Ir para linha, digite o número da linha de fonte a partir de 1 e pressione Enter. Linhas quebradas visualmente não alteram a numeração. Esc fecha o campo e um número fora do documento não muda a posição do cursor.
 
 make testar-ide-recuo comprova código P digitado com recuo, execução, ir para linha, blocos com undo/redo, Enter antes de uma chave de fechamento e toggle.
+
+
+## 85 | Efeitos e relógio na VM LinguagemP
+
+Uma função P pode declarar seus efeitos:
+
+~~~text
+funcao inteiro pausa() efeitos relogio, hardware {
+    inteiro inicio_tempo = agora();
+    esperar(100);
+    retorne agora() - inicio_tempo;
+}
+inicio() {
+    exibir(pausa());
+}
+~~~
+
+O compilador calcula efeitos das instruções e segue as chamadas até o ponto fixo, inclusive módulos, chamadas futuras e recursão. Se uma função anotada usa um efeito não declarado, EFX001 identifica a função e o arquivo; EFX002 indica nome desconhecido ou repetido. Os nomes são io (exibir/ler), fs (arquivos), rede, relogio, hardware e aleatorio. Declarações de chamadas também são propagadas conservadoramente. A extensão nativa efeitos nenhum exige uma função pura. Funções antigas sem anotação continuam aceitas por compatibilidade; seus efeitos reais ainda são inferidos e conferidos em chamadores anotados. Isso não significa que todos os efeitos do frontend original já tenham provedores nativos.
+
+agora() retorna os milissegundos do relógio monotônico virtual (pulsos de 10 ms, representação inteira de 32 bits). esperar(ms) aceita 0 a 600000 e cede ao escalonador, sem consumir passos da VM enquanto dorme; outras janelas e o terminal continuam responsivos. A função requer relogio e hardware conforme o frontend original. aleatorio() retorna um inteiro não negativo pseudoaleatório por processo, não serve para senhas ou criptografia.
+
+make testar-p-efeitos valida cadeia transitiva, módulos, recursão, erros e espera cooperativa. A VM QEMU comprova intervalo de 3 s, terminal ativo durante a espera e recuperação após um diagnóstico.

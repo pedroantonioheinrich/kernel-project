@@ -429,3 +429,6 @@ Furya Code: seleção com Shift/setas, Ctrl+A e mouse, clipboard interno Ctrl+C/
 
 
 Furya Code: autoindentação P (Ctrl+I alterna), Tab/Shift+Tab para recuos de bloco com undo de uma operação e Ctrl+G para linha de fonte. `make testar-ide-recuo`, capítulo 84.
+
+
+LinguagemP VM: efeitos opcionais verificados transitivamente (incluindo módulos e recursão), EFX001/002, agora, esperar cooperativo e aleatorio não criptográfico. `make testar-p-efeitos`, capítulo 85.
