@@ -147,3 +147,7 @@ Edição estável x86-32 com a nova identidade FANG: emblema vetorial original, 
 ## Processos com CR3 privados e preempção (Marco 42)
 
 Laboratório opt-in executa simultaneamente dois processos CPL3 CPU-bound, alternados pelo PIT, com pilhas, dados, FS/TLS e SSE privados. Exige dois avanços comprovados por processo; testa sem e com RDRAND, inclusive junto a glibc, threads e BRFS/ATA. Núcleo não preemptado, quadro supervisor preservado. Próximo: finalização isolada de processos com exceções de usuário, IDs/estado/IPC e criação de espaços dinâmicos; ainda não é fork/exec geral.
+
+## Isolamento de exceções de aplicações (Marco 43)
+
+PF supervisor, GP por I/O, UD2, escrita RO e execução NX terminam apenas o processo de laboratório que falhou; o outro continua e retorna zero. Vetor, RIP, erro e endereço são validados em supervisor; contexto extinto é zerado. Próximo: ampliar espaço de dados supervisor validado, flexibilizar imports PE e avançar IPC/exec.

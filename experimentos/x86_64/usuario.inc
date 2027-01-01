@@ -118,6 +118,15 @@ excecao_pf_usuario:
     jne excecao_inesperada
     mov rax,cr2
     mov rdx,[rsp+16]
+%ifdef PROC_PREEMPT64
+    cmp byte [rel pp_ativo],1
+    jne .amplo
+    mov edi,14
+    mov rsi,[rsp+24]
+    mov rcx,rax
+    jmp pp_falta
+.amplo:
+%endif
     cmp qword [rel modo_amplo],1
     jne .prova_antiga
     mov [rel linux_falta_endereco],rax
@@ -174,6 +183,16 @@ excecao_gp_usuario:
     and eax,3
     cmp eax,3
     jne excecao_inesperada
+%ifdef PROC_PREEMPT64
+    cmp byte [rel pp_ativo],1
+    jne .amplo
+    mov edi,13
+    mov rsi,[rsp+16]
+    mov rdx,[rsp+8]
+    xor ecx,ecx
+    jmp pp_falta
+.amplo:
+%endif
     cmp qword [rel modo_amplo],1
     jne .prova_antiga
     mov rax,[rsp+8]
@@ -338,8 +357,33 @@ pp_usuario:
     pop rdx
     cmp rdx,rdi
     jne .falha
+    cmp byte [abs U_DADOS+48],1
+    je pp_pf
+    cmp byte [abs U_DADOS+48],2
+    je pp_gp
+    cmp byte [abs U_DADOS+48],3
+    je pp_ud
+    cmp byte [abs U_DADOS+48],4
+    je pp_ro
+    cmp byte [abs U_DADOS+48],5
+    je .nx
+.esperar_falta:
+    inc rax
+    mov [abs U_DADOS+32],rax
+    cmp byte [abs U_DADOS+49],0
+    jne .esperar_falta
+    ; Prova avanço e identidade depois do encerramento do par.
+    add rax,1024
+    mov [abs U_DADOS+32],rax
+    cmp [abs U_DADOS],rdi
+    jne .falha
+    cmp [fs:0],rdi
+    jne .falha
     xor edi,edi
     jmp .sair
+.nx:
+    mov eax,U_DADOS
+    jmp rax
 .falha:
     cld
     mov edi,1
@@ -347,5 +391,17 @@ pp_usuario:
     mov eax,0x46
     int 0x80
     ud2
+pp_pf:
+    mov rax,[abs 0x100000]
+    jmp pp_usuario.falha
+pp_gp:
+    out 0x80,al
+    jmp pp_usuario.falha
+pp_ud:
+    ud2
+    jmp pp_usuario.falha
+pp_ro:
+    mov byte [abs U_CODIGO],0
+    jmp pp_usuario.falha
 %endif
 times 4096-($-usuario_texto) db 0

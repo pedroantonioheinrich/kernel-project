@@ -428,3 +428,11 @@ Ambos os programas executam laços sem syscall/yield, com contadores em páginas
 Reproduzir: `make -C experimentos/x86_64 PROC_PREEMPT_LOCAL=1 testar`. A suíte completa do CI (`preempt-ata`) habilita ambas as provas de preempção.
 
 Validação final: 160 confirmações no perfil isolado, 187 no combinado com as duas preempções e 10 na prova ATA/ponte. Os dez perfis sem PROC_PREEMPT_LOCAL conservaram 161/164/176/166/181/183/182/184/184/185 confirmações. O binário combinado mantém kernel_fim64 abaixo de 2 MiB.
+
+## Marco 43: encerramento isolado em exceções CPL3 (01/01/2027)
+
+No laboratório de dois processos, as entradas de #PF, #GP e #UD normalizam vetor, RIP, erro e CR2 (somente #PF) em supervisor. A exceção elimina o contexto de armazenamento de GPR/TLS/SSE do processo atual, registra sua saída e restaura o CR3 do outro processo em vez de retornar ao RIP inválido. Exceções em CPL0 seguem o diagnóstico/parada anterior. Os contextos ainda são slots fixos de prova, sem PID/wait/exec geral, e não abrangem todos os vetores x86.
+
+Cinco testes reais alternam o slot que tenta ler memória de supervisor, executar OUT, executar UD2, escrever em código RX ou executar dados NX. Cada caso exige vetor, código de erro, endereço e RIP exatos; o segundo processo deve progredir depois da falha e terminar com exit0, preservando dados privados e TLS. Os dois processos já tinham sofrido preempção e avançado por pelo menos dois quanta antes da exceção. A prova normal com dois exits zero continua independente. QEMU com/sem RDRAND, perfil combinado com glibc/threads e dez provas ATA verificam as cinco falhas. Sem alteração da ISO estável.
+
+Validação final: perfil isolado 165 confirmações; combinado 189; dez ATA/ponte. Dez regressões sem PROC_PREEMPT_LOCAL reusando builds anteriores: 158/161/173/163/178/180/179/181/181/182 confirmações, sem falhas. O ASSERT de kernel abaixo de 2 MiB continua ativo.

@@ -8,6 +8,22 @@ section .text
 bits 64
 
 processos_preempt_testar:
+    mov byte [rel pp_cenario],0
+    call pp_executar
+    lea rsi,[rel msg_pp]
+    call texto64
+    ; Cada cenário começa com contextos e páginas limpos.
+    mov byte [rel pp_cenario],1
+.repetir:
+    call pp_executar
+    inc byte [rel pp_cenario]
+    cmp byte [rel pp_cenario],6
+    jb .repetir
+    lea rsi,[rel msg_pp_faltas]
+    call texto64
+    ret
+
+pp_executar:
     cli
     cld
     mov [rel pp_kernel_rsp],rsp
@@ -30,6 +46,25 @@ processos_preempt_testar:
     mov qword [rel usuario_dados],0xa1
     mov qword [rel usuario_dados_b],0xb2
     mov qword [rel usuario_dados_b+16],0xb2
+    mov qword [rel pp_resultados],-1
+    mov qword [rel pp_resultados+8],-1
+    mov qword [rel pp_falta_rip],0
+    mov qword [rel pp_falta_addr],0
+    mov qword [rel pp_falta_erro],0
+    mov qword [rel pp_sobrevivente_cont],0
+    mov al,[rel pp_cenario]
+    test al,al
+    jz .contextos
+    ; alterna A e B como vítima, o outro espera confirmação do kernel.
+    test al,1
+    jz .falha_b
+    mov [rel usuario_dados+48],al
+    mov byte [rel usuario_dados_b+49],1
+    jmp .contextos
+.falha_b:
+    mov [rel usuario_dados_b+48],al
+    mov byte [rel usuario_dados+49],1
+.contextos:
     lea rbx,[rel pp_ctx]
     mov qword [rbx+80],0xa1
     mov qword [rbx+PP_FS],U_DADOS
@@ -183,15 +218,56 @@ pp_sair:
     jne falha64
     cmp byte [r13+40],1
     jne falha64
+    lea rdx,[rel pp_resultados]
+    cmp qword [rdx+r12*8],-1
+    jne falha64
+    mov qword [rdx+r12*8],0
+    jmp pp_finalizar_slot
+
+; Entradas normalizadas (somente CPL3 confirmado pelos gates).
+; RDI=vetor, RSI=RIP, RDX=erro, RCX=CR2 se PF (senão zero).
+pp_falta:
+    cli
+    cld
+    call pp_selecionar
+    mov rax,cr3
+    cmp rax,[rbx+PP_CR3]
+    jne falha64
+    cmp [r13],r14
+    jne falha64
+    lea rax,[rel pp_resultados]
+    cmp qword [rax+r12*8],-1
+    jne falha64
+    mov [rax+r12*8],rdi
+    mov [rel pp_falta_rip],rsi
+    mov [rel pp_falta_erro],rdx
+    mov [rel pp_falta_addr],rcx
+    ; Libera o sobrevivente, registrando contador antes de retomá-lo.
+    lea rax,[rel usuario_dados_b]
+    test r12,r12
+    jz .sobrevivente
+    lea rax,[rel usuario_dados]
+.sobrevivente:
+    mov rdx,[rax+32]
+    mov [rel pp_sobrevivente_cont],rdx
+    mov byte [rax+49],0
+    ; Nunca retorna ao RIP que falhou. Elimina o contexto do slot.
+    jmp pp_finalizar_slot
+
+pp_finalizar_slot:
+    mov rdi,rbx
+    xor eax,eax
+    mov ecx,PP_SIZE/8
+    rep stosq
     movzx eax,byte [rel pp_vivos]
     btr eax,r12d
     jnc falha64
     mov [rel pp_vivos],al
     test eax,eax
-    jz .fim
+    jz pp_fim
     xor byte [rel pp_atual],1
     jmp pp_restaurar
-.fim:
+pp_fim:
     mov al,0xff
     out 0x21,al
     mov byte [rel pp_ativo],0
@@ -217,14 +293,68 @@ pp_sair:
     jne falha64
     cmp qword [rel usuario_dados_b+16],0xb2
     jne falha64
+    movzx eax,byte [rel pp_cenario]
+    test eax,eax
+    jnz .faltas
+    cmp qword [rel pp_resultados],0
+    jne falha64
+    cmp qword [rel pp_resultados+8],0
+    jne falha64
+    jmp .limpar
+.faltas:
+    ; vetor, erro, CR2 e RIP esperados, não confiados ao usuário.
+    lea rbx,[rel pp_esperado]
+    dec eax
+    shl rax,5
+    add rbx,rax
+    mov rax,[rbx]
+    movzx ecx,byte [rel pp_cenario]
+    lea rdx,[rel pp_resultados]
+    lea rsi,[rel usuario_dados_b]
+    test ecx,1
+    jnz .vitima_a
+    add rdx,8
+    lea rsi,[rel usuario_dados]
+.vitima_a:
+    cmp [rdx],rax
+    jne falha64
+    movzx ecx,byte [rel pp_cenario]
+    test ecx,1
+    jz .sobrevivente_a
+    cmp qword [rel pp_resultados+8],0
+    jne falha64
+    jmp .validar
+.sobrevivente_a:
+    cmp qword [rel pp_resultados],0
+    jne falha64
+.validar:
+    mov rax,[rbx+8]
+    cmp rax,[rel pp_falta_erro]
+    jne falha64
+    mov rax,[rbx+16]
+    cmp rax,[rel pp_falta_addr]
+    jne falha64
+    mov rax,[rbx+24]
+    cmp rax,[rel pp_falta_rip]
+    jne falha64
+    mov rax,[rel pp_sobrevivente_cont]
+    cmp [rsi+32],rax
+    jbe falha64
+.limpar:
     mov qword [rel usuario_dados],0xa3
     mov qword [rel usuario_dados_b],0xb3
-    lea rsi,[rel msg_pp]
-    call texto64
     ret
 
 section .rodata
 msg_pp db "FURYA64: PROCESSOS PREEMPT CR3 RAM TLS SSE PRIVADOS OK",10,0
+msg_pp_faltas db "FURYA64: PROCESSOS PF GP UD RO NX ISOLADOS SOBREVIVENTE EXIT0 OK",10,0
+align 8
+pp_esperado:
+    dq 14,5,0x100000,U_VA(pp_pf)
+    dq 13,0,0,U_VA(pp_gp)
+    dq 6,0,0,U_VA(pp_ud)
+    dq 14,7,U_CODIGO,U_VA(pp_ro)
+    dq 14,0x15,U_DADOS,U_DADOS
 section .bss align=16
 alignb 16
 pp_ctx: resb PP_SIZE*2
@@ -234,3 +364,10 @@ pp_anterior: resq 2
 pp_ativo: resb 1
 pp_vivos: resb 1
 pp_atual: resb 1
+pp_cenario: resb 1
+alignb 8
+pp_resultados: resq 2
+pp_falta_rip: resq 1
+pp_falta_addr: resq 1
+pp_falta_erro: resq 1
+pp_sobrevivente_cont: resq 1

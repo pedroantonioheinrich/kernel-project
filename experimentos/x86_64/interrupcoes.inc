@@ -68,6 +68,16 @@ excecao_ud:
     and eax,3
     cmp eax,3
     jne .prova_antiga
+%ifdef PROC_PREEMPT64
+    cmp byte [rel pp_ativo],1
+    jne .amplo
+    mov edi,6
+    mov rsi,[rsp+8]
+    xor edx,edx
+    xor ecx,ecx
+    jmp pp_falta
+.amplo:
+%endif
     cmp qword [rel modo_amplo],1
     jne excecao_inesperada
     mov rax,[rsp+8]
