@@ -79,3 +79,7 @@ WAIT/WAKE futex reais no mesmo processo: a thread bloqueia e cede o executor, WA
 ## Pilhas dinâmicas protegidas (Marco 26)
 
 Clone3 no perfil x64 com estrutura Linux real, stack dinâmica de 8 KiB e guard não presente de 4 KiB, TLS e TIDs validados antes de publicação. A VFS permanece compartilhada; o kernel recusa mmap FIXED, munmap ou mprotect sobre guard/stack vivos, libera após exit e futex join. Prova de duas trocas, clear_child_tid, negativas e recuperação de 4096 quadros. Ainda não é pthread completo. Próximo: runtime pthread genuíno e regras de memória para stacks maiores.
+
+## Primeira prova pthread Linux genuína (Marco 27)
+
+A glibc real já cria e junta uma thread pelo kernel Furya x64, com stack de 64 KiB, TLS C independente, retorno da rotina e memória compartilhada. As alocações mmap são identificadas, permitindo proteger stack/guard/TLS vivos sem bloquear alocações adjacentes. Reuso, robust list, sinais/cancelamento e preempção ainda precisam de implementação. É compatibilidade demonstrada por esse programa específico, não suporte a qualquer programa Linux.

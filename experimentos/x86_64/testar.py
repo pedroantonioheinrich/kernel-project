@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Prova x64 exclusivamente QEMU, sem disco, sem rede."""
 import pathlib,subprocess,sys,tempfile,time,re,datetime
+pthread_local="--pthread" in sys.argv[2:]
+if pthread_local:sys.argv.remove("--pthread")
 cat_local="--cat" in sys.argv[2:]
 if cat_local:sys.argv.remove("--cat")
 iso=pathlib.Path(sys.argv[1]).resolve()
@@ -101,7 +103,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "ESCRITA WIN64 INDEVIDA" not in texto
                 assert "WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QUADROS LIVRES OK" in texto
                 print("OK PE32+ WriteFile real stdout/stderr, erros e IAT protegida")
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==23+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==23+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")+(pthread_local and cpu=="qemu64,+rdrand")
                 if modulo is not None:
                     assert f"MODULO LIBC RAMFS RO NX FNV {hash_mod}" in texto
                     assert esperado_mod in texto
@@ -114,7 +116,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "APP GLIBC EXIT 0" in texto and "APP GLIBC VETOR 0" in texto
                         assert "APP GLIBC RELRO MAIN E INTERP RO NX OK" in texto
                         assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in texto
-                        texto_app=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3")[0]
+                        texto_app=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3")[0].split("FURYA64: PTHREAD GLIBC GENUINO ENTRADA RING3")[0]
                         calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",texto_app)]
                         assert all(x in calls for x in (12,257,17,5,9,158,218,302,318,39,1,231)),calls
                         assert calls.count(10)>=3 and calls.count(12)>=2 and calls.count(9)>=6 and 11 in calls and calls[-1]==231,calls
@@ -128,6 +130,12 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                             cat_texto=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",1)[1]
                             assert "Furya OS: arquivo de teste.\n" in cat_texto and "CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in cat_texto,cat_texto
                             print("OK cat Linux genuíno lê arquivo ramfs pelo caminho nativo")
+                        if pthread_local:
+                            pt_texto=texto.split("FURYA64: PTHREAD GLIBC GENUINO ENTRADA RING3",1)[1]
+                            assert "PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK" in pt_texto and "PTHREAD GLIBC EXIT0 E 4096 QUADROS LIVRES OK" in pt_texto,pt_texto
+                            pt_calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",pt_texto)]
+                            assert 435 in pt_calls and 202 in pt_calls and 60 in pt_calls and 231 in pt_calls,pt_calls
+                            print("OK pthread_create/join genuínos, TLS e retorno da thread",pt_calls)
                         assert "APP GLIBC RECUSADO SEM ENTROPIA REAL" not in texto
                         print("OK aplicativo real via glibc -- exit0, três RELRO, syscalls",calls)
                     else:

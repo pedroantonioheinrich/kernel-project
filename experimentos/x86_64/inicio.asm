@@ -179,6 +179,13 @@ modo64:
     call amplo_testar
     mov byte [rel amplo_cat],0
 %endif
+%ifdef ARQUIVO_PTHREAD64
+    call thread_iniciar
+    mov byte [rel thread_modo],2
+    mov byte [rel amplo_pthread],1
+    call amplo_testar
+    mov byte [rel amplo_pthread],0
+%endif
     jmp .app_fim
 .app_sem_rng:
     lea rsi,[rel msg_app_sem_rng]
@@ -202,9 +209,11 @@ modo64:
     call amplo_testar
     mov qword [rel amplo_passo],24
     call thread_iniciar
+    mov byte [rel thread_modo],1
     call amplo_testar
     mov qword [rel amplo_passo],25
     call thread_iniciar
+    mov byte [rel thread_modo],2
     call amplo_testar
     lea rsi,[rel msg_final]
     call texto64

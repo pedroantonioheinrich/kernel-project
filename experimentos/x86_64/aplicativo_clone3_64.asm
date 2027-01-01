@@ -36,6 +36,19 @@ _start:
     mov edx,3
     syscalln 10
     checar 0
+    ; Alocação imediatamente adjacente, mas de outro grupo.
+    xor edi,edi
+    mov esi,4096
+    mov edx,3
+    mov r10d,0x22
+    mov r8,-1
+    xor r9d,r9d
+    syscalln 9
+    mov rdx,[rel guarda]
+    add rdx,12288
+    cmp rax,rdx
+    jne falha
+    mov [rel adjacente],rax
     mov edi,0x1002
     lea rsi,[rel tls_pai]
     syscalln 158
@@ -106,6 +119,15 @@ _start:
     xor r9d,r9d
     syscalln 9
     checar -16
+    mov rdi,[rel adjacente]
+    mov esi,4096
+    mov edx,1
+    syscalln 10
+    checar 0
+    mov rdi,[rel adjacente]
+    mov esi,4096
+    syscalln 11
+    checar 0 ; o grupo vizinho não é bloqueado
     lea rdi,[rel tid]
     xor esi,esi
     mov edx,[rel tid_esperado]
@@ -180,6 +202,7 @@ tls_pai: dq 0x12345678
 tls_filho: dq 0x17654321
 pid: dq 0
 guarda: dq 0
+adjacente: dq 0
 topo: dq 0
 fase: dq 0
 tid: dd 0x11223344

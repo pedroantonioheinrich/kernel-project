@@ -56,10 +56,15 @@ linux_mmap:
     shr r13,12
     ; Somente PRIVATE, ANONYMOUS, FIXED, FIXED_NOREPLACE, DENYWRITE e EXECUTABLE (dicas históricas).
     mov rax,r10
-    and rax,~0x101832
+    and rax,~0x121832
     jnz mem_einval
     test r10,2
     jz mem_einval
+    test r10,0x20000 ; MAP_STACK, dica somente para região anônima
+    jz .flags_stack
+    test r10,0x20
+    jz mem_einval
+.flags_stack:
     mov rax,r10
     and eax,0x100010
     cmp eax,0x100010
@@ -180,6 +185,8 @@ linux_mmap:
     inc r15
     cmp r15,r13
     jb .alocar
+    inc qword [rel mmap_grupo_seq]
+    jz falha64
     xor r15d,r15d
 .mapear:
     lea rsi,[r12+r15]
@@ -190,6 +197,9 @@ linux_mmap:
     mov rax,[rcx+r15*8]
     mov qword [rcx+r15*8],0
     mov [rbx+rsi*8],rax
+    lea rbx,[rel mmap_grupos]
+    mov rdx,[rel mmap_grupo_seq]
+    mov [rbx+rsi*8],rdx
     mov r10,r14
     call mem_pte
     cmp rsi,32
@@ -376,6 +386,8 @@ linux_munmap:
     lea rbx,[rel mmap_frames]
     mov rdx,[rbx+r12*8]
     mov qword [rbx+r12*8],0
+    lea rbx,[rel mmap_grupos]
+    mov qword [rbx+r12*8],0
     call quadros_liberar
     cmp rax,1
     jne falha64
@@ -425,9 +437,13 @@ memoria_linux_final:
     lea r9,[rel mmap_novos]
     cmp qword [r9+rcx*8],0
     jne falha64
+    lea r9,[rel mmap_grupos]
+    cmp qword [r9+rcx*8],0
+    jne falha64
     inc ecx
     cmp ecx,MMAP_MAX_PAGINAS
     jb .verificar_todos
+    mov qword [rel mmap_grupo_seq],0
     lea rsi,[rel msg_mmap]
     call texto64
     ret
@@ -437,6 +453,8 @@ msg_mmap db "FURYA64: MMAP MPROTECT MUNMAP SEM PAGINAS VAZADAS OK",10,0
 section .data align=4
 mmap_ocupadas dd 0
 section .bss align=8
+mmap_grupo_seq: resq 1
+mmap_grupos: resq MMAP_MAX_PAGINAS
 mmap_frames: resq MMAP_MAX_PAGINAS
 mmap_novos: resq MMAP_MAX_PAGINAS
 mmap_flags: resq 1

@@ -191,12 +191,23 @@ amplo_testar:
     jne .ver_modulo_pf
     lea rdi,[rel amplo_app_glibc]
     mov rsi,amplo_app_glibc_fim-amplo_app_glibc
+%ifdef ARQUIVO_PTHREAD64
+    cmp byte [rel amplo_pthread],1
+    jne .app_nao_pthread
+    lea rdi,[rel amplo_pthread_elf]
+    mov rsi,amplo_pthread_elf_fim-amplo_pthread_elf
+    jmp .app_origem_pronta
+.app_nao_pthread:
+%endif
 %ifdef ARQUIVO_CAT64
     cmp byte [rel amplo_cat],1
     jne .app_fonte
     lea rdi,[rel amplo_cat_elf]
     mov rsi,amplo_cat_elf_fim-amplo_cat_elf
 .app_fonte:
+%endif
+%ifdef ARQUIVO_PTHREAD64
+.app_origem_pronta:
 %endif
     mov edx,0x440000
     jmp .origem
@@ -478,7 +489,11 @@ amplo_testar:
 %ifdef MODULO_LIBC64
     cmp qword [rel amplo_passo],18
     jne .sem_teste_heap
-    %ifdef ARQUIVO_CAT64
+    %ifdef ARQUIVO_PTHREAD64
+    cmp byte [rel amplo_pthread],1
+    je .sem_teste_heap
+%endif
+%ifdef ARQUIVO_CAT64
     cmp byte [rel amplo_cat],1
     je .sem_teste_heap
 %endif
@@ -587,11 +602,21 @@ amplo_testar:
     cmp byte [rel rng_auxv_pronto],1
     jne .app_rng_falhou
     lea rsi,[rel msg_app_entrada]
+%ifdef ARQUIVO_PTHREAD64
+    cmp byte [rel amplo_pthread],1
+    jne .pthread_entrada
+    lea rsi,[rel msg_pthread_ini]
+    jmp .pthread_mostrar
+.pthread_entrada:
+%endif
 %ifdef ARQUIVO_CAT64
     cmp byte [rel amplo_cat],1
     jne .app_entrada
     lea rsi,[rel msg_cat_ini]
 .app_entrada:
+%endif
+%ifdef ARQUIVO_PTHREAD64
+.pthread_mostrar:
 %endif
     call texto64
     jmp .rng_ok
@@ -740,7 +765,11 @@ amplo_retorno:
     jnz .app_relro
     lea rsi,[rel msg_app_relro]
     call texto64
-    %ifdef ARQUIVO_CAT64
+    %ifdef ARQUIVO_PTHREAD64
+    cmp byte [rel amplo_pthread],1
+    je .app_diag
+%endif
+%ifdef ARQUIVO_CAT64
     cmp byte [rel amplo_cat],1
     jne .app_heap_normal
     jmp .app_diag
@@ -1304,6 +1333,26 @@ amplo_retorno:
     cmp qword [rel amplo_passo],18
     jne .nao_app_limpo
     lea rsi,[rel msg_app_limpo]
+%ifdef ARQUIVO_PTHREAD64
+    cmp byte [rel amplo_pthread],1
+    jne .pthread_limpo
+    cmp qword [rel linux_exit_status],0
+    jne falha64
+    cmp qword [rel linux_falta_vetor],0
+    jne falha64
+    cmp byte [rel thread_concluiu],1
+    jne falha64
+    cmp byte [rel thread_ativo],0
+    jne falha64
+    cmp qword [rel thread_status],0
+    jne falha64
+    cmp qword [rel thread_auto_wakes],1
+    jne falha64
+    call thread_iniciar
+    lea rsi,[rel msg_pthread_fim]
+    jmp .pthread_limpo_mostrar
+.pthread_limpo:
+%endif
 %ifdef ARQUIVO_CAT64
     cmp byte [rel amplo_cat],1
     jne .app_mostrar_limpo
@@ -1313,6 +1362,9 @@ amplo_retorno:
     jne falha64
     lea rsi,[rel msg_cat_fim]
 .app_mostrar_limpo:
+%endif
+%ifdef ARQUIVO_PTHREAD64
+.pthread_limpo_mostrar:
 %endif
     call texto64
     ret
@@ -2045,6 +2097,13 @@ amplo_rollback_grande:
     call linux_mmap
     cmp rax,[rel linux_mmap_base]
     jne falha64
+    lea rbx,[rel mmap_grupos]
+    mov rax,[rbx]
+    test rax,rax
+    jz falha64
+    cmp [rbx+31*8],rax
+    jne falha64
+    mov [rel amplo_fixo_grupo],rax
     lea rbx,[rel mmap_frames]
     mov rax,[rbx]
     mov [rel amplo_fixo_primeiro],rax
@@ -2064,6 +2123,12 @@ amplo_rollback_grande:
     mov edi,3
     call quadros_chamar
     cmp rax,8
+    jne falha64
+    lea rbx,[rel mmap_grupos]
+    mov rax,[rel amplo_fixo_grupo]
+    cmp [rbx],rax
+    jne falha64
+    cmp [rbx+31*8],rax
     jne falha64
     lea rbx,[rel mmap_frames]
     mov rax,[rbx]
@@ -2424,6 +2489,13 @@ amplo_modulo_pf_fim:
 align 16
 amplo_app_glibc: incbin ARQUIVO_APP_GLIBC64
 amplo_app_glibc_fim:
+%ifdef ARQUIVO_PTHREAD64
+align 16
+amplo_pthread_elf: incbin ARQUIVO_PTHREAD64
+amplo_pthread_elf_fim:
+msg_pthread_ini db "FURYA64: PTHREAD GLIBC GENUINO ENTRADA RING3",10,0
+msg_pthread_fim db "FURYA64: PTHREAD GLIBC EXIT0 E 4096 QUADROS LIVRES OK",10,0
+%endif
 caminho_glibc db "/lib64/ld-linux-x86-64.so.2",0
 caminho_glibc_fim:
 %ifdef ARQUIVO_CAT64
@@ -2485,6 +2557,9 @@ msg_amplo db "FURYA64: ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK",1
 section .data align=8
 modo_amplo dq 0
 amplo_passo dq 0
+%ifdef ARQUIVO_PTHREAD64
+amplo_pthread db 0
+%endif
 %ifdef ARQUIVO_CAT64
 amplo_cat db 0
 %endif
@@ -2508,6 +2583,7 @@ amplo_pt: times AMPLA_MAX_PTS dq 0
 amplo_num_pts dq 1
 amplo_pilha_inf dq 0
 amplo_pilha_sup dq 0
+amplo_fixo_grupo dq 0
 amplo_fixo_primeiro dq 0
 amplo_fixo_ultimo dq 0
 amplo_mmap_base dq 0

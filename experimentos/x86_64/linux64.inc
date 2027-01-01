@@ -279,10 +279,8 @@ linux_syscall:
 .futex:
     jmp thread_futex
 .exit_thread:
-    cmp qword [rel amplo_passo],24
-    jb .exit
-    cmp qword [rel amplo_passo],25
-    ja .exit
+    cmp byte [rel thread_modo],0
+    je .exit
     cmp byte [rel thread_atual],1
     jne .exit
     jmp thread_sair

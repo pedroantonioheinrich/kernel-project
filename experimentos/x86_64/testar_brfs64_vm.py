@@ -3,7 +3,7 @@
 import hashlib,pathlib,subprocess,sys,tempfile,time
 from brfs64_fixture import *
 
-def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_local=False):
+def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_local=False,pthread_local=False):
     with tempfile.TemporaryDirectory(prefix="furya64-brfs-") as tmp:
         p=pathlib.Path(tmp);img=imagem_existente or p/"volume.img"
         if imagem_existente is None:img.write_bytes(d)
@@ -39,6 +39,8 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_
                 trecho=txt.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",1)[1].split("FURYA64: CAT LOCAL EXIT0",1)[0]
                 assert "FURYA64: CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in txt,txt
                 assert (f"FURYA-BRFS3-{tag}\n" if ger is not None else "Furya OS: arquivo de teste.\n") in trecho,trecho
+            if pthread_local:
+                assert "PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK" in txt and "PTHREAD GLIBC EXIT0 E 4096 QUADROS LIVRES OK" in txt,txt
             assert "PE32+ DIR64 BSS ABI MS X64 PTE E 4096 QUADROS LIVRES OK" in txt
         finally:
             if vm.poll() is None:vm.terminate()
@@ -50,9 +52,10 @@ if __name__=="__main__":
     iso=pathlib.Path(sys.argv[1]).resolve()
     com_libc="--com-libc" in sys.argv[2:]
     cat_local="--cat" in sys.argv[2:]
-    d=duplo();executar(iso,d,"64M",8,1,"ATUAL",com_libc=com_libc,cat_local=cat_local)
-    d[BASES[1]*512+8]^=1;executar(iso,d,"64M",7,0,"ANTIGO",com_libc=com_libc,cat_local=cat_local)
-    d[BASES[0]*512+8]^=1;executar(iso,d,"64M",None,None,"CORROMPIDO",com_libc=com_libc,cat_local=cat_local)
-    executar(iso,duplo(),"44M" if com_libc else "36M",None,None,"SEM RESERVA RAM",com_libc=com_libc,cat_local=cat_local)
+    pthread_local="--pthread" in sys.argv[2:]
+    d=duplo();executar(iso,d,"64M",8,1,"ATUAL",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
+    d[BASES[1]*512+8]^=1;executar(iso,d,"64M",7,0,"ANTIGO",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
+    d[BASES[0]*512+8]^=1;executar(iso,d,"64M",None,None,"CORROMPIDO",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
+    executar(iso,duplo(),"44M" if com_libc else "36M",None,None,"SEM RESERVA RAM",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
     pequeno=bytearray(1048576);pequeno[:6]=b"BRFS1\0"
-    executar(iso,pequeno,"64M",None,None,"CAPACIDADE INCOMPATIVEL",com_libc=com_libc,cat_local=cat_local)
+    executar(iso,pequeno,"64M",None,None,"CAPACIDADE INCOMPATIVEL",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
