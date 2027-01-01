@@ -68,6 +68,15 @@ amplo_testar:
     je .origem
     lea rdi,[rel amplo_ro]
     mov rsi,amplo_ro_fim-amplo_ro
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel amplo_passo],15
+    je .origem
+    cmp qword [rel amplo_passo],16
+    jne falha64
+    lea rdi,[rel amplo_glibc]
+    mov rsi,amplo_glibc_fim-amplo_glibc
+    mov edx,0x600000
+%endif
 .origem:
 
     mov [rel amplo_origem],rdi
@@ -82,6 +91,10 @@ amplo_testar:
     pop rbp
     test eax,eax
     jnz falha64
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel amplo_passo],16
+    je .glibc
+%endif
     ; Novo perfil de seis PDEs ou perfis anteriores.
     cmp qword [rel amplo_passo],12
     jae .grande
@@ -132,6 +145,18 @@ amplo_testar:
     jne falha64
     cmp qword [rel amplo_plano+AMPLA_NPAG],512
     jbe falha64
+%ifdef ARQUIVO_GLIBC64
+    jmp .raiz
+.glibc:
+    cmp qword [rel amplo_plano+56],0 ; ld.so não tem outro PT_INTERP
+    jne falha64
+    cmp qword [rel amplo_plano+64],0 ; PT_DYNAMIC
+    je falha64
+    cmp qword [rel amplo_plano+AMPLA_NPAG],0
+    je falha64
+    cmp qword [rel amplo_plano+32],0xb00000
+    jae falha64
+%endif
 .raiz:
     mov qword [rel amplo_num_pts],1
     mov qword [rel amplo_pilha_inf],AMPLA_STACK_INF
@@ -145,6 +170,11 @@ amplo_testar:
     mov qword [rel amplo_pilha_sup],GRANDE_STACK_SUP
     mov qword [rel amplo_mmap_base],GRANDE_MMAP
     mov qword [rel amplo_mmap_cap],MMAP_MAX_PAGINAS
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel amplo_passo],16
+    jne .layout
+    mov qword [rel amplo_pilha_inf],0xff0000 ; 64 KiB
+%endif
 .layout:
     mov rax,[rel pd_b+16]
     mov [rel amplo_old_pde],rax
@@ -259,6 +289,12 @@ amplo_testar:
     cmp rax,5
     jb .pid
     mov qword [rel linux_arg_extra],0
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel amplo_passo],16
+    jne .pid
+    mov qword [rel linux_arg_extra],16 ; ld.so --version
+    mov qword [rel linux_trace_n],0
+%endif
 .pid:
     add rax,43
     mov [rel linux_pid],rax
@@ -278,6 +314,15 @@ amplo_testar:
     mov r9,[rel amplo_plano+24]
     call linux_pilha_inicial
     mov [rel linux_rsp_inicial],rax
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel amplo_passo],16
+    jne .rng_ok
+    cmp byte [rel rng_auxv_pronto],1
+    jne .glibc_rng_falhou
+    lea rsi,[rel msg_glibc_entrada]
+    call texto64
+.rng_ok:
+%endif
     mov qword [rel chamadas_linux],0
     mov qword [rel linux_exit_status],0
     mov qword [rel linux_falta_vetor],0
@@ -299,6 +344,16 @@ amplo_testar:
     push qword U_CS
     push qword [rel amplo_exec_entry]
     iretq
+%ifdef ARQUIVO_GLIBC64
+.glibc_rng_falhou:
+    cli
+    mov al,0xff
+    out 0x21,al
+    call linux_recolher_recursos
+    lea rsi,[rel msg_glibc_sem_rng]
+    call texto64
+    jmp amplo_retorno.liberar_raiz
+%endif
 
 amplo_retorno:
     mov rsp,[rel pilha_kernel_salva]
@@ -308,6 +363,10 @@ amplo_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel amplo_passo],16
+    je .glibc_retorno
+%endif
     cmp qword [rel amplo_passo],12
     jae .grande_retorno
     cmp qword [rel amplo_passo],8
@@ -332,6 +391,35 @@ amplo_retorno:
     call arquivos_linux_final
     call ipc_final
     jmp .liberar_raiz
+%ifdef ARQUIVO_GLIBC64
+.glibc_retorno:
+    lea rsi,[rel msg_glibc_saida]
+    call texto64
+    mov rax,[rel linux_exit_status]
+    call tempo_decimal
+    lea rsi,[rel msg_glibc_vetor]
+    call texto64
+    mov rax,[rel linux_falta_vetor]
+    call tempo_decimal
+    lea rsi,[rel msg_glibc_endereco]
+    call texto64
+    mov rax,[rel linux_falta_endereco]
+    call tempo_decimal
+    lea rsi,[rel msg_glibc_erro]
+    call texto64
+    mov rax,[rel linux_falta_erro]
+    call tempo_decimal
+    call linux_trace_exibir
+    cli
+    mov al,0xff
+    out 0x21,al
+    call linux_recolher_recursos
+    call memoria_linux_final
+    call runtime_linux_final
+    call arquivos_linux_final
+    call ipc_final
+    jmp .liberar_raiz
+%endif
 .grande_retorno:
     cmp qword [rel linux_exit_status],0
     jne falha64
@@ -530,6 +618,14 @@ amplo_retorno:
     call quadros_chamar
     cmp rax,4096
     jne falha64
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel amplo_passo],16
+    jne .nao_glibc
+    lea rsi,[rel msg_glibc_limpo]
+    call texto64
+    ret
+.nao_glibc:
+%endif
     cmp qword [rel amplo_passo],12
     jae .grande_ok
     cmp qword [rel amplo_passo],8
@@ -1302,6 +1398,18 @@ amplo_nx_fim:
 align 16
 amplo_ro: incbin ARQUIVO_RO64
 amplo_ro_fim:
+%ifdef ARQUIVO_GLIBC64
+align 16
+amplo_glibc: incbin ARQUIVO_GLIBC64
+amplo_glibc_fim:
+msg_glibc_entrada db "FURYA64: LD.SO GENUINO ENTRADA RING3",10,0
+msg_glibc_sem_rng db "FURYA64: LD.SO RECUSADO SEM ENTROPIA REAL",10,0
+msg_glibc_saida db "FURYA64: LD.SO EXIT ",0
+msg_glibc_vetor db "FURYA64: LD.SO VETOR ",0
+msg_glibc_endereco db "FURYA64: LD.SO CR2 ",0
+msg_glibc_erro db "FURYA64: LD.SO ERRO ",0
+msg_glibc_limpo db "FURYA64: LD.SO PROCESSO ENCERRADO E 4096 QUADROS LIVRES OK",10,0
+%endif
 
 section .rodata
 msg_reloc_neg db "FURYA64: 4 RELOCACOES INVALIDAS REJEITADAS NO GUEST SEM PUBLICAR PLANO OK",10,0

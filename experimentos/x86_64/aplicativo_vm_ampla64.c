@@ -118,6 +118,12 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     if(sys(11,(u64)p,N,0)!=0)erro=20;
     int arquivo=mmap_arquivo();
     if(arquivo)erro=(u64)arquivo;
+    struct {u64 base,len;} iov[3]={{0x100000,0},{(u64)"FURYA64: WRITEV ",16},{(u64)"VETORES VALIDADOS OK\n",21}};
+    if(sys(20,1,(u64)iov,3)!=37)erro=59;
+    if(sys(20,999,(u64)iov,3)!=-9)erro=60;
+    if(sys(20,1,0x100000,1)!=-14)erro=61;
+    iov[0].len=1;
+    if(sys(20,1,(u64)iov,3)!=-14)erro=62;
     static const char fpu_ok[]="FURYA64: FPU SSE2 ESTADO PRESERVADO SYSCALL PIT OK\n";
     if(sys(1,1,(u64)fpu_ok,sizeof fpu_ok-1)!=(long)sizeof fpu_ok-1)erro=58;
     if(sys(1,1,(u64)aviso,sizeof aviso-1)!=(long)sizeof aviso-1)erro=21;

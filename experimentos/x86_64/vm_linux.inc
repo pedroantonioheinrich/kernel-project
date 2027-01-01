@@ -274,6 +274,15 @@ linux_pilha_inicial:
     lea rax,[rsi-512]
     cmp qword [rel linux_arg_extra],0
     je .nome
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel linux_arg_extra],16
+    jne .nao_glibc
+    mov dword [r11-48],0x65762d2d ; --ve
+    mov dword [r11-44],0x6f697372 ; rsio
+    mov word [r11-40],0x006e ; n
+    jmp .nome
+.nao_glibc:
+%endif
     cmp qword [rel linux_arg_extra],1
     jne .arg_pf
     mov dword [r11-48],0x6b61656c ; "leak"
@@ -297,6 +306,13 @@ linux_pilha_inicial:
     lea rdi,[r11-32]
     lea rsi,[rel linux_argv0]
     mov ecx,linux_argv0_fim-linux_argv0
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel linux_arg_extra],16
+    jne .copiar_nome
+    lea rsi,[rel linux_argv_glibc]
+    mov ecx,linux_argv_glibc_fim-linux_argv_glibc
+.copiar_nome:
+%endif
     cld
     rep movsb
     ret

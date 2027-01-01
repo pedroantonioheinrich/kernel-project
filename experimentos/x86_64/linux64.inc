@@ -98,11 +98,23 @@ linux_syscall:
     push r14
     push r15
     inc qword [rel chamadas_linux]
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel amplo_passo],16
+    jne .despachar
+    mov rbx,[rel linux_trace_n]
+    cmp rbx,256
+    jae .despachar
+    lea r12,[rel linux_trace]
+    mov [r12+rbx*8],rax
+    inc qword [rel linux_trace_n]
+%endif
 .despachar:
     cmp rax,0
     je .read
     cmp rax,1
     je .write
+    cmp rax,20
+    je .writev
     cmp rax,3
     je .close
     cmp rax,5
@@ -201,6 +213,69 @@ linux_syscall:
 .gid:
     mov eax,AUX_GID
     jmp .retorno
+.writev:
+    ; iovec AMD64: base/len de 64 bits. Somente stdout/stderr.
+    cmp rdi,1
+    je .iov_fd
+    cmp rdi,2
+    jne .ebadf
+.iov_fd:
+    test rdx,rdx
+    jz .zero
+    cmp rdx,16
+    ja .einval
+    mov r12,rsi
+    mov r13,rdx
+    mov rdi,rsi
+    mov rsi,rdx
+    shl rsi,4
+    mov edx,5
+    call linux_validar_buffer
+    jc .efault
+    xor r14d,r14d ; total
+    xor r15d,r15d ; offset iovec
+.iov_validar:
+    mov rdi,[r12+r15]
+    mov rsi,[r12+r15+8]
+    cmp rsi,4096
+    ja .einval
+    add r14,rsi
+    cmp r14,4096
+    ja .einval
+    mov edx,5
+    call linux_validar_buffer
+    jc .efault
+    add r15,16
+    dec r13
+    jnz .iov_validar
+    ; Valida todos os buffers antes de emitir qualquer byte.
+    xor r13d,r13d
+.iov_emitir:
+    cmp r13,r15
+    jae .iov_fim
+    mov rbx,[r12+r13]
+    mov r9,[r12+r13+8]
+    add r13,16
+    test r9,r9
+    jz .iov_emitir
+    add r9,rbx
+.iov_byte:
+    mov cl,[rbx]
+.iov_espera:
+    mov dx,0x3fd
+    in al,dx
+    test al,0x20
+    jz .iov_espera
+    mov al,cl
+    mov dx,0x3f8
+    out dx,al
+    inc rbx
+    cmp rbx,r9
+    jb .iov_byte
+    jmp .iov_emitir
+.iov_fim:
+    mov rax,r14
+    jmp .retorno
 .write:
     cmp rdi,1
     je .fd_valido
@@ -259,6 +334,10 @@ linux_syscall:
     jz .exit_ok
     cmp qword [rel modo_amplo],1
     jne falha64
+%ifdef ARQUIVO_GLIBC64
+    cmp qword [rel amplo_passo],16
+    je .exit_ok
+%endif
     cmp qword [rel amplo_passo],9
     jb falha64
     cmp qword [rel amplo_passo],11
@@ -351,6 +430,23 @@ linux_retorno:
     call texto64
     ret
 
+%ifdef ARQUIVO_GLIBC64
+linux_trace_exibir:
+    xor r12d,r12d
+.loop:
+    cmp r12,[rel linux_trace_n]
+    jae .fim
+    lea rsi,[rel msg_syscall_trace]
+    call texto64
+    lea rbx,[rel linux_trace]
+    mov rax,[rbx+r12*8]
+    call tempo_decimal
+    inc r12
+    jmp .loop
+.fim:
+    ret
+%endif
+
 align 16
 aplicativo_linux:
     incbin ARQUIVO_LINUX64
@@ -362,6 +458,11 @@ msg_quadros_runtime db "FURYA64: MMAP E BRK DEVOLVERAM TODOS OS 4096 QUADROS OK"
 msg_auxv db "FURYA64: PILHA ELF ARGC ARGV ENVP AUXV OK",10,"FURYA64: AUXV IDENTIDADE HWCAP EXECFN E RANDOM VERIFICADOS OK",10,0
 linux_argv0 db "furya-linux-demo",0
 linux_argv0_fim:
+%ifdef ARQUIVO_GLIBC64
+linux_argv_glibc db "ld-linux-x86-64.so.2",0
+linux_argv_glibc_fim:
+msg_syscall_trace db "FURYA64: LD.SO SYSCALL ",0
+%endif
 
 section .data align=8
 linux_rsp dq 0
@@ -375,3 +476,9 @@ linux_stack_inf dq U_PILHA
 linux_stack_sup dq U_PILHA+4096
 linux_brk_base dq 0x420000
 linux_mmap_base dq 0x403000
+
+%ifdef ARQUIVO_GLIBC64
+section .bss align=8
+linux_trace_n: resq 1
+linux_trace: resq 256
+%endif

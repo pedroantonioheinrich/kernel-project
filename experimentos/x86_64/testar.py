@@ -2,6 +2,16 @@
 """Prova x64 exclusivamente QEMU, sem disco, sem rede."""
 import pathlib,subprocess,sys,tempfile,time,re,datetime
 iso=pathlib.Path(sys.argv[1]).resolve()
+versao=None
+if len(sys.argv)==4:
+    copia=pathlib.Path(sys.argv[2]).resolve()
+    original=pathlib.Path(sys.argv[3]).resolve()
+    versao=subprocess.check_output([str(copia),"--version"],text=True).strip()
+    assert versao==subprocess.check_output([str(original),"--version"],text=True).strip()
+    assert "GNU libc" in versao
+    print("OK ld.so genuíno: cópia local e original têm a mesma saída --version")
+elif len(sys.argv)!=2:
+    raise SystemExit("uso: testar.py ISO [LD_SO_COPIA LD_SO_ORIGINAL]")
 with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
     for cpu,mem,esperado in (("qemu64,-rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu64,+rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA"),("qemu64,-sse2","64M","FURYA64: CPU sem FPU/FXSR/SSE2; parada segura")):
         log=pathlib.Path(tmp)/(cpu+"-"+mem+".txt")
@@ -11,6 +21,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
             while time.monotonic()<ate:
                 texto=log.read_text(errors="replace") if log.exists() else ""
                 if esperado in texto:break
+                if "falha na validacao" in texto:raise RuntimeError(texto)
                 if vm.poll() is not None:raise RuntimeError("VM saiu: "+texto)
                 time.sleep(.1)
             else:raise RuntimeError("Tempo limite: "+texto)
@@ -19,6 +30,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "FPU FXSR SSE2 HABILITADOS, ESTADO LIMPO OK" in texto
                 assert texto.count("SSE2 RING3 XMM LIMPO E PRESERVADO INT80 OK")==3
                 assert "FPU SSE2 ESTADO PRESERVADO SYSCALL PIT OK" in texto
+                assert "WRITEV VETORES VALIDADOS OK" in texto
                 assert "FURYA64: registradores 64 bits OK" in texto
                 assert "C FREESTANDING AMD64 ABI OK" in texto
                 assert "IDT INT3 E UD2 COM RETORNO OK" in texto
@@ -43,7 +55,24 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK" in texto
                 assert "ABI LINUX 64 CHAMADAS E AUXV NA VM MULTIPAGINA OK" in texto
                 assert "CR3 PML4 PDPT PD PT EXCLUSIVOS LIBERADOS OK" in texto
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==17
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==17+(versao is not None and cpu=="qemu64,+rdrand")
+                if versao is not None:
+                    if cpu=="qemu64,+rdrand":
+                        assert "LD.SO GENUINO ENTRADA RING3" in texto
+                        assert versao in texto
+                        assert "LD.SO EXIT 0" in texto and "LD.SO VETOR 0" in texto
+                        assert "LD.SO PROCESSO ENCERRADO E 4096 QUADROS LIVRES OK" in texto
+                        assert "LD.SO RECUSADO SEM ENTROPIA REAL" not in texto
+                        chamadas=[int(x) for x in re.findall(r"LD.SO SYSCALL (\d+)",texto)]
+                        assert 20 in chamadas and chamadas[-1] in (60,231),chamadas
+                        print("OK ld.so --version real em ring3, syscalls",chamadas)
+                    else:
+                        assert "LD.SO RECUSADO SEM ENTROPIA REAL" in texto
+                        assert "LD.SO GENUINO ENTRADA RING3" not in texto
+                        assert versao not in texto
+                        print("OK ld.so recusado sem entropia real")
+                else:
+                    assert "LD.SO GENUINO ENTRADA RING3" not in texto
                 assert "GUARDA 12 MIB PF NAO PRESENTE E 4096 LIVRES OK" in texto
                 assert "NX EM PDE ALTA PF EXECUCAO E 4096 LIVRES OK" in texto
                 assert "RO EM PDE DIFERENTE PF ESCRITA E 4096 LIVRES OK" in texto

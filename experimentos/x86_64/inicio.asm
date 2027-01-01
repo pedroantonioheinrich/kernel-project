@@ -154,6 +154,18 @@ modo64:
     cmp qword [rel amplo_passo],15
     jbe .proximo_amplo
     call amplo_reloc_negativos
+%ifdef ARQUIVO_GLIBC64
+    mov qword [rel amplo_passo],16
+    call aleatorio_iniciar
+    cmp byte [rel rng_disponivel],1
+    jne .glibc_sem_rng
+    call amplo_testar
+    jmp .glibc_fim
+.glibc_sem_rng:
+    lea rsi,[rel msg_glibc_sem_rng]
+    call texto64
+.glibc_fim:
+%endif
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64
