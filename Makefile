@@ -4,6 +4,7 @@ AS = nasm
 LD = ld
 PASTA = build
 REDE ?= 0
+RAM ?= 64
 ifeq ($(REDE),1)
 REDE_QEMU = -netdev "user,id=rede,restrict=on,tftp=programas/rede-lab,guestfwd=tcp:10.0.2.100:8080-cmd:python3 ferramentas/servidor_http.py" -device rtl8139,netdev=rede,id=placa
 else
@@ -12,6 +13,7 @@ endif
 APP ?=
 FAT ?=
 CFLAGS = -m32 -std=c11 -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables -fno-unwind-tables -mno-sse -mno-mmx -mpreferred-stack-boundary=2 -mincoming-stack-boundary=2 -O2 -Wall -Wextra -I nucleo -I $(PASTA)
+CFLAGS_NUCLEO = $(CFLAGS) -msoft-float
 FONTES = $(wildcard nucleo/*.c)
 FONTES_NATIVAS = $(wildcard programas/nativos/*.asm)
 FONTES_NATIVAS_C = $(wildcard programas/nativos/*.c)
@@ -25,11 +27,11 @@ all: construir
 construir: $(PASTA)/kernel.bin
 $(PASTA):
 	mkdir -p $(PASTA)
-$(PASTA)/drivers/%.o: drivers/%.c | $(PASTA)
+$(PASTA)/drivers/%.o: drivers/%.c Makefile | $(PASTA)
 	mkdir -p $(PASTA)/drivers
-	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
-$(PASTA)/%.o: nucleo/%.c | $(PASTA)
-	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CFLAGS_NUCLEO) -MMD -MP -c $< -o $@
+$(PASTA)/%.o: nucleo/%.c Makefile | $(PASTA)
+	$(CC) $(CFLAGS_NUCLEO) -MMD -MP -c $< -o $@
 $(PASTA)/nativos/%.bin: programas/nativos/%.asm | $(PASTA)
 	mkdir -p $(PASTA)/nativos
 	$(AS) -f bin $< -o $@
@@ -40,16 +42,16 @@ $(PASTA)/nativos/%.bin: $(PASTA)/nativos/%.o programas/nativos/usuario.ld
 	$(LD) -m elf_i386 -T programas/nativos/usuario.ld --oformat binary -o $@ $<
 $(PASTA)/nativos_dados.h: $(BINARIOS_NATIVOS) ferramentas/gerar_nativos.py | $(PASTA)
 	python3 ferramentas/gerar_nativos.py $@ $(BINARIOS_NATIVOS)
-$(PASTA)/nativos.o: nucleo/nativos.c $(PASTA)/nativos_dados.h | $(PASTA)
-	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+$(PASTA)/nativos.o: nucleo/nativos.c $(PASTA)/nativos_dados.h Makefile | $(PASTA)
+	$(CC) $(CFLAGS_NUCLEO) -MMD -MP -c $< -o $@
 $(PASTA)/manual_dados.h: docs/MANUAL.md ferramentas/gerar_manual.py | $(PASTA)
 	python3 ferramentas/gerar_manual.py $< $@
-$(PASTA)/manual.o: nucleo/manual.c $(PASTA)/manual_dados.h | $(PASTA)
-	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+$(PASTA)/manual.o: nucleo/manual.c $(PASTA)/manual_dados.h Makefile | $(PASTA)
+	$(CC) $(CFLAGS_NUCLEO) -MMD -MP -c $< -o $@
 $(PASTA)/%.o: nucleo/%.asm | $(PASTA)
 	$(AS) -f elf32 $< -o $@
-$(PASTA)/exemplo_p.o: programas/p/exemplo_gerado.c | $(PASTA)
-	$(CC) $(CFLAGS) -I programas/p/compat -Dmain=lp_programa -c $< -o $@
+$(PASTA)/exemplo_p.o: programas/p/exemplo_gerado.c Makefile | $(PASTA)
+	$(CC) $(CFLAGS_NUCLEO) -I programas/p/compat -Dmain=lp_programa -c $< -o $@
 $(PASTA)/kernel.bin: $(OBJETOS) nucleo/ligacao.ld
 	$(LD) -m elf_i386 -T nucleo/ligacao.ld -o $@ $(OBJETOS)
 	grub2-file --is-x86-multiboot $@
@@ -86,7 +88,7 @@ $(PASTA)/sdk/%_reloc.exe: $(PASTA)/sdk/%.reloc-link ferramentas/gerar_pe.py
 	objcopy -O binary --only-section=.text $< $(PASTA)/sdk/$*_reloc.text
 	objcopy -O binary --only-section=.data $< $(PASTA)/sdk/$*_reloc.data
 	python3 ferramentas/gerar_pe.py $(PASTA)/sdk/$*_reloc.text $(PASTA)/sdk/$*_reloc.data $@ $<
-sdk: $(PASTA)/sdk/elf_ola.elf $(PASTA)/sdk/win_ola.exe $(PASTA)/sdk/win_janela.exe $(PASTA)/sdk/win_dinamico_reloc.exe $(PASTA)/sdk/elf_grande.elf $(PASTA)/sdk/win_grande_reloc.exe
+sdk: $(PASTA)/sdk/elf_lancador.elf $(PASTA)/sdk/win_memgrande.exe $(PASTA)/sdk/elf_fpu.elf $(PASTA)/sdk/win_fpu.exe $(PASTA)/sdk/elf_ipc.elf $(PASTA)/sdk/elf_ola.elf $(PASTA)/sdk/win_ola.exe $(PASTA)/sdk/win_janela.exe $(PASTA)/sdk/win_dinamico_reloc.exe $(PASTA)/sdk/elf_grande.elf $(PASTA)/sdk/win_grande_reloc.exe
 aplicativo-win:
 	$(MAKE) $(PASTA)/sdk/$(NOME)_reloc.exe
 FORMATO ?= elf
@@ -119,12 +121,12 @@ verificar-fat:
 executar: verificar-fat
 endif
 executar: iso disco
-	qemu-system-i386 -name 'Furya OS' -drive file=dados/disco.img,format=raw,if=ide,index=0 $(IMPORTACAO) -cdrom $(PASTA)/kernel.iso -boot d -m 64M -accel tcg -vga std $(REDE_QEMU) -display gtk -serial stdio -monitor none
+	qemu-system-i386 -name 'Furya OS' -drive file=dados/disco.img,format=raw,if=ide,index=0 $(IMPORTACAO) -cdrom $(PASTA)/kernel.iso -boot d -m "$(RAM)M" -accel tcg -vga std $(REDE_QEMU) -display gtk -serial stdio -monitor none
 run: executar
 novo-driver:
 	python3 ferramentas/novo_driver.py "$(NOME)"
 executar-drivers: iso
-	qemu-system-i386 -name 'Furya OS - Drivers' -cdrom $(PASTA)/kernel.iso -boot d -m 64M -accel tcg -vga std -nic none -device edu -display gtk -serial stdio -monitor none
+	qemu-system-i386 -name 'Furya OS - Drivers' -cdrom $(PASTA)/kernel.iso -boot d -m "$(RAM)M" -accel tcg -vga std -nic none -device edu -display gtk -serial stdio -monitor none
 testar-recursos: iso
 	python3 ferramentas/testar_recursos.py $(PASTA)/kernel.iso
 testar-drivers: iso
@@ -157,7 +159,23 @@ testar-fat: iso sdk
 	python3 ferramentas/testar_fat.py $(PASTA)/kernel.iso
 testar-rede: iso
 	python3 ferramentas/testar_rede.py $(PASTA)/kernel.iso
-testar: iso apps testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+.PHONY: testar-ipc
+testar-ipc: iso sdk
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_ipc_filas.c nucleo/ipc.c -o $(PASTA)/teste_ipc_filas
+	$(PASTA)/teste_ipc_filas
+	python3 ferramentas/testar_ipc.py $(PASTA)/kernel.iso
+.PHONY: testar-fpu
+testar-fpu: iso sdk
+	python3 ferramentas/testar_fpu.py $(PASTA)/kernel.iso
+.PHONY: testar-ram
+testar-ram: iso sdk
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_ram_mapa.c nucleo/ram_mapa.c -o $(PASTA)/teste_ram_mapa
+	$(PASTA)/teste_ram_mapa
+	python3 ferramentas/testar_ram.py $(PASTA)/kernel.iso
+.PHONY: testar-filhos
+testar-filhos: iso sdk
+	python3 ferramentas/testar_filhos.py $(PASTA)/kernel.iso
+testar: iso apps testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:

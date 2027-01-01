@@ -15,6 +15,7 @@
 #include "nativos.h"
 #include "rede.h"
 #include "driver.h"
+#include "fpu.h"
 static void tarefa_monitor(void){for(;;){monitor_atualizar();ceder();}}
 static volatile uint32_t pulsos_auxiliares;
 static void tarefa_auxiliar(void){uint32_t ultimo=0;for(;;){uint32_t t=relogio_pulsos();if(t!=ultimo){pulsos_auxiliares++;ultimo=t;}ceder();}}
@@ -29,7 +30,7 @@ void nucleo_principal(uint32_t magia,uint32_t endereco){
     serial_texto("VÍDEO: ");serial_numero(video_largura());serial_char('x');serial_numero(video_altura());serial_char('\n');
     if(!paginacao_iniciar(mb)){serial_linha("ERRO: paginação");for(;;)__asm__ volatile("cli;hlt");}
     gdt_usuario_iniciar();serial_linha("PROTEÇÃO: paginação e TSS ativos");
-    interrupcoes_iniciar();entrada_iniciar(video_largura(),video_altura());
+    interrupcoes_iniciar();fpu_iniciar();entrada_iniciar(video_largura(),video_altura());
     serial_linha(mouse_ativo()?"MOUSE: PS/2 ativo":"MOUSE: indisponível; use teclado");
     tarefas_iniciar();
     if(!tarefa_criar("Coleta do monitor",tarefa_monitor)||!tarefa_criar("Serviço de tempo",tarefa_auxiliar)){serial_linha("ERRO: tarefas");for(;;)__asm__ volatile("cli;hlt");}

@@ -7,10 +7,16 @@
 #include "arquivos.h"
 #include "grafico_nativo.h"
 #include "rede.h"
+#include "ipc.h"
+#include "fpu.h"
 #include "nativos_dados.h"
 #define FATIAS_MAX 3000u
 #define CHAMADAS_MAX 1000000u
-typedef struct {info_nativo info;contexto_usuario contexto;uint32_t acordar;unsigned tipo;const char *base_dados;bool win_dialogo;uint32_t win_erro,win_modo,win_pos;char win_caminho[CAMINHO_MAX];char nome[BRX_NOME_MAX],pasta[CAMINHO_MAX];} processo;
+#define FILHOS_MAX 4u
+typedef struct {int32_t retorno;uint32_t tipo,vetor,erro;} resultado_filho;
+typedef struct {uint32_t pid;bool terminou;resultado_filho resultado;} registro_filho;
+_Static_assert(sizeof(resultado_filho)==16,"ABI filho incompatível");
+typedef struct {info_nativo info;contexto_usuario contexto;uint32_t acordar,filho_espera;registro_filho filhos[FILHOS_MAX];unsigned tipo;const char *base_dados;bool win_dialogo,ipc_espera;uint32_t win_erro,win_modo,win_pos;char win_caminho[CAMINHO_MAX];char nome[BRX_NOME_MAX],pasta[CAMINHO_MAX];} processo;
 static processo lista[NATIVOS_MAX];
 static int atual=-1;
 static unsigned rodada=0;
@@ -18,6 +24,28 @@ static uint32_t proximo_pid=100;
 extern void entrar_usuario(contexto_usuario *ctx,uint32_t cr3);
 static void prefixo(const processo *p){brsh_escrever("[NATIVO ");brsh_numero(p->info.pid);brsh_escrever("] ");}
 static bool vivo(estado_nativo e){return e==NAT_PRONTO||e==NAT_EXECUTANDO||e==NAT_DORMINDO;}
+static registro_filho *buscar_filho(processo *p,uint32_t pid){
+    if(!pid)return 0;
+    for(unsigned i=0;i<FILHOS_MAX;i++)if(p->filhos[i].pid==pid)return &p->filhos[i];
+    return 0;
+}
+static void liberar_recursos(unsigned slot){
+    processo *p=&lista[slot];
+    // O resultado pertence ao pai e sobrevive à reutilização do slot do filho.
+    for(unsigned i=0;i<NATIVOS_MAX;i++){
+        processo *outro=&lista[i];if(!vivo(outro->info.estado))continue;
+        if(outro->info.pid==p->info.pai){
+            registro_filho *f=buscar_filho(outro,p->info.pid);
+            if(f){f->terminou=true;f->resultado=(resultado_filho){p->info.retorno,
+                p->info.estado==NAT_FINALIZADO?1u:p->info.estado==NAT_FALHOU?2u:3u,p->info.vetor,p->info.erro};}
+        }
+        // Pai que sai não mata filhos ainda ativos: passam a ser independentes.
+        if(outro->info.pai==p->info.pid)outro->info.pai=0;
+    }
+    memset(p->filhos,0,sizeof p->filhos);p->filho_espera=0;
+    rede_socket_liberar(slot);ipc_resetar(slot);fpu_limpar(slot);paginacao_encerrar(slot);
+}
+
 static void finalizar(processo *p,estado_nativo estado,int32_t r){
     p->info.estado=estado;p->info.retorno=r;char b[12];inteiro_texto(r,b);
     prefixo(p);brsh_escrever(estado==NAT_FINALIZADO?"Encerrado, retorno ":"Interrompido, código ");brsh_linha(b);
@@ -26,35 +54,51 @@ static const binario_nativo *buscar_binario(const char *nome){
     for(unsigned i=0;i<sizeof binarios/sizeof binarios[0];i++)if(iguais_sem_caixa(nome,binarios[i].nome))return &binarios[i];
     return 0;
 }
-static bool iniciar_codigo(const char *nome,const void *codigo,size_t tamanho,uint32_t entrada,bool disco,const imagem_exec *img){
+static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho,uint32_t entrada,bool disco,const imagem_exec *img,uint32_t pai){
     unsigned slot=0;while(slot<NATIVOS_MAX&&vivo(lista[slot].info.estado))slot++;
-    if(slot>=NATIVOS_MAX){brsh_linha("Limite de processos nativos.");return false;}
-    if(entrada>=tamanho||!paginacao_processo(slot,codigo,tamanho))return false;
-    if(img&&!paginacao_carregar_imagem(slot,img->dados,img->permissoes)){paginacao_encerrar(slot);brsh_linha("Memória insuficiente para a imagem.");return false;}
-    grafico_resetar(slot);processo *p=&lista[slot];memset(p,0,sizeof *p);p->info.pid=proximo_pid++;
+    if(slot>=NATIVOS_MAX){brsh_linha("Limite de processos nativos.");return -11;}
+    if(proximo_pid>0x7fffffffu){brsh_linha("Limite de PIDs atingido; reinicie o sistema.");return -11;}
+    if(entrada>=tamanho)return -8;
+    if(!paginacao_processo(slot,codigo,tamanho))return -12;
+    if(img&&!paginacao_carregar_imagem(slot,img->dados,img->permissoes)){paginacao_encerrar(slot);brsh_linha("Memória insuficiente para a imagem.");return -12;}
+    grafico_resetar(slot);ipc_resetar(slot);fpu_novo(slot);processo *p=&lista[slot];memset(p,0,sizeof *p);p->info.pid=proximo_pid++;p->info.pai=pai;
     copiar_texto(p->nome,nome,sizeof p->nome);p->info.nome=p->nome;p->info.estado=NAT_PRONTO;
     p->tipo=img?img->tipo:0;
     if(disco){p->base_dados=p->tipo==EXEC_ELF?ELF_DADOS:p->tipo==EXEC_PE?PE_DADOS:BRX_DADOS;copiar_texto(p->pasta,p->base_dados,sizeof p->pasta);size_t n=comprimento(p->pasta);p->pasta[n++]='/';copiar_texto(p->pasta+n,nome,sizeof p->pasta-n);}
-    p->contexto.eip=img?img->entrada:USUARIO_CODIGO+entrada;p->contexto.cs=0x1b;p->contexto.eflags=0x202;p->contexto.esp=USUARIO_TOPO;p->contexto.ss=0x23;
+    p->contexto.eip=img?img->entrada:USUARIO_CODIGO+entrada;p->contexto.cs=0x1b;p->contexto.eflags=0x202;p->contexto.esp=USUARIO_TOPO-4u;p->contexto.ss=0x23;
+    // O último dword da pilha recém-zerada é o retorno fictício do _start C.
+    // Prólogos de alinhamento do GCC podem ler [ESP] mesmo sem CALL inicial.
     if(img&&img->tipo==EXEC_PE&&img->base_preferida!=USUARIO_IMAGEM){brsh_escrever("PE32: referências realocadas: ");brsh_numero(img->realocacoes);brsh_linha("");}
-    prefixo(p);brsh_escrever(img?(img->tipo==EXEC_ELF?"Carregado do disco ELF32: ":"Carregado do disco PE32: "):disco?"Carregado do disco BRX: ":"Criado em modo usuário: ");brsh_linha(nome);return true;
+    prefixo(p);brsh_escrever(img?(img->tipo==EXEC_ELF?"Carregado do disco ELF32: ":"Carregado do disco PE32: "):disco?"Carregado do disco BRX: ":"Criado em modo usuário: ");brsh_linha(nome);return (int32_t)p->info.pid;
 }
-bool nativo_iniciar(const char *nome){const binario_nativo *b=buscar_binario(nome);return b&&iniciar_codigo(b->nome,b->codigo,b->tamanho,0,false,0);}
+bool nativo_iniciar(const char *nome){const binario_nativo *b=buscar_binario(nome);return b&&iniciar_codigo(b->nome,b->codigo,b->tamanho,0,false,0,0)>0;}
 bool nativo_instalar(const char *nome){
     const binario_nativo *b=buscar_binario(nome);
     if(!b){brsh_linha("Aplicativo não encontrado no catálogo.");return false;}
     if(!brx_instalar(b->nome,b->codigo,b->tamanho)){brsh_linha(brx_erro());return false;}return true;
 }
-bool nativo_iniciar_arquivo(const char *caminho){
+static int32_t iniciar_arquivo_pid(const char *caminho,uint32_t pai){
     char nome[BRX_NOME_MAX];
-    if(!app_identidade(caminho,nome)){brsh_linha("Executáveis devem estar em /apps/<nome>.brx|.elf|.exe");return false;}
+    if(!app_identidade(caminho,nome)){brsh_linha("Executáveis devem estar em /apps/<nome>.brx|.elf|.exe");return -22;}
     const entrada_arquivo *e=arquivos_obter(caminho);
-    if(!e||e->tipo!=1){brsh_linha("Aplicativo BRX não encontrado.");return false;}
+    if(!e||e->tipo!=1){brsh_linha("Aplicativo BRX não encontrado.");return -2;}
     unsigned tipo=executavel_tipo(caminho);
-    if(tipo){const imagem_exec *img=executavel_preparar(tipo,e->dados,e->tamanho);if(!img){brsh_linha(executavel_erro());return false;}const uint8_t vazio[]={0x0f,0x0b};return iniciar_codigo(nome,vazio,sizeof vazio,0,true,img);}
+    if(tipo){const imagem_exec *img=executavel_preparar(tipo,e->dados,e->tamanho);if(!img){brsh_linha(executavel_erro());return -8;}const uint8_t vazio[]={0x0f,0x0b};return iniciar_codigo(nome,vazio,sizeof vazio,0,true,img,pai);}
     const uint8_t *codigo;uint32_t n,entrada;
-    if(!brx_validar(e->dados,e->tamanho,&codigo,&n,&entrada)){brsh_linha(brx_erro());return false;}
-    return iniciar_codigo(nome,codigo,n,entrada,true,0);
+    if(!brx_validar(e->dados,e->tamanho,&codigo,&n,&entrada)){brsh_linha(brx_erro());return -8;}
+    return iniciar_codigo(nome,codigo,n,entrada,true,0,pai);
+}
+bool nativo_iniciar_arquivo(const char *caminho){return iniciar_arquivo_pid(caminho,0)>0;}
+static int32_t criar_filho(processo *p,uint32_t endereco,uint32_t n){
+    if(!n||n>=CAMINHO_MAX)return -22;
+    if(!paginacao_leitura_usuario(endereco,n))return -14;
+    char caminho[CAMINHO_MAX];memcpy(caminho,(const void*)(uintptr_t)endereco,n);caminho[n]=0;
+    for(unsigned i=0;i<n;i++)if(!caminho[i])return -22;
+    unsigned i=0;while(i<FILHOS_MAX&&p->filhos[i].pid)i++;
+    if(i==FILHOS_MAX)return -11;
+    int32_t pid=iniciar_arquivo_pid(caminho,p->info.pid);
+    if(pid>0)p->filhos[i]=(registro_filho){.pid=(uint32_t)pid};
+    return pid;
 }
 void nativos_executar(void){
     // Fatias determinadas pelo PIT: aplicativos em anel 3 podem rodar sem ceder.
@@ -63,12 +107,23 @@ void nativos_executar(void){
         processo *p=&lista[s];
         if(p->info.estado==NAT_DORMINDO){
             if(p->win_dialogo){int32_t tecla=grafico_ler_tecla(s);if(tecla==10||tecla==13||tecla==32||tecla==265){p->win_dialogo=false;p->info.estado=NAT_PRONTO;}}
-            else if((int32_t)(relogio_pulsos()-p->acordar)>=0)p->info.estado=NAT_PRONTO;
+            else if(p->ipc_espera){
+                bool recebeu=ipc_pendentes(s)!=0;
+                if(recebeu||(int32_t)(relogio_pulsos()-p->acordar)>=0){p->ipc_espera=false;p->contexto.eax=recebeu?0:(uint32_t)-110;p->info.estado=NAT_PRONTO;}
+            }else if(p->filho_espera){
+                registro_filho *f=buscar_filho(p,p->filho_espera);
+                bool terminou=f&&f->terminou;
+                if(!f||terminou||(int32_t)(relogio_pulsos()-p->acordar)>=0){
+                    p->filho_espera=0;p->contexto.eax=!f?(uint32_t)-10:terminou?0:(uint32_t)-110;p->info.estado=NAT_PRONTO;
+                }
+            }else if((int32_t)(relogio_pulsos()-p->acordar)>=0)p->info.estado=NAT_PRONTO;
         }
         if(p->info.estado!=NAT_PRONTO)continue;
         atual=(int)s;p->info.estado=NAT_EXECUTANDO;
+        fpu_restaurar(s);
         entrar_usuario(&p->contexto,paginacao_diretorio(s));
-        atual=-1;if(!vivo(p->info.estado)){rede_socket_liberar(s);paginacao_encerrar(s);}return;
+        fpu_salvar(s);
+        atual=-1;if(!vivo(p->info.estado))liberar_recursos(s);return;
     }
 }
 void nativo_relogio(contexto_usuario *ctx){
@@ -116,6 +171,10 @@ static bool win_string(uint32_t e,char *s,unsigned cap){
         if(c<32||c>126)return false;
     }return false;
 }
+static int32_t win_alocar_paginas(unsigned slot,uint32_t n){
+    if(n<=USUARIO_HEAP_PAGINAS){int32_t e=paginacao_alocar(slot,n);if(e!=-12)return e;}
+    return paginacao_alocar_grande(slot,n);
+}
 static uint32_t win_falha(processo *p,contexto_usuario *ctx,uint32_t erro,uint32_t ret){
     p->win_erro=erro;ctx->eax=ret;return 0;
 }
@@ -141,8 +200,8 @@ static uint32_t win_chamada(processo *p,contexto_usuario *ctx){
             else p->info.estado=NAT_PRONTO;
             return 1;
         case WIN_ALLOC:{
-            if(a[0]||!a[1]||a[1]>USUARIO_HEAP_PAGINAS*PAGINA||a[2]!=0x3000||a[3]!=4)return win_falha(p,ctx,87,0);
-            int32_t e=paginacao_alocar(slot,(a[1]+PAGINA-1)/PAGINA);
+            if(a[0]||!a[1]||a[1]>USUARIO_GRANDE_PAGINAS*PAGINA||a[2]!=0x3000||a[3]!=4)return win_falha(p,ctx,87,0);
+            int32_t e=win_alocar_paginas(slot,(a[1]+PAGINA-1)/PAGINA);
             if(e<0)return win_falha(p,ctx,8,0);
             ctx->eax=(uint32_t)e;return 0;
         }
@@ -243,8 +302,8 @@ static uint32_t win_chamada(processo *p,contexto_usuario *ctx){
         }
         case WIN_HEAP:ctx->eax=0x10003;return 0;
         case WIN_HEAPALLOC:{
-            if(a[0]!=0x10003||(a[1]&~8u)||!a[2]||a[2]>USUARIO_HEAP_PAGINAS*PAGINA)return win_falha(p,ctx,87,0);
-            int32_t e=paginacao_alocar(slot,(a[2]+PAGINA-1)/PAGINA);
+            if(a[0]!=0x10003||(a[1]&~8u)||!a[2]||a[2]>USUARIO_GRANDE_PAGINAS*PAGINA)return win_falha(p,ctx,87,0);
+            int32_t e=win_alocar_paginas(slot,(a[2]+PAGINA-1)/PAGINA);
             if(e<0)return win_falha(p,ctx,8,0);
             ctx->eax=(uint32_t)e;return 0;
         }
@@ -303,6 +362,52 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
             ctx->eax=(uint32_t)rede_socket_ler((unsigned)atual,ctx->ebx,(uint8_t*)(uintptr_t)ctx->ecx,ctx->edx);return 0;
         }
         case 19:ctx->eax=(uint32_t)rede_socket_fechar((unsigned)atual,ctx->ebx);return 0;
+        case 20:case 21:{
+            uint32_t n=ctx->ecx,e=ctx->ebx;
+            if(!n||n>IPC_NOME_MAX){ctx->eax=(uint32_t)-22;return 0;}
+            if(!paginacao_leitura_usuario(e,n)){ctx->eax=(uint32_t)-14;return 0;}
+            ctx->eax=(uint32_t)(ctx->eax==20?ipc_publicar((unsigned)atual,p->info.pid,(const char*)(uintptr_t)e,n):ipc_localizar((const char*)(uintptr_t)e,n));return 0;
+        }
+        case 22:{
+            uint32_t n=ctx->edx,e=ctx->ecx;
+            if(!n||n>IPC_MENSAGEM_MAX){ctx->eax=(uint32_t)-22;return 0;}
+            if(!paginacao_leitura_usuario(e,n)){ctx->eax=(uint32_t)-14;return 0;}
+            ctx->eax=(uint32_t)ipc_enviar((unsigned)atual,ctx->ebx,(const void*)(uintptr_t)e,n);return 0;
+        }
+        case 23:{
+            uint32_t e=ctx->ebx,cap=ctx->ecx,o=ctx->edx,origem;
+            if(!cap||cap>IPC_MENSAGEM_MAX){ctx->eax=(uint32_t)-22;return 0;}
+            if(!paginacao_escrita_usuario(e,cap)||!paginacao_escrita_usuario(o,4)){ctx->eax=(uint32_t)-14;return 0;}
+            if(e<o+4&&o<e+cap){ctx->eax=(uint32_t)-22;return 0;}
+            int32_t n=ipc_receber((unsigned)atual,(void*)(uintptr_t)e,cap,&origem);
+            if(n>=0)memcpy((void*)(uintptr_t)o,&origem,4);
+            ctx->eax=(uint32_t)n;return 0;
+        }
+        case 24:ctx->eax=(uint32_t)ipc_fechar((unsigned)atual);return 0;
+        case 25:
+            if(!ctx->ebx||ctx->ebx>1000){ctx->eax=(uint32_t)-22;return 0;}
+            if(!ipc_aberto((unsigned)atual)){ctx->eax=(uint32_t)-13;return 0;}
+            if(ipc_pendentes((unsigned)atual)){ctx->eax=0;return 0;}
+            p->acordar=relogio_pulsos()+ctx->ebx;p->ipc_espera=true;ctx->eax=0;p->contexto=*ctx;p->info.estado=NAT_DORMINDO;return 1;
+        case 26:ctx->eax=fpu_recursos();return 0;
+        case 27:ctx->eax=(uint32_t)paginacao_alocar_grande((unsigned)atual,ctx->ebx);return 0;
+        case 28:ctx->eax=(uint32_t)paginacao_liberar_grande((unsigned)atual,ctx->ebx,ctx->ecx);return 0;
+        case 29:ctx->eax=(uint32_t)criar_filho(p,ctx->ebx,ctx->ecx);return 0;
+        case 30:{
+            uint32_t pid=ctx->ebx,tempo=ctx->ecx;registro_filho *f=buscar_filho(p,pid);
+            if(!f){ctx->eax=(uint32_t)-10;return 0;}
+            if(tempo>1000){ctx->eax=(uint32_t)-22;return 0;}
+            if(f->terminou){ctx->eax=0;return 0;}
+            if(!tempo){ctx->eax=(uint32_t)-11;return 0;}
+            p->filho_espera=pid;p->acordar=relogio_pulsos()+tempo;ctx->eax=0;p->contexto=*ctx;p->info.estado=NAT_DORMINDO;return 1;
+        }
+        case 31:{
+            registro_filho *f=buscar_filho(p,ctx->ebx);
+            if(!f){ctx->eax=(uint32_t)-10;return 0;}
+            if(!f->terminou){ctx->eax=(uint32_t)-11;return 0;}
+            if(!paginacao_escrita_usuario(ctx->ecx,sizeof f->resultado)){ctx->eax=(uint32_t)-14;return 0;}
+            memcpy((void*)(uintptr_t)ctx->ecx,&f->resultado,sizeof f->resultado);memset(f,0,sizeof *f);ctx->eax=0;return 0;
+        }
         default:ctx->eax=(uint32_t)-38;return 0;
     }
 }
@@ -314,5 +419,16 @@ void nativo_excecao(uint32_t vetor,uint32_t erro,uint32_t eip){
     p->info.estado=NAT_FALHOU;p->info.retorno=-1;
 }
 uint32_t nativos_ativos(void){uint32_t n=0;for(unsigned i=0;i<NATIVOS_MAX;i++)if(vivo(lista[i].info.estado))n++;return n;}
-const info_nativo *nativo_info(unsigned i){return i<NATIVOS_MAX&&lista[i].info.estado!=NAT_LIVRE?&lista[i].info:0;}
-bool nativo_encerrar(uint32_t pid){for(unsigned i=0;i<NATIVOS_MAX;i++)if(lista[i].info.pid==pid&&(lista[i].info.estado==NAT_PRONTO||lista[i].info.estado==NAT_DORMINDO)){finalizar(&lista[i],NAT_PARADO,-1);rede_socket_liberar(i);paginacao_encerrar(i);return true;}return false;}
+const info_nativo *nativo_info(unsigned i){
+    if(i>=NATIVOS_MAX||lista[i].info.estado==NAT_LIVRE)return 0;
+    lista[i].info.ipc_pendentes=ipc_pendentes(i);return &lista[i].info;
+}
+void nativos_ipc_status(void){
+    brsh_linha("IPC: canais públicos locais | fila privada por processo");
+    unsigned n=0;
+    for(unsigned i=0;i<NATIVOS_MAX;i++)if(vivo(lista[i].info.estado)&&ipc_aberto(i)){
+        n++;brsh_numero(lista[i].info.pid);brsh_escrever(" | ");brsh_escrever(ipc_nome(i));brsh_escrever(" | mensagens: ");brsh_numero(ipc_pendentes(i));brsh_linha(" / 8");
+    }
+    if(!n)brsh_linha("IPC: nenhum canal aberto.");
+}
+bool nativo_encerrar(uint32_t pid){for(unsigned i=0;i<NATIVOS_MAX;i++)if(lista[i].info.pid==pid&&(lista[i].info.estado==NAT_PRONTO||lista[i].info.estado==NAT_DORMINDO)){finalizar(&lista[i],NAT_PARADO,-1);liberar_recursos(i);return true;}return false;}

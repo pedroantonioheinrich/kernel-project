@@ -132,7 +132,7 @@ O kernel oferece superfícies privadas RGB de 320 x 200 por processo, retângulo
 
 ## Limites e próximos passos
 
-O BRFS é um formato educacional proprietário, não ext4/FAT; não é indicado para documentos importantes. Os programas P são executados por máquina virtual com armazenamento separado e sem acesso arbitrário à memória do kernel, e não são binários nativos. Os aplicativos x86 em modo usuário têm proteção por paginação, porém ainda não há alocador de páginas de toda a RAM, carregador dinâmico ELF ou Win32 completa, NX (paginação não-PAE), FPU de usuário, IPC, DNS, TLS ou sockets POSIX completos. O próximo passo é ampliar o gerenciamento de memória, ABI, LinguagemP e armazenamento. Não inicialize em hardware real.
+O BRFS é um formato educacional proprietário, não ext4/FAT; não é indicado para documentos importantes. Os programas P são executados por máquina virtual com armazenamento separado e sem acesso arbitrário à memória do kernel, e não são binários nativos. Os aplicativos x86 em modo usuário têm proteção por paginação, porém há um alocador limitado à faixa física abaixo de 256 MiB, e ainda não há carregador dinâmico ELF ou Win32 completa, NX (paginação não-PAE), AVX, DNS, TLS ou sockets POSIX completos. O próximo passo é ampliar o gerenciamento de memória, ABI, LinguagemP e armazenamento. Não inicialize em hardware real.
 
 O teste `make testar` usa uma imagem de disco temporária, valida armazenamento em duas inicializações, execução P, erros e interface gráfica; não usa nem modifica `dados/disco.img`.
 
@@ -148,7 +148,7 @@ Os comandos `http`, `http /longo`, `http /erro` e `tcp` testam o cliente TCP/HTT
 
 ## Memória e SDK de drivers
 
-`PAGINAS` mostra 512 quadros reservados e `NATIVO MEMTESTE` valida alocação dinâmica de até 16 páginas por processo. Com rede ativada, `NATIVO SOCKETAPP` usa um socket TCP de propriedade exclusiva e heap privado. `make executar-drivers` inicia laboratório QEMU EDU sem disco e sem rede; no brsh, `pci`, `drivers` e `driver edu`. Para criar um driver: `make novo-driver NOME=meu_driver`. Consulte [drivers/README.md](drivers/README.md) e F9, capítulos 32–34.
+`PAGINAS` mostra os quadros físicos gerenciados e `NATIVO MEMTESTE` valida alocação dinâmica de até 16 páginas na arena antiga por processo. Com rede ativada, `NATIVO SOCKETAPP` usa um socket TCP de propriedade exclusiva e heap privado. `make executar-drivers` inicia laboratório QEMU EDU sem disco e sem rede; no brsh, `pci`, `drivers` e `driver edu`. Para criar um driver: `make novo-driver NOME=meu_driver`. Consulte [drivers/README.md](drivers/README.md) e F9, capítulos 32–34.
 
 ## ELF32, PE32 e SDK de aplicações
 
@@ -218,3 +218,73 @@ prévia rolável somente leitura. Importar (F6) copia para a pasta BRFS selecion
 ou valida e instala BRX/ELF/EXE em /apps. O destino aparece no rodapé.
 Sem sobrescrita e sem execução automática. Atualizar (F5) relê a mídia.
 Consulte o manual, capítulo 45. Teste: `make testar-explorador-fat`.
+
+## Comunicação entre processos (IPC)
+
+O Furya OS oferece uma caixa postal privada por processo nativo, com nomes
+públicos locais únicos, oito mensagens FIFO de até 128 bytes (inclusive
+binárias), identificação do PID remetente pelo núcleo e espera com prazo
+de até 1000 pulsos. Canais e mensagens são descartados na saída, falha ou
+encerramento. Não se trata de memória compartilhada nem autenticação de
+identidade de um usuário: aplicativos com canal publicado podem se comunicar.
+
+No brsh: `nativo ipcdupla` demonstra troca entre dois processos, `nativo ipcteste`
+testa limites, `ipc` lista canais e mensagens pendentes; F4 mostra a coluna IPC.
+API em `programas/nativos/abi.h`, chamadas 20–25. Exemplo ELF independente:
+`make executar APP=build/sdk/elf_ipc.elf`, depois `importar`, `nativo ipcreceptor`
+e `executar /apps/elf_ipc.elf` em até 10 segundos. `make testar-ipc` valida
+fila no host e a execução/isolamento no QEMU. Manual: capítulo 46.
+
+## Ponto flutuante e SIMD
+
+Em CPU com x87, FXSR e SSE, o núcleo preserva a área FXSAVE de cada processo,
+inicializa registradores sem dados residuais e restaura o contexto após
+preempção, cessão e espera. SSE2 é habilitado quando anunciado pela CPU;
+não há AVX/XSAVE. O núcleo usa aritmética inteira (-msoft-float), preservando
+o estado dos aplicativos.
+
+No brsh: `fpu`, `nativo flutuante` e `nativo fpudupla`. O SDK inclui
+`elf_fpu.elf` e `win_fpu.exe`, com cálculos reais em double. O teste
+`make testar-fpu` valida cálculo x87/SSE2, contexto, preempção, estado limpo
+ao reutilizar slots, exceções x87, ELF/PE e CPU sem FXSR/SSE. No QEMU TCG
+10.2.2 o cálculo de divisão SSE por zero foi observado, mas a entrega da
+exceção SIMD #XM não ocorreu; a entrega dessa exceção permanece sem validação
+em hardware/KVM. Referência: [QEMU issue 215](https://gitlab.com/qemu-project/qemu/-/issues/215).
+Consulte o capítulo 47 do manual.
+
+## Gestão de memória física ampliada
+
+O mapa Multiboot, interpretado antes da paginação, seleciona páginas inteiras
+disponíveis entre os endereços físicos de 32 e 256 MiB, excluindo regiões
+reservadas e framebuffer. Mantemos a reserva interna de 512 quadros para
+boot sem mapa válido. Os endereços físicos fora dessa faixa não entram no
+pool adicional. Em uma VM de 64 MiB, o teste mediu 8672 quadros gerenciados;
+em 128 MiB, 25056. Páginas de 4 KiB são zeradas na alocação e liberação.
+
+A arena anterior de 16 páginas (64 KiB) e seus endereços continuam iguais.
+As chamadas 27/28 (`sistema_alocar_grande` e `sistema_liberar_grande`)
+oferecem uma arena separada de até 512 páginas (2 MiB) por processo.
+VirtualAlloc e HeapAlloc também suportam pedidos até 2 MiB, respeitando
+o espaço disponível. Ainda não há swap, expansão da RAM do host, PAE
+ou alocação acima do limite físico.
+
+Use `make executar RAM=128` para iniciar QEMU com 128 MiB;
+`paginas`, `memoria`, F4 e `nativo memdupla` mostram a evolução.
+`make testar-ram` verifica o mapa, isolamento concorrente, limpeza,
+PE32 e escalonamento da capacidade em VMs de 64, 128, 256 e 320 MiB.
+Manual: capítulo 48.
+
+## Criação e espera de processos filhos
+
+A ABI própria permite iniciar BRX, ELF32 ou PE32 já instalados em /apps,
+sem depender do terminal. As chamadas 29–31 criam o filho, esperam seu
+término com timeout e coletam o retorno/estado/exceção. Até quatro registros de
+filhos pendentes por pai e quatro processos ativos no sistema. Somente o pai
+pode colher seu filho; o resultado permanece mesmo se o slot for reutilizado.
+Se o pai terminar, filhos ainda ativos tornam-se independentes.
+
+Demonstração no brsh: `instalar calculo`, `instalar falha`, `nativo lancador`.
+O SDK inclui elf_lancador.elf, que demonstra lançar um ELF e um PE instalados.
+F4 mostra PPID e `processos` exibe o pai quando houver. Não é fork/exec POSIX
+nem CreateProcess Win32; não há argumentos de linha de comando ou herança
+automática de recursos. `make testar-filhos` valida o fluxo. Manual: capítulo 49.

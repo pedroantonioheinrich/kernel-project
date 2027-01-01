@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix="teste-reloc-") as tmp:
                 t.exigir("WIN32: modulos virtuais, GetProcAddress e heap validados.")
                 t.exigir("WIN32: tamanho e busca em arquivo validados.")
                 t.exigir("[NATIVO 100] Encerrado, retorno 0")
-                q.comando("paginas");t.exigir("Quadros livres: 512 / 512");q.imagem("44-pe-relocado")
+                q.comando("paginas");t.exigir(t.quadros_texto());q.imagem("44-pe-relocado")
             assert q.enviar("query-status")["running"]
         except Exception:
             print("LOG SERIAL:\n"+t.ler_serial(),file=sys.stderr);raise

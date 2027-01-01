@@ -12,12 +12,12 @@ with tempfile.TemporaryDirectory(prefix="teste-recursos-") as tmp:
     try:
         t.aguardar(lambda:os.path.exists(qmp));q=t.Monitor(qmp);t.exigir("DHCP: ACK, IPv4")
         def paginas():
-            antes=t.ler_serial().count("Quadros livres: 512 / 512")
-            q.comando("paginas");t.aguardar(lambda:t.ler_serial().count("Quadros livres: 512 / 512")==antes+1)
+            antes=t.ler_serial().count(t.quadros_texto())
+            q.comando("paginas");t.aguardar(lambda:t.ler_serial().count(t.quadros_texto())==antes+1)
         paginas()
         q.comando("nativo memteste");t.exigir("MEMTESTE: páginas zero");t.exigir("[NATIVO 100] Encerrado, retorno 0");paginas()
         q.comando("nativo memfalha");t.exigir("[NATIVO 101] Falha isolada: vetor 14 código 6");paginas()
-        q.comando("nativo memisolado");q.comando("nativo memisolado");q.comando("paginas");t.exigir("Quadros livres: 504 / 512")
+        q.comando("nativo memisolado");q.comando("nativo memisolado");q.comando("paginas");t.exigir(t.quadros_texto(8))
         t.exigir("[NATIVO 102] Encerrado, retorno 0");t.exigir("[NATIVO 103] Encerrado, retorno 0");paginas()
         q.comando("nativo memisolado");q.comando("encerrar 104");t.exigir("[NATIVO 104] Interrompido");paginas()
         q.comando("nativo socketapp");t.exigir("SOCKETAPP: resposta HTTP recebida");t.exigir("Ola! Esta resposta HTTP chegou por TCP ao Furya OS.")

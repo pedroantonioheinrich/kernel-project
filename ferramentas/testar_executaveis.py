@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory(prefix="teste-executaveis-") as tmp:
                 q.comando("ver /dados-win/win_ola/ola.txt");t.exigir("Arquivo escrito via Win32.")
                 q.comando("executar /apps/elf_ola.elf");t.exigir("[NATIVO 100] Encerrado, retorno 0")
                 q.comando("executar /apps/win_ola.exe");t.exigir("[NATIVO 101] Encerrado, retorno 0")
-                q.comando("paginas");t.exigir("Quadros livres: 512 / 512")
+                q.comando("paginas");t.exigir(t.quadros_texto())
                 q.comando("imprimir sistema ativo");t.exigir("\nsistema ativo\n")
             assert q.enviar("query-status")["running"]
         except Exception:

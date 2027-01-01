@@ -24,3 +24,40 @@ O ELF usa INT 0x80 próprias (veja programas/nativos/abi.h), sem ABI Linux. O PE
 `make sdk` também gera `build/sdk/win_dinamico_reloc.exe`. Para seu código, `make aplicativo-win NOME=meu_app` produz `build/sdk/meu_app_reloc.exe` com base 0x00400000 e seção .reloc HIGHLOW. No QEMU a imagem é realocada para 0x40020000. O novo exemplo valida módulos virtuais, GetProcAddress, heap e busca em arquivo; o kernel oferece 25 APIs Win32. `make testar-reloc` verifica o fluxo.
 
 O BRFS3 habilita os exemplos `elf_grande.elf` e `win_grande_reloc.exe`, ambos acima do limite antigo de 6 KiB. Amplie e migre o disco com backup explícito, conforme o capítulo 41 do manual.
+
+## IPC: comunicação local entre aplicativos
+
+A ABI C em `programas/nativos/abi.h` inclui `ipc_publicar`, `ipc_localizar`,
+`ipc_enviar`, `ipc_receber`, `ipc_fechar` e `ipc_aguardar`.
+O SDK compila `elf_ipc.elf`, um cliente que encontra o receptor nativo
+`ipcreceptor` por nome, envia OI e verifica a resposta binária e o PID.
+O protocolo é próprio do Furya OS, não uma API IPC do Linux ou Windows.
+Consulte F9, capítulo 46 e `make testar-ipc`.
+
+## Ponto flutuante
+
+O Furya OS oferece x87 e SSE com estado privado por processo em CPUs
+compatíveis e SSE2 quando disponível. A ABI própria expõe
+`sistema_fpu_recursos()` (chamada 26): bits 0=x87, 1=SSE, 2=SSE2.
+O C freestanding padrão do SDK pode usar float/double via x87; não há
+biblioteca matemática CRT, AVX ou XSAVE. Exemplos
+`elf_fpu.elf` e `win_fpu.exe` são construídos em `make sdk`.
+`make testar-fpu` valida os exemplos no QEMU, não no Windows real.
+
+## Memória ampliada
+
+Chamadas 27 e 28 da ABI C: sistema_alocar_grande(n) e
+sistema_liberar_grande(endereco,n), até 512 páginas de 4096 bytes por
+processo. As chamadas 13 e 14 continuam reservadas à arena legada de 16 páginas.
+No PE32, VirtualAlloc/HeapAlloc aceitam até 2 MiB e usam a arena grande quando
+necessário; VirtualFree/HeapFree liberam somente o bloco original.
+Exemplo: win_memgrande.exe. Testes: make testar-ram.
+
+## Processos filhos
+
+A ABI C tem sistema_criar_processo(caminho, tamanho),
+sistema_aguardar_filho(pid, pulsos) e sistema_colher_filho(pid, &resultado).
+Apenas aplicativos instalados sob /apps podem ser lançados. O filho tem memória,
+FPU, caixa IPC e descritores independentes. O retorno é preservado até a coleta.
+O exemplo elf_lancador.elf inicia /apps/ola.elf e /apps/ola.exe e coleta os
+resultados. Não é CreateProcess do Windows nem fork/exec do Linux.

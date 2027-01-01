@@ -28,6 +28,16 @@ def ler_serial():
     except FileNotFoundError:
         return ""
 
+def quadros_totais():
+    import re
+    m=re.search(r"RAM FISICA: (\d+) quadros gerenciados",ler_serial())
+    if not m: raise RuntimeError("Contador físico de RAM não encontrado.")
+    return int(m.group(1))
+
+def quadros_texto(ocupados=0):
+    total=quadros_totais()
+    return f"Quadros livres: {total-ocupados} / {total}"
+
 class Monitor:
     def __init__(self, caminho):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

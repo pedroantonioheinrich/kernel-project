@@ -557,7 +557,7 @@ Processo nativo com falha isolada: vetor 14 indica falha de página; vetor 13 in
 ### Endereços virtuais e físicos
 Cada processo x86 tem um diretório de páginas. CR3 indica o diretório atual. O processador traduz endereços virtuais em físicos usando tabelas de páginas de 4 KiB. A flag presente indica mapeamento, R/W permite escrita, U/S permite acesso de usuário. CR0.PG habilita paginação e CR0.WP força respeito a páginas somente leitura também em supervisor.
 
-O primeiro espaço de 32 MiB (exceto página zero) e o framebuffer são compartilhados nos diretórios com permissão supervisor. O kernel está nessa área privada aos processos. O mapeamento dos programas usa endereços virtuais idênticos, mas páginas físicas separadas para cada slot.
+O primeiro espaço de 32 MiB (exceto página zero), os quadros disponíveis de RAM acima desse limite selecionados pelo mapa Multiboot (até 256 MiB) e o framebuffer são compartilhados nos diretórios com permissão supervisor. O kernel está nessa área privada aos processos. O mapeamento dos programas usa endereços virtuais idênticos, mas páginas físicas separadas para cada slot.
 
 ~~~text
 0x40000000  Código do processo, RO
@@ -624,7 +624,7 @@ ESCREVER aceita texto de 1 a 256 bytes sem NUL interno e verifica se o endereço
 Em programas/nativos/calculo.c, a função _start usa abi.h para sistema_escrever, sistema_ceder e sistema_sair. O GCC compila C freestanding e usuario.ld liga o binário no endereço virtual 0x40000000. Não usa libc e não é ligado ao código executável do kernel. O arquivo tem até 4096 bytes de código; use pilha e dados privados. O processo possui 4 KiB de pilha e 4 KiB de dados.
 
 ### Escalonamento
-O PIT a 100 Hz interrompe o anel 3. PUSHAD e o quadro IRET registram contexto. O kernel preserva o quadro, restaura CR3 e pilha de supervisor e executa outra rodada. A ordem circular escolhe o próximo processo pronto e entra em anel 3 por IRETD. Até quatro ativos (inclusive aguardando), 3000 fatias de CPU e 1 milhão de chamadas por processo. DORMIR permite que um aplicativo aguarde pulsos do relógio sem consumir fatias enquanto dorme. Ainda não há FPU/SIMD de usuário, carregador ELF dinâmico, threads, IPC ou bibliotecas de usuário completas. As chamadas 5 e 6 foram acrescentadas para arquivos de cada aplicativo instalado.
+O PIT a 100 Hz interrompe o anel 3. PUSHAD e o quadro IRET registram contexto. O kernel preserva o quadro, restaura CR3 e pilha de supervisor e executa outra rodada. A ordem circular escolhe o próximo processo pronto e entra em anel 3 por IRETD. Até quatro ativos (inclusive aguardando), 3000 fatias de CPU e 1 milhão de chamadas por processo. DORMIR permite que um aplicativo aguarde pulsos do relógio sem consumir fatias enquanto dorme. O estado x87/SSE privado é preservado quando suportado pela CPU (capítulo 47). Ainda não há carregador ELF dinâmico, threads ou bibliotecas de usuário completas. As chamadas 5 e 6 foram acrescentadas para arquivos de cada aplicativo instalado.
 
 ## 23 | Aplicativos BRX
 ### Instalar e carregar
@@ -918,7 +918,7 @@ Referências normativas: RFC 9293 (TCP), RFC 9112 (HTTP/1.1) e documentação Ne
 
 ## 32 | Memória dinâmica dos processos
 ### Quadros físicos e páginas virtuais
-O núcleo reserva uma área física alinhada de 512 quadros de 4096 bytes (2 MiB), incluída no próprio kernel. É um pool de quadros real, não um heap de bytes nem um alocador de toda a RAM Multiboot. Ele atribui quadros quando um processo é criado e quando solicita páginas adicionais. O código permanece somente leitura, a página de guarda permanece ausente e a pilha e os dados privados continuam mapeados. Todas as páginas são zeradas ao alocar e ao devolver. Não existe swap ou paginação sob demanda.
+O núcleo mantém a reserva interna alinhada de 512 quadros de 4096 bytes (2 MiB) e amplia o pool com páginas disponíveis do mapa Multiboot entre 32 e 256 MiB. Consulte o capítulo 48. É um pool de quadros reais, não um heap de bytes. Ele atribui quadros quando um processo é criado e quando solicita páginas adicionais. O código permanece somente leitura, a página de guarda permanece ausente e a pilha e os dados privados continuam mapeados. Todas as páginas são zeradas ao alocar e ao devolver. Não existe swap ou paginação sob demanda.
 
 O intervalo virtual de heap é 0x40004000 a 0x40013FFF, com até 16 páginas por processo. Os endereços virtuais podem ser iguais entre processos, mas cada diretório CR3 usa quadros físicos distintos. O núcleo grava PTEs e invalida a tradução antiga com INVLPG quando a tabela está ativa. A validação de ponteiros de syscall percorre as entradas da tabela do processo atual, verifica presença, permissão de usuário e, para escrita, bit RW. Assim uma cópia que atravessa duas páginas só é aceita se ambas estiverem mapeadas e autorizadas.
 
@@ -1062,7 +1062,7 @@ KERNEL32.dll: ExitProcess, GetStdHandle (stdout/stderr), WriteFile, ReadFile, Cr
 
 USER32.dll: MessageBoxA (MB_OK e hWnd nulo). Uma janela de diálogo é desenhada na superfície do processo; Enter ou espaço confirma IDOK. O processo aguarda sem bloquear o desktop; fechar a janela interrompe o processo. O texto e título são ASCII e limitados a 63 caracteres. Não há controles Win32 arbitrários, GDI, registro, COM ou DLLs reais.
 
-VirtualAlloc aceita endereço NULL, MEM_RESERVE | MEM_COMMIT e PAGE_READWRITE, limitado a 16 páginas privadas. VirtualFree aceita endereço original, tamanho zero e MEM_RELEASE. Sleep usa o relógio do kernel com limite de dez segundos por chamada. GetLastError retorna códigos simples de erro; não implementa todos os detalhes de semântica da API original.
+VirtualAlloc aceita endereço NULL, MEM_RESERVE | MEM_COMMIT e PAGE_READWRITE, limitado a 512 páginas privadas (2 MiB) após a ampliação do capítulo 48. VirtualFree aceita endereço original, tamanho zero e MEM_RELEASE. Sleep usa o relógio do kernel com limite de dez segundos por chamada. GetLastError retorna códigos simples de erro; não implementa todos os detalhes de semântica da API original.
 
 Para arquivo, CreateFileA aceita nome simples, um único descritor por processo, leitura OPEN_EXISTING ou escrita CREATE_ALWAYS. Somente /dados-win/<nome> é acessível por essas APIs. Não aceita caminhos arbitrários, dispositivos, diretórios ou compartilhamento; ReadFile/WriteFile são síncronos de até 256 bytes por operação. O próprio aplicativo deve fechar o descritor; o estado é descartado ao terminar. Dados dos aplicativos ELF ficam em /dados-elf/<nome>, separados dos BRX.
 
@@ -1175,7 +1175,7 @@ volume
 MIGRAR3 só aceita um BRFS2 válido, gravável, com imagem ampliada e bancos BRFS3 novos vazios. Se a imagem ainda estiver em BRFS1, execute MIGRAR primeiro, depois MIGRAR3. Não utilize kernels antigos para gravar em uma imagem migrada. Se a migração não for solicitada, o BRFS2 e seu limite de 6143 bytes continuam funcionando. A versão antiga permanece preservada, mas não enxerga alterações posteriores. O backup é uma cópia de 1 MiB anterior à ampliação.
 
 ### Memória e programas maiores
-O kernel usa identidade supervisor dos primeiros 32 MiB (exceto página zero), mais framebuffer e MMIO explícito. O pool reservado passa a 512 quadros de 4096 bytes (2 MiB), compartilhados entre até quatro processos. A imagem de executável pode ocupar até 1 MiB de endereços virtuais, mais uma página de trampolins, continuando privada. O heap de usuário por processo permanece até 16 páginas; a soma de quadros reais disponíveis limita quantos programas grandes coexistem. Se não houver memória, a carga falha e desfaz as páginas já alocadas. QEMU requer os 64 MiB de RAM configurados no projeto.
+O kernel usa identidade supervisor dos primeiros 32 MiB (exceto página zero), mais RAM livre validada acima desse limite, framebuffer e MMIO explícito. A reserva de 512 quadros de 4096 bytes (2 MiB) é complementada pelo mapa Multiboot, conforme o capítulo 48. A imagem de executável pode ocupar até 1 MiB de endereços virtuais, mais uma página de trampolins, continuando privada. O heap original de usuário permanece até 16 páginas, com uma arena ampliada separada (capítulo 48); a soma de quadros reais disponíveis limita quantos programas grandes coexistem. Se não houver memória, a carga falha e desfaz as páginas já alocadas. QEMU requer os 64 MiB de RAM configurados no projeto.
 
 O SDK PE agora separa seções de código e dados maiores, posicionando IAT e relocação em regiões próprias do arquivo. Os binários antigos continuam reconhecidos pelo diretório da imagem, sem depender dos offsets do SDK novo. O limite de importação passa a 65535 bytes; executáveis maiores ainda não são aceitos. O formato BRX mantém seu limite anterior de 4 KiB.
 
@@ -1298,3 +1298,158 @@ Executáveis BRX, ELF e EXE são validados e instalados em /apps, com nome em mi
 
 ### Mensagens e limites
 O rodapé mostra sucesso, erros, mídia ausente e estado da gravação. Arquivos existentes nunca são sobrescritos durante importação. Limites do volume BRFS, caminhos e formatos de aplicativos continuam ativos. A mídia FAT permanece intocada. O teste make testar-explorador-fat usa QEMU e discos temporários: mouse, teclado, prévia, importação, duplicidade, execução posterior e reinício sem mídia.
+
+
+## 46 | Comunicação entre processos (IPC)
+### Caixas postais privadas
+Dois aplicativos nativos podem trocar mensagens sem compartilhar páginas de memória. Cada processo publica um nome ASCII de 1 a 24 caracteres, usando letras minúsculas, números, hífen e sublinhado. O nome é único enquanto o canal está aberto. O núcleo atribui o PID do remetente; um aplicativo não fornece a identidade de origem.
+
+Cada caixa comporta oito mensagens FIFO de 1 a 128 bytes, inclusive dados binários com bytes zero. Somente seu processo pode receber ou fechar a própria caixa. Qualquer processo com canal publicado pode enviar a outro canal aberto; não há autenticação por usuário, ACLs, memória compartilhada ou comunicação de rede.
+
+### Demonstração no terminal
+~~~text
+NATIVO IPCDUPLA
+NATIVO IPCTESTE
+IPC
+~~~
+IPCDUPLA inicia receptor e emissor em anel 3. O emissor envia OI e recebe OK com dois bytes binários; o receptor responde pelo PID autenticado pelo núcleo. IPCTESTE verifica fila cheia, sequência FIFO, ponteiros inválidos, timeout e limpeza. IPC lista nomes, PIDs e ocupação. F4 mostra a quantidade de mensagens pendentes em cada caixa.
+
+### Chamadas da ABI INT 0x80
+~~~text
+20 PUBLICAR  EBX=nome, ECX=tamanho
+21 LOCALIZAR EBX=nome, ECX=tamanho
+22 ENVIAR    EBX=PID, ECX=buf, EDX=tam
+23 RECEBER   EBX=buf, ECX=cap, EDX=&PID
+24 FECHAR    nenhum argumento
+25 AGUARDAR  EBX=pulsos (1 a 1000)
+~~~
+PUBLICAR e FECHAR retornam 0 quando bem-sucedidas. LOCALIZAR retorna PID positivo. ENVIAR e RECEBER retornam o total de bytes. AGUARDAR retorna 0 quando há mensagem, ou -110 no fim do prazo. O processo dorme aguardando o evento, sem reter ponteiros de usuário nem ocupar fatias enquanto dorme.
+
+Erros: -2 canal inexistente; -11 caixa cheia ou vazia; -13 canal próprio não publicado; -14 memória inválida; -16 canal próprio já aberto com outro nome; -17 nome já em uso; -22 argumentos inválidos; -90 buffer menor que a mensagem (a mensagem permanece na fila). RECEBER valida os dois destinos graváveis e recusa sobreposição entre eles.
+
+### Programar em C
+~~~c
+#include "abi.h"
+ipc_publicar("cliente", 7);
+int32_t pid = ipc_localizar("receptor", 8);
+if (pid > 0) ipc_enviar(pid, "OI", 2);
+if (ipc_aguardar(100) == 0) {
+    uint8_t buf[128];
+    uint32_t remetente;
+    ipc_receber(buf, sizeof buf, &remetente);
+}
+ipc_fechar();
+~~~
+Trate todos os retornos no seu programa. As mensagens não são terminadas em NUL automaticamente. O SDK inclui elf_ipc.elf (cliente independente), cujo protocolo OI/OK é compatível com o receptor do catálogo.
+
+### Liberação e testes
+Ao encerrar, falhar ou sair, o núcleo descarta nome e mensagens pendentes da caixa do processo; reutilizar o slot não recupera mensagens antigas. O PID não é reutilizado durante a sessão. Mensagens já entregues a outras caixas preservam o PID histórico, mesmo que o remetente saia posteriormente. make testar-ipc testa a fila circular no host e verifica, em QEMU, troca em anel 3, espera e timeout, rejeição de ponteiros, unicidade, isolamento, liberação após falha e encerramento, e um cliente ELF externo.
+
+
+## 47 | FPU, SSE e contexto de CPU
+### Ponto flutuante em programas
+O Furya OS permite cálculos reais float/double em aplicativos nativos, ELF e PE32 compatíveis. Consulta CPUID para x87, FXSR e SSE; informa também SSE2 quando disponível. Sem esses recursos, mantém o ponto flutuante bloqueado, e aplicações inteiras continuam funcionando. Não há emulação por software de x87, AVX ou XSAVE.
+
+### Contexto separado
+Cada processo recebe uma área FXSAVE de 512 bytes alinhada a 16, contendo registradores x87/XMM e controles de arredondamento. O núcleo prepara uma imagem inicial limpa, com x87 vazio, registradores zerados e MXCSR padrão. Restaura antes de entrar em anel 3 e salva quando volta ao núcleo. O kernel e drivers são compilados sem uso implícito de ponto flutuante; o bit TS protege a execução fora do processo. Estado descartado na saída, falha ou encerramento.
+
+A pilha inicial do processo inclui um dword zero de retorno fictício dentro da página gravável. Isso permite prólogos C com realinhamento da pilha sem ler a região de heap ainda não mapeada. Aplicativos devem sair pela ABI, não retornar de _start.
+
+### Testar
+~~~text
+FPU
+NATIVO FLUTUANTE
+NATIVO FPUDUPLA
+PROCESSOS
+~~~
+FLUTUANTE calcula 1.5 * 2.25 + 0.625 = 4 e raiz de 4 = 2. FPUDUPLA inicia duas instâncias que mantêm valores diferentes em x87 e XMM e modos de arredondamento distintos, testam SSE2 quando disponível e verificam preservação após CEDER, DORMIR e fatias do PIT. Uma instância nova deve começar sem registros residuais.
+
+### Consultar a ABI
+Chamada 26: sistema_fpu_recursos() em abi.h retorna máscara 1=x87, 2=SSE, 4=SSE2, ou 0 se indisponível. O SDK fornece elf_fpu.elf e win_fpu.exe, compatíveis com seu próprio carregador e APIs. O PE de exemplo usa apenas APIs Win32 implementadas.
+
+### Exceções e testes
+make testar-fpu executa cálculos reais, verifica contexto privado e limpo após saída e falha, valida preempção, exceções x87 (#MF) isoladas, executáveis ELF/PE e bloqueio #NM em CPU sem FXSR/SSE. No QEMU TCG 10.2.2, a divisão SSE por zero retornou infinito sem entregar #XM; isolação dessa exceção específica não foi validada em hardware/KVM. O vetor 19 tem tratamento de exceção de usuário, e o CR4 habilita sua entrega quando suportada. Não inicialize em hardware físico.
+
+
+## 48 | RAM física e arena ampliada
+### Mapa Multiboot
+O núcleo valida os registros de tamanho variável entregues pelo bootloader antes de ativar paginação. Apenas páginas de 4 KiB inteiramente contidas numa região de RAM disponível são adicionadas ao pool, entre os endereços físicos de 32 MiB e 256 MiB. Regiões reservadas têm prioridade, e o framebuffer e a estrutura Multiboot são excluídos. Registros inválidos, mapa ausente ou módulos inesperados mantêm somente a reserva interna de 512 quadros. As páginas físicas são mapeadas como supervisor no núcleo; os processos recebem mapeamentos virtuais privados.
+
+Em QEMU com 64 MiB, foram medidos 8672 quadros gerenciados (aproximadamente 33,9 MiB). Com 128 MiB, 25056 (aproximadamente 97,9 MiB). O restante inclui regiões reservadas, o próprio kernel e memória fora da faixa gerenciada. O teto de endereço físico é 256 MiB; configurar mais RAM em QEMU não aumenta o pool além dele.
+
+### Alterar a RAM da máquina virtual
+Feche QEMU e execute no Nobara:
+~~~sh
+make executar RAM=128
+~~~
+Isso altera apenas a RAM da VM, não instala memória física no computador. A configuração padrão permanece 64 MiB. PAGINAS informa quadros livres e totais; MEMORIA informa o total gerenciado em KiB e F4 exibe a disponibilidade.
+
+### Arena virtual adicional
+A arena anterior de 16 páginas ocupa 0x40004000 a 0x40013FFF. A imagem ELF/PE conserva os endereços fixos e permissões. Uma nova arena em 0x40130000 a 0x4032FFFF oferece até 512 páginas adicionais de 4 KiB (2 MiB) por processo, com espaço ausente separando-a da imagem. Cada alocação contígua em endereços virtuais usa quadros físicos independentes. O núcleo zera cada quadro ao alocar e liberar. A reserva depende da disponibilidade de RAM e do espaço virtual; não há swap.
+
+~~~text
+27 ALOCAR_GRANDE  EBX = páginas (1 a 512)
+28 LIBERAR_GRANDE EBX = base, ECX = páginas
+~~~
+Os retornos são endereço virtual positivo ou -12 (sem espaço) e -22 (argumento inválido). Liberação exige base e quantidade exatas e rejeita liberar o meio do bloco. As chamadas 13 e 14 continuam limitadas à arena antiga. Win32 VirtualAlloc e HeapAlloc aceitam até 2 MiB e podem usar a arena adicional. VirtualFree e HeapFree liberam o bloco original.
+
+### Testar isolamento
+~~~text
+PAGINAS
+NATIVO MEMDUPLA
+PAGINAS
+~~~
+Duas instâncias alocam 512 páginas cada, escrevem marcas diferentes, dormem e conferem todos os quadros. A utilização simultânea supera a reserva histórica. Após liberar ou encerrar os processos, todas as páginas são devolvidas. MEMGRANDE_FALHA aloca a arena e tenta acessar um endereço de guarda ausente; o núcleo isola a falha e recupera os quadros.
+
+make testar-ram verifica intervalos reais e sintéticos do mapa, registros truncados e com overflow, concorrência, liberação após falha e encerramento, PE32 VirtualAlloc/HeapAlloc, e contadores em máquinas virtuais com 64, 128, 256 e 320 MiB.
+
+
+## 49 | Criação de processos filhos
+### Aplicativos iniciando outros aplicativos
+Um aplicativo nativo pode iniciar um executável BRX, ELF32 ou PE32 já
+instalado em /apps. O núcleo valida o caminho e o formato, atribui um PID
+e cria memória, pilha, contexto FPU, caixa IPC e recursos independentes.
+Não herda automaticamente arquivos, descritores, mensagens ou páginas
+privadas. O limite global permanece em quatro processos ativos.
+
+### Chamadas INT 0x80
+~~~text
+29 CRIAR    EBX=caminho, ECX=tamanho
+30 AGUARDAR EBX=PID filho, ECX=pulsos
+31 COLHER   EBX=PID filho, ECX=&resultado
+~~~
+CRIAR retorna PID positivo ou erro. Apenas caminho absoluto de executável
+instalado, sem NUL interno; -22 caminho inválido, -2 ausente, -8 formato
+inválido, -11 limite de processos ou registros de filhos, -12 falta de
+memória, -14 ponteiro inválido.
+
+AGUARDAR retorna 0 quando o filho termina. Com zero pulsos, consulta
+sem bloquear (-11 em execução); de 1 a 1000 pulsos, dorme até término ou
+-110 timeout. COLHER devolve 0 e remove o registro somente se o filho
+terminou e o buffer de 16 bytes é gravável. Retorna -11 se ainda roda,
+-14 se o buffer inválido. Ambas recusam PIDs que não pertencem ao pai (-10).
+
+### Resultado preservado
+A estrutura sistema_resultado_filho em abi.h contém retorno (int32),
+tipo (1 saiu, 2 falhou, 3 encerrado), vetor e código de exceção (uint32).
+Cada pai tem até quatro registros pendentes. O registro de término é
+armazenado separadamente do slot do filho: continua disponível mesmo
+quando o slot é reutilizado. Se o pai morre, seus registros são descartados;
+filhos ainda ativos ficam independentes (PPID zero). Não há espera de
+processos alheios, fork, argumentos de linha de comando ou CreateProcess.
+
+### Testar no Furya OS
+~~~text
+INSTALAR CALCULO
+INSTALAR FALHA
+NATIVO LANCADOR
+PROCESSOS
+~~~
+LANCADOR inicia quatro filhos sucessivos, aguarda e colhe os resultados;
+verifica erro de limite, ponteiro inválido, coleta única e exceção isolada.
+F4 mostra PPID e IPC. O SDK contém elf_lancador.elf, que inicia dois
+executáveis instalados (/apps/ola.elf e /apps/ola.exe).
+
+make testar-filhos verifica filhos BRX/ELF/PE, espera com timeout, preservação
+dos resultados, acesso negado a filhos alheios, encerramento externo,
+órfãos e devolução dos quadros físicos. Use somente aplicativos confiáveis.

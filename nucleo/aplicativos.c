@@ -7,6 +7,7 @@
 #include "arquivos.h"
 #include "programas.h"
 #include "nativos.h"
+#include "paginacao.h"
 #include "brx.h"
 #include "brsh.h"
 #include "fat.h"
@@ -404,7 +405,7 @@ static void monitor_desenhar(int x,int y,int l,int a){
     indicador(xx,y+117,metade,"Nativos ativos",nativos_ativos(),"");
     retangulo(x+16,y+145,l-32,1,borda);
     texto_grafico(x+16,y+154,"ANEL 3 | processos nativos x86",azul);
-    texto_limitado(x+16,y+181,"PID     ESTADO        PROGRAMA          FATIAS    SYS",muted,(l-32)/8);
+    texto_limitado(x+16,y+181,"PID     ESTADO        PROGRAMA          FATIAS    SYS         IPC    PPID",muted,(l-32)/8);
     const char *estados[]={"Livre","Pronto","Executando","Finalizado","Falhou","Parado","Dormindo"};
     unsigned linha=0;
     for(unsigned i=0;i<NATIVOS_MAX;i++){
@@ -416,10 +417,16 @@ static void monitor_desenhar(int x,int y,int l,int a){
         texto_limitado(x+192,yy+3,p->nome,tinta,16);
         numero_texto(p->fatias,b);texto_grafico(x+336,yy+3,b,tinta);
         numero_texto(p->chamadas,b);texto_grafico(x+416,yy+3,b,tinta);
+        if(l>=600){numero_texto(p->ipc_pendentes,b);texto_grafico(x+512,yy+3,b,tinta);}
+        if(l>=640){numero_texto(p->pai,b);texto_grafico(x+568,yy+3,b,tinta);}
     }
     if(!linha)texto_grafico(x+16,y+207,"Nenhum processo iniciado. Use NATIVO OLA.",muted);
     if(a>=350){
-        texto_limitado(x+16,y+a-48,"Paginação ativa | memória de usuário separada",verde,(l-32)/8);
+        char faixa[92],b[12];copiar_texto(faixa,"Quadros físicos livres: ",sizeof faixa);size_t pos=comprimento(faixa);
+        numero_texto(paginacao_quadros_livres(),b);copiar_texto(faixa+pos,b,sizeof faixa-pos);pos=comprimento(faixa);
+        copiar_texto(faixa+pos," / ",sizeof faixa-pos);pos=comprimento(faixa);
+        numero_texto(paginacao_quadros_total(),b);copiar_texto(faixa+pos,b,sizeof faixa-pos);
+        texto_limitado(x+16,y+a-48,faixa,verde,(l-32)/8);
         texto_limitado(x+16,y+a-24,"PROCESSOS / ENCERRAR <pid> no brsh",muted,(l-32)/8);
     }
 }

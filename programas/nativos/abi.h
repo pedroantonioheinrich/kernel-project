@@ -32,6 +32,28 @@ static inline int32_t socket_estado(int32_t d){return sistema_chamada(16,(uint32
 static inline int32_t socket_enviar(int32_t d,const void *buf,uint32_t n){return sistema_chamada3(17,(uint32_t)d,(uint32_t)(uintptr_t)buf,n);}
 static inline int32_t socket_ler(int32_t d,void *buf,uint32_t n){return sistema_chamada3(18,(uint32_t)d,(uint32_t)(uintptr_t)buf,n);}
 static inline int32_t socket_fechar(int32_t d){return sistema_chamada(19,(uint32_t)d,0);}
+/* IPC: nome de 1 a 24 bytes; uma caixa por processo, oito mensagens de até 128 B. */
+#define SISTEMA_IPC_MENSAGEM_MAX 128u
+#define SISTEMA_IPC_FILA_MAX 8u
+static inline int32_t ipc_publicar(const char *nome,uint32_t n){return sistema_chamada(20,(uint32_t)(uintptr_t)nome,n);}
+static inline int32_t ipc_localizar(const char *nome,uint32_t n){return sistema_chamada(21,(uint32_t)(uintptr_t)nome,n);}
+static inline int32_t ipc_enviar(uint32_t pid,const void *buf,uint32_t n){return sistema_chamada3(22,pid,(uint32_t)(uintptr_t)buf,n);}
+static inline int32_t ipc_receber(void *buf,uint32_t n,uint32_t *origem){return sistema_chamada3(23,(uint32_t)(uintptr_t)buf,n,(uint32_t)(uintptr_t)origem);}
+static inline int32_t ipc_fechar(void){return sistema_chamada(24,0,0);}
+static inline int32_t ipc_aguardar(uint32_t pulsos){return sistema_chamada(25,pulsos,0);}
+enum {SISTEMA_FPU_X87=1,SISTEMA_FPU_SSE=2,SISTEMA_FPU_SSE2=4};
+static inline unsigned sistema_fpu_recursos(void){return (unsigned)sistema_chamada(26,0,0);}
+/* Arena independente: até 512 páginas (2 MiB), preservando a ABI antiga. */
+#define SISTEMA_PAGINAS_GRANDES_MAX 512u
+static inline int32_t sistema_alocar_grande(uint32_t n){return sistema_chamada(27,n,0);}
+static inline int32_t sistema_liberar_grande(uint32_t e,uint32_t n){return sistema_chamada(28,e,n);}
+/* Pai/filho: quatro resultados pendentes por pai. Espera não guarda ponteiros de usuário. */
+enum {FILHO_SAIU=1,FILHO_FALHOU=2,FILHO_ENCERRADO=3};
+typedef struct {int32_t retorno;uint32_t tipo,vetor,erro;} sistema_resultado_filho;
+_Static_assert(sizeof(sistema_resultado_filho)==16,"ABI filho");
+static inline int32_t sistema_criar_processo(const char *p,uint32_t n){return sistema_chamada(29,(uint32_t)(uintptr_t)p,n);}
+static inline int32_t sistema_aguardar_filho(uint32_t pid,uint32_t pulsos){return sistema_chamada(30,pid,pulsos);}
+static inline int32_t sistema_colher_filho(uint32_t pid,sistema_resultado_filho *r){return sistema_chamada(31,pid,(uint32_t)(uintptr_t)r);}
 static inline __attribute__((noreturn)) void sistema_sair(int32_t codigo){
     (void)sistema_chamada(0,(uint32_t)codigo,0);
     for(;;)__asm__ volatile("ud2");

@@ -16,6 +16,7 @@
 #include "rede.h"
 #include "driver.h"
 #include "midia_fat.h"
+#include "fpu.h"
 extern int lp_programa(void);
 #define COLUNAS 88
 #define LINHAS 56
@@ -73,12 +74,15 @@ static void ajuda(void){
     brsh_linha("FAT / FATLISTAR [pasta] / FATVER <arquivo>");
     brsh_linha("FATCOPIAR <origem> <destino> / FATAPP <origem> <nome>");
     brsh_linha("PROGRAMAS / PARAR <id>  Gerencia programas P");
+    brsh_linha("IPC / NATIVO IPCDUPLA / NATIVO IPCTESTE");
+    brsh_linha("FPU / NATIVO FPUDUPLA / NATIVO FLUTUANTE");
+    brsh_linha("NATIVO LANCADOR       Criação de processos filhos");
     brsh_linha("EXEMPLO <funcoes|vetores|textos>  Abre exemplo");
     brsh_linha("NATIVO <nome> / PROCESSOS / ENCERRAR <pid>");
     brsh_linha("REDE / DHCP / PING    Rede virtual e endereço DHCP");
     brsh_linha("UDP / BAIXAR ola.txt   Estatísticas e TFTP local");
     brsh_linha("TCP / HTTP             TCP e cliente HTTP local");
-    brsh_linha("PAGINAS                Reserva de quadros físicos");
+    brsh_linha("PAGINAS / NATIVO MEMGRANDE / NATIVO MEMDUPLA");
     brsh_linha("PCI / DRIVERS / DRIVER <nome>  Laboratório de drivers");
     brsh_linha("PROTECAO               Estado da paginação e anel 3");
     brsh_linha("F1-F4: aplicativos. F8: arquivos. F9: manual. F10: gráficos.");
@@ -131,7 +135,7 @@ static void listar_nativos(void){
     brsh_linha("Processos nativos x86 (anel 3):");
     for(unsigned i=0;i<NATIVOS_MAX;i++){const info_nativo *p=nativo_info(i);if(!p)continue;
         brsh_numero(p->pid);brsh_escrever(" | ");brsh_escrever(estados[p->estado]);brsh_escrever(" | ");brsh_escrever(p->nome);
-        brsh_escrever(" | fatias: ");brsh_numero(p->fatias);brsh_escrever(" | chamadas: ");brsh_numero(p->chamadas);brsh_linha("");
+        brsh_escrever(" | fatias: ");brsh_numero(p->fatias);brsh_escrever(" | chamadas: ");brsh_numero(p->chamadas);if(p->pai){brsh_escrever(" | pai: ");brsh_numero(p->pai);}brsh_linha("");
     }
 }
 static void executar(char *comando){
@@ -151,6 +155,7 @@ static void executar(char *comando){
         brsh_escrever("RAM informada pelo bootloader: ");brsh_numero(memoria_ram_kib());brsh_linha(" KiB");
         brsh_escrever("Heap utilizado: ");brsh_numero(memoria_usada());brsh_linha(" bytes");
         brsh_escrever("Heap livre: ");brsh_numero(memoria_livre());brsh_linha(" bytes");
+        brsh_escrever("RAM física gerenciada: ");brsh_numero(paginacao_quadros_total()*4);brsh_linha(" KiB");
     }
     else if(iguais_sem_caixa(nome,"TEMPO")){brsh_escrever("Tempo de atividade: ");brsh_numero(relogio_segundos());brsh_linha(" s");}
     else if(iguais_sem_caixa(nome,"TAREFAS")){
@@ -216,6 +221,8 @@ static void executar(char *comando){
     }
     else if(iguais_sem_caixa(nome,"PROGRAMAS"))listar_programas();
     else if(iguais_sem_caixa(nome,"PROCESSOS"))listar_nativos();
+    else if(iguais_sem_caixa(nome,"IPC"))nativos_ipc_status();
+    else if(iguais_sem_caixa(nome,"FPU"))brsh_linha(!fpu_recursos()?"FPU: indisponível.":(fpu_recursos()&FPU_SSE2)?"FPU: x87, SSE, SSE2 | contexto privado por processo.":"FPU: x87, SSE | contexto privado por processo.");
     else if(iguais_sem_caixa(nome,"JOGAR")){if(arquivos_obter("/apps/cobra.brx"))nativo_iniciar_arquivo("/apps/cobra.brx");else nativo_iniciar("cobra");}
     else if(iguais_sem_caixa(nome,"GRAFICOS"))area_abrir(APP_GRAFICO);
     else if(iguais_sem_caixa(nome,"PCI"))pci_listar();
@@ -225,6 +232,9 @@ static void executar(char *comando){
     else if(iguais_sem_caixa(nome,"PROTECAO")){brsh_linha("Paginação x86 e modo usuário ativos.");brsh_linha("Núcleo supervisor; código RO, dados e pilha privados; página de guarda.");}
     else if(iguais_sem_caixa(nome,"NATIVO")){
         if(iguais_sem_caixa(arg,"DUPLA")){nativo_iniciar("isolamento");nativo_iniciar("isolamento");}
+        else if(iguais_sem_caixa(arg,"MEMDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("RAM: libere dois slots.");else if(nativo_iniciar("memgrande"))nativo_iniciar("memgrande");}
+        else if(iguais_sem_caixa(arg,"FPUDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("FPU: libere dois slots.");else if(nativo_iniciar("fpu_contexto"))nativo_iniciar("fpu_contexto");}
+        else if(iguais_sem_caixa(arg,"IPCDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("IPC: libere dois slots para a demonstração.");else if(nativo_iniciar("ipcreceptor"))nativo_iniciar("ipcemissor");}
         else if(!*arg||!nativo_iniciar(arg))brsh_linha("NATIVO: ola, calculo, cobra, isolamento, dupla, falha, privilegio, ponteiro, guarda, codigo, teste_grafico");
     }
     else if(iguais_sem_caixa(nome,"ENCERRAR")){uint32_t pid;if(pid_ler(arg,&pid)&&nativo_encerrar(pid))brsh_linha("Processo encerrado.");else brsh_linha("Processo ativo não encontrado.");}

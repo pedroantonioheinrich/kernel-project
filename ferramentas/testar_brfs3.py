@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory(prefix="teste-brfs3-") as tmp:
                 q.comando("executar /apps/elf_ola.elf");t.exigir("[NATIVO 100] Encerrado, retorno 0")
                 q.comando("executar /apps/elf_grande.elf");t.exigir("[NATIVO 101] Encerrado, retorno 0")
                 q.comando("executar /apps/win_grande_reloc.exe");t.exigir("[NATIVO 102] Encerrado, retorno 0")
-                q.comando("paginas");t.exigir("Quadros livres: 512 / 512");q.comando("volume");q.imagem("45-brfs3")
+                q.comando("paginas");t.exigir(t.quadros_texto());q.comando("volume");q.imagem("45-brfs3")
             assert q.enviar("query-status")["running"]
         except Exception:
             print("LOG SERIAL:\n"+t.ler_serial(),file=sys.stderr);raise

@@ -15,6 +15,9 @@
 #define USUARIO_IMAGEM 0x40020000u
 #define USUARIO_IMAGEM_PAGINAS 257u
 #define USUARIO_IMAGEM_FIM (USUARIO_IMAGEM+USUARIO_IMAGEM_PAGINAS*PAGINA)
+#define USUARIO_HEAP_GRANDE 0x40130000u
+#define USUARIO_GRANDE_PAGINAS 512u
+#define USUARIO_GRANDE_FIM (USUARIO_HEAP_GRANDE+USUARIO_GRANDE_PAGINAS*PAGINA)
 bool paginacao_iniciar(const informacao_multiboot *mb);
 bool paginacao_processo(unsigned slot,const void *codigo,size_t tamanho);
 uint32_t paginacao_diretorio(unsigned slot);
@@ -25,6 +28,8 @@ bool paginacao_carregar_imagem(unsigned slot,const uint8_t *dados,const uint8_t 
 int32_t paginacao_liberar_bloco(unsigned slot,uint32_t endereco);
 int32_t paginacao_alocar(unsigned slot,uint32_t paginas);
 int32_t paginacao_liberar(unsigned slot,uint32_t endereco,uint32_t paginas);
+int32_t paginacao_alocar_grande(unsigned slot,uint32_t paginas);
+int32_t paginacao_liberar_grande(unsigned slot,uint32_t endereco,uint32_t paginas);
 uint32_t paginacao_quadros_total(void);
 uint32_t paginacao_quadros_livres(void);
 bool paginacao_mmio(uint32_t endereco);

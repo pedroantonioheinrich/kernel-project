@@ -10,13 +10,14 @@ _Static_assert(sizeof(contexto_usuario)==52,"Quadro de interrupção incompatív
 _Static_assert(offsetof(contexto_usuario,cs)==36,"Posição de CS incompatível");
 typedef enum{NAT_LIVRE,NAT_PRONTO,NAT_EXECUTANDO,NAT_FINALIZADO,NAT_FALHOU,NAT_PARADO,NAT_DORMINDO} estado_nativo;
 typedef struct{
-    uint32_t pid,fatias,chamadas,vetor,erro,referencia;
+    uint32_t pid,fatias,chamadas,vetor,erro,referencia,ipc_pendentes,pai;
     int32_t retorno;estado_nativo estado;const char *nome;
 } info_nativo;
 bool nativo_iniciar(const char *nome);
 bool nativo_instalar(const char *nome);
 bool nativo_iniciar_arquivo(const char *caminho);
 void nativos_executar(void);
+void nativos_ipc_status(void);
 uint32_t nativos_ativos(void);
 const info_nativo *nativo_info(unsigned i);
 bool nativo_encerrar(uint32_t pid);
