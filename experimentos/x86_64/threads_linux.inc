@@ -28,6 +28,8 @@ thread_iniciar:
     mov qword [rel thread_waits],0
     mov qword [rel thread_wakes],0
     mov qword [rel thread_auto_wakes],0
+    mov qword [rel thread_guard_inf],0
+    mov qword [rel thread_guard_sup],0
     lea rdi,[rel thread_ctx]
     xor eax,eax
     mov ecx,T_SIZE*2/8
@@ -38,7 +40,9 @@ thread_iniciar:
 thread_tid:
     mov rax,[rel linux_pid]
     cmp qword [rel amplo_passo],24
-    jne .fim
+    jb .fim
+    cmp qword [rel amplo_passo],25
+    ja .fim
     cmp byte [rel thread_atual],1
     jne .fim
     add rax,0x100
@@ -125,11 +129,190 @@ thread_clone:
     mov rax,-14
     ret
 
+ ; clone3(struct clone_args*,88) com stack de duas páginas e guard.
+ ; O perfil 25 aceita os campos necessários para TLS/parent_tid/child_tid.
+thread_clone3:
+    cmp qword [rel modo_amplo],1
+    jne .nao_suportado
+    cmp qword [rel amplo_passo],25
+    jne .nao_suportado
+    cmp byte [rel thread_atual],0
+    jne .ocupado
+    cmp byte [rel thread_ativo],0
+    jne .ocupado
+    cmp byte [rel thread_concluiu],0
+    jne .ocupado
+    cmp rsi,88
+    jne .invalido
+    mov r12,rdi
+    mov edx,5
+    call linux_validar_buffer
+    jc .efault
+    cmp qword [r12],0x3d0f00
+    jne .invalido
+    cmp qword [r12+8],0
+    jne .invalido
+    cmp qword [r12+32],0
+    jne .invalido
+    cmp qword [r12+64],0
+    jne .invalido
+    cmp qword [r12+72],0
+    jne .invalido
+    cmp qword [r12+80],0
+    jne .invalido
+    cmp qword [r12+48],THREAD_STACK64
+    jne .invalido
+    mov r14,[r12+40] ; menor endereço de stack
+    mov r13,[r12+56] ; FS
+    mov r15,[r12+24] ; parent_tid
+    mov r9,[r12+16] ; child_tid
+    test r14,4095
+    jnz .invalido
+    lea r12,[r14+THREAD_STACK64]
+    cmp r12,r14
+    jb .efault
+    mov rax,[rel linux_mmap_base]
+    add rax,4096
+    cmp r14,rax
+    jb .efault
+    mov rcx,[rel linux_mmap_paginas]
+    shl rcx,12
+    add rax,rcx
+    sub rax,4096
+    cmp r12,rax
+    ja .efault
+    ; Guard deve estar reservado no pool e ter PTE não presente.
+    lea rax,[r14-4096]
+    mov rdx,rax
+    sub rdx,[rel linux_mmap_base]
+    shr rdx,12
+    lea rbx,[rel mmap_frames]
+    cmp qword [rbx+rdx*8],0
+    je .efault
+    cmp qword [rbx+rdx*8+8],0
+    je .efault
+    cmp qword [rbx+rdx*8+16],0
+    je .efault
+    mov r11,[rel linux_pd_ativo]
+    call linux_pte_buscar
+    test rax,rax
+    jz .efault
+    cmp qword [rax],0
+    jne .efault
+    mov rdi,r14
+    mov esi,THREAD_STACK64
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    ; TID e TLS só podem estar na imagem estática ou na stack protegida.
+    mov rdi,r13
+    mov esi,8
+    call thread_ptr_protegido
+    jc .efault
+    test r15,3
+    jnz .invalido
+    test r9,3
+    jnz .invalido
+    mov rdi,r15
+    mov esi,4
+    call thread_ptr_protegido
+    jc .efault
+    mov rdi,r9
+    mov esi,4
+    call thread_ptr_protegido
+    jc .efault
+    ; Tudo validado: contexto, área em uso e parent_tid publicados.
+    lea rdi,[rel thread_ctx+T_SIZE]
+    lea rsi,[rsp+8]
+    mov ecx,13
+    cld
+    rep movsq
+    lea rbx,[rel thread_ctx+T_SIZE]
+    mov [rbx+T_RSP],r12
+    mov [rbx+T_RBP],rbp
+    mov qword [rbx+T_RET],0
+    mov [rbx+T_FS],r13
+    mov [rbx+T_INF],r14
+    mov [rbx+T_SUP],r12
+    mov [rbx+T_CTID],r9
+    fxsave64 [rbx+T_FX]
+    lea rax,[r14-4096]
+    mov [rel thread_guard_inf],rax
+    mov [rel thread_guard_sup],r12
+    mov rax,[rel linux_pid]
+    add rax,0x100
+    mov [r15],eax
+    mov byte [rel thread_ativo],1
+    ret
+.nao_suportado:
+    mov rax,-38
+    ret
+.ocupado:
+    mov rax,-11
+    ret
+.invalido:
+    mov rax,-22
+    ret
+.efault:
+    mov rax,-14
+    ret
+
+; RDI ptr, RSI len; R14/R12 limites stack. Retorna CF.
+thread_ptr_protegido:
+    cmp rdi,U_CODIGO
+    jb .erro
+    mov rax,rdi
+    add rax,rsi
+    jc .erro
+    cmp rax,[rel linux_brk_base]
+    jbe .validar
+    cmp rdi,r14
+    jb .erro
+    cmp rax,r12
+    ja .erro
+.validar:
+    mov edx,7
+    jmp linux_validar_buffer
+.erro:
+    stc
+    ret
+
+; RDI endereço, RSI tamanho originais; CF=1 sobrepõe área de thread viva.
+; Não modifica argumentos; aritmética inválida será recusada pelo chamador.
+thread_mem_proteger:
+    cmp byte [rel thread_ativo],1
+    jne .livre
+    cmp qword [rel thread_guard_inf],0
+    je .livre
+    test rsi,rsi
+    jz .livre
+    push rax
+    mov rax,rsi
+    add rax,4095
+    jc .pop_livre
+    and rax,-4096
+    add rax,rdi
+    jc .pop_livre
+    cmp rax,[rel thread_guard_inf]
+    jbe .pop_livre
+    cmp rdi,[rel thread_guard_sup]
+    jae .pop_livre
+    pop rax
+    stc
+    ret
+.pop_livre:
+    pop rax
+.livre:
+    clc
+    ret
+
 ; Entrada por JMP com RSP apontando ao frame de 13 GPRs.
 ; O estado SYSRET/IRET, pilha, RBP, FS, FPU e clear_child_tid são privados.
 thread_yield:
     cmp qword [rel amplo_passo],24
-    jne .sem_troca
+    jb .sem_troca
+    cmp qword [rel amplo_passo],25
+    ja .sem_troca
     cmp byte [rel thread_ativo],1
     jne .sem_troca
     movzx eax,byte [rel thread_atual]
@@ -180,7 +363,9 @@ thread_futex:
     cmp qword [rel modo_amplo],1
     jne .nao_suportado
     cmp qword [rel amplo_passo],24
-    jne .nao_suportado
+    jb .nao_suportado
+    cmp qword [rel amplo_passo],25
+    ja .nao_suportado
     mov r12,rdi
     mov r13d,esi
     mov r14d,edx
@@ -339,3 +524,5 @@ thread_wait_flags: resd 2
 thread_waits: resq 1
 thread_wakes: resq 1
 thread_auto_wakes: resq 1
+thread_guard_inf: resq 1
+thread_guard_sup: resq 1

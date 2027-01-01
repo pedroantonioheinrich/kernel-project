@@ -91,6 +91,9 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "CLONE YIELD THREADS TLS SSE PILHA FD COMPARTILHADO OK" in texto
                 assert "THREADS CLONE RING3 E 4096 QUADROS LIVRES OK" in texto
                 assert "FUTEX WAIT WAKE CLEAR_CHILD_TID REAIS OK" in texto
+                assert "CLONE3 STACK MMAP GUARDA TID FUTEX E BLOQUEIOS OK" in texto
+                assert "THREADS CLONE3 RING3 E 4096 QUADROS LIVRES OK" in texto
+                print("OK clone3 real, stack mmap e guard protegidos durante vida da thread")
                 print("OK clone real, seis trocas cooperativas, TLS/SSE/pilha, FD e futex wait/wake")
                 assert "PE32+ IAT RO PF ESCRITA RING3 IMPORTS INTACTOS E 4096 QUADROS LIVRES OK" in texto
                 print("OK PE32+ escrita IAT causa page fault real e não altera imports")
@@ -98,7 +101,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "ESCRITA WIN64 INDEVIDA" not in texto
                 assert "WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QUADROS LIVRES OK" in texto
                 print("OK PE32+ WriteFile real stdout/stderr, erros e IAT protegida")
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==22+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==23+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")
                 if modulo is not None:
                     assert f"MODULO LIBC RAMFS RO NX FNV {hash_mod}" in texto
                     assert esperado_mod in texto

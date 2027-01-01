@@ -108,6 +108,13 @@ amplo_testar:
     jne falha64
     jmp .raiz
 .elf:
+    cmp qword [rel amplo_passo],25
+    jne .elf_sem_clone3
+    lea rdi,[rel amplo_clone3]
+    mov rsi,amplo_clone3_fim-amplo_clone3
+    xor edx,edx
+    jmp .origem
+.elf_sem_clone3:
     cmp qword [rel amplo_passo],24
     jne .elf_sem_thread
     lea rdi,[rel amplo_thread]
@@ -279,6 +286,14 @@ amplo_testar:
     jne falha64
     cmp qword [rel amplo_plano+88],0
     jne falha64
+    cmp qword [rel amplo_passo],25
+    jne .grande_thread
+    cmp qword [rel amplo_plano+AMPLA_NSEG],2
+    jne falha64
+    cmp qword [rel amplo_plano+AMPLA_NPAG],2
+    jb falha64
+    jmp .raiz
+.grande_thread:
     cmp qword [rel amplo_passo],24
     jne .grande_normal
     cmp qword [rel amplo_plano+AMPLA_NSEG],2
@@ -641,6 +656,8 @@ amplo_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
+    cmp qword [rel amplo_passo],25
+    je .thread_retorno
     cmp qword [rel amplo_passo],24
     je .thread_retorno
     cmp qword [rel amplo_passo],23
@@ -843,12 +860,23 @@ amplo_retorno:
     jne .thread_falha
     cmp qword [rel thread_status],0
     jne .thread_falha
+    cmp qword [rel amplo_passo],25
+    jne .thread_estatico
+    cmp qword [rel thread_trocas],2
+    jne .thread_falha
+    cmp qword [rel thread_waits],1
+    jne .thread_falha
+    cmp qword [rel thread_wakes],0
+    jne .thread_falha
+    jmp .thread_auto
+.thread_estatico:
     cmp qword [rel thread_trocas],6
     jne .thread_falha
     cmp qword [rel thread_waits],2
     jne .thread_falha
     cmp qword [rel thread_wakes],1
     jne .thread_falha
+     .thread_auto:
     cmp qword [rel thread_auto_wakes],1
     jne .thread_falha
     cmp qword [rel thread_wait_addr],0
@@ -1235,6 +1263,12 @@ amplo_retorno:
     call quadros_chamar
     cmp rax,4096
     jne falha64
+    cmp qword [rel amplo_passo],25
+    jne .nao_clone3
+    lea rsi,[rel msg_clone3]
+    call texto64
+    ret
+.nao_clone3:
     cmp qword [rel amplo_passo],24
     jne .nao_thread
     lea rsi,[rel msg_thread]
@@ -2265,6 +2299,10 @@ amplo_pte_indice:
     pop rax
     ret
 
+align 16
+amplo_clone3: incbin ARQUIVO_CLONE3_64
+amplo_clone3_fim:
+msg_clone3 db "FURYA64: THREADS CLONE3 RING3 E 4096 QUADROS LIVRES OK",10,0
 align 16
 amplo_thread: incbin ARQUIVO_THREAD64
 amplo_thread_fim:

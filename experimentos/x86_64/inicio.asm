@@ -203,6 +203,9 @@ modo64:
     mov qword [rel amplo_passo],24
     call thread_iniciar
     call amplo_testar
+    mov qword [rel amplo_passo],25
+    call thread_iniciar
+    call amplo_testar
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64

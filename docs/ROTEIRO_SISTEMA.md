@@ -75,3 +75,7 @@ Duas threads no mesmo processo com clone Linux AMD64, pilha e TLS FS próprios, 
 ## Sincronização de threads (Marco 25)
 
 WAIT/WAKE futex reais no mesmo processo: a thread bloqueia e cede o executor, WAKE a torna runnable, clear_child_tid no encerramento da filha acorda o pai. Prova seis trocas, dois bloqueios e dois despertares, mantém contextos e 4096 quadros. Sem futex temporizado/multiprocesso ou pthread geral. Próximo: clone3 com pilha dinâmica guardada e recusa de alterações de memória de thread viva.
+
+## Pilhas dinâmicas protegidas (Marco 26)
+
+Clone3 no perfil x64 com estrutura Linux real, stack dinâmica de 8 KiB e guard não presente de 4 KiB, TLS e TIDs validados antes de publicação. A VFS permanece compartilhada; o kernel recusa mmap FIXED, munmap ou mprotect sobre guard/stack vivos, libera após exit e futex join. Prova de duas trocas, clear_child_tid, negativas e recuperação de 4096 quadros. Ainda não é pthread completo. Próximo: runtime pthread genuíno e regras de memória para stacks maiores.

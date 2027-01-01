@@ -34,6 +34,11 @@ mem_protecao:
     ret
 
 linux_mmap:
+    test r10,0x10 ; MAP_FIXED pode substituir páginas em uso
+    jz .sem_guard
+    call thread_mem_proteger
+    jc mem_ebusy
+.sem_guard:
     test rsi,rsi
     jz mem_einval
     mov rax,[rel linux_mmap_paginas]
@@ -278,6 +283,8 @@ mem_intervalo:
     ret
 
 linux_mprotect:
+    call thread_mem_proteger
+    jc mem_ebusy
     ; Programa com PT_INTERP: a unica alteração fora de mmap é tornar
     ; exatamente seu RELRO previamente validado somente leitura/NX.
     lea r12,[rel linux_relro_inicio]
@@ -351,6 +358,8 @@ linux_mprotect:
     ret
 
 linux_munmap:
+    call thread_mem_proteger
+    jc mem_ebusy
     call mem_intervalo
     jc mem_einval
     mov r12,rsi
@@ -376,6 +385,9 @@ linux_munmap:
     xor eax,eax
     ret
 
+mem_ebusy:
+    mov rax,-16
+    ret
 mem_einval:
     mov rax,-22
     ret
