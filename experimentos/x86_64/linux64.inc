@@ -172,6 +172,8 @@ linux_syscall:
     je .poll
     cmp rax,293
     je .pipe2
+    cmp rax,290
+    je .eventfd2
     cmp rax,8
     je .lseek
     cmp rax,2
@@ -314,6 +316,9 @@ linux_syscall:
     jmp .retorno
 .pipe2:
     call linux_pipe2
+    jmp .retorno
+.eventfd2:
+    call linux_eventfd2
     jmp .retorno
 .lseek:
     call linux_lseek
@@ -592,12 +597,17 @@ linux_syscall:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],3
     je .pipe
+    cmp byte [rbx+r12],FD_EVENT64
+    je .eventfd_write
     cmp byte [rbx+r12],1
     jne .ebadf
     call temporario_write
     jmp .retorno
 .pipe:
     call pipe_write
+    jmp .retorno
+.eventfd_write:
+    call eventfd_write
     jmp .retorno
 .fd_valido:
     bt dword [rel std_ativos],edi

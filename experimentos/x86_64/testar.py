@@ -134,12 +134,13 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "GLIBC TEMPORARIOS RENAME UNLINK TRUNCATE FD VIVO OK" in texto
                         assert "GLIBC PWRITE READV WRITEV VALIDACAO E POSICAO OK" in texto
                         assert "GLIBC DUP DESCRICAO COMPARTILHADA CLOEXEC PIPE OK" in texto
+                        assert "GLIBC EVENTFD CONTADOR POLL SEMAFORO DUP OK" in texto
                         assert "APP GLIBC EXIT 0" in texto and "APP GLIBC VETOR 0" in texto
                         assert "APP GLIBC RELRO MAIN E INTERP RO NX OK" in texto
                         assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in texto
                         texto_app=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3")[0].split("FURYA64: PTHREAD GLIBC GENUINO ENTRADA RING3")[0]
                         calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",texto_app)]
-                        assert all(x in calls for x in (12,257,17,18,19,20,5,9,158,218,302,318,39,1,231)),calls
+                        assert all(x in calls for x in (12,257,17,18,19,20,5,9,158,218,302,318,39,1,290,231)),calls
                         assert calls.count(10)>=3 and calls.count(12)>=2 and calls.count(9)>=6 and 11 in calls and calls[-1]==231,calls
                         heap=re.search(r"APP GLIBC HEAP RW NX QUADROS (\d+)",texto)
                         assert heap and 8<int(heap.group(1))<=256,heap

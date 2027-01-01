@@ -411,6 +411,8 @@ linux_read:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],2
     je pipe_read
+    cmp byte [rbx+r12],FD_EVENT64
+    je eventfd_read
     cmp byte [rbx+r12],VFS_DIR
     je .eisdir
     cmp byte [rbx+r12],1
@@ -537,8 +539,14 @@ linux_close:
     jmp .limpar_tipo
 .ver_escritor:
     cmp byte [rbx+r12],3
-    jne .limpar_tipo
+    jne .ver_evento
     mov byte [rel pipe_escritor],0
+    jmp .limpar_tipo
+.ver_evento:
+    cmp byte [rbx+r12],FD_EVENT64
+    jne .limpar_tipo
+    call eventfd_fechar
+    lea rbx,[rel fd_tipo]
 .limpar_tipo:
     mov byte [rbx+r12],0
     cmp byte [rel pipe_leitor],0
@@ -584,6 +592,8 @@ linux_fstat:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],VFS_DIR
     je .diretorio
+    cmp byte [rbx+r12],FD_EVENT64
+    je .evento
     cmp byte [rbx+r12],VFS_REG
     jne .ebadf
     call ramfs_objeto
@@ -594,6 +604,12 @@ linux_fstat:
     jae .modo_reg
     mov r14d,0x8180 ; S_IFREG | 0600
 .modo_reg:
+    mov rdi,rsi
+    jmp ramfs_stat_objeto
+.evento:
+    lea r13d,[r12+0x20000] ; inode anônimo, sem tipo de VFS.
+    mov r14d,0x180 ; permissões 0600
+    xor r11d,r11d
     mov rdi,rsi
     jmp ramfs_stat_objeto
 .diretorio:
@@ -729,6 +745,8 @@ linux_fcntl:
     cmp byte [rbx+r12],2
     je .pipe
     cmp byte [rbx+r12],3
+    je .pipe
+    cmp byte [rbx+r12],FD_EVENT64
     jne .mudar_status
 .pipe:
     test edx,0x800 ; pipe só não bloqueante por enquanto

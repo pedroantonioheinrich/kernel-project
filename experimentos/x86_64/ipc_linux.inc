@@ -193,7 +193,24 @@ linux_poll:
     je .pipe_leitura
     cmp byte [rbx+r12],3
     je .pipe_escrita
+    cmp byte [rbx+r12],FD_EVENT64
+    je .evento
     jmp .invalido
+.evento:
+    lea rbx,[rel eventfd_cont]
+    mov rax,[rbx+r12*8]
+    test rax,rax
+    jz .evento_escrita
+    test word [r14+4],1
+    jz .evento_escrita
+    or word [r14+6],1
+.evento_escrita:
+    cmp rax,-2
+    je .contar
+    test word [r14+4],4
+    jz .contar
+    or word [r14+6],4
+    jmp .contar
 .pipe_leitura:
     cmp byte [rel pipe_escritor],0
     jne .tem_escritor
@@ -236,6 +253,7 @@ linux_poll:
     ret
 
 ipc_final:
+    call eventfd_final
     cmp byte [rel pipe_leitor],0
     jne falha64
     cmp byte [rel pipe_escritor],0

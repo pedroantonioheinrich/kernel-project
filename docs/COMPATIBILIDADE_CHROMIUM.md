@@ -446,3 +446,11 @@ O interpretador PE32+ aceita 1–9 imports distintos suportados de KERNEL32.dll,
 Nona API Win64, GetFileSizeEx: lê o tamanho através de handle opaco regular validado e grava LARGE_INTEGER em buffer RW válido, sem mudar a posição do arquivo. A prova PE real consulta antes/depois da leitura, compara tamanho ao conteúdo RAMFS/BRFS, rejeita handle inválido/fechado, ponteiro nulo e IAT RO, sem alterar resultado prévio em falha. Código de saída 43, 34/35 syscalls, IAT RO/NX, todos 4096 quadros recuperados. Nenhuma escrita persistente ou acesso ao host.
 
 Validação final: 168 confirmações isolado, 192 combinado, 10 ATA/ponte. Dez regressões padrão/loader/glibc/BRFS/combinado/cat/pthread/tudo/ATA/PREEMPT+ATA: 164/167/179/169/184/186/185/187/187/188. Todos exit0.
+
+## Marco 45: eventfd2 Linux, semáforo e poll (01/01/2027)
+
+eventfd2(290) cria descritor anônimo não bloqueante, aceita EFD_NONBLOCK (obrigatório neste recorte), EFD_CLOEXEC e EFD_SEMAPHORE. Contador unsigned 64 bits por descrição aberta, não por número de FD, com limite UINT64_MAX-1. read aceita buffer de ao menos 8 bytes e retorna exatamente oito, zerando contador ou decrementando um no modo semáforo; write exige exatamente oito bytes, rejeita UINT64_MAX e sinaliza EAGAIN no overflow/saturação. EFAULT validado antes de copiar/mutar, zero escreve sem aumentar. F_GETFL/F_GETFD, dup, último close, fstat anônimo modo 0600 e lseek ESPIPE. poll retorna POLLIN se contador >0 e POLLOUT se não saturado. Nenhum bloqueio em CPL0; versão bloqueante retorna ENOSYS. Ainda não há epoll, eventfd por readv/writev ou espera bloqueante.
+
+Programa ELF genuíno glibc usa eventfd/eventfd_read/eventfd_write e prova contadores independentes, semáforo, aliases compartilhados, flags, poll atualizando estado, tamanho e overflow, ponteiro supervisor recusado sem perda, leitura maior que oito, lseek/flags bloqueantes recusados, oito descritores simultâneos, EMFILE, reuso limpo. Deixa dois aliases de contador não zero abertos para validar limpeza automática no exit. Toda a tabela e modo semáforo devem zerar no final. Operação inteiramente em RAM supervisor e sem acesso a host/disco.
+
+Validação final: 350 syscalls glibc (RAMFS), perfil máximo 192 confirmações e dez ATA/ponte; dez regressões 164/167/179/169/184/186/185/187/187/188, todos exit0.

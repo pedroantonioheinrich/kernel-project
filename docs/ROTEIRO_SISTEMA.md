@@ -155,3 +155,7 @@ PF supervisor, GP por I/O, UD2, escrita RO e execução NX terminam apenas o pro
 ## Reserva supervisor e nona API Win64 (Marco 44)
 
 Scratch de testes movido para 32 KiB de RAM tipo 1 validada, supervisor RW/NX, após módulo de boot; mantém limite 2 MiB do kernel e comprova PF real no CPL3. Imports PE aceitam subconjuntos 1–9 por nome; GetFileSizeEx consulta arquivo regular sem alterar cursor e recusa handle/ponteiro inválido. Próximo: eventfd2 e integração poll/epoll Linux, mais APIs Win64 e carregamento genérico.
+
+## Notificação Linux por eventfd2 (Marco 45)
+
+Contadores de 64 bits privados por descrição aberta com NONBLOCK, CLOEXEC e SEMAPHORE; read/write, poll, fstat, dup e último close mantêm estado coerente. Prova glibc real cobre saturação, ponteiros inválidos, EMFILE/reuso e limpeza no exit. Próximo: epoll de prontidão e depois integração com espera/escalonamento.

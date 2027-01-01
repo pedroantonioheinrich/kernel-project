@@ -1,5 +1,6 @@
 %define SUP_SCRATCH64 0x20b000
 %define SUP_SCRATCH_QWORDS 4096
+%define FD_EVENT64 5
 ; Prova independente de inicialização x86-64. Não substitui o kernel Furya.
 bits 32
 section .multiboot align=4
@@ -382,5 +383,6 @@ pilha_topo:
 %include "descritores_dup64.inc"
 %include "arquivos_win64.inc"
 %include "ipc_linux.inc"
+%include "eventfd_linux.inc"
 %include "elf_amplo.inc"
 section .note.GNU-stack noalloc noexec nowrite progbits
