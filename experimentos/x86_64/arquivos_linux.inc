@@ -309,8 +309,13 @@ linux_pread64:
 
 linux_read:
     ; Stdin é EOF neste ambiente sem entrada interativa.
+    mov edi,edi
     test rdi,rdi
-    jz .zero
+    jnz .arquivo
+    test dword [rel std_ativos],1
+    jz .ebadf
+    jmp .zero
+.arquivo:
     call fd_validar
     jc .ebadf
     lea rbx,[rel fd_tipo]
@@ -357,6 +362,13 @@ linux_read:
     ret
 
 linux_lseek:
+    mov edi,edi
+    cmp edi,3
+    jae .arquivo
+    bt dword [rel std_ativos],edi
+    jnc .ebadf
+    jmp .espipe
+.arquivo:
     call fd_validar
     jc .ebadf
     lea rbx,[rel fd_tipo]
@@ -402,6 +414,15 @@ linux_lseek:
     ret
 
 linux_close:
+    mov edi,edi
+    cmp edi,3
+    jae .arquivo
+    bt dword [rel std_ativos],edi
+    jnc .ebadf
+    btr dword [rel std_ativos],edi
+    xor eax,eax
+    ret
+.arquivo:
     call fd_validar
     jc .ebadf
     btr [rel fd_ativos],r12d
@@ -434,6 +455,21 @@ linux_close:
     ret
 
 linux_fstat:
+    mov edi,edi
+    cmp edi,3
+    jae .arquivo
+    bt dword [rel std_ativos],edi
+    jnc .ebadf
+    lea r13d,[rdi+0x10000] ; inodes privados sem colisão com VFS
+    mov r14d,0x2092 ; S_IFCHR|0222
+    test edi,edi
+    jnz .stat_console
+    mov r14d,0x2124 ; S_IFCHR|0444
+.stat_console:
+    xor r11d,r11d
+    mov rdi,rsi
+    jmp ramfs_stat_objeto
+.arquivo:
     call fd_validar
     jc .ebadf
     lea rbx,[rel fd_objeto]
@@ -501,6 +537,53 @@ linux_newfstatat:
 .enoent:
     mov rax,-2
 .fim:
+    ret
+
+linux_fcntl:
+    mov edi,edi
+    cmp edi,3
+    jae .nao_std
+    bt dword [rel std_ativos],edi
+    jnc .ebadf
+    cmp esi,1 ; F_GETFD, nenhuma flag close-on-exec nos std iniciais
+    je .zero
+    cmp esi,3 ; F_GETFL
+    jne mem_einval
+    xor eax,eax
+    test edi,edi
+    setnz al ; O_RDONLY stdin, O_WRONLY stdout/stderr
+    ret
+.nao_std:
+    call fd_validar
+    jc .ebadf
+    mov rax,-38 ; não inventa flags de descritor sem implementação
+    ret
+.zero:
+    xor eax,eax
+    ret
+.ebadf:
+    mov rax,-9
+    ret
+
+linux_fadvise64:
+    call fd_validar
+    jc .ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_REG
+    jne .espipe
+    test rsi,rsi
+    js mem_einval
+    test rdx,rdx
+    js mem_einval
+    cmp r10d,5 ; POSIX_FADV_NORMAL..NOREUSE (dicas inertes para ramfs)
+    ja mem_einval
+    xor eax,eax
+    ret
+.ebadf:
+    mov rax,-9
+    ret
+.espipe:
+    mov rax,-29
     ret
 
 ramfs_stat_objeto:
@@ -622,6 +705,7 @@ msg_fd db "FURYA64: OPENAT READ FSTAT LSEEK CLOSE RAMFS SEM FD VAZADO OK",10,0
 section .data align=8
 fd_pos: times FD_MAX dq 0
 fd_ativos dd 0
+std_ativos dd 7
 fd_tipo: times FD_MAX db 0
 fd_objeto: times FD_MAX db 0
 

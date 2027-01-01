@@ -174,6 +174,11 @@ modo64:
     cmp byte [rel rng_disponivel],1
     jne .app_sem_rng
     call amplo_testar
+%ifdef ARQUIVO_CAT64
+    mov byte [rel amplo_cat],1
+    call amplo_testar
+    mov byte [rel amplo_cat],0
+%endif
     jmp .app_fim
 .app_sem_rng:
     lea rsi,[rel msg_app_sem_rng]

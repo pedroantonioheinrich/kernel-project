@@ -63,3 +63,7 @@ O perfil combinado preserva a libc em 32–40 MiB e monta BRFS3 em 40–48 MiB, 
 ## Windows x64: saída de console (Marco 22)
 
 Além de identidade e finalização de processo, um PE64 real usa GetStdHandle e WriteFile para saída serial de laboratório. O kernel valida os buffers e contagem de escrita antes de emitir bytes, recusa handles inválidos, escrita excessiva, ponteiros supervisor/RO/nulos, sobreposição e I/O assíncrono. IAT RO/NX e módulo RX; os oito casos de erro e operação vazia não emitem bytes indevidos. Ainda não há DLL externa, acesso a arquivos Windows, interface gráfica Win32 ou GetLastError. Próximo: compatibilidade Linux com utilitário genuíno, depois operações de arquivos e sincronização.
+
+## Compatibilidade Linux com utilitário externo (Marco 23)
+
+O cat genuíno do Nobara (GNU coreutils 9.10) executa sem recompilar no perfil x64 opt-in, usando ld.so/libc reais. Lê documento do namespace nativo do ramfs ou do volume persistente BRFS3; o mesmo utilitário fornece a saída de referência no host. A VFS ganhou ciclo de vida de descritores padrão, fstat, fcntl limitado e fadvise para arquivos de leitura. Sem redistribuir o executável original nem as bibliotecas. Sem gravação no BRFS e sem modificar dados pessoais. Próximo: fundação de threads concorrentes e sincronização reais.

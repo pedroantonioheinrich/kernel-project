@@ -133,6 +133,10 @@ linux_syscall:
     je .close
     cmp rax,5
     je .fstat
+    cmp rax,72
+    je .fcntl
+    cmp rax,221
+    je .fadvise
     cmp rax,17
     je .pread64
     cmp rax,21
@@ -192,6 +196,12 @@ linux_syscall:
     jmp .retorno
 .close:
     call linux_close
+    jmp .retorno
+.fcntl:
+    call linux_fcntl
+    jmp .retorno
+.fadvise:
+    call linux_fadvise64
     jmp .retorno
 .fstat:
     call linux_fstat
@@ -359,12 +369,15 @@ linux_syscall:
     mov rax,-38
     jmp .retorno
 .writev:
+    mov edi,edi
     ; iovec AMD64: base/len de 64 bits. Somente stdout/stderr.
     cmp rdi,1
     je .iov_fd
     cmp rdi,2
     jne .ebadf
 .iov_fd:
+    bt dword [rel std_ativos],edi
+    jnc .ebadf
     test rdx,rdx
     jz .zero
     cmp rdx,16
@@ -422,6 +435,7 @@ linux_syscall:
     mov rax,r14
     jmp .retorno
 .write:
+    mov edi,edi
     cmp rdi,1
     je .fd_valido
     cmp rdi,2
@@ -434,6 +448,8 @@ linux_syscall:
     call pipe_write
     jmp .retorno
 .fd_valido:
+    bt dword [rel std_ativos],edi
+    jnc .ebadf
     test rdx,rdx
     jz .zero
     cmp rdx,4096
@@ -664,6 +680,14 @@ msg_syscall_trace db "FURYA64: LD.SO SYSCALL ",0
 %ifdef MODULO_LIBC64
 linux_argv_app db "aplicativo_glibc64.elf",0
 linux_argv_app_fim:
+%ifdef ARQUIVO_CAT64
+linux_argv_cat db "cat",0
+linux_argv_cat_fim:
+linux_cat_ramfs db "/usuarios/sessao/documentos/furya-fixture.txt",0
+linux_cat_ramfs_fim:
+linux_cat_brfs db "/volumes/brfs/usuarios/sessao/documentos/relatorio-de-testes-do-kernel.txt",0
+linux_cat_brfs_fim:
+%endif
 msg_app_syscall_trace db "FURYA64: APP SYSCALL ",0
 msg_app_ret_trace db "FURYA64: APP RET ",0
 msg_app_sem_retorno db "SEM RETORNO",10,0

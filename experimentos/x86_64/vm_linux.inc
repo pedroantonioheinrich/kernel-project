@@ -136,6 +136,7 @@ linux_configurar_vm:
     mov [rel linux_stack_inf],rcx
     mov [rel linux_stack_sup],r8
     mov [rel linux_user_fim],r9
+    mov dword [rel std_ativos],7 ; descritores console por novo processo
     ret
 
 ; RAX endereço virtual, R11 PD física, RAX retorna endereço identitário
@@ -211,6 +212,12 @@ linux_pilha_inicial:
     je .argumento_pronto
     mov qword [rdi],2
     lea rax,[rsi-48]
+%ifdef ARQUIVO_CAT64
+    cmp qword [rel linux_arg_extra],24
+    jne .arg_curto_ptr
+    lea rax,[rsi-160]
+.arg_curto_ptr:
+%endif
     mov [rdi+16],rax
     add rdi,8
 .argumento_pronto:
@@ -291,6 +298,22 @@ linux_pilha_inicial:
     lea rax,[rsi-512]
     cmp qword [rel linux_arg_extra],0
     je .nome
+%ifdef ARQUIVO_CAT64
+    cmp qword [rel linux_arg_extra],24
+    jne .nao_cat_argumento
+    lea rdi,[r11-160]
+    lea rsi,[rel linux_cat_ramfs]
+    mov ecx,linux_cat_ramfs_fim-linux_cat_ramfs
+    cmp byte [rel brfs_montado],1
+    jne .cat_copiar
+    lea rsi,[rel linux_cat_brfs]
+    mov ecx,linux_cat_brfs_fim-linux_cat_brfs
+.cat_copiar:
+    cld
+    rep movsb
+    jmp .nome
+.nao_cat_argumento:
+%endif
 %ifdef ARQUIVO_GLIBC64
     cmp qword [rel linux_arg_extra],16
     jne .nao_glibc
@@ -328,6 +351,13 @@ linux_pilha_inicial:
     jne .nao_app_nome
     lea rsi,[rel linux_argv_app]
     mov ecx,linux_argv_app_fim-linux_argv_app
+%ifdef ARQUIVO_CAT64
+    cmp byte [rel amplo_cat],1
+    jne .cat_nome
+    lea rsi,[rel linux_argv_cat]
+    mov ecx,linux_argv_cat_fim-linux_argv_cat
+.cat_nome:
+%endif
     jmp .copiar_nome
 .nao_app_nome:
 %endif

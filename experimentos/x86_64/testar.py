@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Prova x64 exclusivamente QEMU, sem disco, sem rede."""
 import pathlib,subprocess,sys,tempfile,time,re,datetime
+cat_local="--cat" in sys.argv[2:]
+if cat_local:sys.argv.remove("--cat")
 iso=pathlib.Path(sys.argv[1]).resolve()
 versao=None
 modulo=None
@@ -28,6 +30,12 @@ if len(sys.argv) in (4,5):
         print("OK aplicativo host é ELF PT_INTERP e NEEDED libc, símbolos dinâmicos")
 elif len(sys.argv)!=2:
     raise SystemExit("uso: testar.py ISO [LD_SO_COPIA LD_SO_ORIGINAL [LIBC_MODULO]]")
+if cat_local:
+    cat=iso.parent/"cat-local.elf"
+    host=iso.parent/"furya-fixture.txt"
+    assert subprocess.check_output([str(cat),str(host)])==host.read_bytes()
+    assert "libc.so.6" in subprocess.check_output(["readelf","-d",str(cat)],text=True)
+    print("OK cat local não recompilado, execução host e dados de referência")
 perfis=(("qemu64,-rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu64,+rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA"),("qemu64,-sse2","64M","FURYA64: CPU sem FPU/FXSR/SSE2; parada segura"))
 if modulo is not None:perfis+=(("qemu64,+rdrand","36M","FURYA64: MODULO LIBC INVALIDO, PARADA SEGURA"),)
 with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
@@ -49,6 +57,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert texto.count("SSE2 RING3 XMM LIMPO E PRESERVADO INT80 OK")==3
                 assert "FPU SSE2 ESTADO PRESERVADO SYSCALL PIT OK" in texto
                 assert "WRITEV VETORES VALIDADOS OK" in texto
+                assert "STD FD FSTAT FCNTL CLOSE FADVISE E PROTECAO OK" in texto
+                print("OK descritores padrão privados, fechamento, fstat e dicas de arquivo")
                 assert "VFS DIRETORIOS ALIASES COOKIES E PROTECAO OK" in texto
                 assert "FURYA64: registradores 64 bits OK" in texto
                 assert "C FREESTANDING AMD64 ABI OK" in texto
@@ -84,7 +94,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "ESCRITA WIN64 INDEVIDA" not in texto
                 assert "WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QUADROS LIVRES OK" in texto
                 print("OK PE32+ WriteFile real stdout/stderr, erros e IAT protegida")
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==21+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==21+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")
                 if modulo is not None:
                     assert f"MODULO LIBC RAMFS RO NX FNV {hash_mod}" in texto
                     assert esperado_mod in texto
@@ -97,7 +107,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "APP GLIBC EXIT 0" in texto and "APP GLIBC VETOR 0" in texto
                         assert "APP GLIBC RELRO MAIN E INTERP RO NX OK" in texto
                         assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in texto
-                        calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",texto)]
+                        texto_app=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3")[0]
+                        calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",texto_app)]
                         assert all(x in calls for x in (12,257,17,5,9,158,218,302,318,39,1,231)),calls
                         assert calls.count(10)>=3 and calls.count(12)>=2 and calls.count(9)>=6 and 11 in calls and calls[-1]==231,calls
                         heap=re.search(r"APP GLIBC HEAP RW NX QUADROS (\d+)",texto)
@@ -105,7 +116,11 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "APP SYSCALL 11\nFURYA64: APP RET 0" in texto
                         print("OK alocador glibc genuíno: brk expandido RW/NX, mmap/munmap, calloc overflow, realloc e free")
                         print("OK brk 1 MiB: limites, falta física parcial e dados preservados")
-                        assert texto.count("APP SYSCALL 10\nFURYA64: APP RET 0")==3
+                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==3
+                        if cat_local:
+                            cat_texto=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",1)[1]
+                            assert "Furya OS: arquivo de teste.\n" in cat_texto and "CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in cat_texto,cat_texto
+                            print("OK cat Linux genuíno lê arquivo ramfs pelo caminho nativo")
                         assert "APP GLIBC RECUSADO SEM ENTROPIA REAL" not in texto
                         print("OK aplicativo real via glibc -- exit0, três RELRO, syscalls",calls)
                     else:

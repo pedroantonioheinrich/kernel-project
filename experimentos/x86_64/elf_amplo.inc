@@ -177,6 +177,13 @@ amplo_testar:
     jne .ver_modulo_pf
     lea rdi,[rel amplo_app_glibc]
     mov rsi,amplo_app_glibc_fim-amplo_app_glibc
+%ifdef ARQUIVO_CAT64
+    cmp byte [rel amplo_cat],1
+    jne .app_fonte
+    lea rdi,[rel amplo_cat_elf]
+    mov rsi,amplo_cat_elf_fim-amplo_cat_elf
+.app_fonte:
+%endif
     mov edx,0x440000
     jmp .origem
 .ver_modulo_pf:
@@ -441,6 +448,10 @@ amplo_testar:
 %ifdef MODULO_LIBC64
     cmp qword [rel amplo_passo],18
     jne .sem_teste_heap
+    %ifdef ARQUIVO_CAT64
+    cmp byte [rel amplo_cat],1
+    je .sem_teste_heap
+%endif
     call amplo_heap_rollback
 .sem_teste_heap:
 %endif
@@ -494,6 +505,12 @@ amplo_testar:
     cmp qword [rel amplo_passo],18
     jne .nao_app_trace
     mov qword [rel linux_trace_n],0
+%ifdef ARQUIVO_CAT64
+    cmp byte [rel amplo_cat],1
+    jne .app_pid
+    mov qword [rel linux_arg_extra],24
+.app_pid:
+%endif
     jmp .pid
 .nao_app_trace:
 %endif
@@ -540,6 +557,12 @@ amplo_testar:
     cmp byte [rel rng_auxv_pronto],1
     jne .app_rng_falhou
     lea rsi,[rel msg_app_entrada]
+%ifdef ARQUIVO_CAT64
+    cmp byte [rel amplo_cat],1
+    jne .app_entrada
+    lea rsi,[rel msg_cat_ini]
+.app_entrada:
+%endif
     call texto64
     jmp .rng_ok
 .nao_app_rng:
@@ -683,6 +706,12 @@ amplo_retorno:
     jnz .app_relro
     lea rsi,[rel msg_app_relro]
     call texto64
+    %ifdef ARQUIVO_CAT64
+    cmp byte [rel amplo_cat],1
+    jne .app_heap_normal
+    jmp .app_diag
+.app_heap_normal:
+%endif
     ; O alocador genuíno deve ter expandido o heap em mais de 32 KiB.
     ; Confirma as PTE de todos os quadros do brk antes de recuperar.
     cmp qword [rel linux_brk_paginas],BRK_GLIBC_PAGINAS
@@ -1171,6 +1200,16 @@ amplo_retorno:
     cmp qword [rel amplo_passo],18
     jne .nao_app_limpo
     lea rsi,[rel msg_app_limpo]
+%ifdef ARQUIVO_CAT64
+    cmp byte [rel amplo_cat],1
+    jne .app_mostrar_limpo
+    cmp qword [rel linux_exit_status],0
+    jne falha64
+    cmp qword [rel linux_falta_vetor],0
+    jne falha64
+    lea rsi,[rel msg_cat_fim]
+.app_mostrar_limpo:
+%endif
     call texto64
     ret
 .nao_app_limpo:
@@ -2274,6 +2313,13 @@ amplo_app_glibc: incbin ARQUIVO_APP_GLIBC64
 amplo_app_glibc_fim:
 caminho_glibc db "/lib64/ld-linux-x86-64.so.2",0
 caminho_glibc_fim:
+%ifdef ARQUIVO_CAT64
+align 16
+amplo_cat_elf: incbin ARQUIVO_CAT64
+amplo_cat_elf_fim:
+msg_cat_ini db "FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",10,0
+msg_cat_fim db "FURYA64: CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK",10,0
+%endif
 msg_app_entrada db "FURYA64: APP GLIBC PT_INTERP REAL ENTRADA RING3",10,0
 msg_app_sem_rng db "FURYA64: APP GLIBC RECUSADO SEM ENTROPIA REAL",10,0
 msg_app_relro db "FURYA64: APP GLIBC RELRO MAIN E INTERP RO NX OK",10,0
@@ -2326,6 +2372,9 @@ msg_amplo db "FURYA64: ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK",1
 section .data align=8
 modo_amplo dq 0
 amplo_passo dq 0
+%ifdef ARQUIVO_CAT64
+amplo_cat db 0
+%endif
 linux_falta_vetor dq 0
 linux_falta_erro dq 0
 linux_falta_endereco dq 0
