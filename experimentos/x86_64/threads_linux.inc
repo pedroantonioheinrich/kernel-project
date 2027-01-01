@@ -1018,6 +1018,7 @@ thread_sair:
     mov byte [rbx+r13],0
     lea rbx,[rel sinais_mascaras]
     mov qword [rbx+r13*8],0
+    call sinais_slot_limpar
     dec byte [rel thread_ativo]
     inc byte [rel thread_concluiu]
     lea rbx,[rel thread_guard_inf]

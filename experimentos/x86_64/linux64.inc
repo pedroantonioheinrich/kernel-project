@@ -169,8 +169,18 @@ linux_syscall:
     je .munmap
     cmp rax,12
     je .brk
+    cmp rax,13
+    je .sigaction
     cmp rax,14
     je .sigprocmask
+    cmp rax,15
+    je linux_sigreturn
+    cmp rax,127
+    je .sigpending
+    cmp rax,62
+    je .kill
+    cmp rax,234
+    je .tgkill
     cmp rax,158
     je .arch_prctl
     cmp rax,228
@@ -211,8 +221,20 @@ linux_syscall:
     je .exit
     mov rax,-38
     jmp .retorno
+.sigaction:
+    call linux_sigaction
+    jmp .retorno
 .sigprocmask:
     call linux_sigprocmask
+    jmp .retorno
+.sigpending:
+    call linux_sigpending
+    jmp .retorno
+.kill:
+    call linux_kill
+    jmp .retorno
+.tgkill:
+    call linux_tgkill
     jmp .retorno
 .read:
     call linux_read
@@ -571,6 +593,7 @@ linux_syscall:
     je amplo_retorno
     jmp linux_retorno
 .retorno:
+    call sinais_entregar
 %ifdef ARQUIVO_GLIBC64
     mov rbx,[rel linux_trace_atual]
     cmp rbx,256

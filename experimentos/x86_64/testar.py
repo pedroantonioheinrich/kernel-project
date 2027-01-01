@@ -148,6 +148,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                             assert "PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK" in pt_texto
                             assert "PTHREAD MASCARA SINAIS HERANCA ISOLAMENTO E ERROS OK" in pt_texto
                             assert 230 in pt_calls and pt_calls.count(14)>=45,pt_calls
+                            assert "SINAL CLASSICO GLIBC HANDLER PENDENCIA SIGRETURN OK" in pt_texto
+                            assert all(x in pt_calls for x in (13,14,15,127,234)),pt_calls
                             print("OK pthread_create/join genuínos, TLS e retorno da thread",pt_calls)
                         if preempt_local:
                             pr_texto=texto.split("FURYA64: PREEMPT GLIBC GENUINO ENTRADA RING3",1)[1]

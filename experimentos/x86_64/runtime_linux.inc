@@ -214,6 +214,12 @@ runtime_linux_final:
     inc ecx
     cmp ecx,THREAD_MAX
     jb .verificar_sinais
+    lea rdi,[rel sinais_acoes]
+    mov ecx,(sinais_entrega_fim-sinais_acoes)/8
+    xor eax,eax
+    cld
+    repe scasq
+    jne falha64
     lea rsi,[rel msg_runtime]
     call texto64
     ret

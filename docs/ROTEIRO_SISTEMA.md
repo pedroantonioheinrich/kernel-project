@@ -119,3 +119,7 @@ Perfil x64 de laboratório opcional alterna tarefas em execução pelo IRQ0, com
 ## Máscaras Linux por thread (Marco 36)
 
 rt_sigprocmask mantém 64 bits de máscara por slot, com BLOCK/UNBLOCK/SETMASK, herança no clone, SIGKILL/SIGSTOP nunca bloqueáveis, validação integral de buffers e limpeza no exit. A glibc executa pthread_sigmask real, três criações verificam herança e mudanças isoladas; a prova preemptiva também mantém máscaras distintas. Registro de handlers e entrega de sinais continuam pendentes.
+
+## Primeira entrega de sinal ao usuário (Marco 37)
+
+Ações clássicas do Linux, envio ao próprio TID, pendência coalescida e máscara do handler funcionam no laboratório x64; a glibc executa sigaction/raise/sigpending e retorna pelo restorer genuíno. Contexto salvo em supervisor e restaurado no rt_sigreturn, incluindo GPR, FS, SSE, DF, máscara e red zone preservada. Sem siginfo/ucontext, sinal assíncrono a outra thread, ação padrão fatal, altstack ou cancelamento. Próximo: espaço temporário gravável isolado na VFS e posteriormente entrega inter-thread.

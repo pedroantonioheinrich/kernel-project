@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <time.h>
 #include "prova_mascara64.h"
+#include "prova_sinais64.h"
 static _Thread_local int local=17;
 static volatile int compartilhado;
 static pid_t pai,filho;
@@ -135,7 +136,8 @@ int main(int argc,char **argv){
     int timeout=prova_timeout(CLOCK_REALTIME);if(timeout)return timeout;
     timeout=prova_timeout(CLOCK_MONOTONIC);if(timeout)return timeout;
     timeout=prova_sono();if(timeout)return timeout;
-    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\nFURYA64: PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK\nFURYA64: PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK\nFURYA64: PTHREAD MASCARA SINAIS HERANCA ISOLAMENTO E ERROS OK\n";
+    int sinais=prova_sinais(host);if(sinais)return 180+sinais;
+    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\nFURYA64: PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK\nFURYA64: PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK\nFURYA64: PTHREAD MASCARA SINAIS HERANCA ISOLAMENTO E ERROS OK\nFURYA64: SINAL CLASSICO GLIBC HANDLER PENDENCIA SIGRETURN OK\n";
     if(write(1,msg,sizeof msg-1)!=(ssize_t)(sizeof msg-1))return 77;
     if(!host){
         static const char limite[]="FURYA64: PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK\n";

@@ -13,6 +13,9 @@ sinais_reset:
     mov ecx,THREAD_MAX
     cld
     rep stosq
+    lea rdi,[rel sinais_acoes]
+    mov ecx,(sinais_entrega_fim-sinais_acoes)/8
+    rep stosq
     pop rdi
     pop rcx
     pop rax
