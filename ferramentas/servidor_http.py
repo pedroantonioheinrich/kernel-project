@@ -38,6 +38,9 @@ try:
     elif linha==b"GET /lento-p HTTP/1.0":
         time.sleep(4)
         status=b"200 OK";corpo=b"Solicitacao P longa concluida."
+    elif linha==b"GET /fila-lenta HTTP/1.0":
+        time.sleep(4)
+        status=b"200 OK";tipo=b"text/html";corpo=b'<html><head><title>Fila lenta</title></head><body><h1>Fila lenta</h1></body></html>'
     elif linha==b"GET /lento HTTP/1.0":
         time.sleep(0.8)
         status=b"200 OK";tipo=b"text/html";corpo=b'<html><head><title>Pagina lenta</title></head><body><h1>Pagina lenta</h1><a href="/web">Inicio</a></body></html>'

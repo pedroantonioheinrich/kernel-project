@@ -39,6 +39,51 @@ int arredondar(double x){
     if(x<=-2147483647.5)return INT32_MIN;
     return (int)(x>=0?x+0.5:x-0.5);
 }
+int cadeia_para_inteiro(const char *s){
+    if(!s)goto invalido;
+    while(*s==' '||*s=='\t')s++;
+    bool neg=*s=='-';if(*s=='-'||*s=='+')s++;
+    unsigned n=0;uint32_t valor=0,lim=neg?2147483648u:2147483647u;
+    while(*s>='0'&&*s<='9'){
+        unsigned d=(unsigned)(*s++-'0');if(valor>(lim-d)/10u)goto invalido;
+        valor=valor*10u+d;n++;
+    }
+    while(*s==' '||*s=='\t')s++;
+    if(!n||*s)goto invalido;
+    return neg?(int32_t)(0u-valor):(int32_t)valor;
+invalido:
+    printf("P: conversao de cadeia invalida ou fora do limite.\n");sistema_sair(1);return 0;
+}
+/* Mesma gramática/limites da conversão fixa da VM (4 casas, sinal e vírgula).
+   O resultado ELF é double, mas a entrada aceita é equivalente. */
+double cadeia_para_real(const char *s){
+    if(!s)goto invalido;
+    while(*s==' '||*s=='\t'||*s=='\n'||*s=='\r')s++;
+    bool neg=*s=='-';if(*s=='-'||*s=='+')s++;
+    uint32_t parte=0,frac=0,casas=0,n=0;
+    while(*s>='0'&&*s<='9'){
+        unsigned d=(unsigned)(*s++-'0');if(parte>(214748u-d)/10u)goto invalido;
+        parte=parte*10u+d;n++;
+    }
+    if(*s=='.'||*s==','){
+        s++;
+        while(*s>='0'&&*s<='9'){
+            if(casas==4)goto invalido;
+            frac=frac*10u+(unsigned)(*s++-'0');casas++;n++;
+        }
+    }
+    if(!n)goto invalido;
+    while(*s==' '||*s=='\t'||*s=='\n'||*s=='\r')s++;
+    if(*s)goto invalido;
+    while(casas++<4)frac*=10u;
+    uint32_t bruto=parte*10000u+frac;
+    if(bruto>(neg?2147483648u:2147483647u))goto invalido;
+    /* i386/x87: materializar double para evitar excesso de precisão na comparação com literais. */
+    volatile double convertido=neg?-(double)bruto/10000.0:(double)bruto/10000.0;
+    return convertido;
+invalido:
+    printf("P: conversao real invalida ou fora do limite.\n");sistema_sair(1);return 0;
+}
 char *inteiro_para_cadeia(int n){char b[24];snprintf(b,sizeof b,"%d",n);return lp_gc_duplicar_texto(b);}
 char *real_para_cadeia(double n){char b[64];snprintf(b,sizeof b,"%g",n);return lp_gc_duplicar_texto(b);}
 void lp_verificar_refinamento(double v,double minimo,double maximo,const char *nome,int linha){

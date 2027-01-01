@@ -1,5 +1,6 @@
 #include "video.h"
 #include "paginacao.h"
+#include "imagem.h"
 #include "fonte.inc"
 #include "fonte_ui.inc"
 #define MAX_L 1920
@@ -82,6 +83,28 @@ void video_imagem_rgb(int x,int y,int l,int a,const uint32_t *dados,unsigned esc
         for(int i=0;i<l;i++){
             uint32_t cor=dados[j*l+i];int xx=x+i*(int)escala;
             for(unsigned dx=0;dx<escala;dx++)if(xx+(int)dx>=0&&xx+(int)dx<largura)dest[xx+dx]=cor;
+        }
+    }
+}
+/* Redimensionamento bilinear com aritmética inteira; somente imagens,
+ * nunca texto, superfícies P/ELF ou bytes exportados. A linha x é pré-calculada. */
+static uint32_t imagem_x[MAX_L];
+void video_imagem_suave(int x,int y,int dl,int da,const uint32_t *dados,unsigned sl,unsigned sa){
+    if(!dados||!sl||!sa||sl>IMAGEM_MAX_LARGURA||sa>IMAGEM_MAX_ALTURA||dl<=0||da<=0||dl>MAX_L||da>MAX_A)return;
+    if(x<=-dl||y<=-da||x>=largura||y>=altura)return;
+    int ini_x=x<0?-x:0,fim_x=x+dl>largura?largura-x:dl;
+    int ini_y=y<0?-y:0,fim_y=y+da>altura?altura-y:da;
+    if(ini_x>=fim_x||ini_y>=fim_y)return;
+    if(dl==(int)sl&&da==(int)sa){video_imagem_rgb(x,y,dl,da,dados,1);return;}
+    unsigned denx=dl>1?(unsigned)(dl-1):1u,deny=da>1?(unsigned)(da-1):1u;
+    for(int i=ini_x;i<fim_x;i++)imagem_x[i]=(unsigned)i*(sl-1)*256u/denx;
+    for(int j=ini_y;j<fim_y;j++){
+        unsigned fy=(unsigned)j*(sa-1)*256u/deny,sy=fy>>8,by=fy&255u,sy1=sy+1<sa?sy+1:sy;
+        const uint32_t *a=dados+sy*sl,*b=dados+sy1*sl;uint32_t *dest=quadro+(y+j)*largura+x+ini_x;
+        for(int i=ini_x;i<fim_x;i++){
+            unsigned fx=imagem_x[i],sx=fx>>8,bx=fx&255u,sx1=sx+1<sl?sx+1:sx;
+            uint32_t c0=imagem_mistura(a[sx],a[sx1],bx),c1=imagem_mistura(b[sx],b[sx1],bx);
+            *dest++=imagem_mistura(c0,c1,by);
         }
     }
 }

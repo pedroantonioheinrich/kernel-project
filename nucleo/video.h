@@ -17,6 +17,7 @@ void texto_limitado(int x,int y,const char *s,uint32_t cor,int colunas);
 uint8_t ler_grafema(const char **s);
 uint8_t video_fonte_bits(uint8_t c,unsigned linha);
 void video_imagem_rgb(int x,int y,int l,int a,const uint32_t *dados,unsigned escala);
+void video_imagem_suave(int x,int y,int dl,int da,const uint32_t *dados,unsigned sl,unsigned sa);
 void video_apresentar(void);
 void retangulo_arredondado(int x,int y,int l,int a,int r,uint32_t cor);
 void gradiente_vertical(int x,int y,int l,int a,uint32_t c1,uint32_t c2);

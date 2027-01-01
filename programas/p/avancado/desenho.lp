@@ -8,7 +8,7 @@ funcao inteiro ferramenta(inteiro x,inteiro y,inteiro atual) efeitos io {
     se(x>=8&&x<39){retorne cor_rgb(142,67,211);}
     se(x>=44&&x<75){retorne cor_rgb(14,143,163);}
     se(x>=80&&x<111){retorne cor_rgb(221,83,103);}
-    se(x>=116&&x<147){retorne cor_rgb(16,30,42);}
+    se(x>=116&&x<147){retorne cor_rgb(81,102,121);}
     retorne atual;
 }
 

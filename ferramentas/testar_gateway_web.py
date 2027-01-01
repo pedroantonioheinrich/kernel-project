@@ -1,5 +1,7 @@
 """Teste de segurança determinístico: nenhum tráfego externo."""
 import io
+import gzip
+import zlib
 import unittest
 from unittest.mock import patch, Mock
 import socket
@@ -66,6 +68,42 @@ class Gateway(unittest.TestCase):
             r.read.return_value=b' '* (g.MAX_CORPO-1)+"ç".encode()
             status,tipo,dados,extra=g.resposta("https://example.com/api")
             self.assertEqual(status,b"200 Gateway");self.assertEqual(len(dados),g.MAX_CORPO-1);self.assertIn(b"X-Furya-Truncated: 1",extra)
+    def test_compressao(self):
+        r=Mock(status=200);r.headers.get_content_type.return_value="application/json"
+        r.headers.get_content_charset.return_value="utf-8"
+        c=Mock();c.getresponse.return_value=r
+        original=b'{"teste":42}'
+        with patch.object(g,"resolver",return_value="93.184.215.14"),patch.object(g,"HTTPSFixado",return_value=c):
+            for encoding,bruto in (("gzip",gzip.compress(original)),("deflate",zlib.compress(original))):
+                r.getheader.side_effect=lambda k,default=None: ("application/json" if k=="Content-Type" else encoding if k=="Content-Encoding" else default)
+                r.read.return_value=bruto
+                status,tipo,dados,extra=g.resposta("https://example.com/api")
+                self.assertEqual((status,tipo,dados),(b"200 Gateway",b"application/json",original))
+                self.assertEqual(c.request.call_args.kwargs["headers"]["Accept-Encoding"],"gzip, deflate")
+            r.getheader.side_effect=lambda k,default=None: ("application/json" if k=="Content-Type" else "gzip" if k=="Content-Encoding" else default)
+            for inseguro in (gzip.compress(original)[:-4],gzip.compress(original)+b"lixo",gzip.compress(original)*2,gzip.compress(b"x"*(g.MAX_HTML_ORIG+1)),b"x"*(g.MAX_COMP+1)):
+                r.read.return_value=inseguro
+                self.assertEqual(g.resposta("https://example.com/api")[0],b"403 Forbidden")
+            r.read.return_value=gzip.compress(b" "* (g.MAX_CORPO+50))
+            status,tipo,dados,extra=g.resposta("https://example.com/api")
+            self.assertEqual(status,b"200 Gateway");self.assertEqual(len(dados),g.MAX_CORPO);self.assertIn(b"X-Furya-Truncated: 1",extra)
+            r.getheader.side_effect=lambda k,default=None: ("application/json" if k=="Content-Type" else "br" if k=="Content-Encoding" else default)
+            self.assertEqual(g.resposta("https://example.com/api")[0],b"403 Forbidden")
+    def test_html_grande_comprimido_reduzido(self):
+        html=b"<html><head><title>RFC</title></head><body><h1>RFC</h1><p>Texto.</p>"+b"x"*(g.MAX_HTML_ORIG+50)+b"</body></html>"
+        r1=Mock(status=200);r2=Mock(status=200)
+        for r,ce in ((r1,"gzip"),(r2,"identity")):
+            r.headers.get_content_type.return_value="text/html";r.headers.get_content_charset.return_value="utf-8"
+            r.getheader.side_effect=lambda k,default=None,ce=ce: ("text/html" if k=="Content-Type" else ce if k=="Content-Encoding" else default)
+        r1.read.return_value=gzip.compress(html);r2.read.return_value=html[:g.MAX_HTML_ORIG+1]
+        c1=Mock();c2=Mock();c1.getresponse.return_value=r1;c2.getresponse.return_value=r2
+        with patch.object(g,"resolver",return_value="93.184.215.14"),patch.object(g,"HTTPSFixado",side_effect=[c1,c2]):
+            status,tipo,dados,extra=g.resposta("https://example.com/rfc.html")
+            self.assertEqual(status,b"200 Gateway");self.assertIn(b"X-Furya-Reader: 1",extra);self.assertIn(b"X-Furya-Truncated: 1",extra)
+            self.assertLessEqual(len(dados),g.MAX_CORPO)
+            self.assertEqual(c1.request.call_args.kwargs["headers"]["Accept-Encoding"],"gzip, deflate")
+            self.assertEqual(c2.request.call_args.kwargs["headers"]["Accept-Encoding"],"identity")
+            c1.close.assert_called_once();c2.close.assert_called_once()
     def test_leitor(self):
         html=("<html><head><title>Artigo</title><script>"+"x"*40000+"</script></head><body>"
               "<nav>MENU OCULTO</nav><h1>Notícia</h1><p>Conteúdo útil.</p>"

@@ -9,6 +9,7 @@
 #include "memoria.h"
 #include "tarefas.h"
 #include "area_trabalho.h"
+#include "navegador.h"
 #include "aplicativos.h"
 #include "arquivos.h"
 #include "programas.h"
@@ -626,6 +627,7 @@ static const ajuda_pt lista_pt[]={
     {"DEP-CONTINUAR","DEP-CONTINUAR [pid] - retoma execução P"},
     {"TEMA","TEMA [furya|nebula|ambar] - personaliza interface"},
     {"PAPEL","PAPEL [aurora|grade|minimal] - papel de parede"},
+    {"NAVEGADOR","NAVEGADOR [URL|--REDE|--PESQUISAR termo|--WIKI termo|--DIRETO URL]"},
     {"CONTAR","CONTAR [LINHAS|BYTES] - lê fluxo de texto"},
     {"BUSCAR","BUSCAR [-I] [-V] [--] <texto> - filtra linhas do fluxo"},
     {"COPIAR-PARA","COPIAR-PARA origem destino - detecta arquivo ou pasta"},
@@ -1120,6 +1122,23 @@ static int executar_pt(shell_palavras *p){
         rtc_formatar(&d,b);brsh_escrever("RTC: ");brsh_linha(b);return 0;
     }
     if(pt_nome(cmd,"CONFIGURACOES",0)){if(n!=1)return pt_erro("Uso: CONFIGURACOES",2);area_configurar();return 0;}
+    if(pt_nome(cmd,"NAVEGADOR",0)){
+        if(n==1){area_abrir(APP_NAVEGADOR);return 0;}
+        if(n==2&&iguais_sem_caixa(v[1],"--REDE")){navegador_abrir_rede();return 0;}
+        if(n>=3&&(iguais_sem_caixa(v[1],"--PESQUISAR")||iguais_sem_caixa(v[1],"--WIKI"))){
+            char consulta[256];unsigned k=0;
+            for(unsigned i=2;i<n;i++){
+                unsigned m=(unsigned)comprimento(v[i]);if(k+m+(i>2?1u:0u)>=sizeof consulta)return pt_erro("Pesquisa longa demais.",2);
+                if(i>2)consulta[k++]=' ';
+                memcpy(consulta+k,v[i],m);k+=m;
+            }
+            consulta[k]=0;
+            return navegador_pesquisar(consulta,iguais_sem_caixa(v[1],"--WIKI"))?0:pt_erro("Pesquisa não iniciada. Verifique a rede e o termo.",1);
+        }
+        if(n==2&&v[1][0]!='-')return navegador_ir(v[1],false)?0:pt_erro("Navegação não iniciada.",1);
+        if(n==3&&iguais_sem_caixa(v[1],"--DIRETO"))return navegador_ir(v[2],true)?0:pt_erro("HTTP direto não iniciado.",1);
+        return pt_erro("Uso: NAVEGADOR [URL|--REDE|--PESQUISAR termo|--WIKI termo|--DIRETO URL]",2);
+    }
     if(pt_nome(cmd,"PAPEL",0)){
         if(n==1){brsh_escrever("Papel atual: ");brsh_linha(papel_nome());brsh_linha("Papéis: aurora, grade, minimal.");return 0;}
         int st=n==2?papel_definir(v[1]):0;

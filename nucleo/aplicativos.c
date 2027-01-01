@@ -14,6 +14,7 @@
 #include "midia_fat.h"
 #include "tema.h"
 #include "imagem.h"
+#include "navegador.h"
 #include "clipboard.h"
 #define EDITOR_MAX ARQ_BYTES
 static char *doc;
@@ -1539,7 +1540,32 @@ static void busca_arq_revelar(void){
     for(unsigned i=0;i<n;i++)if(!strcmp(lista[i]->caminho,alvo)){selecionado=i;break;}
     estado("Resultado selecionado. Enter abre; F7 mostra ações.",false);serial_texto("EXPLORADOR: localizado ");serial_linha(alvo);
 }
+static bool extensao_para_web(const char *p){
+    static const char *ext[]={".html",".htm",".txt",".md",".json",".lp",".brsh"};
+    unsigned n=(unsigned)comprimento(p);
+    if(imagem_extensao(p))return true;
+    for(unsigned i=0;i<sizeof ext/sizeof *ext;i++){
+        unsigned k=(unsigned)comprimento(ext[i]);if(n>=k&&iguais_sem_caixa(p+n-k,ext[i]))return true;
+    }return false;
+}
+static const entrada_arquivo *explorador_web_alvo(void){
+    if(externo||gerencia!=GER_FECHADO)return 0;
+    const entrada_arquivo *e=0;
+    if(busca_arq){if(busca_arq_sel<busca_arq_n)e=arquivos_obter(busca_arq_resultados[busca_arq_sel]);}
+    else if(previa)e=arquivos_obter(caminho_previa);
+    else{const entrada_arquivo *lista[ARQ_MAX];unsigned n=filhos(lista);if(selecionado<n)e=lista[selecionado];}
+    return e&&e->tipo==1&&extensao_para_web(e->caminho)?e:0;
+}
+static void explorador_abrir_web(void){
+    const entrada_arquivo *e=explorador_web_alvo();
+    if(!e){estado("Selecione HTML, texto/JSON ou imagem interna BRFS.",false);return;}
+    char alvo[CAMINHO_MAX+6];copiar_texto(alvo,"brfs:",sizeof alvo);
+    copiar_texto(alvo+5,e->caminho,sizeof alvo-5);
+    if(navegador_ir(alvo,false)){serial_linha("EXPLORADOR: aberto no Furya Web");}
+    else estado("Documento não pôde ser aberto no navegador.",false);
+}
 static void busca_arq_tecla(uint16_t t){
+    if(t==TECLA_CTRL_ENTER){explorador_abrir_web();return;}
     if(t==TECLA_CTRL_SHIFT_C){if(busca_arq_sel<busca_arq_n&&clipboard_gravar(busca_arq_resultados[busca_arq_sel],comprimento(busca_arq_resultados[busca_arq_sel])))serial_linha("EXPLORADOR: caminho copiado");return;}
     if(t==TECLA_ESC||t==TECLA_CTRL_F){busca_arq=false;estado("Volume interno BRFS.",false);return;}
     if(t==10){busca_arq_revelar();return;}
@@ -1557,6 +1583,7 @@ static void explorador_tecla(uint16_t t){
     if(gerencia!=GER_FECHADO){gerencia_tecla(t);return;}
     if(busca_arq){busca_arq_tecla(t);return;}
     if(t==TECLA_CTRL_F){busca_arq_abrir();return;}
+    if(t==TECLA_CTRL_ENTER){explorador_abrir_web();return;}
     if(t==TECLA_CTRL_SHIFT_C&&!externo&&!previa){
         const entrada_arquivo *lista[ARQ_MAX];unsigned n=filhos(lista);
         if(selecionado<n&&clipboard_gravar(lista[selecionado]->caminho,comprimento(lista[selecionado]->caminho))){estado("Caminho copiado para a sessão.",false);serial_linha("EXPLORADOR: caminho copiado");}
@@ -1602,7 +1629,8 @@ static void previa_desenhar(int x,int y,int l,int a){
         if(dw<=0||dh<=0)return;
         int xx=x+(l-dw)/2,yy=y+116+(maxh-dh)/2;
         retangulo_arredondado(xx-4,yy-4,dw+8,dh+8,4,TEMA_BORDA);
-        for(int j=0;j<dh;j++)for(int k=0;k<dw;k++)
+        if(imagem_atual.bits==8)video_imagem_suave(xx,yy,dw,dh,imagem_pixels,(unsigned)w,(unsigned)h);
+        else for(int j=0;j<dh;j++)for(int k=0;k<dw;k++)
             pixel(xx+k,yy+j,imagem_pixels[(j*h/dh)*w+(k*w/dw)]);
         char b[12],c[12];numero_texto(imagem_atual.largura,b);numero_texto(imagem_atual.altura,c);
         int by=y+a-87;texto_grafico(x+20,by,imagem_atual.tipo==IMAGEM_BMP?(imagem_atual.bits==8?"BMP / 8 BITS":"BMP / RGB"):"PPM / RGB",azul);
@@ -1672,7 +1700,7 @@ static void busca_arq_desenhar(int x,int y,int l,int a){
     if(!busca_arq_n)texto_grafico(x+16,y+104,busca_arq_len?"Nenhum resultado":"Digite para pesquisar.",muted);
     retangulo(x,y+a-48,l,48,TEMA_SUPERFICIE);
     char n[12];numero_texto(busca_arq_n,n);texto_grafico(x+16,y+a-44,"Resultados:",muted);texto_grafico(x+115,y+a-44,n,verde);
-    texto_limitado(x+16,y+a-23,"Enter: revelar na pasta | F5: atualizar | Esc: fechar",muted,(l-32)/8);
+    texto_limitado(x+16,y+a-23,"Enter: revelar | Ctrl+Enter: Web | F5: atualizar | Esc: fechar",muted,(l-32)/8);
 }
 static void explorador_desenhar(int x,int y,int l,int a){
     validar_brfs();
@@ -1726,11 +1754,15 @@ static void explorador_desenhar(int x,int y,int l,int a){
         numero_texto(arquivos_entradas_limite(),b);copiar_texto(faixa+pos,b,sizeof faixa-pos);pos=comprimento(faixa);
         copiar_texto(faixa+pos,arquivos_persistentes()?" entradas | Disco persistente":" entradas | Sem gravação persistente",sizeof faixa-pos);
     }
-    texto_limitado(x+12,y+a-57,faixa,azul,(l-24)/8);
-    texto_limitado(x+12,y+a-38,estado_visual,tinta,(l-24)/8);
-    texto_limitado(x+12,y+a-19,gerencia!=GER_FECHADO?"F7/Esc: fechar | sem sobrescrita":previa?(previa_imagem?"Enter/Esc: voltar | Imagem somente leitura":"Setas/PgUp/PgDn: rolar | Esc: voltar"):"Ctrl+F: buscar | Tab: volume | Enter: abrir | Backspace: subir",(uint32_t)muted,(l-24)/8);
+    bool web_botao=l>=740&&explorador_web_alvo()!=0;
+    int largura_rodape=l-24-(web_botao?135:0);
+    texto_limitado(x+12,y+a-57,faixa,azul,largura_rodape/8);
+    texto_limitado(x+12,y+a-38,estado_visual,tinta,largura_rodape/8);
+    if(web_botao)botao_explorador(x+l-132,y+a-54,122,"Abrir Web",true);
+    texto_limitado(x+12,y+a-19,gerencia!=GER_FECHADO?"F7/Esc: fechar | sem sobrescrita":previa?(previa_imagem?"Enter/Esc: voltar | Imagem somente leitura":"Setas/PgUp/PgDn: rolar | Esc: voltar"):"Ctrl+F: buscar | Tab: volume | Enter: abrir | Ctrl+Enter: Web",(uint32_t)muted,(l-24)/8);
 }
 static void explorador_clicar(int x,int y,int l,int a){
+    if(!busca_arq&&l>=740&&x>=l-132&&x<l-10&&y>=a-54&&y<a-24&&explorador_web_alvo()){explorador_abrir_web();return;}
     if(busca_arq){
         if(y>=6&&y<36&&x>=l-90){busca_arq=false;estado("Volume interno BRFS.",false);}
         else if(y>=94&&y<94+(int)busca_arq_visiveis*26&&y<a-48){

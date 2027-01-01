@@ -5,6 +5,8 @@
 const char *navegador_rede_ultima(unsigned *codigo,uint32_t *segundos);
 void navegador_abrir(void);
 void navegador_abrir_rede(void);
+bool navegador_ir(const char *destino,bool direto);
+bool navegador_pesquisar(const char *consulta,bool wiki);
 void navegador_fechar(void);
 void navegador_atualizar(void);
 void navegador_tecla(uint16_t t);

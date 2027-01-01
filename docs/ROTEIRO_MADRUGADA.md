@@ -7,7 +7,7 @@ Janela autorizada: 04:36–12:36 (Brasília). Evolução por etapas verificávei
 - [x] Leitura web pública opt-in (HTTP/HTTPS pelo gateway do host, DNS IPv4 e TLS verificados no host).
 - [x] Logo original do Furya OS e identidade visual coerente, futurista, minimalista, com legibilidade e hierarquia.
 - [x] Introdução de inicialização sem bloqueio permanente, com diagnóstico e atalho para começar.
-- [ ] Melhorias de estabilidade e usabilidade conforme o tempo restante.
+- [x] Melhorias de estabilidade e usabilidade em etapas verificadas; limites de protótipo permanecem.
 - [x] Pontos de restauração enviados ao branch master do repositório do projeto.
 
 ## Base preservada
@@ -476,3 +476,24 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral anterior 68ddd94: 2034 confirmações OK, exit 0 às 11:29 BRT.
 
 - Validação principal 134–143: 328 confirmações OK antes de uma corrida do teste público (título igual entre HTTP direto e HTTPS). Corrigida espera pela nova resposta; os dois testes públicos reexecutados serialmente, 25 OK exit0. Nenhuma regressão funcional observada. Foto JPEG, DNS cache e HTTP/HTTPS públicos reais confirmados.
+
+## Etapas 144–154
+- 144: Furya Dev P VM/ELF com JSON real do GitHub API, barras KiB, botão explícito e fallback offline; 13 OK exit0 inicial, revalidado com novos controles (330–331).
+- 145: fila FIFO de três abas, sem descartar transferência ativa, cancelamento antes do GET; 32 OK exit0 (332–334).
+- 146: Alt+Tab, Alt+F4, duplo clique título, menu viewport/roda; regressões HD e menu (335–336).
+- 147: gzip/deflate limitados no gateway, 10 testes host OK; integrada aos testes de pesquisa, JPEG real, Furya Dev VM/ELF. 51 OK exit0 na combinação 144/146/147.
+- 148: cartão de progresso com quantidade real, botão X, cancelamento e próxima página preservada (337–338).
+- 149: conversão inteira/real P VM/ELF; limites, vírgula brasileira, blood e erro isolado (339).
+- 150: BRSH NAVEGADOR URL/--REDE/--DIRETO/--PESQUISAR/--WIKI, testes offline/laboratório e pesquisa real pública (340–341).
+- 151: página inicial FHD, busca clicável sem GET prematuro (342–343).
+- 152: interpolação bilinear BMP 8 bits, exportação idêntica e JPEG público real; 79 OK exit0 nas etapas 148–152 e regressões.
+- 153: abrir HTML e JSON BRFS pelo explorador, tecla e botão, 26 OK exit0 (344–346).
+- 154: cartões reais de RAM, arquivos, tempo/armazenamento e abertura Furya Code (347–348).
+
+- 154: validação isolada do painel desktop e regressões de rede/encaixe: 26 confirmações OK, exit 0.
+- 155: revisão de qualidade de dados do Furya Dev (inválidos não viram gráficos), cor de paleta fiel, recorte seguro e testes de pesquisa exigindo HTTP 200.
+- 156: correção de cliques intermitentes durante rasterização FHD detectados em integração; fila limitada de bordas PS/2 com timestamp, aplicação da posição final antes de soltar e testes de duplo clique/restauração.
+
+- Regressão integral 0848ce8: 2105 confirmações OK, exit0 às 11:56 BRT. Após corrigir a perda de bordas de clique detectada na integração isolada, a validação conjunta de janelas, P Draw/Dev, BRSH Web, fila, UI, explorador, rolagem e imagens registrou 140 confirmações OK, exit0.
+
+- Validação principal 144–156: 269 confirmações OK antes de detectar uma regressão real em HTML grande comprimido. Corrigido gateway: HTML acima do limite descomprimido tenta uma vez a mesma URL com identity, preservando a leitura parcial e bloqueios; 11 testes host OK, RFC público real 10 OK exit0. Reteste de alvos restantes/rede pública: 78 OK exit0, incluindo busca pública, DNS cache, HTTP direto, HTTPS gateway, JPEG e Furya Dev. Todos os componentes passaram; iniciou-se preparação para regressão integral final.

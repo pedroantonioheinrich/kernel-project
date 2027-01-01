@@ -1,32 +1,44 @@
 # Furya OS
 
+![Marca Furya OS](assets/furya-marca.svg)
+
 Furya OS é um protótipo educacional de sistema operacional próprio, em C e Assembly x86 de 32 bits, com comandos e interface em português brasileiro. O kernel não depende do Linux durante a execução; o Nobara serve de ambiente de desenvolvimento.
 
-## Construir e executar
+**Comece aqui:** [Manual em português](docs/MANUAL.md) · [Paridade do BRSH e Linguagem P](docs/PARIDADE_BRSH_LINGUAGEMP.md) · [Histórico técnico](docs/ROTEIRO_MADRUGADA.md)
 
-Ferramentas: GCC, NASM, binutils, GRUB (grub2-mkimage/grub2-file), genisoimage, QEMU x86 e Python 3 para os testes.
+## Executar
 
-```sh
-make iso
-make executar
-make testar
-```
+Ferramentas: GCC, NASM, binutils, GRUB (grub2-mkimage/grub2-file), genisoimage, QEMU x86 e Python 3; Pillow opcional para conversão de imagens no gateway. Os testes de mídia usam mtools e dosfstools.
+
+| Comando no Nobara | Perfil |
+|---|---|
+| `make executar` | 800×600, offline |
+| `make executar-hd REDE=0` | 1024×768, offline |
+| `make executar-fhd REDE=0` | 1920×1080, offline |
+| `make internet-fhd` | Full HD; HTTP/HTTPS pelo gateway público (TLS verificado no host) |
+| `make internet-fhd-direta` | Full HD; REDE=3, DNS e HTTP direto quando selecionado |
+| `make testar` | Regressão offline/laboratório com discos temporários |
+
+No Furya, pressione **F12** para a área de trabalho, **F2** para Furya Code, **F7** para executar um programa P no editor, **F9** para o manual e **F11** para Furya Web. Alt+Tab alterna janelas; Ctrl+Alt+setas encaixa/restaura. Ctrl+K no navegador abre a pesquisa pública e Enter confirma a consulta.
+
+No BRSH: `NAVEGADOR --REDE` mostra diagnóstico interno; `EXEMPLO desenho` e `EXEMPLO dev` abrem aplicativos P editáveis. Os mesmos aplicativos estão no menu Iniciar. `PAPEL aurora`, `PAPEL grade` ou `PAPEL minimal` personalizam o desktop.
 
 A imagem inicializa via GRUB/Multiboot 1 em QEMU. Não utiliza discos físicos; a rede fica desativada por padrão. O comando `make executar` cria, uma única vez, a imagem dedicada `dados/disco.img` (1 MiB), com formato próprio. O arquivo fica fora de `build/` e não é apagado por `make limpar`. Feche o QEMU antes de iniciar outra instância. Não use esse kernel em hardware real. O carregador direto `qemu -kernel` não oferece o modo VBE usado por este kernel.
 
 ## Recursos
 
-- Framebuffer RGB de 32 bits e renderização de fonte em Latin-1; framebuffer validado antes de escrever.
+- Framebuffer RGB de 32 bits validado, perfis 800×600, HD e Full HD, fonte mono e tipografia proporcional OFL; superfícies privadas com escalas 1–4.
 - IDT, PIC, PIT de 100 Hz e interrupções de teclado/mouse PS/2.
 - Heap limitado do núcleo com alocação, liberação, união de blocos e autoteste; RAM é o total informado pelo carregador. Paginação x86 com mapeamento supervisor e diretórios privados para processos nativos.
 - Tarefas internas cooperativas com pilhas próprias; processos nativos x86 separados em anel 3, preemptados pelo PIT e executados em diretórios de páginas próprios, via GDT/TSS e INT 0x80.
 - Terminal **brsh nativo**, inspirado no shell brasileiro: `AJUDA`, `IMPRIMIR "texto"`, `LIMPAR`, `SOBRE`, `HISTORICO`, `MEMORIA`, `TEMPO`, `TAREFAS`, `TECLADO US|ABNT2`, `EDITOR`, `CALCULADORA`, `MONITOR` e `P`. Setas e histórico funcional. Layout padrão US; ABNT2 básico opcional.
-- Área de trabalho com janelas móveis, foco, fechamento, barra de tarefas e cursor de mouse. F1 a F4 abrem aplicativos.
+- Área de trabalho com janelas móveis, redimensionamento, encaixe e foco, dock Full HD, temas, papéis de parede, menu pesquisável e indicadores reais. F1 a F4 abrem aplicativos principais.
 - Editor com arquivo nomeado, salvamento (F5), recuperação (F6) e compilação/execução (F7); calculadora inteira e monitor de memória, tarefas e programas P.
-- Explorador de arquivos (F8), com navegação por diretórios, seleção e abertura no editor.
-- Driver ATA PIO e sistema de arquivos experimental BRFS, com duas cópias alternadas dos metadados e conteúdo, checksum de integridade e recuperação da última geração válida. BRFS1: 24 entradas e 2.047 bytes por arquivo; BRFS2: 64 entradas e 6.143 bytes por arquivo, com caminhos de até 63 bytes. O BRFS2 ocupa uma região reservada da mesma imagem e mantém os bancos BRFS1 intactos após migração. Se o disco dedicado estiver ausente, opera em RAM; não formata discos desconhecidos.
-- Compilador de subconjunto da LinguagemP integrado ao kernel (fonte → instruções de máquina virtual). Até quatro programas simultâneos, com variáveis, pilha, contador e orçamento de execução próprios.
-- O exemplo original da LinguagemP traduzido para C continua no comando `P`. O comando `EXECUTAR` usa o compilador de subconjunto nativo; não é o runtime completo.
+- Explorador de arquivos (F8), busca BRFS, gestão de pastas, visualização de imagens, importação FAT somente leitura e abertura no editor ou Furya Web.
+- Driver ATA PIO e sistema de arquivos experimental BRFS, com duas cópias alternadas dos metadados e conteúdo, checksum de integridade e recuperação da última geração válida. BRFS1: 24 entradas e 2.047 bytes por arquivo; BRFS2: 64 entradas e 6.143 bytes por arquivo; BRFS3: 64 entradas e 65.535 bytes por arquivo, com caminhos de até 63 bytes. O BRFS2 ocupa uma região reservada da mesma imagem e mantém os bancos BRFS1 intactos após migração. Se o disco dedicado estiver ausente, opera em RAM; não formata discos desconhecidos.
+- Linguagem P: compilador residente/VM com até quatro processos e bibliotecas de arquivos, JSON, IPC, tempo, rede e gráficos; frontend hospedado gera ELF32 para execução nativa em Furya. São implementações diferentes; consulte a paridade documentada.
+- Furya Web: navegador estático nativo com três abas, fila, favoritos, busca, modo leitura, documentos BRFS, imagens e download limitado. DNS A/CNAME e HTTP direto IPv4 opt-in; HTTPS via gateway verificado no host.
+- Furya Draw e Furya Dev demonstram desenho interativo e consulta explícita de API pública em P (VM/ELF).
 
 ## Arquitetura
 
@@ -69,7 +81,7 @@ Comandos: `LISTAR [pasta]`, `ENTRAR <pasta>`, `CAMINHO`, `PASTA <nome>`, `VER <a
 
 ### Subconjunto P
 
-Aceita funções inteiras com parâmetros e retorno, recursão limitada, variáveis locais, vetores inteiros, textos imutáveis, condições com senao, enquanto, pare, continue, operadores lógicos com curto-circuito, aritmética e comparações. Limites: oito funções auxiliares, oito parâmetros, 12 quadros de chamada, 32 nomes locais e 64 células por quadro, 512 instruções, 128 operandos e 100 mil passos. Erros indicam linha e coluna. Não é a LinguagemP completa.
+Aceita funções inteiras com parâmetros e retorno, recursão limitada, variáveis locais, vetores inteiros, textos imutáveis, condições com senao, enquanto, pare, continue, operadores lógicos com curto-circuito, aritmética e comparações. Limites: oito funções auxiliares, oito parâmetros, 12 quadros de chamada, 32 nomes locais e 64 células por quadro, 2048 instruções, 128 operandos e 100 mil passos; até oito unidades. A VM usa reais em ponto fixo (quatro casas) e cadeias de até 511 bytes. Erros indicam linha e coluna. Não é a LinguagemP completa.
 
 ## Editor e exemplos P
 
@@ -132,7 +144,7 @@ O kernel oferece superfícies privadas RGB de 320 x 200 por processo, retângulo
 
 ## Limites e próximos passos
 
-O BRFS é um formato educacional proprietário, não ext4/FAT; não é indicado para documentos importantes. Os programas P são executados por máquina virtual com armazenamento separado e sem acesso arbitrário à memória do kernel, e não são binários nativos. Os aplicativos x86 em modo usuário têm proteção por paginação, porém há um alocador limitado à faixa física abaixo de 256 MiB, e ainda não há carregador dinâmico ELF ou Win32 completa, NX (paginação não-PAE), AVX, DNS, TLS ou sockets POSIX completos. O próximo passo é ampliar o gerenciamento de memória, ABI, LinguagemP e armazenamento. Não inicialize em hardware real.
+Furya é um protótipo educacional, não um sistema para uso diário ou hardware real. BRFS não é ext4/FAT; não use para documentos importantes. Há VM P e ELF32 P, além de carregamento limitado ELF/PE32; não há compatibilidade geral com Windows, Linux, VS Code ou POSIX. O alocador físico gerencia uma faixa limitada a 256 MiB; não há NX (paginação não-PAE), AVX ou gerenciamento de energia de produção. A pilha RTL8139/DHCP/DNS A/CNAME/TCP/HTTP é orientada a QEMU IPv4, com um transporte por vez; não há Wi-Fi, IPv6, DNSSEC, TLS nativo nem JavaScript/CSS completo. HTTPS usa gateway opcional no host e valida certificado. Não informe dados sensíveis nem credenciais por HTTP.
 
 O teste `make testar` usa uma imagem de disco temporária, valida armazenamento em duas inicializações, execução P, erros e interface gráfica; não usa nem modifica `dados/disco.img`.
 
@@ -532,3 +544,10 @@ Furya Draw é um novo aplicativo escrito em P, no menu Iniciar ou `EXEMPLO desen
 HTTP direto reaproveita DNS público em cache de sessão com TTL e remontagem TCP limitada de segmentos fora de ordem; veja capítulo 190. `make testar-dns-cache-publico` e `make testar-web-status-publico` são testes online opcionais.
 
 O dock central Full HD e o encaixe de janelas (Ctrl+Alt+setas ou arrastar título à borda) permitem usar terminal, editor e navegador lado a lado. Veja capítulo 191 e `make testar-dock-fhd`.
+
+### Aplicações conectadas e experiência do sistema
+
+Furya Dev (menu Iniciar ou `EXEMPLO dev`) consulta explicitamente a API pública do GitHub e desenha um gráfico real da base CPython, tanto em VM P quanto ELF32. R ou Consultar executa a consulta; Q sai. A interface offline informa se não houver dados.
+O Furya Web tem fila de navegação por abas, botão X de cancelamento, indicador de bytes, página inicial Full HD e suavização de imagens BMP indexadas. O gateway suporta gzip/deflate com limites; não há TLS nativo ou JavaScript.
+BRSH: `NAVEGADOR --REDE`, `NAVEGADOR https://example.com/`, `NAVEGADOR --PESQUISAR linguagem c`, `NAVEGADOR --WIKI linguagem c`, `NAVEGADOR --DIRETO http://example.com/` (REDE=3). Ctrl+Enter no explorador abre arquivo BRFS no Web. Alt+Tab, Alt+F4, duplo clique no título e cartões de desktop completam o fluxo.
+Testes públicos opcionais: `make testar-p-dev-publico testar-brsh-web-publico`. A suíte `make testar` não faz consultas externas.

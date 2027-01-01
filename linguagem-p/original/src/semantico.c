@@ -613,6 +613,8 @@ void semantico_instalar_nativas(void) {
         {"raiz",           semantico_tipo_real(),                 1, {semantico_tipo_real()}, 0},
         {"potencia",       semantico_tipo_real(),                 2, {semantico_tipo_real(), semantico_tipo_inteiro()}, 0},
         {"arredondar",     semantico_tipo_inteiro(),              1, {semantico_tipo_real()}, 0},
+        {"cadeia_para_inteiro", semantico_tipo_inteiro(), 1, {semantico_tipo_cadeia()}, 0},
+        {"cadeia_para_real", semantico_tipo_real(), 1, {semantico_tipo_cadeia()}, 0},
         {"inteiro_para_cadeia", semantico_tipo_cadeia(),          1, {semantico_tipo_inteiro()}, 0},
         {"real_para_cadeia",    semantico_tipo_cadeia(),          1, {semantico_tipo_real()}, 0},
         {"data_hora", semantico_tipo_cadeia(), 0, {}, EFX_RELOGIO},

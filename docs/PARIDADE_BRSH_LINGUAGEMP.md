@@ -179,3 +179,7 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 **Ponteiro gráfico P/ELF:** ABI 89, função grafico_ponteiro com geração/posição de gesto privado, sem leitura fora da superfície selecionada e bloqueio em blood. Furya Draw demonstra traços e paleta em VM e ELF, acessível no menu e EXEMPLO desenho.
 
 **Transporte web nativo:** cache DNS A/CNAME na sessão com TTL mínimo, IPv4 público e reset DHCP; TCP passa a remontar segmentos fora de ordem dentro de 32 KiB sem entregar lacunas. O status registra última resposta real, não sondagem automática. Sem TLS/DNSSEC/IPv6 nativos.
+
+**Aplicações P com rede pública:** Furya Dev demonstra consulta explícita GitHub API, JSON e gráficos em VM/ELF; ausência de rede tratada sem dados fictícios. Conversões cadeia_para_inteiro/real têm gramática e limites equivalentes (VM ponto fixo vs ELF double), folga em comparações de reais. BRSH NAVEGADOR com URL, --REDE, --PESQUISAR, --WIKI, --DIRETO. Web fila por aba, interrupção/ocupação de buffer, gzip/deflate somente no gateway, abertura BRFS a partir do explorador.
+
+**Entrada gráfica confiável:** bordas PS/2 com timestamp em fila limitada no kernel, independentes do ritmo de desenho. O ponteiro P/ELF continua restrito à superfície e cliques privados permanecem separados.

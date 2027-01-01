@@ -36,6 +36,8 @@ double raiz(double x);
 double potencia(double base, int expoente);
 int arredondar(double x);
 char* inteiro_para_cadeia(int n);
+int cadeia_para_inteiro(const char *s);
+double cadeia_para_real(const char *s);
 char* real_para_cadeia(double x);
 
 /* Verificacao de tipos de refinamento em tempo de execução */

@@ -2770,3 +2770,51 @@ TCP guarda segmentos fora de ordem dentro do limite total de resposta de 32 KiB 
 ## 191 | Dock Full HD e encaixe de janelas
 
 O dock centralizado de 1920x1080 apresenta ícones e estado das oito janelas. Ctrl+Alt+esquerda/direita encaixa a janela ativa em uma metade da tela; repetir o lado ou Ctrl+Alt+baixo restaura a geometria anterior. Ctrl+Alt+cima maximiza. Arrastar o título até uma borda lateral em Full HD apresenta contorno de prévia e encaixa ao soltar. Arrastar título encaixado restaura o tamanho original. Resoluções menores só encaixam quando os limites mínimos do aplicativo permitem. As operações não alteram documentos, rede ou arquivos.
+
+## 192 | Furya Dev: aplicativo P com API real
+
+No menu Iniciar busque Furya Dev, ou EXEMPLO dev e F7. O programa escrito em Linguagem P consulta o endpoint público GitHub API /repos/python/cpython/languages somente após R ou clique Consultar. Valida JSON, converte bytes em KiB e apresenta quatro linguagens (Python, C, C++, Shell) em barras; não são todas as linguagens do repositório. Use make internet-fhd ou REDE=2/3. HTTPS é verificado pelo gateway do host. Offline ou API indisponível resulta em mensagem controlada, sem números inventados. O exemplo também compila como ELF32; make testar-p-dev-publico é opcional online e testar-p-dev-offline não acessa a internet.
+
+## 193 | Fila de navegação das abas
+
+O único transporte TCP permanece limitado; solicitações explicitamente iniciadas em outra aba aguardam em fila FIFO de até três abas, sem interromper a transferência anterior. Fila tem prazo de 30 segundos. Esc ou fechar aba cancela a espera, fechar navegador cancela todos os pedidos ativos e pendentes. Uma aba em fila não envia GET até obter transporte. Os históricos e documentos continuam separados. Não equivale a múltiplas conexões simultâneas.
+
+## 194 | Atalhos de janelas e menu
+
+Alt+Tab alterna entre a janela ativa e a anterior aberta; Alt+F4 fecha a janela ativa (buffers do editor mantêm seu estado existente). Clique duplo no título maximiza/restaura. O menu Iniciar ajusta a quantidade de resultados à altura, aceita roda/setas e exibe barra de rolagem quando necessário. Ctrl+Alt+setas continua a controlar encaixe; Esc fecha menus.
+
+## 195 | Compressão HTTP do gateway
+
+O gateway público pode solicitar e descomprimir gzip/deflate no host: entrada comprimida até 1 MiB + 64 KiB, saída descomprimida até 1 MiB, integridade do fluxo validado pelo zlib, sem múltiplos membros nem lixo ao final. Fluxos inválidos, compressão desconhecida e expansão excessiva são recusados. Se HTML válido exigir mais de 1 MiB descomprimido, o gateway tenta uma única vez a mesma URL com identity para permitir leitura parcial limitada; não aplica esta alternativa a JSON ou imagens. A VM recebe conteúdo sem compressão; os limites de 28 KiB e leitor continuam válidos. HTTP direto nativo ainda solicita identity, sem descompressão nativa.
+
+## 196 | Progresso e interrupção do navegador
+
+Na transferência ou espera de rede, o botão R vira X para interromper. Esc também cancela; F5 solicita recarga explicitamente. Quando ainda não há documento renderizado, o cartão mostra fila/conexão/resposta e bytes realmente recebidos no buffer de 32 KiB (incluindo cabeçalhos); a barra representa ocupação do limite, não porcentagem de download. Após cancelar, uma resposta anterior não deve substituir a próxima página.
+
+## 197 | Conversões de cadeia na Linguagem P
+
+cadeia_para_inteiro aceita sinal opcional, espaços horizontais e dígitos decimais, faixa -2147483648 a 2147483647. cadeia_para_real aceita ponto ou vírgula, sinal, até quatro casas decimais e faixa -214748.3648 a 214748.3647. Na VM os reais são ponto fixo; no ELF são double/x87, portanto comparações de fronteira devem respeitar a representação numérica. Entrada inválida ou overflow falha de forma isolada, não retorna um número fictício. EXEMPLO conversoes demonstra e make testar-p-conversoes valida VM, ELF e falhas.
+
+## 198 | Abrir Web pelo BRSH
+
+NAVEGADOR sem argumentos abre o aplicativo; NAVEGADOR https://example.com/ abre endereço explícito; NAVEGADOR --REDE abre furya:rede sem GET inicial. NAVEGADOR --PESQUISAR linguagem c consulta DuckDuckGo Lite e NAVEGADOR --WIKI linguagem c consulta Wikipédia. Para HTTP nativo, NAVEGADOR --DIRETO http://example.com/ requer VM REDE=3; endereços privados são recusados. Comando aceito/encaminhado não significa resposta recebida; consulte o navegador. Use URL entre aspas quando contiver operadores do shell, como &.
+
+## 199 | Página inicial Full HD
+
+O Furya Web em janela ampla apresenta marca, estado da rede, cartão de busca e controles. Clique Pesquisar coloca o foco no campo; nenhuma consulta é transmitida antes de Enter. Os links, busca local e histórico da página furya:inicio continuam funcionando sem internet. Janelas menores mantêm layout compacto.
+
+## 200 | Suavização de imagens
+
+BMP indexado de 8 bits é exibido com interpolação bilinear RGB de aritmética inteira no navegador/explorador. PPM, outras imagens e superfícies nativas permanecem com amostragem original. A suavização é exclusivamente visual: Ctrl+S exporta bytes do BMP recebido, não a imagem interpolada. Cores, origem, dimensões e limites de arquivo continuam válidos.
+
+## 201 | Abrir documentos pelo explorador
+
+No BRFS, selecione HTML, TXT, MD, JSON, LP, BRSH ou BMP/PPM e pressione Ctrl+Enter para abrir no Furya Web. Em janela larga há botão Abrir Web no rodapé. A busca do explorador também admite Ctrl+Enter sobre o resultado. A abertura é local brfs:/ sem alterar arquivo nem fazer GET. FAT externo deve ser importado antes. Imagens acima do limite do navegador continuam disponíveis no explorador.
+
+## 202 | Desktop e métricas
+
+As cartas mostram processos ativos, RAM livre em MiB, entradas reais no BRFS; Full HD mostra segundos de atividade e KiB de arquivos. F12 exibe a área de trabalho. Clique no cartão Furya Code para abrir o editor e no cartão Rede para diagnóstico. Nenhum indicador presume disponibilidade de internet sem resposta pública anterior.
+
+## 203 | Entrada de mouse entre quadros
+
+O driver PS/2 mantém uma fila circular de até 31 bordas do botão com coordenadas e pulsos do relógio. O desktop consome as bordas em ordem mesmo quando a rasterização Full HD ocupa um quadro; o movimento contínuo continua coalescido e a última posição do arraste é aplicada antes de soltar. Em saturação a fila antiga é descartada e o estado vivo reconcilia a borda recente. Duplo clique usa o timestamp do evento e continua sujeito à janela temporal do gesto. A API P grafico_ponteiro continua amostra da superfície; grafico_clique mantém sua fila privada.

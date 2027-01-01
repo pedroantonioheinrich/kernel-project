@@ -803,3 +803,34 @@ testar-dns-cache-publico: iso-fhd
 testar-dock-fhd: iso-fhd
 	python3 ferramentas/testar_dock_fhd.py $(PASTA)/kernel-fhd.iso
 testar: testar-dock-fhd
+
+.PHONY: testar-web-fila testar-web-progresso testar-web-home-fhd testar-janelas-atalhos testar-p-dev-offline testar-p-dev-publico compilar-p-dev testar-p-conversoes testar-brsh-web testar-brsh-web-publico testar-explorador-web testar-desktop-painel
+testar-web-fila: iso-hd
+	python3 ferramentas/testar_web_fila.py $(PASTA)/kernel-hd.iso
+testar-web-progresso: iso-hd
+	python3 ferramentas/testar_web_progresso.py $(PASTA)/kernel-hd.iso
+testar-web-home-fhd: iso-fhd
+	python3 ferramentas/testar_web_home_fhd.py $(PASTA)/kernel-fhd.iso
+testar-janelas-atalhos: iso-fhd
+	python3 ferramentas/testar_janelas_atalhos.py $(PASTA)/kernel-fhd.iso
+compilar-p-dev: p-host
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/dev.lp dev
+testar-p-dev-offline: iso-fhd compilar-p-dev
+	python3 ferramentas/testar_p_dev_publico.py $(PASTA)/kernel-fhd.iso
+testar-p-dev-publico: iso-fhd compilar-p-dev
+	python3 ferramentas/testar_p_dev_publico.py $(PASTA)/kernel-fhd.iso --internet
+testar-p-conversoes: iso-hd p-host
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/conversoes.lp conversoes
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/conversao_erro.lp conversao_erro
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/conversao_real_erro.lp conversao_real_erro
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/conversao_real_limite.lp conv_real_limite
+	python3 ferramentas/testar_p_conversoes.py $(PASTA)/kernel-hd.iso
+testar-brsh-web: iso-hd
+	python3 ferramentas/testar_brsh_web.py $(PASTA)/kernel-hd.iso
+testar-brsh-web-publico: iso-hd
+	python3 ferramentas/testar_brsh_web.py $(PASTA)/kernel-hd.iso --internet
+testar-explorador-web: iso-hd
+	python3 ferramentas/testar_explorador_web.py $(PASTA)/kernel-hd.iso
+testar-desktop-painel: iso-fhd
+	python3 ferramentas/testar_desktop_painel.py $(PASTA)/kernel-fhd.iso
+testar: testar-web-fila testar-web-progresso testar-web-home-fhd testar-janelas-atalhos testar-p-dev-offline testar-p-conversoes testar-brsh-web testar-explorador-web testar-desktop-painel

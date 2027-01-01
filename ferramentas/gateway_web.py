@@ -7,6 +7,7 @@ import ipaddress
 import re
 import socket
 import ssl
+import zlib
 import leitor_html
 from urllib.parse import urlsplit, urlunsplit, urljoin
 
@@ -14,11 +15,15 @@ MAX_URL = 255
 MAX_CORPO = 28 * 1024
 MAX_IMAGEM_ORIG = 1024 * 1024
 MAX_HTML_ORIG = 1024 * 1024
+MAX_COMP = MAX_HTML_ORIG + 64 * 1024
 TIPOS_JSON = ("application/json", "application/problem+json")
 TIPOS_IMAGEM = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp")
 TIMEOUT = 5
 
 class Bloqueado(ValueError):
+    pass
+
+class CompressaoGrande(Bloqueado):
     pass
 
 def validar(url):
@@ -116,13 +121,34 @@ def imagem_publica(dados):
     except (OSError,ValueError,Image.DecompressionBombError) as exc:
         raise Bloqueado("Imagem pública inválida ou não suportada.") from exc
 
+def ler_corpo(r,limite):
+    codificacao=(r.getheader("Content-Encoding","identity") or "identity").strip().lower()
+    if codificacao=="identity":return r.read(limite+1)
+    if codificacao not in ("gzip","deflate"):
+        raise Bloqueado("Compressão HTTP não suportada.")
+    # O host descomprime até 1 MiB de saída, nunca entrega compressão à VM.
+    # Fluxos incompletos, múltiplos membros, lixo ao final e bombas são recusados.
+    bruto=r.read(MAX_COMP+1)
+    if len(bruto)>MAX_COMP:raise CompressaoGrande("Resposta comprimida acima do limite.")
+    try:
+        z=zlib.decompressobj(16+zlib.MAX_WBITS if codificacao=="gzip" else zlib.MAX_WBITS)
+        dados=z.decompress(bruto,MAX_HTML_ORIG+1)
+        if len(dados)>MAX_HTML_ORIG:
+            raise CompressaoGrande("Resposta comprimida acima do limite.")
+        if not z.eof or z.unused_data or z.unconsumed_tail:
+            raise Bloqueado("Resposta comprimida inválida.")
+        return dados[:limite+1]
+    except zlib.error as exc:
+        raise Bloqueado("Compressão HTTP inválida.") from exc
+
 def obter(url,info=None,forcar_leitura=False):
-    for _ in range(5):
+    identidade=False;redirecoes=0
+    for _ in range(6):
         esquema, host, porta, destino, canon = validar(url)
         ip = resolver(host, porta)
         conexao = HTTPSFixado(ip, porta, host) if esquema == "https" else http.client.HTTPConnection(ip, porta, timeout=TIMEOUT)
         try:
-            conexao.request("GET", destino, headers={"Host":host, "User-Agent":"Furya-Web/0.1", "Accept":"text/html, text/plain, application/json, application/problem+json, image/png, image/jpeg, image/webp, image/gif, image/bmp", "Accept-Encoding":"identity", "Connection":"close"})
+            conexao.request("GET", destino, headers={"Host":host, "User-Agent":"Furya-Web/0.1", "Accept":"text/html, text/plain, application/json, application/problem+json, image/png, image/jpeg, image/webp, image/gif, image/bmp", "Accept-Encoding":"identity" if identidade else "gzip, deflate", "Connection":"close"})
             r = conexao.getresponse()
             if r.status in (301, 302, 303, 307, 308):
                 local = r.getheader("Location")
@@ -131,22 +157,32 @@ def obter(url,info=None,forcar_leitura=False):
                 novo = urljoin(canon, local)
                 if esquema == "https" and validar(novo)[0] != "https":
                     raise Bloqueado("Redirecionamento HTTPS para HTTP bloqueado.")
+                redirecoes+=1
+                if redirecoes>4:raise Bloqueado("Limite de redirecionamentos atingido.")
                 url = novo
                 continue
             if not 200 <= r.status <= 599:
                 raise Bloqueado("Resposta desconhecida.")
             tipo = r.headers.get_content_type()
-            if not r.getheader("Content-Type") or r.getheader("Content-Encoding", "identity").lower() != "identity":
-                raise Bloqueado("Conteúdo sem tipo ou com compressão HTTP.")
+            if not r.getheader("Content-Type"):
+                raise Bloqueado("Conteúdo sem tipo.")
             if tipo in TIPOS_IMAGEM:
                 if not 200<=r.status<300:raise Bloqueado("Imagem HTTP indisponível.")
-                dados=r.read(MAX_IMAGEM_ORIG+1)
+                dados=ler_corpo(r,MAX_IMAGEM_ORIG)
                 mime,corpo=imagem_publica(dados)
                 return r.status, mime, corpo, canon, False
             if tipo not in ("text/html", "text/plain") + TIPOS_JSON:
                 raise Bloqueado("O Furya Web aceita HTML, texto, JSON e imagens raster limitadas.")
             limite = MAX_HTML_ORIG if tipo == "text/html" else MAX_CORPO
-            dados = r.read(limite + 1)
+            try:dados = ler_corpo(r,limite)
+            except CompressaoGrande:
+                # Um HTML legítimo pode exceder 1 MiB descomprimido (RFC,
+                # enciclopédia). Repetir uma única vez pedindo identity,
+                # para usar o leitor parcial já seguro. Não aceitar bombas,
+                # JSON/imagem acima do limite nem fluxo comprimido inválido.
+                if tipo=="text/html" and not identidade:
+                    identidade=True;continue
+                raise
             truncado = len(dados) > limite
             charset = r.headers.get_content_charset("utf-8").lower()
             if tipo in TIPOS_JSON:

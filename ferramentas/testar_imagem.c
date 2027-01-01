@@ -5,6 +5,9 @@
 size_t comprimento(const char *s){return strlen(s);}
 static void por32(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(8*i));}
 int main(void){
+    assert(imagem_mistura(0xff0000,0x0000ff,128)==0x7f007f);
+    assert(imagem_mistura(0xffffff,0,0)==0xffffff&&imagem_mistura(0xffffff,0,256)==0);
+    assert(imagem_mistura(0,0xffffff,128)==0x7f7f7f&&imagem_mistura(0,0xffffff,999)==0xffffff);
     uint32_t px[6]={0};imagem_info i;
     const uint8_t ppm[]="P6\n# comentário\n2 1\n255\n\x20\x00\xff\x01\x02\x03";
     assert(imagem_decodificar(ppm,sizeof ppm-1,px,6,&i)&&i.tipo==IMAGEM_PPM&&i.largura==2&&i.altura==1);
