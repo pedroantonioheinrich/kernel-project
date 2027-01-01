@@ -233,6 +233,9 @@ modo64:
     call amplo_testar
     mov qword [rel amplo_passo],26
     call amplo_testar
+%ifdef EXEC_BRFS64
+    call externo_testar
+%endif
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64
@@ -390,4 +393,7 @@ pilha_topo:
 %include "epoll_linux.inc"
 %include "timerfd_linux.inc"
 %include "elf_amplo.inc"
+%ifdef EXEC_BRFS64
+%include "exec_brfs64.inc"
+%endif
 section .note.GNU-stack noalloc noexec nowrite progbits

@@ -3,7 +3,7 @@
 import hashlib,pathlib,subprocess,sys,tempfile,time
 from brfs64_fixture import *
 
-def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_local=False,pthread_local=False):
+def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_local=False,pthread_local=False,exec_esperado=False):
     with tempfile.TemporaryDirectory(prefix="furya64-brfs-") as tmp:
         p=pathlib.Path(tmp);img=imagem_existente or p/"volume.img"
         if imagem_existente is None:img.write_bytes(d)
@@ -28,6 +28,15 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_
                 assert f"BRFS3 BANCO {banco_i}\n" in txt,txt
                 assert f"BRFS VFS {tag} LEITURA GETDENTS STAT MMAP PRIVADO OK" in txt,txt
                 assert "BRFS3 SUPERVISOR RO NX PF RING3 E 4096 QUADROS LIVRES OK" in txt,txt
+            if exec_esperado:
+                assert "ELF EXTERNO BRFS EXECUTADO" in txt,txt
+                assert "PE EXTERNO BRFS EXECUTADO" in txt,txt
+                assert "ELF BRFS CPL3 EXIT0 E 4096 QUADROS LIVRES OK" in txt,txt
+                assert "PE BRFS CPL3 EXIT0 IAT RO NX E 4096 QUADROS LIVRES OK" in txt,txt
+                assert txt.count("BINARIO EXTERNO MALFORMADO RECUSADO SEM VM OK")==2,txt
+                assert "EXECUCAO DE ARQUIVOS BRFS ELF PE E RECUSA SEGURA OK" in txt,txt
+            else:
+                assert "ELF EXTERNO BRFS EXECUTADO" not in txt and "PE EXTERNO BRFS EXECUTADO" not in txt,txt
             assert ("WIN64 VFS RAMFS LEITURA REAL OK" if ger is None else f"WIN64 VFS BRFS {tag} LEITURA REAL OK") in txt,txt
             assert "WIN64 VFS 11 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in txt,txt
             if com_libc:
@@ -75,9 +84,26 @@ if __name__=="__main__":
     com_libc="--com-libc" in sys.argv[2:]
     cat_local="--cat" in sys.argv[2:]
     pthread_local="--pthread" in sys.argv[2:]
-    d=duplo();executar(iso,d,"64M",8,1,"ATUAL",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
-    d[BASES[1]*512+8]^=1;executar(iso,d,"64M",7,0,"ANTIGO",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
+    if "--exec-brfs" in sys.argv[2:]:
+        elf=(iso.parent/"externo_elf64.elf").read_bytes()
+        pe=(iso.parent/"externo_pe64.exe").read_bytes()
+        kernel=(iso.parent/"furya64.bin").read_bytes()
+        assert b"ELF EXTERNO BRFS EXECUTADO" not in kernel and b"PE EXTERNO BRFS EXECUTADO" not in kernel
+        extras=[(1,"/programas/furya-exec-prova.txt",b"FURYA-EXEC64-FIXTURE-ONLY\n"),(1,"/programas/externo64.elf",elf),
+                (1,"/programas/externo64.exe",pe),(1,"/programas/ruim64.elf",elf[:16]),(1,"/programas/ruim64.exe",pe[:64])]
+        d=imagem();banco(d,0,7,registros(ANTIGO)+extras);banco(d,1,8,registros(ATUAL)+extras)
+    else:d=duplo()
+    executar(iso,d,"64M",8,1,"ATUAL",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local,exec_esperado="--exec-brfs" in sys.argv[2:])
+    d[BASES[1]*512+8]^=1;executar(iso,d,"64M",7,0,"ANTIGO",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local,exec_esperado="--exec-brfs" in sys.argv[2:])
     d[BASES[0]*512+8]^=1;executar(iso,d,"64M",None,None,"CORROMPIDO",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
     executar(iso,duplo(),"44M" if com_libc else "36M",None,None,"SEM RESERVA RAM",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
     pequeno=bytearray(1048576);pequeno[:6]=b"BRFS1\0"
     executar(iso,pequeno,"64M",None,None,"CAPACIDADE INCOMPATIVEL",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
+
+    if "--exec-brfs" in sys.argv[2:]:
+        # Programas reais existem mas marcador incorreto: jamais executá-los.
+        sem=imagem()
+        extras[0]=(1,"/programas/furya-exec-prova.txt",b"X"*len(extras[0][2]))
+        banco(sem,1,8,registros(ATUAL)+extras)
+        executar(iso,sem,"64M",8,1,"ATUAL",com_libc=com_libc,cat_local=cat_local,pthread_local=pthread_local)
+        print("OK arquivos executáveis presentes sem marcador autorizado: nenhum foi executado")

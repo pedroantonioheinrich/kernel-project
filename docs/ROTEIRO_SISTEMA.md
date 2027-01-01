@@ -183,3 +183,7 @@ ALU escalar/compostos e comparações mistas executadas por instruções x86, to
 ## Compilador nativo P dentro do guest (Marco 51)
 
 COMPILAR-P gera BRX i386 RX a partir de fonte salvo no BRFS sem compilador host; subconjunto de inicio, inteiros/lógicos, controle, texto literal e exibir. Prova editor/salvar/compilar/executar em ring3, recompilar e preservar binário em erro. Verifica pilha/fluxo, IR e limites antes de publicar. Próximo: funções/arrays do backend e migração de mecanismos VM/parser para Assembly; manter F7 e depurador.
+
+## Arquivos ELF64 e PE32+ carregados do volume nativo (Marco 52)
+
+VFS BRFS3 RO entrega executável externo ao loader; o teste opt-in com marcador sintético prova ELF estático, PE com três imports, ausência dos binários no kernel, recusa ELF/PE truncados, isolamento e devolução de quadros. Não executa volume sem marcador. Próximo: enumeração PCI e driver de rede x64, launcher interativo após ampliar ABI.

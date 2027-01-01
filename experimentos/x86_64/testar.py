@@ -58,6 +58,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 time.sleep(.1)
             else:raise RuntimeError("Tempo limite: "+texto)
             if cpu in ("qemu64,-rdrand","qemu64,+rdrand") and mem=="64M":
+                assert "ELF EXTERNO BRFS EXECUTADO" not in texto and "PE EXTERNO BRFS EXECUTADO" not in texto
                 assert "FURYA64: LONG MODE ATIVO (LMA/PG/PAE)" in texto
                 assert "FPU FXSR SSE2 HABILITADOS, ESTADO LIMPO OK" in texto
                 assert texto.count("SSE2 RING3 XMM LIMPO E PRESERVADO INT80 OK")==3

@@ -35,6 +35,7 @@ def prova(iso,d,ram,esperada,geracao,conteudo,alterou,cat_local,pthread_local,st
                 if "falha na validacao" in txt or vm.poll() is not None:raise AssertionError(txt)
                 time.sleep(.1)
             else:raise AssertionError("tempo: "+txt)
+            assert "ELF EXTERNO BRFS EXECUTADO" not in txt and "PE EXTERNO BRFS EXECUTADO" not in txt,txt
             assert esperada in txt,txt
             assert f"BRFS3 ATA LEITURA VALIDADO GERACAO {geracao}\n" in txt,txt
             tag="ATUAL" if conteudo==ATUAL else "ANTIGO"

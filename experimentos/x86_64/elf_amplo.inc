@@ -17,6 +17,10 @@
 section .text
 bits 64
 amplo_testar:
+%ifdef EXEC_BRFS64
+    cmp byte [rel externo_tipo],0
+    jne .externo_planear
+%endif
     cmp qword [rel amplo_passo],19
     je .pe
     cmp qword [rel amplo_passo],21
@@ -351,6 +355,63 @@ amplo_testar:
     je falha64
     cmp qword [rel amplo_plano+32],0xb00000
     jae falha64
+%endif
+%ifdef EXEC_BRFS64
+    jmp .raiz
+.externo_planear:
+    mov rdi,[rel externo_origem]
+    mov rsi,[rel externo_tamanho]
+    mov [rel amplo_origem],rdi
+    mov [rel amplo_tamanho],rsi
+    cmp byte [rel externo_tipo],2
+    je .externo_pe
+    xor edx,edx
+    mov [rel amplo_bias],rdx
+    lea rcx,[rel amplo_plano]
+    push rbp
+    mov rbp,rsp
+    and rsp,-16
+    call amplo_planejar
+    mov rsp,rbp
+    pop rbp
+    test eax,eax
+    jnz .externo_rejeitar
+    cmp qword [rel amplo_plano+56],0
+    jne .externo_rejeitar
+    cmp qword [rel amplo_plano+64],0
+    jne .externo_rejeitar
+    cmp qword [rel amplo_plano+88],0
+    jne .externo_rejeitar
+    cmp qword [rel amplo_plano+32],AMPLA_MMAP-32768
+    ja .externo_rejeitar
+    jmp .raiz
+.externo_pe:
+    mov edx,0x440000
+    mov [rel amplo_bias],rdx
+    lea rcx,[rel amplo_plano]
+    lea r8,[rel amplo_reloc]
+    push rbp
+    mov rbp,rsp
+    and rsp,-16
+    call amplo_pe_planejar
+    mov rsp,rbp
+    pop rbp
+    test eax,eax
+    jnz .externo_rejeitar
+    ; Recorte externo inicial exige shim de console validado.
+    cmp byte [rel amplo_plano+AMPLA_PERMS+(PE_SHIM64-U_CODIGO)/4096],5
+    jne .externo_rejeitar
+    jmp .raiz
+.externo_rejeitar:
+    mov byte [rel externo_tipo],0
+    mov edi,3
+    call quadros_chamar
+    cmp rax,4096
+    jne falha64
+    lea rsi,[rel msg_ext_recusa]
+    call texto64
+    xor eax,eax
+    ret
 %endif
 .raiz:
     mov qword [rel amplo_num_pts],1
@@ -717,6 +778,10 @@ amplo_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
+%ifdef EXEC_BRFS64
+    cmp byte [rel externo_tipo],0
+    jne .externo_retorno
+%endif
     cmp qword [rel amplo_passo],25
     je .thread_retorno
     cmp qword [rel amplo_passo],24
@@ -1277,6 +1342,27 @@ amplo_retorno:
     call ipc_final
     call tempo_final
     jmp .liberar_raiz
+%ifdef EXEC_BRFS64
+.externo_retorno:
+    cmp qword [rel linux_exit_status],0
+    jne falha64
+    cmp qword [rel linux_falta_vetor],0
+    jne falha64
+    cmp qword [rel chamadas_linux],2
+    jne falha64
+    cmp byte [rel externo_tipo],2
+    jne .externo_elf_limpar
+    xor r14d,r14d
+    jmp .pe_iat
+.externo_elf_limpar:
+    call linux_recolher_recursos
+    call memoria_linux_final
+    call runtime_linux_final
+    call arquivos_linux_final
+    call ipc_final
+    call tempo_final
+    jmp .liberar_raiz
+%endif
 .recolher:
     ; Confirma que o processo realmente deixou recursos vivos.
     cmp qword [rel amplo_passo],1
@@ -1350,6 +1436,20 @@ amplo_retorno:
     call quadros_chamar
     cmp rax,4096
     jne falha64
+%ifdef EXEC_BRFS64
+    cmp byte [rel externo_tipo],0
+    je .nao_externo
+    lea rsi,[rel msg_ext_elf]
+    cmp byte [rel externo_tipo],1
+    je .externo_msg
+    lea rsi,[rel msg_ext_pe]
+.externo_msg:
+    mov byte [rel externo_tipo],0
+    call texto64
+    mov eax,1
+    ret
+.nao_externo:
+%endif
     cmp qword [rel amplo_passo],25
     jne .nao_clone3
     lea rsi,[rel msg_clone3]
