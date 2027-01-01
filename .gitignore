@@ -1,0 +1,8 @@
+# Arquivos produzidos pela compilação e pelos testes
+build/
+dados/
+__pycache__/
+*.pyc
+*.o
+kernel.bin
+*.iso

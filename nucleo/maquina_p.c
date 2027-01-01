@@ -1,0 +1,87 @@
+#include "p_interno.h"
+#include "brsh.h"
+
+void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid);brsh_escrever("] ");}
+static void falha(p_processo *p,const char *s){
+    p->info.estado=PROG_FALHOU;p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
+    if(p->pc&&p->pc<=p->codigo.tamanho){const p_instrucao *i=&p->codigo.instrucoes[p->pc-1];
+        brsh_escrever(" (linha ");brsh_numero(i->linha);brsh_escrever(", coluna ");brsh_numero(i->coluna);brsh_escrever(")");}
+    brsh_linha("");
+}
+static p_quadro *quadro(p_processo *p){return &p->quadros[p->profundidade];}
+static bool empilhar(p_processo *p,int32_t n){if(p->sp>=P_PILHA){falha(p,"Pilha de valores cheia");return false;}p->pilha[p->sp++]=n;return true;}
+static bool retirar(p_processo *p,int32_t *n){if(p->sp<=quadro(p)->base){falha(p,"Pilha de valores vazia");return false;}*n=p->pilha[--p->sp];return true;}
+static bool local(p_processo *p,int32_t i){if(i<0||i>=P_CELULAS){falha(p,"Local inválido");return false;}return true;}
+static bool salto(p_processo *p,int32_t i){if(i<0||(unsigned)i>=p->codigo.tamanho){falha(p,"Salto inválido");return false;}p->pc=(unsigned)i;return true;}
+static bool vetor(p_processo *p,int32_t arg,int32_t indice,unsigned *celula){
+    unsigned base=((uint32_t)arg>>8),n=(uint32_t)arg&255;
+    if(!n||base>=P_CELULAS||n>P_CELULAS-base){falha(p,"Vetor inválido");return false;}
+    if(indice<0||(uint32_t)indice>=n){falha(p,"Índice fora do vetor");return false;}
+    *celula=base+(unsigned)indice;return true;
+}
+static const char *texto(p_processo *p,int32_t i){
+    if(i<0||(unsigned)i>=p->codigo.texto_usado){falha(p,"Texto inválido");return 0;}
+    return p->codigo.textos+i;
+}
+static void chamar(p_processo *p,int32_t i){
+    if(i<0||(unsigned)i>=p->codigo.total_funcoes){falha(p,"Função inválida");return;}
+    const p_funcao *f=&p->codigo.funcoes[i];unsigned n=f->parametros;
+    if(n>P_PARAMS||p->sp-quadro(p)->base<n){falha(p,"Argumentos insuficientes");return;}
+    if(p->profundidade+1>=P_QUADROS){falha(p,"Limite de profundidade de chamadas");return;}
+    unsigned base=p->sp-n;p_quadro *q=&p->quadros[++p->profundidade];memset(q,0,sizeof *q);
+    q->retorno=p->pc;q->base=base;
+    for(unsigned j=0;j<n;j++)q->locais[j]=p->pilha[base+j];
+    p->sp=base;salto(p,f->entrada);
+}
+static void retornar(p_processo *p){
+    int32_t n;if(!retirar(p,&n))return;
+    if(p->profundidade){
+        unsigned retorno=quadro(p)->retorno;p->sp=quadro(p)->base;p->profundidade--;
+        if(salto(p,(int32_t)retorno))empilhar(p,n);
+        return;
+    }
+    p->info.retorno=n;p->info.estado=PROG_FINALIZADO;
+    char b[12];inteiro_texto(n,b);brsh_linha("");p_prefixo(p);brsh_escrever("Retorno: ");brsh_linha(b);
+}
+void p_passo(p_processo *p){
+    if(p->info.passos++>=P_PASSOS_MAX||p->pc>=p->codigo.tamanho){falha(p,"Limite de execução");return;}
+    p_instrucao i=p->codigo.instrucoes[p->pc++];int32_t a,b;int64_t r=0;char buf[12];unsigned cel;
+    int32_t *v=quadro(p)->locais;
+    switch(i.op){
+        case P_VALOR:empilhar(p,i.arg);return;
+        case P_LER:if(local(p,i.arg))empilhar(p,v[i.arg]);return;
+        case P_GUARDAR:if(local(p,i.arg)&&retirar(p,&a))v[i.arg]=a;return;
+        case P_ZERAR:if(vetor(p,i.arg,0,&cel))memset(v+cel,0,((uint32_t)i.arg&255)*sizeof *v);return;
+        case P_LER_VETOR:if(retirar(p,&a)&&vetor(p,i.arg,a,&cel))empilhar(p,v[cel]);return;
+        case P_GUARDAR_VETOR:if(retirar(p,&b)&&retirar(p,&a)&&vetor(p,i.arg,a,&cel))v[cel]=b;return;
+        case P_NEGAR:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,-a);}return;
+        case P_NAO:if(retirar(p,&a))empilhar(p,!a);return;
+        case P_BOOL:if(retirar(p,&a))empilhar(p,!!a);return;
+        case P_SALTO:salto(p,i.arg);return;
+        case P_SALTO_FALSO:if(retirar(p,&a)&&!a)salto(p,i.arg);return;
+        case P_SALTO_VERDADE:if(retirar(p,&a)&&a)salto(p,i.arg);return;
+        case P_CHAMAR:chamar(p,i.arg);return;
+        case P_DESCARTAR:retirar(p,&a);return;
+        case P_EXIBIR:if(retirar(p,&a)){inteiro_texto(a,buf);brsh_escrever(buf);}return;
+        case P_EXIBIR_TEXTO:if(retirar(p,&a)){const char *s=texto(p,a);if(s)brsh_escrever(s);}return;
+        case P_RETORNAR:retornar(p);return;
+        default:break;
+    }
+    if(!retirar(p,&b)||!retirar(p,&a))return;
+    switch(i.op){
+        case P_SOMAR:r=(int64_t)a+b;break;
+        case P_SUBTRAIR:r=(int64_t)a-b;break;
+        case P_MULTIPLICAR:r=(int64_t)a*b;break;
+        case P_DIVIDIR:if(!b){falha(p,"Divisão por zero");return;}if(a==INT32_MIN&&b==-1)r=2147483648ll;else r=a/b;break;
+        case P_RESTO:if(!b){falha(p,"Divisão por zero");return;}r=(a==INT32_MIN&&b==-1)?0:a%b;break;
+        case P_IGUAL:r=a==b;break;case P_DIFERENTE:r=a!=b;break;
+        case P_MENOR:r=a<b;break;case P_MAIOR:r=a>b;break;
+        case P_MENOR_IGUAL:r=a<=b;break;case P_MAIOR_IGUAL:r=a>=b;break;
+        case P_TEXTO_IGUAL:case P_TEXTO_DIFERENTE:{
+            const char *x=texto(p,a),*y=texto(p,b);if(!x||!y)return;bool iguais=!strcmp(x,y);r=i.op==P_TEXTO_IGUAL?iguais:!iguais;break;
+        }
+        default:falha(p,"Instrução inválida");return;
+    }
+    if(r<INT32_MIN||r>INT32_MAX){falha(p,"Inteiro fora do limite");return;}
+    empilhar(p,(int32_t)r);
+}

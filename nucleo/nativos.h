@@ -1,0 +1,26 @@
+#ifndef NATIVOS_H
+#define NATIVOS_H
+#include "comum.h"
+#include "paginacao.h"
+typedef struct{
+    uint32_t edi,esi,ebp,esp_ignorado,ebx,edx,ecx,eax;
+    uint32_t eip,cs,eflags,esp,ss;
+} contexto_usuario;
+_Static_assert(sizeof(contexto_usuario)==52,"Quadro de interrupção incompatível");
+_Static_assert(offsetof(contexto_usuario,cs)==36,"Posição de CS incompatível");
+typedef enum{NAT_LIVRE,NAT_PRONTO,NAT_EXECUTANDO,NAT_FINALIZADO,NAT_FALHOU,NAT_PARADO,NAT_DORMINDO} estado_nativo;
+typedef struct{
+    uint32_t pid,fatias,chamadas,vetor,erro,referencia;
+    int32_t retorno;estado_nativo estado;const char *nome;
+} info_nativo;
+bool nativo_iniciar(const char *nome);
+bool nativo_instalar(const char *nome);
+bool nativo_iniciar_arquivo(const char *caminho);
+void nativos_executar(void);
+uint32_t nativos_ativos(void);
+const info_nativo *nativo_info(unsigned i);
+bool nativo_encerrar(uint32_t pid);
+void nativo_relogio(contexto_usuario *ctx);
+uint32_t nativo_chamada(contexto_usuario *ctx);
+void nativo_excecao(uint32_t vetor,uint32_t erro,uint32_t eip);
+#endif

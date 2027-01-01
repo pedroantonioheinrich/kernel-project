@@ -1,0 +1,458 @@
+#include "aplicativos.h"
+#include "memoria.h"
+#include "video.h"
+#include "arquitetura.h"
+#include "entrada.h"
+#include "tarefas.h"
+#include "arquivos.h"
+#include "programas.h"
+#include "nativos.h"
+#include "brx.h"
+#include "brsh.h"
+#include "fat.h"
+#include "midia_fat.h"
+#define EDITOR_MAX ARQ_BYTES
+static char *doc;
+static unsigned doc_len,doc_cursor;
+static int editor_colunas,editor_linhas_ocultas;
+static bool doc_alterado;
+static char caminho_doc[CAMINHO_MAX]="/editor.txt";
+static const char *estado_editor="Novo documento";
+static char expressao[64],resultado[48]="0";
+static size_t exp_len;
+static uint32_t monitor_pulsos;
+static const uint32_t fundo=RGB(245,248,250),tinta=RGB(21,40,55),borda=RGB(173,194,207);
+static const uint32_t azul=RGB(32,104,132),verde=RGB(24,129,101),muted=RGB(75,99,116);
+void aplicativos_iniciar(void){doc=memoria_alocar(EDITOR_MAX);if(doc)doc[0]=0;}
+static void botao(int x,int y,int l,int a,const char *t,uint32_t cor){retangulo(x,y,l,a,cor);moldura(x,y,l,a,borda);texto_grafico(x+8,y+(a-ALTURA_FONTE)/2,t,RGB(255,255,255));}
+static bool editor_salvar(void){
+    if(!doc)return false;
+    if(!arquivos_gravar(caminho_doc,doc,doc_len)){estado_editor=arquivos_erro();return false;}
+    doc_alterado=false;estado_editor=arquivos_persistentes()?"Documento guardado no disco virtual":"Documento guardado na RAM";
+    serial_linha(arquivos_persistentes()?"EDITOR: documento guardado no disco":"EDITOR: documento guardado na RAM");return true;
+}
+bool editor_caminho(const char *p){
+    if(!doc||arquivos_diretorio(p)||app_extensao(p))return false;
+    char pai[CAMINHO_MAX];if(!caminho_resolver(p,"..",pai)||!arquivos_diretorio(pai))return false;
+    if(doc_alterado){if(!strcmp(p,caminho_doc))return true;estado_editor="Guarde o documento atual antes de abrir outro";return false;}
+    const entrada_arquivo *e=arquivos_obter(p);
+    copiar_texto(caminho_doc,p,sizeof caminho_doc);doc_alterado=false;
+    if(e&&e->tipo==1){memcpy(doc,e->dados,e->tamanho+1);doc_len=e->tamanho;doc_cursor=doc_len;estado_editor="Documento recuperado";serial_linha("EDITOR: documento recuperado");}
+    else{doc[0]=0;doc_len=doc_cursor=0;estado_editor="Novo documento";}
+    return true;
+}
+bool editor_pode_mover(const char *origem,const char *destino){
+    if(doc_alterado&&arquivos_subarvore(destino,caminho_doc))return false;
+    if(origem&&arquivos_subarvore(origem,caminho_doc)){
+        size_t a=comprimento(origem),b=comprimento(destino);
+        if(b+comprimento(caminho_doc+a)>=CAMINHO_MAX)return false;
+    }
+    return true;
+}
+void editor_atualizar_mudanca(const char *origem,const char *destino){
+    if(origem&&arquivos_subarvore(origem,caminho_doc)){
+        char novo[CAMINHO_MAX];copiar_texto(novo,destino,sizeof novo);size_t n=comprimento(novo);
+        copiar_texto(novo+n,caminho_doc+comprimento(origem),sizeof novo-n);copiar_texto(caminho_doc,novo,sizeof caminho_doc);
+        estado_editor=doc_alterado?"Caminho alterado; alterações pendentes":"Caminho do documento atualizado";
+    }else if(!doc_alterado&&!strcmp(destino,caminho_doc))editor_caminho(caminho_doc);
+}
+static void editor_abrir(void){if(doc_alterado){estado_editor="Guarde as alterações com F5 antes de reabrir";return;}(void)editor_caminho(caminho_doc);}
+static void editor_executar(void){
+    if(!editor_salvar())return;
+    area_abrir(APP_TERMINAL);programa_iniciar(caminho_doc,doc);
+}
+static bool editor_e_codigo(void){size_t n=comprimento(caminho_doc);return n>3&&iguais_sem_caixa(caminho_doc+n-3,".lp");}
+static bool letra_codigo(char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';}
+static bool digito_codigo(char c){return c>='0'&&c<='9';}
+static uint32_t cor_token(unsigned i,unsigned *fim){
+    const uint32_t palavra=RGB(16,108,112),literal=RGB(167,81,24),numero=RGB(69,70,171);
+    *fim=i+1;
+    if(doc[i]=='/'&&i+1<doc_len&&doc[i+1]=='/'){
+        while(*fim<doc_len&&doc[*fim]!='\n')(*fim)++;
+        return RGB(106,126,130);
+    }
+    if(doc[i]=='"'){
+        while(*fim<doc_len&&doc[*fim]!='\n'){
+            char ch=doc[(*fim)++];if(ch=='\\'&&*fim<doc_len)(*fim)++;else if(ch=='"')break;
+        }return literal;
+    }
+    if(digito_codigo(doc[i])){while(*fim<doc_len&&digito_codigo(doc[*fim]))(*fim)++;return numero;}
+    if(letra_codigo(doc[i])){
+        while(*fim<doc_len&&(letra_codigo(doc[*fim])||digito_codigo(doc[*fim]))) (*fim)++;
+        unsigned n=*fim-i;if(n>=24)return tinta;
+        char nome[24];memcpy(nome,doc+i,n);nome[n]=0;
+        const char *keywords[]={"inicio","funcao","inteiro","texto","exibir","retorne","enquanto","se","senao","pare","continue","verdadeiro","falso"};
+        for(unsigned k=0;k<sizeof keywords/sizeof keywords[0];k++)if(!strcmp(nome,keywords[k]))return palavra;
+    }return tinta;
+}
+static unsigned inicio_linha(unsigned i){while(i&&doc[i-1]!='\n')i--;return i;}
+static unsigned fim_linha(unsigned i){while(i<doc_len&&doc[i]!='\n')i++;return i;}
+static void mover_linha(bool baixo){
+    unsigned inicio=inicio_linha(doc_cursor),col=doc_cursor-inicio;
+    if(baixo){unsigned fim=fim_linha(inicio);if(fim==doc_len)return;inicio=fim+1;}
+    else{if(!inicio)return;inicio=inicio_linha(inicio-1);}
+    unsigned fim=fim_linha(inicio);doc_cursor=col>fim-inicio?fim:inicio+col;
+}
+static void inserir_editor(char ch){
+    if(doc_len>=arquivos_limite_bytes()||doc_len+1>=EDITOR_MAX){estado_editor="Limite do volume atingido; consulte VOLUME";return;}
+    memmove(doc+doc_cursor+1,doc+doc_cursor,doc_len-doc_cursor+1);doc[doc_cursor++]=ch;doc_len++;doc_alterado=true;estado_editor="Documento alterado";
+}
+static void numero_linha(int x,int y,unsigned real){
+    char b[12];numero_texto(real,b);int n=(int)comprimento(b);texto_grafico(x+(4-n)*8,y,b,muted);
+}
+static void editor_desenhar(int x,int y,int l,int a){
+    retangulo(x,y,l,a,fundo);retangulo(x,y,l,45,RGB(225,237,243));
+    botao(x+8,y+7,124,31,"Guardar F5",azul);botao(x+140,y+7,124,31,"Abrir F6",verde);
+    botao(x+272,y+7,120,31,"Executar F7",azul);
+    texto_limitado(x+404,y+13,caminho_doc,muted,(l-410)/8);
+    int col=(l-76)/8,rows=(a-82)/ALTURA_FONTE;if(col<1||rows<1)return;
+    editor_colunas=col;
+    retangulo(x+12,y+53,l-24,a-81,RGB(255,255,255));moldura(x+12,y+53,l-24,a-81,borda);
+    retangulo(x+13,y+54,42,a-83,RGB(235,242,246));
+    unsigned linha_real=1,col_real=1;
+    if(doc){
+        int cr=0,cc=0;
+        for(unsigned i=0;i<doc_cursor;i++){
+            if(doc[i]=='\n'){cr++;cc=0;linha_real++;col_real=1;}
+            else{if(cc==col){cr++;cc=0;}cc++;col_real++;}
+        }
+        if(cc==col&&doc[doc_cursor]!='\n'){cr++;cc=0;}
+        int ocultas=cr>=rows?cr-rows+1:0;editor_linhas_ocultas=ocultas;
+        int r=0,c=0;unsigned real=1,token_fim=0;uint32_t cor=tinta;bool nova=true,codigo=editor_e_codigo();
+        for(unsigned i=0;i<=doc_len;i++){
+            uint8_t ch=(uint8_t)doc[i];
+            if(ch!='\n'&&c==col){r++;c=0;nova=false;}
+            if(r>=ocultas&&r-ocultas<rows&&nova&&c==0)numero_linha(x+17,y+58+(r-ocultas)*ALTURA_FONTE,real);
+            nova=false;
+            if(i==doc_len)break;
+            if(codigo&&i>=token_fim)cor=cor_token(i,&token_fim);
+            if(ch=='\n'){r++;c=0;real++;nova=true;continue;}
+            if(r>=ocultas&&r-ocultas<rows)caractere_grafico(x+61+c*8,y+58+(r-ocultas)*ALTURA_FONTE,ch,cor);
+            c++;
+        }
+        if((relogio_pulsos()/50)%2==0&&cr>=ocultas&&cr-ocultas<rows)retangulo(x+61+cc*8,y+58+(cr-ocultas)*ALTURA_FONTE+15,7,2,azul);
+    }
+    texto_limitado(x+12,y+a-23,estado_editor,muted,(l-176)/8);
+    char b[12];texto_grafico(x+l-158,y+a-23,"Ln",muted);numero_texto(linha_real,b);texto_grafico(x+l-134,y+a-23,b,tinta);
+    texto_grafico(x+l-84,y+a-23,"Col",muted);numero_texto(col_real,b);texto_grafico(x+l-52,y+a-23,b,tinta);
+}
+static bool numero_ler(const char **p,int32_t *n){
+    while(**p==' ')(*p)++;
+    bool negativo=false;if(**p=='-'||**p=='+'){negativo=**p=='-';(*p)++;}
+    uint32_t v=0,lim=negativo?2147483648u:2147483647u;unsigned cont=0;
+    while(**p>='0'&&**p<='9'){unsigned d=(unsigned)(**p-'0');if(v>(lim-d)/10u)return false;v=v*10+d;(*p)++;cont++;}
+    if(!cont)return false;
+    *n=negativo?(int32_t)(0u-v):(int32_t)v;return true;
+}
+static void calcular(void){
+    const char *p=expressao;int32_t a,b;if(!numero_ler(&p,&a)){copiar_texto(resultado,"Expressão inválida",sizeof resultado);return;}
+    while(*p==' ')p++;
+    if(!*p){inteiro_texto(a,resultado);return;}
+    char op=*p++;if(!numero_ler(&p,&b)){copiar_texto(resultado,"Expressão inválida",sizeof resultado);return;}
+    while(*p==' ')p++;
+    if(*p){copiar_texto(resultado,"Use uma operação",sizeof resultado);return;}
+    int64_t r=0;
+    if(op=='+')r=(int64_t)a+b;else if(op=='-')r=(int64_t)a-b;else if(op=='*')r=(int64_t)a*b;
+    else if(op=='/'){if(!b){copiar_texto(resultado,"Divisão por zero",sizeof resultado);return;}if(a==(-2147483647-1)&&b==-1)r=2147483648ll;else r=a/b;}
+    else{copiar_texto(resultado,"Operador inválido",sizeof resultado);return;}
+    if(r>2147483647ll||r<(-2147483647ll-1)){copiar_texto(resultado,"Valor fora do limite",sizeof resultado);return;}
+    inteiro_texto((int32_t)r,resultado);serial_texto("CALCULADORA: ");serial_linha(resultado);
+}
+static void calc_tecla(uint16_t t){
+    if(t=='c'||t=='C'){exp_len=0;expressao[0]=0;copiar_texto(resultado,"0",sizeof resultado);}
+    else if(t=='='||t==10)calcular();
+    else if(t==8&&exp_len){expressao[--exp_len]=0;}
+    else if(((t>='0'&&t<='9')||t=='+'||t=='-'||t=='*'||t=='/'||t==' ')&&exp_len+1<sizeof expressao){expressao[exp_len++]=(char)t;expressao[exp_len]=0;}
+}
+static const char teclas[]="789/456*123-0C=+";
+static void calc_desenhar(int x,int y,int l,int a){
+    retangulo(x,y,l,a,fundo);retangulo(x+12,y+10,l-24,60,RGB(224,237,242));moldura(x+12,y+10,l-24,60,borda);
+    texto_limitado(x+20,y+14,expressao,muted,(l-40)/8);texto_limitado(x+20,y+40,resultado,tinta,(l-40)/8);
+    int w=(l-28)/4,h=(a-84)/4;for(int i=0;i<16;i++){char s[2]={teclas[i],0};int xx=x+12+(i%4)*w,yy=y+77+(i/4)*h;botao(xx,yy,w-4,h-4,s,(i%4==3||teclas[i]=='=')?azul:RGB(66,89,106));}
+}
+static char pasta_visual[CAMINHO_MAX]="/",pasta_fat[CAMINHO_MAX]="/";
+static unsigned selecionado,rolagem;
+static bool externo,previa,limitado_fat;
+static unsigned tipo_fat,n_fat,rolagem_previa,max_previa,linhas_previa;
+static uint32_t inicio_fat;
+static entrada_fat cache_fat[128];
+static char texto_previa[4097],estado_visual[160]="Selecione um arquivo ou uma pasta.";
+static char caminho_previa[CAMINHO_MAX];
+#define LINHA_LISTA 94
+static void estado(const char *msg,bool log){
+    copiar_texto(estado_visual,msg,sizeof estado_visual);
+    if(log){serial_texto("EXPLORADOR FAT: ");serial_linha(msg);}
+}
+static unsigned filhos(const entrada_arquivo **lista){
+    unsigned n=0;
+    for(unsigned tipo=2;tipo>=1;tipo--)for(unsigned i=0;i<ARQ_MAX;i++){
+        const entrada_arquivo *e=arquivos_indice(i);
+        if(e&&e->tipo==tipo&&arquivos_filho(pasta_visual,e->caminho))lista[n++]=e;
+    }
+    return n;
+}
+static bool coletar_fat(const entrada_fat *e,void *ctx){
+    (void)ctx;
+    if(n_fat>=128){limitado_fat=true;return false;}
+    unsigned pos=n_fat;
+    if(e->pasta){pos=0;while(pos<n_fat&&cache_fat[pos].pasta)pos++;
+        memmove(cache_fat+pos+1,cache_fat+pos,(n_fat-pos)*sizeof *cache_fat);}
+    cache_fat[pos]=*e;n_fat++;return true;
+}
+static void atualizar_fat(void){
+    n_fat=0;tipo_fat=0;inicio_fat=0;limitado_fat=false;previa=false;selecionado=rolagem=0;
+    entrada_fat pasta;
+    if(!fat_montar()){estado(fat_erro(),true);return;}
+    tipo_fat=fat_tipo();inicio_fat=fat_inicio();
+    if(!fat_abrir(pasta_fat,&pasta)||!fat_listar(&pasta,coletar_fat,0)){n_fat=0;estado(fat_erro(),true);return;}
+    estado(limitado_fat?"Até 128 entradas exibidas.":"Mídia externa somente leitura.",false);
+    serial_texto(tipo_fat==32?"EXPLORADOR FAT32: ":"EXPLORADOR FAT16: ");serial_linha(pasta_fat);
+}
+static void validar_brfs(void){
+    if(!arquivos_diretorio(pasta_visual)){copiar_texto(pasta_visual,"/",sizeof pasta_visual);if(!externo)selecionado=rolagem=0;}
+}
+static void escolher_volume(bool fat){
+    externo=fat;previa=false;selecionado=rolagem=0;
+    if(fat)atualizar_fat();else{validar_brfs();estado("Volume interno BRFS.",false);}
+}
+static bool caminho_fat(char *p){
+    if(selecionado>=n_fat)return false;
+    if(!caminho_resolver(pasta_fat,cache_fat[selecionado].nome,p)){estado("Caminho FAT excede o limite.",true);return false;}
+    return true;
+}
+static void explorador_subir(void){
+    if(previa){previa=false;estado("Mídia externa somente leitura.",false);return;}
+    if(externo){caminho_resolver(pasta_fat,"..",pasta_fat);atualizar_fat();}
+    else{caminho_resolver(pasta_visual,"..",pasta_visual);selecionado=rolagem=0;estado("Volume interno BRFS.",false);}
+}
+static void explorador_abrir(void){
+    if(previa){previa=false;return;}
+    if(externo){
+        char p[CAMINHO_MAX];if(!caminho_fat(p))return;
+        const entrada_fat *e=&cache_fat[selecionado];
+        if(e->pasta){copiar_texto(pasta_fat,p,sizeof pasta_fat);atualizar_fat();return;}
+        if(app_extensao(e->nome)){estado("Aplicativo externo: use Importar, depois abra no BRFS.",true);return;}
+        if(!midia_fat_texto(p,texto_previa,sizeof texto_previa)){estado(midia_fat_erro(),true);return;}
+        copiar_texto(caminho_previa,p,sizeof caminho_previa);previa=true;rolagem_previa=max_previa=0;
+        estado("Prévia de texto | sem edição ou gravação.",false);
+        serial_texto("EXPLORADOR FAT: prévia ");serial_linha(p);return;
+    }
+    const entrada_arquivo *lista[ARQ_MAX];unsigned n=filhos(lista);if(selecionado>=n)return;
+    const entrada_arquivo *e=lista[selecionado];
+    if(e->tipo==2){copiar_texto(pasta_visual,e->caminho,sizeof pasta_visual);selecionado=rolagem=0;estado("Volume interno BRFS.",false);serial_texto("EXPLORADOR: ");serial_linha(pasta_visual);}
+    else if(app_extensao(e->caminho)){area_abrir(APP_TERMINAL);nativo_iniciar_arquivo(e->caminho);}
+    else if(editor_caminho(e->caminho))area_abrir(APP_EDITOR);
+    else estado("Guarde o documento atual antes de abrir outro.",false);
+}
+static void minusculas(char *p){for(;*p;p++)if(*p>='A'&&*p<='Z')*p=(char)(*p+('a'-'A'));}
+static bool destino_fat(char *p,char *nome){
+    if(selecionado>=n_fat||cache_fat[selecionado].pasta)return false;
+    copiar_texto(nome,cache_fat[selecionado].nome,13);minusculas(nome);
+    if(app_extensao(nome)){
+        size_t n=comprimento(nome);char ext[5];copiar_texto(ext,nome+n-4,sizeof ext);nome[n-4]=0;
+        for(char *c=nome;*c;c++)if(*c=='~')*c='_';
+        copiar_texto(p,BRX_PASTA "/",CAMINHO_MAX);size_t k=comprimento(p);
+        copiar_texto(p+k,nome,CAMINHO_MAX-k);k=comprimento(p);copiar_texto(p+k,ext,CAMINHO_MAX-k);return true;
+    }
+    return caminho_resolver(pasta_visual,nome,p);
+}
+static void explorador_importar(void){
+    if(!externo||selecionado>=n_fat||cache_fat[selecionado].pasta){estado("Selecione um arquivo da mídia FAT.",true);return;}
+    validar_brfs();
+    char origem[CAMINHO_MAX],destino[CAMINHO_MAX],nome[13];
+    if(!caminho_fat(origem)||!destino_fat(destino,nome)){estado("Caminho de destino inválido.",true);return;}
+    bool ok=app_extensao(origem)?midia_fat_instalar(origem,nome):midia_fat_copiar(origem,destino);
+    if(!ok){estado(midia_fat_erro(),true);return;}
+    char msg[100];copiar_texto(msg,"Importado: ",sizeof msg);copiar_texto(msg+11,destino,sizeof msg-11);estado(msg,true);
+}
+static unsigned quantidade_visual(void){
+    if(externo)return n_fat;
+    const entrada_arquivo *lista[ARQ_MAX];return filhos(lista);
+}
+static void explorador_atualizar(void){
+    if(externo)atualizar_fat();else{validar_brfs();estado("Volume interno atualizado.",false);}
+}
+static void explorador_tecla(uint16_t t){
+    if(t==9){escolher_volume(!externo);return;}
+    if(t==TECLA_F5){explorador_atualizar();return;}
+    if(t==TECLA_F6){explorador_importar();return;}
+    if(t==8||(t==TECLA_ESC&&previa)){explorador_subir();return;}
+    if(previa){
+        if(t==TECLA_CIMA&&rolagem_previa)rolagem_previa--;
+        else if(t==TECLA_BAIXO&&rolagem_previa<max_previa)rolagem_previa++;
+        else if(t==TECLA_PGUP)rolagem_previa=rolagem_previa>linhas_previa?rolagem_previa-linhas_previa:0;
+        else if(t==TECLA_PGDN){rolagem_previa+=linhas_previa;if(rolagem_previa>max_previa)rolagem_previa=max_previa;}
+        else if(t==TECLA_HOME)rolagem_previa=0;
+        else if(t==TECLA_END)rolagem_previa=max_previa;
+        else if(t==10)explorador_abrir();
+        return;
+    }
+    unsigned n=quantidade_visual();
+    if(t==TECLA_CIMA&&selecionado)selecionado--;
+    else if(t==TECLA_BAIXO&&selecionado+1<n)selecionado++;
+    else if(t==TECLA_HOME)selecionado=0;
+    else if(t==TECLA_END)selecionado=n?n-1:0;
+    else if(t==10)explorador_abrir();
+}
+static int linhas_explorador(int a){int n=(a-157)/26;return n>0?n:1;}
+static void botao_explorador(int x,int y,int l,const char *s,bool ativo){
+    retangulo_arredondado(x,y,l,30,5,ativo?RGB(30,113,125):RGB(220,232,239));
+    texto_grafico(x+7,y+6,s,ativo?RGB(255,255,255):muted);
+}
+static void previa_desenhar(int x,int y,int l,int a){
+    retangulo_arredondado(x+10,y+75,l-20,a-140,6,RGB(255,255,255));
+    texto_limitado(x+20,y+82,caminho_previa,azul,(l-40)/8);
+    retangulo(x+20,y+105,l-40,1,borda);
+    unsigned col=(unsigned)((l-40)/8),vis=(unsigned)((a-180)/ALTURA_FONTE);if(!col||!vis)return;
+    linhas_previa=vis;
+    for(int fase=0;fase<2;fase++){
+        const char *p=texto_previa;unsigned linha=0,c=0;
+        while(*p){
+            if(*p=='\r'){p++;continue;}
+            if(*p=='\n'){p++;linha++;c=0;continue;}
+            if(c>=col){linha++;c=0;}
+            uint8_t ch=*p=='\t'?(p++,' '):ler_grafema(&p);
+            if(fase==1&&linha>=rolagem_previa&&linha-rolagem_previa<vis)
+                caractere_grafico(x+20+(int)c*8,y+113+(int)(linha-rolagem_previa)*ALTURA_FONTE,ch,tinta);
+            c++;
+        }
+        if(fase==0){max_previa=linha+1>vis?linha+1-vis:0;if(rolagem_previa>max_previa)rolagem_previa=max_previa;}
+    }
+    if(!texto_previa[0])texto_grafico(x+20,y+113,"Arquivo vazio.",muted);
+}
+static void explorador_desenhar(int x,int y,int l,int a){
+    validar_brfs();
+    const entrada_arquivo *lista[ARQ_MAX];unsigned n=externo?n_fat:filhos(lista),visiveis=(unsigned)linhas_explorador(a);
+    if(selecionado>=n)selecionado=n?n-1:0;
+    if(selecionado<rolagem)rolagem=selecionado;
+    if(selecionado>=rolagem+visiveis)rolagem=selecionado-visiveis+1;
+    retangulo(x,y,l,a,fundo);retangulo(x,y,l,43,RGB(225,237,243));
+    botao_explorador(x+8,y+6,76,"Subir",true);botao_explorador(x+92,y+6,76,previa?"Voltar":"Abrir",n>0);
+    botao_explorador(x+176,y+6,64,"BRFS",!externo);botao_explorador(x+248,y+6,64,"FAT",externo);
+    botao_explorador(x+320,y+6,112,"Importar F6",externo&&n&& !cache_fat[selecionado].pasta);
+    botao_explorador(x+440,y+6,120,"Atualizar F5",true);
+    retangulo_arredondado(x+10,y+47,l-20,24,5,RGB(229,237,243));
+    texto_grafico(x+17,y+50,externo?(tipo_fat==32?"FAT32":tipo_fat==16?"FAT16":"FAT"):"BRFS",azul);
+    texto_limitado(x+76,y+50,externo?pasta_fat:pasta_visual,tinta,(l-90)/8);
+    if(previa)previa_desenhar(x,y,l,a);
+    else{
+        texto_grafico(x+16,y+75,"NOME",muted);texto_grafico(x+l-100,y+75,"TAMANHO",muted);
+        for(unsigned i=rolagem;i<n&&i<rolagem+visiveis;i++){
+            int yy=y+LINHA_LISTA+(int)(i-rolagem)*26;
+            bool pasta;const char *nome;uint32_t tam;
+            if(externo){pasta=cache_fat[i].pasta;nome=cache_fat[i].nome;tam=cache_fat[i].tamanho;}
+            else{const entrada_arquivo *e=lista[i];pasta=e->tipo==2;nome=e->caminho+comprimento(pasta_visual);if(*nome=='/')nome++;tam=e->tamanho;}
+            bool app=!pasta&&app_extensao(nome);
+            retangulo_arredondado(x+10,yy,l-20,24,4,i==selecionado?RGB(197,231,224):RGB(255,255,255));
+            uint32_t cor=pasta?RGB(181,132,35):app?RGB(97,83,160):azul;
+            retangulo_arredondado(x+18,yy+5,16,14,3,cor);
+            if(pasta)retangulo(x+19,yy+3,8,4,cor);else retangulo(x+21,yy+8,10,2,RGB(255,255,255));
+            texto_grafico(x+42,yy+3,pasta?"PASTA":app?"APP":"ARQ",cor);
+            texto_limitado(x+103,yy+3,nome,tinta,(l-210)/8);
+            if(!pasta){char b[12];numero_texto(tam,b);texto_grafico(x+l-92,yy+3,b,tinta);texto_grafico(x+l-29,yy+3,"B",muted);}
+        }
+        if(!n)texto_limitado(x+16,y+105,externo&&!tipo_fat?"Nenhuma mídia FAT acessível.":"Pasta vazia ou indisponível.",muted,(l-32)/8);
+    }
+    retangulo(x,y+a-60,l,60,RGB(225,237,243));
+    char faixa[100],b[12];
+    if(externo){
+        char destino[CAMINHO_MAX],nome[13];
+        if(tipo_fat&&destino_fat(destino,nome)){
+            copiar_texto(faixa,"Importar para BRFS: ",sizeof faixa);
+            copiar_texto(faixa+20,destino,sizeof faixa-20);
+        }else copiar_texto(faixa,inicio_fat?"Partição MBR | somente leitura":"Mídia FAT | somente leitura",sizeof faixa);
+    }else{
+        copiar_texto(faixa,arquivos_versao()==3?"BRFS3 | ":arquivos_versao()==2?"BRFS2 | ":"BRFS1 | ",sizeof faixa);
+        size_t pos=comprimento(faixa);numero_texto(arquivos_entradas_usadas(),b);copiar_texto(faixa+pos,b,sizeof faixa-pos);
+        pos=comprimento(faixa);copiar_texto(faixa+pos,"/",sizeof faixa-pos);pos=comprimento(faixa);
+        numero_texto(arquivos_entradas_limite(),b);copiar_texto(faixa+pos,b,sizeof faixa-pos);pos=comprimento(faixa);
+        copiar_texto(faixa+pos,arquivos_persistentes()?" entradas | Disco persistente":" entradas | Sem gravação persistente",sizeof faixa-pos);
+    }
+    texto_limitado(x+12,y+a-57,faixa,azul,(l-24)/8);
+    texto_limitado(x+12,y+a-38,estado_visual,tinta,(l-24)/8);
+    texto_limitado(x+12,y+a-19,previa?"Setas/PgUp/PgDn: rolar | Esc: voltar":"Tab: volume | Enter: abrir | Backspace: subir",(uint32_t)muted,(l-24)/8);
+}
+static void explorador_clicar(int x,int y,int a){
+    if(y>=6&&y<36){
+        if(x>=8&&x<84)explorador_subir();else if(x>=92&&x<168)explorador_abrir();
+        else if(x>=176&&x<240)escolher_volume(false);else if(x>=248&&x<312)escolher_volume(true);
+        else if(x>=320&&x<432&&externo)explorador_importar();else if(x>=440&&x<560)explorador_atualizar();
+        return;
+    }
+    if(!previa&&y>=LINHA_LISTA&&y<LINHA_LISTA+26*linhas_explorador(a)){
+        unsigned n=quantidade_visual(),i=rolagem+(unsigned)(y-LINHA_LISTA)/26;
+        if(i<n){if(selecionado==i)explorador_abrir();else selecionado=i;}
+    }
+}
+static void indicador(int x,int y,int l,const char *rotulo,uint32_t valor,const char *unidade){
+    char b[12];numero_texto(valor,b);texto_grafico(x,y,rotulo,muted);texto_grafico(x+l-116,y,b,tinta);texto_grafico(x+l-28,y,unidade,tinta);
+}
+void monitor_atualizar(void){monitor_pulsos=relogio_pulsos();}
+static void monitor_desenhar(int x,int y,int l,int a){
+    retangulo(x,y,l,a,fundo);texto_grafico(x+16,y+12,"Recursos do núcleo em tempo real",azul);
+    // Seção de métricas compacta, com o espaço restante para processos.
+    int metade=(l-48)/2;
+    indicador(x+16,y+42,metade,"RAM informada",memoria_ram_kib(),"KiB");
+    indicador(x+16,y+67,metade,"Heap utilizado",memoria_usada(),"B");
+    indicador(x+16,y+92,metade,"Heap livre",memoria_livre(),"B");
+    retangulo(x+16,y+116,metade,10,RGB(213,225,232));
+    int usado=(int)((memoria_usada()*(uint32_t)metade)/CAPACIDADE_HEAP);retangulo(x+16,y+116,usado,10,verde);
+    int xx=x+metade+32;
+    indicador(xx,y+42,metade,"Tempo",monitor_pulsos/FREQUENCIA_RELOGIO,"s");
+    indicador(xx,y+67,metade,"Tarefas núcleo",tarefas_quantidade(),"");
+    indicador(xx,y+92,metade,"Programas P",programas_ativos(),"");
+    indicador(xx,y+117,metade,"Nativos ativos",nativos_ativos(),"");
+    retangulo(x+16,y+145,l-32,1,borda);
+    texto_grafico(x+16,y+154,"ANEL 3 | processos nativos x86",azul);
+    texto_limitado(x+16,y+181,"PID     ESTADO        PROGRAMA          FATIAS    SYS",muted,(l-32)/8);
+    const char *estados[]={"Livre","Pronto","Executando","Finalizado","Falhou","Parado","Dormindo"};
+    unsigned linha=0;
+    for(unsigned i=0;i<NATIVOS_MAX;i++){
+        const info_nativo *p=nativo_info(i);if(!p)continue;
+        int yy=y+207+(int)linha++*25;char b[12];
+        retangulo(x+12,yy,l-24,23,linha%2?RGB(225,239,243):RGB(255,255,255));
+        numero_texto(p->pid,b);texto_grafico(x+16,yy+3,b,tinta);
+        texto_grafico(x+80,yy+3,estados[p->estado],p->estado==NAT_FALHOU?RGB(161,66,67):verde);
+        texto_limitado(x+192,yy+3,p->nome,tinta,16);
+        numero_texto(p->fatias,b);texto_grafico(x+336,yy+3,b,tinta);
+        numero_texto(p->chamadas,b);texto_grafico(x+416,yy+3,b,tinta);
+    }
+    if(!linha)texto_grafico(x+16,y+207,"Nenhum processo iniciado. Use NATIVO OLA.",muted);
+    if(a>=350){
+        texto_limitado(x+16,y+a-48,"Paginação ativa | memória de usuário separada",verde,(l-32)/8);
+        texto_limitado(x+16,y+a-24,"PROCESSOS / ENCERRAR <pid> no brsh",muted,(l-32)/8);
+    }
+}
+void aplicativo_desenhar(enum aplicativo_id id,int x,int y,int l,int a){if(id==APP_EDITOR)editor_desenhar(x,y,l,a);else if(id==APP_CALCULADORA)calc_desenhar(x,y,l,a);else if(id==APP_MONITOR)monitor_desenhar(x,y,l,a);else if(id==APP_ARQUIVOS)explorador_desenhar(x,y,l,a);}
+void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
+    if(id==APP_EDITOR&&doc){
+        if(t==TECLA_F5)editor_salvar();else if(t==TECLA_F6)editor_abrir();else if(t==TECLA_F7)editor_executar();
+        else if(t==TECLA_ESQUERDA&&doc_cursor)doc_cursor--;
+        else if(t==TECLA_DIREITA&&doc_cursor<doc_len)doc_cursor++;
+        else if(t==TECLA_HOME)doc_cursor=inicio_linha(doc_cursor);
+        else if(t==TECLA_END)doc_cursor=fim_linha(doc_cursor);
+        else if(t==TECLA_CIMA)mover_linha(false);
+        else if(t==TECLA_BAIXO)mover_linha(true);
+        else if(t==8&&doc_cursor){memmove(doc+doc_cursor-1,doc+doc_cursor,doc_len-doc_cursor+1);doc_cursor--;doc_len--;doc_alterado=true;estado_editor="Documento alterado";}
+        else if(t==TECLA_DELETE&&doc_cursor<doc_len){memmove(doc+doc_cursor,doc+doc_cursor+1,doc_len-doc_cursor);doc_len--;doc_alterado=true;estado_editor="Documento alterado";}
+        else if(t==9){for(int i=0;i<4;i++)inserir_editor(' ');}
+        else if(t==10||(t>=32&&t<256))inserir_editor((char)t);
+    }else if(id==APP_CALCULADORA)calc_tecla(t);else if(id==APP_ARQUIVOS)explorador_tecla(t);
+    area_sujar();
+}
+void aplicativo_clicar(enum aplicativo_id id,int x,int y,int l,int a){
+    if(id==APP_EDITOR){if(y>=7&&y<38&&x>=8&&x<132)editor_salvar();else if(y>=7&&y<38&&x>=140&&x<264)editor_abrir();else if(y>=7&&y<38&&x>=272&&x<392)editor_executar();
+        else if(doc&&x>=61&&y>=58&&y<a-30&&editor_colunas>0){
+            int rr=editor_linhas_ocultas+(y-58)/ALTURA_FONTE,cc=(x-61)/8,r=0,c=0;
+            doc_cursor=doc_len;
+            for(unsigned i=0;i<=doc_len;i++){
+                char ch=doc[i];if(ch!='\n'&&c==editor_colunas){r++;c=0;}
+                if(r>rr||(r==rr&&(c>=cc||ch=='\n'||i==doc_len))){doc_cursor=i;break;}
+                if(i==doc_len)break;
+                if(ch=='\n'){r++;c=0;}else c++;
+            }
+        }}
+    else if(id==APP_ARQUIVOS)explorador_clicar(x,y,a);
+    else if(id==APP_CALCULADORA&&x>=12&&y>=77){int w=(l-28)/4,h=(a-84)/4;if(w>0&&h>0){int c=(x-12)/w,r=(y-77)/h;if(c>=0&&c<4&&r>=0&&r<4)calc_tecla(teclas[r*4+c]);}}
+    area_sujar();
+}

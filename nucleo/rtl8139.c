@@ -1,0 +1,79 @@
+#include "rtl8139.h"
+#include "pci.h"
+// Driver educacional: PCI bus 0, E/S por portas, DMA abaixo de 16 MiB.
+// Não usa interrupções da placa; o laço principal consulta poucos quadros por vez.
+#define ANEL 8192u
+static volatile uint8_t recepcao[ANEL] __attribute__((aligned(256)));
+static uint8_t transmissao[4][1536] __attribute__((aligned(256)));
+static uint16_t base,deslocamento;
+static unsigned descritor;
+static uint8_t mac[6];
+static bool ativo;
+static uint32_t enviados,recebidos,erros;
+static inline void out16(uint16_t p,uint16_t v){__asm__ volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
+static inline void out32(uint16_t p,uint32_t v){__asm__ volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
+static inline uint16_t in16(uint16_t p){uint16_t v;__asm__ volatile("inw %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
+static inline uint32_t in32(uint16_t p){uint32_t v;__asm__ volatile("inl %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
+static bool configurar(void){
+    porta_escrever(base+0x52,0);
+    porta_escrever(base+0x37,0x10);
+    unsigned limite=100000;
+    while((porta_ler(base+0x37)&0x10)&&--limite){}
+    if(!limite)return false;
+    out16(base+0x3c,0); // IMR: polling, nenhuma IRQ do dispositivo.
+    out16(base+0x3e,0xffff);
+    deslocamento=0;descritor=0;
+    out32(base+0x30,(uint32_t)(uintptr_t)recepcao);
+    for(unsigned i=0;i<4;i++)out32(base+0x20+4*i,(uint32_t)(uintptr_t)transmissao[i]);
+    out16(base+0x38,0xfff0);
+    porta_escrever(base+0x37,0x0c);
+    out32(base+0x44,(7u<<13)|(7u<<8)|0x0au); // 8 KiB, wrap normal; unicast próprio e broadcast.
+    out32(base+0x40,(3u<<24)|(6u<<8)); // IFG padrão e DMA.
+    for(unsigned i=0;i<6;i++)mac[i]=porta_ler(base+i);
+    return true;
+}
+bool rtl_iniciar(void){
+    ativo=false;
+    pci_dispositivo dev;if(!pci_buscar(0x10ec,0x8139,&dev))return false;
+    uint32_t bar=pci_ler32(&dev,0x10);
+    if(!(bar&1)||!(bar&0xfffcu)||(bar&~0xffffu)||(bar&0xfffcu)>0xff00u)return false;
+    base=(uint16_t)(bar&0xfffcu);
+    if(!pci_ativar(&dev,5))return false;
+    ativo=configurar();return ativo;
+}
+bool rtl_ativo(void){return ativo;}
+const uint8_t *rtl_mac(void){return mac;}
+uint32_t rtl_tx(void){return enviados;}
+uint32_t rtl_rx(void){return recebidos;}
+uint32_t rtl_erros(void){return erros;}
+bool rtl_enviar(const uint8_t *q,unsigned n){
+    if(!ativo||n<14||n>RTL_QUADRO_MAX)return false;
+    unsigned slot=descritor;
+    if(!(in32(base+0x10+4*slot)&(1u<<13))){erros++;return false;}
+    memcpy(transmissao[slot],q,n);
+    unsigned total=n<60?60:n;
+    if(total>n)memset(transmissao[slot]+n,0,total-n);
+    // O compilador não pode mover cópias para depois do disparo DMA.
+    __asm__ volatile("":::"memory");
+    out32(base+0x10+4*slot,total);descritor=(slot+1)&3u;enviados++;return true;
+}
+static uint16_t anel16(unsigned off){
+    return (uint16_t)(recepcao[off&(ANEL-1)]|((uint16_t)recepcao[(off+1)&(ANEL-1)]<<8));
+}
+unsigned rtl_receber(uint8_t *q){
+    if(!ativo)return 0;
+    uint16_t irq=in16(base+0x3e);
+    if(irq&0x50){erros++;ativo=configurar();return 0;} // overflow RX/FIFO: recuperar.
+    if(porta_ler(base+0x37)&1)return 0;
+    unsigned off=deslocamento;
+    uint16_t status=anel16(off),n=anel16(off+2);
+    if(n==0xfff0)return 0; // dispositivo ainda escrevendo.
+    if(n<18||n>RTL_QUADRO_MAX+4){erros++;ativo=configurar();return 0;}
+    unsigned tamanho=n-4; // CRC no final do quadro não é entregue à pilha.
+    if(status&1)for(unsigned i=0;i<tamanho;i++)q[i]=recepcao[(off+4+i)&(ANEL-1)];
+    deslocamento=(uint16_t)(((off+4+n+3)&~3u)&(ANEL-1));
+    out16(base+0x38,(uint16_t)(deslocamento-16));
+    out16(base+0x3e,0x0003);
+    if(!(status&1)){erros++;return 0;}
+    recebidos++;return tamanho;
+}

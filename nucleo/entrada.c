@@ -1,0 +1,76 @@
+#include "entrada.h"
+static volatile uint16_t fila[128];static volatile uint8_t inicio,fim;
+static bool shift_e,shift_d,caps,extendido,abnt;
+static uint8_t pacote[3],pos_pacote,acento;
+static volatile int mouse_x,mouse_y;
+static volatile bool mouse_botao,mouse_ok;
+static volatile uint32_t versao;
+static int max_x,max_y;
+static const uint8_t normal[128]={
+ [2]='1',[3]='2',[4]='3',[5]='4',[6]='5',[7]='6',[8]='7',[9]='8',[10]='9',[11]='0',[12]='-',[13]='=',[14]=8,[15]=9,
+ [16]='q',[17]='w',[18]='e',[19]='r',[20]='t',[21]='y',[22]='u',[23]='i',[24]='o',[25]='p',[26]='[',[27]=']',[28]=10,
+ [30]='a',[31]='s',[32]='d',[33]='f',[34]='g',[35]='h',[36]='j',[37]='k',[38]='l',[39]=';',[40]='\'',[41]='`',[43]='\\',
+ [44]='z',[45]='x',[46]='c',[47]='v',[48]='b',[49]='n',[50]='m',[51]=',',[52]='.',[53]='/',[55]='*',[57]=' ',[74]='-',[78]='+'
+};
+static const uint8_t shifted[128]={[2]='!',[3]='@',[4]='#',[5]='$',[6]='%',[7]='^',[8]='&',[9]='*',[10]='(',[11]=')',[12]='_',[13]='+',[26]='{',[27]='}',[39]=':',[40]='"',[41]='~',[43]='|',[51]='<',[52]='>',[53]='?'};
+static void enfileirar(uint16_t t){uint8_t n=(uint8_t)((fim+1)&127);if(n!=inicio){fila[fim]=t;fim=n;}}
+static uint8_t compor(uint8_t a,uint8_t c){
+    const char *vogais="aeiouAEIOU";const uint8_t agudo[]={225,233,237,243,250,193,201,205,211,218};
+    const uint8_t grave[]={224,232,236,242,249,192,200,204,210,217};
+    const uint8_t circ[]={226,234,238,244,251,194,202,206,212,219};
+    const uint8_t til[]={227,0,0,245,0,195,0,0,213,0};
+    for(unsigned i=0;vogais[i];i++)if((uint8_t)vogais[i]==c){if(a==1)return agudo[i];if(a==2)return grave[i];if(a==3)return circ[i];return til[i];}
+    return 0;
+}
+static void tecla(uint8_t c){
+    if(c==0xe0){extendido=true;return;}if(c==0xe1){extendido=false;return;}
+    bool soltou=(c&0x80)!=0;c&=0x7f;
+    if(extendido){extendido=false;if(!soltou){if(c==0x48)enfileirar(TECLA_CIMA);else if(c==0x50)enfileirar(TECLA_BAIXO);else if(c==0x4b)enfileirar(TECLA_ESQUERDA);else if(c==0x4d)enfileirar(TECLA_DIREITA);else if(c==0x53)enfileirar(TECLA_DELETE);else if(c==0x49)enfileirar(TECLA_PGUP);else if(c==0x51)enfileirar(TECLA_PGDN);else if(c==0x47)enfileirar(TECLA_HOME);else if(c==0x4f)enfileirar(TECLA_END);else if(c==0x1c)enfileirar(10);}return;}
+    if(c==42){shift_e=!soltou;return;}if(c==54){shift_d=!soltou;return;}if(soltou)return;
+    if(c==1){enfileirar(TECLA_ESC);return;}if(c==58){caps=!caps;return;}if(c>=59&&c<=68){enfileirar(TECLA_F1+c-59);return;}
+    bool shift=shift_e||shift_d;uint8_t k=normal[c];
+    if(k>='a'&&k<='z'){if(shift^caps)k-=32;}
+    else if(shift&&shifted[c])k=shifted[c];
+    if(abnt){
+        if(c==39)k=shift^caps?199:231;
+        if(c==26){acento=shift?2:1;return;}if(c==40){acento=shift?3:4;return;}
+        if(c==27)k=shift?'{':'[';
+        if(c==43)k=shift?'}':']';
+        if(c==41)k=shift?'"':'\'';
+        if(c==86)k=shift?'|':'\\';
+        if(c==115)k=shift?'?':'/';
+        if(c==53)k=shift?':':';';
+    }
+    if(acento&&k>=32){uint8_t resultado=compor(acento,k);if(resultado)k=resultado;else enfileirar(acento==1?180:acento==2?'`':acento==3?'^':'~');acento=0;}
+    if(k)enfileirar(k);
+}
+static bool aguardar_escrita(void){for(unsigned i=0;i<100000;i++)if(!(porta_ler(0x64)&2))return true;return false;}
+static bool aguardar_leitura(void){for(unsigned i=0;i<100000;i++)if(porta_ler(0x64)&1)return true;return false;}
+static bool comando(uint8_t c){if(!aguardar_escrita())return false;porta_escrever(0x64,c);return true;}
+static bool dado(uint8_t c){if(!aguardar_escrita())return false;porta_escrever(0x60,c);return true;}
+static bool mouse_comando(uint8_t c){if(!comando(0xd4)||!dado(c)||!aguardar_leitura())return false;return porta_ler(0x60)==0xfa;}
+void entrada_iniciar(int l,int a){
+    max_x=l-1;max_y=a-1;mouse_x=l/2;mouse_y=a/2;abnt=false;
+    for(unsigned i=0;i<64&&(porta_ler(0x64)&1);i++)porta_ler(0x60);
+    if(!comando(0xa8)||!comando(0x20)||!aguardar_leitura())return;
+    uint8_t config=porta_ler(0x60);config|=0x03;config&=(uint8_t)~0x30;
+    if(!comando(0x60)||!dado(config))return;
+    comando(0xae);
+    mouse_ok=mouse_comando(0xf6)&&mouse_comando(0xf4);
+}
+static void mouse_byte(uint8_t c){
+    if(!pos_pacote&&!(c&8))return;
+    pacote[pos_pacote++]=c;if(pos_pacote<3)return;pos_pacote=0;
+    if(!(pacote[0]&0xc0)){mouse_x+=(int8_t)pacote[1];mouse_y-=(int8_t)pacote[2];}
+    if(mouse_x<0)mouse_x=0;
+    if(mouse_y<0)mouse_y=0;
+    if(mouse_x>max_x)mouse_x=max_x;
+    if(mouse_y>max_y)mouse_y=max_y;
+    mouse_botao=(pacote[0]&1)!=0;versao++;
+}
+void entrada_tratar_byte(void){uint8_t status=porta_ler(0x64);if(!(status&1))return;uint8_t c=porta_ler(0x60);if(status&0x20)mouse_byte(c);else tecla(c);}
+uint16_t teclado_ler(void){uint32_t f=suspender_interrupcoes();uint16_t t=0;if(inicio!=fim){t=fila[inicio];inicio=(uint8_t)((inicio+1)&127);}restaurar_interrupcoes(f);return t;}
+void teclado_layout(bool b){uint32_t f=suspender_interrupcoes();abnt=b;acento=0;restaurar_interrupcoes(f);}
+bool teclado_abnt(void){return abnt;}
+estado_mouse mouse_estado(void){uint32_t f=suspender_interrupcoes();estado_mouse m={mouse_x,mouse_y,mouse_botao,mouse_ok,versao};restaurar_interrupcoes(f);return m;}
+bool mouse_ativo(void){return mouse_ok;}

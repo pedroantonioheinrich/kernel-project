@@ -1,0 +1,235 @@
+#include "area_trabalho.h"
+#include "identidade.h"
+#include "video.h"
+#include "arquitetura.h"
+#include "entrada.h"
+#include "brsh.h"
+#include "aplicativos.h"
+#include "manual.h"
+#include "grafico_nativo.h"
+#include "nativos.h"
+#include "arquivos.h"
+#include "paginacao.h"
+typedef struct {int x,y,l,a;bool aberta;const char *titulo;} janela;
+static janela janelas[TOTAL_APPS],salvas[TOTAL_APPS];
+static bool minimizadas[TOTAL_APPS],maximizadas[TOTAL_APPS];
+static enum aplicativo_id ordem[TOTAL_APPS];
+static int foco=APP_TERMINAL,arrastando=-1,desloc_x,desloc_y;
+static bool suja=true,ultimo_botao,menu_aberto;
+static uint32_t ultima_versao,ultimo_quadro=UINT32_MAX;
+static const uint32_t painel=RGB(22,29,49);
+static const uint32_t claro=RGB(241,246,254),menta=RGB(111,231,190),muted=RGB(164,181,211);
+static const char *nomes[TOTAL_APPS]={"Terminal","Editor","Calculadora","Monitor","Arquivos","Manual","Gráficos"};
+static const uint32_t cores[TOTAL_APPS]={RGB(55,119,152),RGB(65,139,115),RGB(124,95,179),RGB(64,126,183),RGB(197,149,63),RGB(57,145,130),RGB(122,89,181)};
+static int limitar(int v,int lo,int hi){if(hi<lo)return lo;return v<lo?lo:v>hi?hi:v;}
+static int minimo(int a,int b){return a<b?a:b;}
+static int passo_barra(void){return (video_largura()-80)/TOTAL_APPS;}
+static bool visivel(int id){return janelas[id].aberta&&!minimizadas[id];}
+void area_sujar(void){suja=true;}
+static void foco_proximo(void){foco=-1;for(int i=TOTAL_APPS-1;i>=0;i--)if(visivel(ordem[i])){foco=ordem[i];break;}}
+void area_abrir(enum aplicativo_id app){
+    if(app>=TOTAL_APPS)return;
+    menu_aberto=false;janelas[app].aberta=true;minimizadas[app]=false;
+    unsigned pos=0;while(pos<TOTAL_APPS&&ordem[pos]!=app)pos++;
+    if(pos<TOTAL_APPS){for(unsigned i=pos;i+1<TOTAL_APPS;i++)ordem[i]=ordem[i+1];ordem[TOTAL_APPS-1]=app;}
+    foco=app;area_sujar();serial_texto("JANELA: ");serial_linha(nomes[app]);
+}
+static void restaurar_geometria(int id){
+    if(maximizadas[id]){janelas[id]=salvas[id];maximizadas[id]=false;}
+}
+static void fechar(int id){
+    if(id==APP_GRAFICO)grafico_fechar();
+    restaurar_geometria(id);janelas[id].aberta=false;minimizadas[id]=false;foco_proximo();area_sujar();
+}
+static void minimizar(int id){
+    minimizadas[id]=true;foco_proximo();area_sujar();serial_texto("JANELA: minimizada ");serial_linha(nomes[id]);
+}
+static void maximizar(int id){
+    if(maximizadas[id]){restaurar_geometria(id);serial_texto("JANELA: restaurada ");serial_linha(nomes[id]);}
+    else{salvas[id]=janelas[id];maximizadas[id]=true;janela *j=&janelas[id];j->x=8;j->y=53;j->l=video_largura()-16;j->a=video_altura()-101;serial_texto("JANELA: maximizada ");serial_linha(nomes[id]);}
+    area_sujar();
+}
+void area_iniciar(void){
+    int l=video_largura(),a=video_altura();
+    janelas[0]=(janela){18,61,l-36,a-119,true,"Terminal brsh"};
+    janelas[1]=(janela){42,76,minimo(l-80,650),minimo(a-145,420),false,"Editor de texto"};
+    janelas[2]=(janela){(l-340)/2,96,340,minimo(a-150,340),false,"Calculadora"};
+    janelas[3]=(janela){(l-minimo(l-60,660))/2,72,minimo(l-60,660),minimo(a-125,460),false,"Monitor do sistema"};
+    janelas[4]=(janela){(l-minimo(l-64,680))/2,71,minimo(l-64,680),minimo(a-124,455),false,"Explorador de arquivos"};
+    janelas[5]=(janela){18,54,l-36,a-108,false,"Manual do " SISTEMA_NOME " | referência integrada"};
+    janelas[6]=(janela){(l-minimo(l-40,680))/2,55,minimo(l-40,680),minimo(a-104,470),false,"Aplicativo nativo | superfície protegida"};
+    for(unsigned i=0;i<TOTAL_APPS;i++){ordem[i]=(enum aplicativo_id)i;minimizadas[i]=maximizadas[i]=false;}
+    area_abrir(APP_TERMINAL);
+}
+void area_tecla(uint16_t t){
+    if(t>=TECLA_F1&&t<=TECLA_F4){area_abrir((enum aplicativo_id)(t-TECLA_F1));return;}
+    if(t==TECLA_F8){area_abrir(APP_ARQUIVOS);return;}
+    if(t==TECLA_F9){area_abrir(APP_MANUAL);return;}
+    if(t==TECLA_F10){area_abrir(APP_GRAFICO);return;}
+    if(menu_aberto&&t==TECLA_ESC){menu_aberto=false;area_sujar();return;}
+    if(foco==APP_TERMINAL)brsh_tecla(t);else if(foco==APP_MANUAL)manual_tecla(t);else if(foco==APP_GRAFICO)grafico_tecla(t);else if(foco>=0)aplicativo_tecla((enum aplicativo_id)foco,t);
+}
+typedef struct{const char *nome,*detalhe;enum aplicativo_id app;} entrada_menu;
+static const entrada_menu menu[]={
+    {"Terminal brsh","F1 | comandos",APP_TERMINAL},
+    {"Editor de código","F2 | LinguagemP",APP_EDITOR},
+    {"Calculadora","F3 | operações",APP_CALCULADORA},
+    {"Monitor","F4 | processos",APP_MONITOR},
+    {"Arquivos","F8 | BRFS",APP_ARQUIVOS},
+    {"Manual","F9 | aprender",APP_MANUAL},
+    {"Gráficos","F10 | apps nativos",APP_GRAFICO},
+    {"Jogar cobrinha","C | modo usuário",TOTAL_APPS}
+};
+#define MENU_N ((int)(sizeof menu/sizeof menu[0]))
+static void menu_selecionar(int i){if(i<0||i>=MENU_N)return;if(menu[i].app==TOTAL_APPS){if(arquivos_obter("/apps/cobra.brx"))nativo_iniciar_arquivo("/apps/cobra.brx");else nativo_iniciar("cobra");}else area_abrir(menu[i].app);}
+static bool dentro(janela *j,int x,int y){return x>=j->x&&x<j->x+j->l&&y>=j->y&&y<j->y+j->a;}
+static int atalhos_x(int i){return 24+(i%2)*116;}
+static int atalhos_y(int i){return 90+(i/2)*76;}
+static void evento_mouse(estado_mouse m){
+    if(!m.disponivel)return;
+    if(m.versao!=ultima_versao){ultima_versao=m.versao;suja=true;}
+    if(m.esquerdo&&!ultimo_botao){
+        int h=video_altura(),y=m.y,x=m.x;
+        if(y<46&&x<122){menu_aberto=!menu_aberto;area_sujar();}
+        else if(menu_aberto){
+            menu_aberto=false;area_sujar();
+            if(x>=10&&x<292&&y>=82&&y<82+MENU_N*36)menu_selecionar((y-82)/36);
+        }
+        else if(y>=h-42){for(int i=0;i<TOTAL_APPS;i++){int bx=10+i*passo_barra();if(x>=bx&&x<bx+passo_barra()-7){area_abrir((enum aplicativo_id)i);break;}}}
+        else {
+            bool atingiu=false;
+            for(int i=TOTAL_APPS-1;i>=0;i--){
+                int id=ordem[i];janela *j=&janelas[id];if(!visivel(id)||!dentro(j,x,y))continue;
+                atingiu=true;
+                if(y<j->y+30&&x>=j->x+j->l-32){fechar(id);break;}
+                if(foco!=id)area_abrir((enum aplicativo_id)id);
+                if(y<j->y+30&&x>=j->x+j->l-62){maximizar(id);break;}
+                if(y<j->y+30&&x>=j->x+j->l-92){minimizar(id);break;}
+                if(y<j->y+30){if(!maximizadas[id]){arrastando=id;desloc_x=x-j->x;desloc_y=y-j->y;}}
+                else if(id==APP_MANUAL)manual_clicar(x-j->x,y-j->y-30,j->l,j->a-30);
+                else if(id==APP_GRAFICO)grafico_clicar(x-j->x,y-j->y-30,j->l,j->a-30);
+                else if(id!=APP_TERMINAL)aplicativo_clicar((enum aplicativo_id)id,x-j->x,y-j->y-30,j->l,j->a-30);
+                break;
+            }
+            if(!atingiu)for(int i=0;i<TOTAL_APPS;i++)if(x>=atalhos_x(i)&&x<atalhos_x(i)+106&&y>=atalhos_y(i)&&y<atalhos_y(i)+68){area_abrir((enum aplicativo_id)i);break;}
+        }
+    }
+    if(!m.esquerdo)arrastando=-1;
+    if(arrastando>=0&&m.esquerdo){janela *j=&janelas[arrastando];j->x=limitar(m.x-desloc_x,0,video_largura()-j->l);j->y=limitar(m.y-desloc_y,47,video_altura()-43-j->a);suja=true;}
+    ultimo_botao=m.esquerdo;
+}
+static void icone(int x,int y,int i){
+    uint32_t cor=i<TOTAL_APPS?cores[i]:RGB(40,154,108);
+    retangulo_arredondado(x,y,32,32,7,cor);
+    switch(i){
+    case APP_TERMINAL:
+        retangulo_arredondado(x+5,y+7,22,18,3,RGB(22,35,53));texto_grafico(x+7,y+7,">",claro);retangulo(x+17,y+21,7,2,menta);break;
+    case APP_EDITOR:
+        retangulo(x+8,y+5,16,22,claro);retangulo(x+11,y+8,10,2,cor);retangulo(x+11,y+13,10,2,cor);retangulo(x+11,y+18,6,2,cor);break;
+    case APP_CALCULADORA:
+        retangulo_arredondado(x+7,y+4,18,24,3,claro);retangulo(x+10,y+7,12,5,cor);
+        for(int a=0;a<3;a++)for(int b=0;b<2;b++)retangulo(x+10+b*7,y+15+a*4,5,2,cor);
+        break;
+    case APP_MONITOR:
+        retangulo_arredondado(x+4,y+6,24,18,3,RGB(23,40,67));
+        retangulo(x+8,y+15,4,6,menta);retangulo(x+14,y+11,4,10,menta);retangulo(x+20,y+8,4,13,menta);retangulo(x+12,y+25,8,2,claro);break;
+    case APP_ARQUIVOS:
+        retangulo_arredondado(x+4,y+10,24,15,3,RGB(255,224,139));retangulo(x+5,y+7,11,5,RGB(255,241,190));retangulo(x+5,y+15,22,9,RGB(252,210,103));break;
+    case APP_MANUAL:
+        retangulo_arredondado(x+5,y+6,22,20,3,claro);retangulo(x+15,y+6,2,20,cor);
+        for(int j=0;j<3;j++){retangulo(x+8,y+10+j*4,5,1,cor);retangulo(x+19,y+10+j*4,5,1,cor);}break;
+    case APP_GRAFICO:
+        retangulo_arredondado(x+4,y+5,24,21,3,claro);retangulo(x+6,y+7,20,4,cor);retangulo(x+7,y+14,8,9,RGB(189,212,247));retangulo(x+17,y+14,8,3,cor);retangulo(x+17,y+19,8,4,menta);break;
+    default:
+        retangulo(x+6,y+8,18,5,claro);retangulo(x+19,y+13,5,12,claro);retangulo(x+10,y+20,9,5,claro);retangulo(x+8,y+9,2,2,cor);break;
+    }
+}
+static void controle(int x,int y,int tipo,bool hover){
+    uint32_t base=tipo==2?(hover?RGB(224,78,95):RGB(169,64,85)):(hover?RGB(76,99,135):RGB(46,59,85));
+    retangulo_arredondado(x,y,24,22,5,base);
+    if(tipo==0)retangulo(x+7,y+14,10,2,claro);
+    else if(tipo==1)moldura(x+7,y+6,10,10,claro);
+    else for(int i=0;i<10;i++){pixel(x+7+i,y+6+i,claro);pixel(x+16-i,y+6+i,claro);}
+}
+static void desenhar_janela(int id,estado_mouse m){
+    janela *j=&janelas[id];if(!visivel(id))return;
+    retangulo_arredondado(j->x+5,j->y+7,j->l,j->a,8,RGB(10,15,28));
+    retangulo_arredondado(j->x,j->y,j->l,j->a,8,painel);
+    retangulo_arredondado(j->x,j->y,j->l,33,8,foco==id?RGB(42,65,98):RGB(30,41,65));
+    if(foco==id)retangulo(j->x+9,j->y+1,j->l-18,2,menta);
+    texto_limitado(j->x+11,j->y+6,j->titulo,claro,(j->l-114)/8);
+    for(int k=0;k<3;k++){int x=j->x+j->l-90+k*30;
+        controle(x,j->y+4,k,m.x>=x&&m.x<x+24&&m.y>=j->y+4&&m.y<j->y+26);}
+    if(id==APP_TERMINAL)brsh_desenhar(j->x,j->y+30,j->l,j->a-30,foco==id);
+    else if(id==APP_MANUAL)manual_desenhar(j->x,j->y+30,j->l,j->a-30);
+    else if(id==APP_GRAFICO)grafico_desenhar(j->x,j->y+30,j->l,j->a-30);
+    else aplicativo_desenhar((enum aplicativo_id)id,j->x,j->y+30,j->l,j->a-30);
+    moldura(j->x,j->y+30,j->l,j->a-30,foco==id?RGB(88,151,168):RGB(62,78,106));
+}
+static void desenhar_menu(estado_mouse m){
+    if(!menu_aberto)return;
+    int x=10,y=47,l=282,a=35+MENU_N*36+8;
+    retangulo_arredondado(x+5,y+5,l,a,10,RGB(9,14,26));retangulo_arredondado(x,y,l,a,10,painel);
+    texto_grafico(x+12,y+9,"Seus aplicativos",claro);
+    retangulo(x+12,y+30,l-24,1,RGB(52,66,94));
+    for(int i=0;i<MENU_N;i++){
+        int yy=82+i*36;
+        bool hover=m.x>=x&&m.x<x+l&&m.y>=yy&&m.y<yy+36;
+        retangulo_arredondado(x+5,yy,l-10,34,6,hover?RGB(48,79,116):RGB(31,42,64));
+        icone(x+10,yy+1,i);
+        texto_grafico(x+50,yy+1,menu[i].nome,claro);texto_grafico(x+50,yy+17,menu[i].detalhe,muted);
+    }
+}
+static void papel_de_parede(int l,int a,estado_mouse m){
+    gradiente_vertical(0,46,l,a-88,RGB(22,34,62),RGB(16,65,72));
+    // Formas geométricas discretas, desenhadas nativamente, sem imagens externas.
+    circulo(l-40,155,202,RGB(29,53,88));circulo(l-40,155,162,RGB(35,70,105));
+    circulo(l-40,155,122,RGB(39,85,113));circulo(l-40,155,82,RGB(48,101,122));
+    circulo(l-165,a-72,150,RGB(19,81,84));circulo(l-165,a-72,112,RGB(26,96,91));
+    for(int i=0;i<TOTAL_APPS;i++){
+        int x=atalhos_x(i),y=atalhos_y(i);bool hover=m.x>=x&&m.x<x+106&&m.y>=y&&m.y<y+68;
+        if(hover)retangulo_arredondado(x,y,106,68,8,RGB(47,76,103));
+        icone(x+37,y+5,i);
+        int n=(int)comprimento(nomes[i])*8;texto_grafico(x+(106-n)/2,y+45,nomes[i],claro);
+    }
+    int x=l>=740?290:246,w=l-x-30;
+    if(w>=330)texto_grande(x,160,SISTEMA_MARCA,claro);else texto_grafico(x,160,SISTEMA_MARCA,claro);
+    texto_limitado(x,202,"Um sistema operacional brasileiro.",muted,w/8);
+    texto_limitado(x,224,"Desenvolvido em C e Assembly.",muted,w/8);
+    retangulo_arredondado(x,265,w,115,12,RGB(29,44,69));
+    texto_grafico(x+14,277,"Visão do sistema",menta);
+    texto_grafico(x+14,303,"Processos ativos:",muted);char b[12];numero_texto(nativos_ativos(),b);texto_grafico(x+160,303,b,claro);
+    texto_grafico(x+14,325,"Quadros livres:",muted);numero_texto(paginacao_quadros_livres(),b);texto_grafico(x+160,325,b,claro);
+    texto_grafico(x+14,347,"Volume BRFS",muted);numero_texto(arquivos_versao(),b);texto_grafico(x+160,347,b,claro);
+}
+static void desktop(estado_mouse m){
+    int l=video_largura(),a=video_altura();papel_de_parede(l,a,m);
+    for(unsigned i=0;i<TOTAL_APPS;i++)desenhar_janela(ordem[i],m);
+    retangulo(0,0,l,46,RGB(18,25,43));retangulo(0,45,l,1,RGB(60,93,119));
+    retangulo_arredondado(10,7,112,32,8,menu_aberto?RGB(57,106,139):RGB(40,58,86));
+    retangulo_arredondado(17,13,20,20,5,RGB(28,143,110));
+    /* Monograma F, com desenho nativo de píxeis. */
+    retangulo(22,17,3,12,claro);retangulo(25,17,8,3,claro);retangulo(25,22,5,3,claro);
+    texto_grafico(44,13,"Iniciar",claro);texto_grafico(137,13,SISTEMA_NOME,claro);
+    if(l>=740)texto_grafico(l-214,13,"x86 | Laboratório",muted);
+    desenhar_menu(m);
+    retangulo(0,a-42,l,42,RGB(18,25,43));retangulo(0,a-42,l,1,RGB(60,93,119));
+    for(int i=0;i<TOTAL_APPS;i++){
+        int x=10+i*passo_barra(),w=passo_barra()-7;
+        retangulo_arredondado(x,a-35,w,29,7,foco==i?RGB(57,106,139):minimizadas[i]?RGB(51,57,80):RGB(29,43,65));
+        const char *rotulos[]={"F1 Term.","F2 Editor","F3 Calc.","F4 Mon.","F8 Arqs","F9 Manual","F10 Apps"};
+        texto_limitado(x+5,a-30,rotulos[i],claro,(w-10)/8);
+        if(janelas[i].aberta)retangulo_arredondado(x+6,a-8,w-12,3,1,minimizadas[i]?muted:menta);
+    }
+    char b[12];numero_texto(relogio_segundos(),b);texto_limitado(l-76,a-29,b,claro,6);texto_grafico(l-18,a-29,"s",muted);
+    if(m.disponivel){for(int y=0;y<16;y++)for(int xx=0;xx<=y/2&&xx<9;xx++)pixel(m.x+xx,m.y+y,(xx==0||xx==y/2||y==15)?RGB(0,0,0):RGB(255,255,255));}
+    video_apresentar();
+}
+void area_atualizar(void){
+    estado_mouse m=mouse_estado();evento_mouse(m);
+    uint32_t agora=relogio_pulsos();
+    if(suja||ultimo_quadro==UINT32_MAX||agora/25!=ultimo_quadro/25){
+        if(ultimo_quadro!=UINT32_MAX&&agora-ultimo_quadro<3)return;
+        desktop(m);ultimo_quadro=agora;suja=false;
+    }
+}

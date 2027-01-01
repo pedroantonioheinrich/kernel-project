@@ -1,0 +1,1300 @@
+# Manual do Furya OS
+
+Referência integrada à versão experimental em C, Assembly x86 e LinguagemP. Os capítulos descrevem exatamente o que a versão atual oferece. Recursos futuros são identificados como tais.
+
+## 01 | Primeiros passos
+### Bem-vindo ao Furya OS
+Furya OS é um sistema operacional educacional próprio de 32 bits. Seu núcleo inicializa diretamente em uma máquina virtual QEMU, sem depender do Linux enquanto está rodando. Não é um simulador feito em HTML.
+
+O Nobara é o ambiente de desenvolvimento: nele ficam o código-fonte, o compilador C, o montador NASM, o GRUB, a imagem ISO e o disco virtual.
+
+### Iniciar no computador
+No terminal do Nobara:
+~~~sh
+cd ~/Documents/C-Projects/kernel-project
+make executar
+~~~
+Feche a janela anterior do QEMU antes de iniciar outra. O sistema inicia no Terminal brsh. Não execute em hardware real; os drivers ainda são experimentais.
+
+### Consultar este manual
+F9 abre o manual. MANUAL <termo> no brsh permite buscar diretamente. As setas esquerda e direita mudam de capítulo; cima e baixo rolam o texto. Page Up e Page Down avançam páginas. Home e End vão ao início e fim. Clique no índice ou nos botões. Pressione / para buscar um termo e Enter para a próxima ocorrência. Esc encerra a busca.
+
+F1 volta ao terminal sem perder a posição do manual. O conteúdo é integrado à ISO, não consome a cota de arquivos do seu disco BRFS.
+
+## 02 | Kernel e sistema
+### O que é o kernel?
+O núcleo é o código que administra a máquina: CPU, memória, interrupções e dispositivos. A interface gráfica, o terminal e os aplicativos usam serviços do núcleo.
+
+O sistema é o conjunto de núcleo, utilitários, aplicações, dados e interface. Um desktop não é o kernel. O brsh é a interface de comandos, não uma camada de hardware.
+
+### Arquitetura atual
+~~~text
+QEMU / hardware virtual
+          |
+BIOS -> GRUB -> _start (Assembly)
+          |
+nucleo_principal (C)
+          |
+  Paginação | Memória | IRQ | Relógio
+  Disco BRFS | Vídeo | Tarefas
+  Processos nativos | INT 0x80
+          |
+  Desktop | brsh | Editor | Máquina P
+~~~
+O código ativo está em nucleo/. Arquivos antigos da raiz são referências e não participam do build atual. O núcleo executa em anel 0; aplicativos nativos experimentais em anel 3 com diretórios de páginas próprios. Programas P passam por uma máquina virtual no núcleo e não são processos x86 isolados por hardware.
+
+## 03 | Inicialização
+### Como o núcleo inicia
+1. O QEMU simula um PC x86 e inicia a BIOS.
+2. O GRUB encontra a ISO e o kernel.bin (ELF32).
+3. O cabeçalho Multiboot 1 declara o protocolo e solicita vídeo de 800 x 600 em 32 bits.
+4. Em inicio.asm, _start desabilita interrupções, configura a GDT, os segmentos e uma pilha de 32 KiB.
+5. O GRUB passa a assinatura 0x2BADB002 e o endereço da estrutura Multiboot. A rotina nucleo_principal valida ambos.
+6. O núcleo inicializa heap e framebuffer, ativa paginação e GDT com TSS para modo usuário, depois interrupções, teclado, mouse, tarefas, arquivos e aplicativos.
+7. A rotina principal recebe teclas, avança os programas P e uma fatia nativa, cede às tarefas, desenha a tela e aguarda a próxima interrupção com HLT.
+
+### Arquivos de referência
+inicio.asm: ponto de entrada, tabela de segmentos e pilha.
+ligacao.ld: seções, endereço inicial de 1 MiB e _start.
+multiboot.h: informações entregues pelo GRUB.
+principal.c: sequência de inicialização e laço principal.
+ferramentas/gerar_iso.sh: monta a imagem de inicialização.
+
+Se a validação do Multiboot ou do modo RGB falhar, o núcleo registra o erro pela porta serial e interrompe a execução.
+
+## 04 | CPU e IRQ
+### GDT, IDT e PIC
+A GDT define segmentos planos de código e dados de 32 bits em anel 0 e anel 3, e uma TSS de 32 bits para a pilha privilegiada. A IDT é a tabela com 256 entradas que orienta a CPU para as rotinas de interrupção. O PIC recebe IRQs de dispositivos e os remapeia para os vetores 32 a 47.
+
+Os três dispositivos tratados são:
+- IRQ 0 / vetor 32: relógio PIT.
+- IRQ 1 / vetor 33: teclado PS/2.
+- IRQ 12 / vetor 44: mouse PS/2.
+
+A rotina Assembly usa PUSHAD e POPAD para preservar registradores, chama a função C e retorna com IRETD. O código envia EOI ao PIC para liberar novas interrupções. Uma exceção no núcleo continua fatal. Uma exceção originada no anel 3 é encaminhada ao gerenciador de processos: o processo falha, mas o núcleo prossegue. INT 0x80 é a porta de chamadas de sistema com permissão de anel 3.
+
+### Relógio
+O PIT gera cerca de 100 pulsos por segundo. relogio_pulsos retorna a contagem e relogio_segundos calcula o tempo de atividade. Não há relógio de data civil. Comando TEMPO e monitor mostram segundos desde o boot.
+
+Arquivos: arquitetura.c/h, interrupcoes.asm. As portas de E/S de 8 bits e o bloqueio temporário de IRQs estão em comum.h.
+
+## 05 | Memória
+### RAM não é heap
+O monitor exibe a RAM informada pelo carregador Multiboot. Essa quantidade não é o tamanho do heap disponível para alocação.
+
+O heap é uma região reservada de 256 KiB. memoria_alocar(n) procura um bloco livre, alinha o tamanho para 16 bytes e divide o espaço se necessário. memoria_liberar(p) valida o bloco, marca-o livre e une blocos livres vizinhos. Retorna falso ao liberar um ponteiro inválido ou que já está livre.
+
+~~~c
+void *dados = memoria_alocar(64);
+if (dados) {
+    memset(dados, 0, 64);
+    memoria_liberar(dados);
+}
+~~~
+Esse exemplo é C do núcleo; não é comando para o brsh nem código P.
+
+MEMORIA mostra RAM e bytes usados/livres do heap. O autoteste no boot verifica alocação, liberação, reaproveitamento e bloqueio de dupla liberação.
+
+Os buffers estáticos (framebuffer intermediário, arquivos e programas) também ocupam RAM, mas não contam como heap. A paginação x86 está ativa: o núcleo e framebuffer são supervisor; cada processo nativo possui páginas de código somente leitura, dados e pilha próprias. O heap ainda é fixo e existe um pool reservado de quadros para processos; ainda não há alocador generalizado de toda RAM ou swap. Veja o capítulo Paginação.
+
+Arquivos: memoria.c/h, comum.c/h.
+
+## 06 | Multitarefa
+### Multitarefa do núcleo
+tarefas.c mantém até seis tarefas cooperativas. A tarefa principal usa a pilha inicial; as novas recebem pilhas de 8 KiB. trocar_contexto, em Assembly, preserva os registradores exigidos pela convenção C, salva ESP e restaura a pilha de outra tarefa.
+
+Ao chamar ceder(), a tarefa permite que outra avance. O relógio não interrompe uma tarefa para impor escalonamento preemptivo. No momento o núcleo usa três tarefas: interface, monitor e serviço de tempo. TAREFAS mostra o número de rodadas de cada uma.
+
+### Programas P
+O compilador converte fonte em instruções da máquina virtual. Cada programa possui suas variáveis, pilha de valores, posição de execução, identificador (PID) e estado próprios. O núcleo avança até quatro instruções de cada programa por rodada. Até quatro programas podem estar executando ao mesmo tempo.
+
+PROGRAMAS lista PID, estado e arquivo. PARAR <pid> encerra um programa ativo. Uma posição de programa finalizado pode ser reaproveitada. Não confunda esses PIDs experimentais com processos do Linux.
+
+### Processos nativos
+O gerenciador nativos.c executa binários 32 bits reais em anel 3. O PIT interrompe os aplicativos, salva registradores e retorna ao escalonador do núcleo. A ordem circular permite que até quatro processos avancem sem depender de ceder voluntariamente. As tarefas internas continuam cooperativas, e os programas P continuam na máquina virtual. Veja os capítulos Paginação e Processos e ABI.
+
+Arquivos: tarefas.c/h, programas.c/h, paginacao.c/h, nativos.c/h e interrupcoes.asm.
+
+## 07 | Vídeo e entrada
+### Como os gráficos são feitos
+O GRUB fornece o framebuffer RGB. Cada pixel de 32 bits representa uma cor; o endereço de memória e a distância entre linhas (pitch) são informados no boot. O núcleo valida dimensões, formato, pitch e limites antes de escrever.
+
+video.c mantém um buffer intermediário. pixel(x,y,cor) desenha um ponto; retangulo preenche uma área; moldura desenha borda. texto_grafico desenha glifos bitmap de 8 x 18 pixels da fonte Noto Sans Mono. RGB(r,g,b) cria uma cor.
+
+~~~c
+retangulo(10, 10, 80, 30, RGB(0,120,90));
+texto_grafico(16, 15, "Olá", RGB(255,255,255));
+~~~
+video_apresentar copia o quadro para o framebuffer e adapta a ordem dos canais conforme o formato informado. A renderização é por software, sem aceleração gráfica. O desktop usa essas primitivas para janelas, botões, relógio e cursor.
+
+### Teclado e mouse
+entrada.c converte scancodes PS/2 em caracteres, trata Shift/Caps Lock, setas e teclas de função. A fila de entrada desacopla a IRQ do processamento principal. O mouse usa pacotes PS/2 de três bytes para deslocamento relativo e botão esquerdo, com cursor limitado à tela.
+
+TECLADO US seleciona o mapa padrão. TECLADO ABNT2 habilita suporte básico a acentos e teclas brasileiras. Para sintaxe P e símbolos, US é o modo mais previsível. Não há suporte completo a layouts, Unicode ou mouse de vários botões.
+
+## 08 | Área de trabalho
+### Janelas e atalhos
+F1 Terminal brsh
+F2 Editor de texto
+F3 Calculadora
+F4 Monitor
+F8 Explorador de arquivos
+F9 Manual do sistema
+F10 Aplicativos gráficos nativos
+
+Clique em Iniciar no painel superior para abrir o menu de aplicativos, ou nos botões da barra inferior para trazer os aplicativos à frente. O menu inclui a Cobrinha. Arraste a barra de título para mover janelas; clique no X para fechá-las. Fechar uma janela comum não encerra automaticamente um programa P ativo ou apaga um documento. Fechar a janela de um aplicativo gráfico nativo encerra o processo selecionado.
+
+A janela ativa recebe teclado e seus controles respondem ao mouse. O gerenciador mantém ordem de sobreposição e redesenha quando necessário. O desktop agora permite maximizar e restaurar janelas; o redimensionamento livre por bordas ainda não existe.
+
+### Calculadora
+Digite dois inteiros e um operador +, -, * ou /. Pressione Enter ou =. Exemplo: 12+30 produz 42. Divisão é inteira: 7/2 produz 3. C limpa a expressão; Backspace apaga a última tecla. Também há botões clicáveis.
+
+### Monitor de recursos
+F4 mostra RAM informada, heap usado e livre, tempo de atividade, tarefas, programas P e processos nativos. A tabela nativa exibe PID, estado, nome, fatias preemptivas e chamadas de sistema. É um indicador do núcleo virtual, não da utilização real do computador Nobara.
+
+## 09 | Terminal brsh
+### O que é o brsh nativo
+É um interpretador de comandos dentro do kernel, inspirado no Shell-Portugues-BR. Não é o shell Linux original. Não executa bash, comandos POSIX, pipelines, processos Linux, redirecionamento ou programas externos. Não confunda o prompt brsh> com o terminal do Nobara.
+
+Os comandos são insensíveis a maiúsculas/minúsculas. Os nomes de arquivos e variáveis P distinguem maiúsculas de minúsculas. Use Backspace, Delete e setas laterais para editar a linha; cima e baixo para navegar no histórico das últimas 12 entradas. Enter executa.
+
+### Comandos gerais
+AJUDA - lista os comandos.
+SOBRE - identifica o sistema e tecnologias.
+LIMPAR - limpa o conteúdo visível do terminal.
+IMPRIMIR <texto> - mostra texto. Aspas duplas externas são opcionais.
+HISTORICO - lista os comandos da sessão.
+MEMORIA - mostra RAM e heap.
+TEMPO - mostra segundos desde a inicialização.
+TAREFAS - lista tarefas do núcleo e rodadas.
+TECLADO [US|ABNT2] - consulta ou muda o mapa.
+MANUAL [termo] - abre este manual ou busca um termo.
+
+### Aplicativos e P
+EDITOR [arquivo] - abre o editor, opcionalmente com arquivo nomeado.
+CALCULADORA - abre a calculadora.
+MONITOR - abre o monitor.
+ARQUIVOS - abre o explorador.
+P - executa o exemplo incorporado pré-compilado.
+EXEMPLO <funcoes|vetores|textos> - abre exemplo editável de P.
+EXECUTAR <arquivo.lp|.brx> - executa fonte P ou pacote nativo.
+PROGRAMAS - lista os programas da máquina virtual.
+PARAR <pid> - para um programa P ativo.
+NATIVO <nome> - cria um processo x86 em modo usuário a partir do catálogo interno.
+INSTALAR <nome> - instala binário do catálogo em /apps.
+IMPORTAR - copia um pacote BRX da mídia virtual opcional.
+APLICATIVOS - lista programas instalados.
+EXECUTAR <arquivo.brx> - carrega aplicativo do disco.
+PROCESSOS - apresenta processos nativos, inclusive os que estão dormindo.
+JOGAR - inicia a Cobrinha instalada ou a do catálogo.
+GRAFICOS - abre a janela dos aplicativos gráficos.
+ENCERRAR <pid> - termina um processo nativo pronto.
+PROTECAO - apresenta o estado da paginação.
+
+Os comandos de arquivo estão no capítulo BRFS. O terminal é útil para aprender fluxo de comandos, mas seu conjunto de recursos é propositalmente pequeno.
+
+## 10 | Arquivos e BRFS
+### O volume virtual
+O comando make executar usa dados/disco.img, um arquivo de 1 MiB do Nobara que representa o disco IDE virtual. O sistema não acessa os arquivos reais do host. disco.c usa ATA PIO por polling, lendo e gravando setores de 512 bytes.
+
+arquivos.c implementa BRFS nas versões 1, 2 e 3. A assinatura BRFS1 no setor inicial identifica a imagem dedicada; não é alterada na migração. BRFS1 mantém até 24 entradas e 2047 bytes por arquivo. BRFS2 amplia para 64 entradas e 6143 bytes por arquivo, preserva caminhos de até 63 bytes e mantém os bancos antigos em uma região reservada da mesma imagem. BRFS3 amplia para 65535 bytes por arquivo após migração explícita (capítulo 41). Os pacotes binários BRX usam a mesma tabela; o editor e VER distinguem .brx de texto. A raiz / é implícita e não consome entrada. Nomes não aceitam espaço, barra invertida nem dois-pontos; / separa os componentes.
+
+As gravações usam duas gerações alternadas: primeiro os setores de dados, depois o cabeçalho com assinatura, geração e checksum (FNV-1a). O núcleo relê e valida o banco antes de confirmar a gravação. BRFS2 compacta os registros e guarda só os bytes em uso; o volume tenta montar a geração válida mais recente. Isso não substitui backup. Sem o disco identificado, a sessão usa RAM; se houver falha de gravação ou verificação, o volume é bloqueado até reiniciar.
+
+### Comandos para arquivos
+CAMINHO - mostra a pasta atual.
+LISTAR [pasta] - lista arquivos e pastas.
+PASTA <nome> - cria diretório.
+ENTRAR <pasta> - muda de diretório.
+EDITOR <arquivo> - abre ou prepara novo arquivo.
+VER <arquivo> - exibe o conteúdo no terminal.
+APAGAR <nome> - remove arquivo ou pasta vazia; não possui lixeira nem confirmação adicional.
+ARQUIVOS - abre o explorador gráfico.
+VOLUME - mostra a versão BRFS, entradas usadas, limite e bytes de conteúdo.
+MIGRAR - converte explicitamente BRFS1 para BRFS2, sem sobrescrever os bancos antigos.
+COPIAR <origem> <destino> - copia arquivo, não sobrescreve.
+MOVER <origem> <destino> - move arquivo ou pasta, incluindo descendentes.
+RENOMEAR <origem> <destino> - sinônimo de MOVER; caminhos relativos à pasta atual.
+
+~~~text
+pasta estudos
+entrar estudos
+editor anotacao.txt
+~~~
+Digite o texto, F5 guarda, F1 retorna ao terminal.
+~~~text
+listar
+ver anotacao.txt
+entrar ..
+listar /
+~~~
+Um caminho absoluto começa em /; um relativo começa na pasta atual. .. sobe um nível e . é a pasta atual. Cada pasta-pai deve existir antes de criar um arquivo.
+
+### Copiar e organizar
+~~~text
+copiar /estudos/anotacao.txt /copia.txt
+mover /copia.txt /estudos/backup.txt
+entrar /
+renomear /estudos /documentos
+listar /documentos
+~~~
+A cópia exige um arquivo e um destino inexistente. Mover pastas atualiza todos os caminhos dos descendentes em uma única gravação. O sistema rejeita sobrescritas, caminhos longos e movimentação de uma pasta para dentro dela mesma. Saia da pasta antes de movê-la. Se o documento aberto no editor for movido, seu caminho é atualizado, preservando alterações pendentes. Se o destino colidir com um documento ainda não guardado, a operação é recusada. As raízes /apps e /dados-apps e pacotes BRX não podem ser copiados ou movidos pelo brsh; use INSTALAR ou IMPORTAR para aplicativos.
+
+### Cuidados
+BRFS não é ext4, FAT ou NTFS. Não use para trabalho importante. Feche QEMU antes de copiar dados/disco.img para backup. make limpar remove build/, mas preserva dados/. Não exclua a imagem se quiser manter os arquivos.
+
+## 11 | Editor e pastas
+### Editor nativo
+EDITOR <caminho> carrega um arquivo existente ou prepara um novo documento. F2 traz o último documento para frente. O editor tem numeração de linhas, posição do cursor e destaque de sintaxe em arquivos .lp. As setas e clique posicionam o cursor; Home/End vão ao início/fim da linha, cima/baixo alternam linhas, Backspace remove à esquerda, Delete à direita, Enter insere linha, Tab insere quatro espaços. Não há seleção, área de transferência ou tradução automática de layout.
+
+F5 guarda o conteúdo no arquivo atual. F6 recupera o conteúdo armazenado; se houver alterações não guardadas, solicita guardar primeiro. F7 guarda, compila como P e executa; só use para código P. O sistema protege o documento alterado contra troca silenciosa de arquivo.
+
+O caminho aparece no topo; o rodapé mostra se o texto foi alterado, recuperado, guardado ou ocorreu uma falha. Verifique a mensagem antes de fechar QEMU. O limite do documento depende do volume: 2047 bytes no BRFS1, 6143 bytes no BRFS2 e 65535 bytes no BRFS3. O rodapé avisa quando o limite é atingido. Consulte VOLUME antes de criar documentos maiores.
+
+### Explorador
+F8 lista os itens da pasta visual. O caminho aparece no topo; pastas vêm antes de arquivos. Use setas para selecionar e Enter ou Abrir para entrar numa pasta ou abrir um arquivo no editor. Backspace ou Subir retorna à pasta-pai. Clique em uma linha para selecionar; clicar novamente no item selecionado abre-o. O explorador tem navegação independente da pasta atual do terminal.
+
+Use o brsh para criar pastas, nomear documentos ou remover arquivos. O explorador reconhece os aplicativos BRX, ELF e EXE em /apps (marcados como APP); abrir um executável interno inicia o processo nativo, não o editor. Use as abas BRFS e FAT para alternar volume; consulte o capítulo 45. O rodapé mostra a versão do volume, entradas usadas e capacidade, além de informar se há gravação persistente.
+
+## 12 | LinguagemP
+### Duas formas de executar
+LinguagemP é o projeto de linguagem em português. Neste sistema há um subconjunto integrado e um exemplo do transpiler original.
+
+P: executa o exemplo pré-compilado em C, ligado ao kernel. Não compila um novo arquivo.
+EXECUTAR <arquivo>: compila o texto pelo compilador integrado e executa as instruções na VM.
+F7 no editor: guarda a fonte e chama o compilador integrado.
+EXEMPLO funcoes, EXEMPLO vetores ou EXEMPLO textos: cria um exemplo nomeado na raiz e abre no editor; não sobrescreve sua versão existente. Pressione F7 para experimentar.
+
+O compilador do sistema não é a implementação completa da LinguagemP do Nobara. Consulte os capítulos seguintes para saber o que é implementado aqui. A extensão .lp é uma convenção recomendada: o compilador integrado recebe o conteúdo textual, não exige essa extensão.
+
+### Primeiro programa
+No brsh:
+~~~text
+pasta estudos
+entrar estudos
+editor ola.lp
+~~~
+Se a pasta já existir, apenas entre nela. No editor, escreva:
+~~~lp
+inicio() {
+    exibir("Olá, mundo!");
+    retorne 0;
+}
+~~~
+Pressione F7. Na saída aparecerá a identificação [P número], a mensagem de compilação, o texto e o retorno 0. O programa foi compilado no próprio kernel; o GCC do Nobara não é invocado.
+
+Para executar novamente:
+~~~text
+executar /estudos/ola.lp
+programas
+~~~
+F5 guarda o código sem executar. É possível reabrir o arquivo após reiniciar o QEMU.
+
+## 13 | Sintaxe P
+### Estrutura e identificadores
+Cada programa deve iniciar com inicio() e um bloco { }. Cada declaração, atribuição, exibir e retorne termina com ponto-e-vírgula. Espaços, tabulações e quebras de linha entre tokens são ignorados. Comentários de uma linha começam com //.
+
+Identificadores começam com letra ASCII ou _, e podem continuar com letras, dígitos e _. Máximo de 23 caracteres; diferenciam maiúsculas de minúsculas. Declare uma variável antes de usá-la. A linguagem integrada usa palavras-chave minúsculas.
+
+### Inteiros e atribuição
+~~~lp
+inicio() {
+    inteiro quantidade = 3;
+    inteiro preco = 15;
+    inteiro total;
+    total = quantidade * preco;
+    exibir(total);
+    retorne 0;
+}
+~~~
+Resultado: 45. Sem inicializador, inteiro recebe 0. A atribuição atualiza variável já declarada. Não redeclare um nome. O subconjunto possui até 32 nomes locais e 64 células de valores por quadro de função, com inteiros de 32 bits com sinal. Um vetor ocupa várias células.
+
+Intervalo: -2147483648 a 2147483647. O literal positivo máximo é 2147483647; para produzir o mínimo, escreva -2147483647 - 1. Valores fora do intervalo, divisão por zero e estouro de operação produzem falha controlada.
+
+### Textos
+exibir("texto") mostra um literal. exibir(expressao) mostra um inteiro ou texto. Variáveis de tipo texto guardam referências a literais imutáveis; uma declaração sem inicializador recebe texto vazio. É possível atribuir outro texto ou uma variável texto. Igualdade == e desigualdade != comparam o conteúdo. Não há concatenação, edição de caracteres, entrada de texto ou vários argumentos de exibir. Use chamadas sucessivas. exibir não inclui quebra de linha automaticamente. Escapes suportados: \n para nova linha, \" para aspas e \\ para barra invertida.
+
+~~~lp
+inicio() {
+    exibir("Resultado: ");
+    exibir(19 + 23);
+    exibir("\n");
+    retorne 0;
+}
+~~~
+
+## 14 | Expressões P
+### Operações aritméticas
++ soma
+- subtração e negação
+* multiplicação
+/ divisão inteira (truncada em direção a zero)
+% resto da divisão inteira
+
+Parênteses agrupam expressões. Multiplicação e divisão têm prioridade sobre adição e subtração; a negação prefixada tem prioridade maior. Não há potência, decimais ou incremento ++.
+
+~~~lp
+inicio() {
+    inteiro a = 2 + 3 * 4;
+    inteiro b = (2 + 3) * 4;
+    exibir(a);
+    exibir("\n");
+    exibir(b);
+    retorne 0;
+}
+~~~
+Resultado: 14 e 20.
+
+### Comparações
+== igual a        != diferente de
+< menor que       <= menor ou igual
+> maior que       >= maior ou igual
+
+Comparações devolvem 1 (verdadeiro) ou 0 (falso); comparações encadeadas não são aceitas. Os operadores lógicos && (e), || (ou) e ! (negação) também retornam 0 ou 1. && e || usam curto-circuito: se o resultado já estiver determinado, o segundo operando não é executado. verdadeiro equivale a 1 e falso a 0. Precedência: unários, multiplicação/divisão/resto, soma/subtração, comparação, &&, ||.
+
+~~~lp
+inicio() {
+    inteiro pontos = 42;
+    exibir(pontos >= 40);
+    retorne 0;
+}
+~~~
+Resultado: 1. A condição de se e enquanto interpreta 0 como falso e qualquer outro inteiro como verdadeiro. Use = para atribuir, == para comparar.
+
+## 15 | Fluxo P
+### Condicional se
+Executa um bloco somente se a expressão não for zero.
+~~~lp
+inicio() {
+    inteiro idade = 18;
+    se (idade >= 18) {
+        exibir("Maior de idade");
+    }
+    retorne 0;
+}
+~~~
+Opcionalmente use senao { } ou senao se (condição) { }. Variáveis declaradas dentro de um bloco só existem até o fim desse bloco. Não declare um nome já visível num bloco externo.
+
+### Repetição enquanto
+A condição é avaliada antes de cada repetição.
+~~~lp
+inicio() {
+    inteiro contador = 1;
+    inteiro soma = 0;
+    enquanto (contador <= 5) {
+        soma = soma + contador;
+        contador = contador + 1;
+    }
+    exibir(soma);
+    retorne 0;
+}
+~~~
+Resultado: 15, a soma de 1 a 5. Atualize o contador para evitar laços que nunca terminam. pare; encerra o laço enquanto mais interno. continue; volta à condição do laço mais interno. Ainda não há para.
+
+### Encerrar a execução
+retorne <expressao>; encerra o programa e registra um inteiro como resultado. Por convenção, 0 indica sucesso. Se não houver retorne explícito, o compilador insere retorno 0 no fim do bloco de entrada ou da função. Em uma função, retorne devolve o valor para quem chamou; em inicio(), encerra o programa. Não encerra o núcleo inteiro.
+
+Exercício: altere o limite do laço para 10. O resultado deve ser 55. Depois teste divisão por zero em outro arquivo e observe que o sistema continua funcionando.
+
+## 16 | Compilador e VM
+### Da fonte à execução
+compilador_p.c contém o compilador de descida recursiva; maquina_p.c executa as instruções da máquina virtual de pilha; programas.c gerencia a execução simultânea. p_interno.h define as estruturas e limites. O compilador lê tokens, reconhece blocos, expressões e comandos e emite instruções internas. Não produz um ELF nativo, não usa GCC durante a execução e não expõe instruções x86 ao programa.
+
+Exemplo conceitual:
+~~~text
+Fonte: inteiro x = 19 + 23;
+Instruções:
+    VALOR 19
+    VALOR 23
+    SOMAR
+    GUARDAR x
+~~~
+A VM usa a pilha de operandos: coloca os números, retira dois operandos, calcula e empilha o resultado. LER e GUARDAR acessam somente posições de variáveis do próprio programa. SALTO e SALTO_FALSO implementam condições e ciclos. EXIBIR e EXIBIR_TEXTO usam a saída do terminal. RETORNAR registra o valor e encerra.
+
+### Limites de segurança
+- Quatro programas ativos simultaneamente.
+- 32 nomes locais e 64 células por quadro de chamada, pilha de 128 operandos.
+- Oito funções além de inicio(), até oito parâmetros inteiros por função, 12 quadros de chamada incluindo inicio().
+- 512 instruções compiladas e 100 mil passos por programa; até 64 chamadas escritas no código.
+- Área de literais de texto de 2048 bytes por programa.
+- Profundidade limitada de expressões, blocos e laços.
+- Verificação de divisão por zero, estouro de inteiro e limites.
+
+A VM não permite ponteiros, acesso arbitrário ao hardware ou chamadas ao sistema. Cada programa tem estado separado, mas o próprio interpretador executa no núcleo; isso não equivale a isolamento por hardware.
+
+O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Funções inteiras, vetores inteiros, texto literal, comparações e condições são suportados. Tipos reais, booleanos declarados, objetos, estruturas, leitura de entrada, bibliotecas, importações e manipulação de arquivos por P não fazem parte do subconjunto atual. Esses recursos não devem ser presumidos por existirem em outras versões da linguagem.
+
+## 17 | Funções P
+### Parâmetros e retorno
+Declare funções antes de inicio(). Cada função tem nome, retorno inteiro e até oito parâmetros inteiros. Os parâmetros recebem cópias das expressões passadas. O retorno é uma expressão inteira que pode ser usada em outra expressão.
+
+~~~lp
+funcao inteiro fatorial(inteiro n) {
+    se (n <= 1) {
+        retorne 1;
+    }
+    retorne n * fatorial(n - 1);
+}
+inicio() {
+    exibir(fatorial(6));
+    retorne 0;
+}
+~~~
+Resultado: 720. Uma função pode chamar outras funções declaradas antes ou depois dela (desde que estejam antes de inicio()), inclusive a si própria. A resolução dos nomes ocorre após a compilação. A recursão precisa de caso-base para não atingir o limite de 12 quadros de chamada.
+
+Cada chamada possui variáveis e parâmetros próprios. O compilador libera nomes locais ao sair de um bloco; variáveis de outra função não ficam visíveis. Não há variáveis globais, sobrecarga, parâmetros por referência ou retorno de texto neste subconjunto.
+
+### Como funciona a pilha de chamadas
+CHAMAR recebe o número de uma função, salva o endereço de retorno e copia seus argumentos para células locais de um novo quadro. RETORNAR restaura o quadro anterior, seu contador de instruções e devolve o valor para a pilha de operandos. Cada processo tem quadros próprios.
+
+No terminal, EXEMPLO FUNCOES abre o código do fatorial pronto para ser executado com F7. Tente mudar 6 para 5 e o resultado deverá ser 120. O editor destaca palavras-chave e números e mostra a posição do cursor.
+
+## 18 | Vetores e textos
+### Vetores de inteiros
+inteiro valores[5]; declara cinco células, inicialmente zero, com índices de 0 a 4. Use uma expressão inteira entre colchetes para ler ou gravar. O tamanho da declaração tem que ser um literal positivo; vetores consomem as células dos locais. Não há inicializador com chaves, vetores aninhados, dimensão dinâmica ou passagem de vetor para função. Todo índice é validado antes do acesso.
+
+~~~lp
+inicio() {
+    inteiro valores[5];
+    inteiro i = 0;
+    inteiro soma = 0;
+    enquanto (i < 5) {
+        valores[i] = i + 1;
+        soma = soma + valores[i];
+        i = i + 1;
+    }
+    exibir(soma);
+    retorne 0;
+}
+~~~
+Resultado: 15. EXEMPLO VETORES abre uma versão pronta. Para praticar, altere o limite do laço para 6 e observe a mensagem de índice fora do vetor. O erro interrompe apenas aquele programa P.
+
+### Texto e condições
+~~~lp
+inicio() {
+    texto mensagem = "Bem-vindo ao P!";
+    texto copia = mensagem;
+    se (copia == mensagem && verdadeiro) {
+        exibir(copia);
+    } senao {
+        exibir("Texto diferente");
+    }
+    retorne 0;
+}
+~~~
+EXEMPLO TEXTOS prepara esse programa. Textos referem-se aos literais de código que não podem ser modificados. É possível reatribuir outro literal, comparar igualdade e exibir. As operações aritméticas exigem inteiros. Uma expressão com tipos incompatíveis gera erro de compilação.
+
+## 19 | Código e build
+### Navegar no código-fonte
+nucleo/inicio.asm e ligacao.ld: boot e organização do binário.
+nucleo/principal.c: inicialização e iteração principal.
+nucleo/arquitetura.c e interrupcoes.asm: IRQs, relógio, troca de contexto.
+nucleo/comum.c/h: primitivas C, serial, portas E/S e formatação.
+nucleo/memoria.c: alocador de heap.
+nucleo/tarefas.c: escalonador cooperativo.
+nucleo/entrada.c: teclado e mouse.
+nucleo/video.c e fonte.inc: renderização.
+nucleo/area_trabalho.c: janelas e desktop.
+nucleo/brsh.c: interpretação de comandos.
+nucleo/aplicativos.c: editor, calculadora, monitor e explorador.
+nucleo/disco.c e arquivos.c: driver ATA e BRFS.
+nucleo/programas.c: gerenciamento dos programas P.
+nucleo/compilador_p.c: compilador tipado e resolução de funções.
+nucleo/maquina_p.c: execução de bytecode.
+nucleo/p_interno.h: estruturas da VM.
+nucleo/exemplos_p.c: exemplos prontos para o editor.
+nucleo/paginacao.c/h: diretórios, páginas, GDT e TSS.
+nucleo/nativos.c/h: processos x86, escalonamento, ABI e falhas.
+nucleo/brx.c/h: formato BRX, instalador e mídia BRIM.
+nucleo/grafico_nativo.c/h: superfícies, texto, retângulos, fila de teclado.
+programas/nativos/cobra.c: jogo nativo independente.
+programas/nativos/teste_grafico.asm: validação da nova ABI.
+programas/externos/: aplicativos empacotados fora do kernel.
+programas/nativos/: fontes Assembly e C de anel 3, ABI e linker de usuário.
+nucleo/ponte_p.c: adaptação do exemplo P pré-compilado.
+nucleo/manual.c: leitor gráfico; docs/MANUAL.md é a fonte deste conteúdo.
+programas/p/: exemplo original e código gerado.
+ferramentas/: scripts de ISO, disco, fonte e teste.
+
+### Construir no Nobara
+GCC compila C freestanding x86 de 32 bits, NASM gera objetos ELF32 e ld liga o kernel sem a biblioteca padrão do host. O GRUB carrega a ISO.
+
+~~~sh
+make construir
+make iso
+make executar
+make testar
+~~~
+make construir gera build/kernel.bin. make iso gera build/kernel.iso. make executar inicia QEMU com disco persistente. make testar usa um volume temporário, teclado e mouse virtuais e o log serial. Também testa proteção de memória e os exemplos P. make limpar apaga o build, não dados/disco.img. Os dois projetos externos continuam independentes.
+
+## 20 | Diagnóstico
+### Problemas comuns
+make: alvo executar já está atualizado: confira se está na pasta kernel-project, e não na LinguagemP.
+
+QEMU não abre: feche a instância anterior para liberar a imagem de disco e confira se qemu-system-i386 está disponível. Execute make iso para verificar a compilação.
+
+Frame inválido: inicialize pelo GRUB com make executar. O modo direto qemu -kernel não garante o framebuffer solicitado.
+
+Teclado estranho: pressione F1 e use TECLADO US. Use o mapa ABNT2 básico quando precisar de acentos.
+
+Pasta não existe: confirme CAMINHO e LISTAR, crie a pasta-pai antes do arquivo.
+Disco sem gravação: leia a mensagem do editor e confirme que o QEMU usa dados/disco.img. Não tente formatar um dispositivo físico.
+Arquivo não encontrado: use LISTAR e confira capitalização e caminho.
+Pasta não vazia: APAGAR não remove recursivamente; arquivos importantes não possuem lixeira.
+Volume cheio: VOLUME mostra a capacidade. BRFS1 usa 24 entradas; BRFS2 usa 64. Pastas contam como entradas. Arquivo acima do limite: se o volume for BRFS1, use MIGRAR após ler o capítulo BRFS2 e migração.
+
+### Diagnosticar P
+Compilação P: Símbolo esperado: verifique ;, (), {}, [] e aspas. O diagnóstico mostra linha e coluna aproximadas da expressão.
+Variável não declarada: confira o nome ou declare antes de usar no bloco correto. Função não declarada e quantidade de argumentos inválida: confira a assinatura. Índice fora do vetor: use 0 até tamanho-1. Limite de profundidade de chamadas: revise o caso-base da função recursiva.
+Inteiro fora do limite: revise o intervalo e as operações.
+Divisão por zero: valide o divisor.
+Limite de execução: revise o laço; use PROGRAMAS e PARAR <pid> para encerrar.
+Comando desconhecido: não confunda código P com comandos do brsh.
+
+Processo nativo com falha isolada: vetor 14 indica falha de página; vetor 13 indica proteção geral. Consulte PROCESSOS. A falha de um processo em anel 3 não deve impedir os comandos, desktop ou programas P. A porta serial registra o boot e diagnósticos. No Nobara, make testar produz capturas e log em build/diagnostico/. Os testes não alteram seu disco persistente.
+
+## 21 | Paginação
+### Endereços virtuais e físicos
+Cada processo x86 tem um diretório de páginas. CR3 indica o diretório atual. O processador traduz endereços virtuais em físicos usando tabelas de páginas de 4 KiB. A flag presente indica mapeamento, R/W permite escrita, U/S permite acesso de usuário. CR0.PG habilita paginação e CR0.WP força respeito a páginas somente leitura também em supervisor.
+
+O primeiro espaço de 32 MiB (exceto página zero) e o framebuffer são compartilhados nos diretórios com permissão supervisor. O kernel está nessa área privada aos processos. O mapeamento dos programas usa endereços virtuais idênticos, mas páginas físicas separadas para cada slot.
+
+~~~text
+0x40000000  Código do processo, RO
+0x40001000  Dados privados, RW
+0x40002000  Página de guarda, ausente
+0x40003000  Pilha privada, RW
+0x40004000  Topo inicial da pilha
+~~~
+Cada processo recebe uma página por região presente. A página de guarda identifica acesso fora do limite inferior da pilha. Em x86 não-PAE não há NX; páginas de dados também podem ser executáveis. O carregador aceita os binários integrados e pacotes BRX válidos instalados em /apps. Não carrega ELF, arquivos de texto ou binários crus diretamente.
+
+### Proteção e isolamento
+A GDT possui segmentos de código e dados de anel 0 e 3. A TSS define SS0 e ESP0 para o retorno automático à pilha do kernel quando há interrupção de anel 3. O mapa de E/S fica fora do limite da TSS, bloqueando acesso direto a portas pelo usuário.
+
+Se um aplicativo tenta acessar memória supervisor, escrever no código somente leitura ou usar a página de guarda, o processador gera #PF (vetor 14). Se tenta CLI sem privilégio, gera #GP (vetor 13). A rotina do kernel registra o vetor e código e encerra somente o processo.
+
+O núcleo tem mapeamentos fixos e não é protegido contra seu próprio código defeituoso. Ainda não há paginação sob demanda, swap, alocação de quadros fora da reserva, NX ou espaço de endereços completo. Consulte paginacao.c/h.
+
+## 22 | Processos e ABI
+### Executar programas nativos
+No brsh:
+~~~text
+nativo ola
+nativo calculo
+nativo dupla
+processos
+~~~
+OLA exibe mensagem pelo serviço do kernel. CALCULO é um binário independente compilado em C que calcula 19 + 23 e escreve 42. DUPLA inicia duas instâncias do teste de isolamento; ambas armazenam o próprio PID no mesmo endereço virtual e confirmam que ele permanece intacto ao longo das interrupções.
+
+PROCESSOS mostra PID, estado, quantidade de fatias e chamadas. F4 mostra os mesmos processos em uma tabela gráfica. ENCERRAR <pid> encerra processo ativo. PIDs nativos começam em 100 e são diferentes dos PIDs da máquina P.
+
+### Testes de proteção
+~~~text
+nativo falha
+nativo privilegio
+nativo ponteiro
+nativo guarda
+nativo codigo
+~~~
+FALHA lê endereço de supervisor e recebe #PF (código 5). PRIVILEGIO tenta instrução de anel 0 e recebe #GP. PONTEIRO envia endereço inválido a uma chamada e recebe erro -14 sem falhar. GUARDA escreve em página ausente (#PF código 6). CODIGO tenta gravar código RO (#PF código 7).
+
+São testes educacionais dentro da VM. Após as falhas, use PROCESSOS ou IMPRIMIR sistema ativo; o desktop deve continuar funcionando.
+
+### ABI de chamadas do sistema
+INT 0x80 recebe número em EAX, primeiro argumento em EBX e segundo em ECX; retorna inteiro em EAX.
+
+~~~text
+0  SAIR       EBX = código de retorno
+1  ESCREVER   EBX = endereço, ECX = tamanho
+2  CEDER      nenhum argumento
+3  PID        nenhum argumento
+4  TEMPO      nenhum argumento (pulsos PIT)
+5  LER_ARQ    EBX = nome, ECX = buf, EDX = max
+6  GRAVAR_ARQ EBX = nome, ECX = buf, EDX = tam
+7  GRAF_ABRIR    superfície privada
+8  GRAF_RET      posição, dimensão, cor
+9  GRAF_MOSTRAR  apresenta quadro completo
+10 GRAF_TECLA    lê a próxima tecla da fila
+11 GRAF_TEXTO    EBX = pedido de desenho
+12 DORMIR        EBX = pulsos, de 1 a 1000
+~~~
+ESCREVER aceita texto de 1 a 256 bytes sem NUL interno e verifica se o endereço pertence às páginas de usuário válidas. Erros: -14 ponteiro/tamanho inválido, -22 texto com NUL, -38 chamada desconhecida. TEMPO devolve pulsos, não segundos. SAIR não retorna. CEDER termina voluntariamente a fatia.
+
+### Como programar em C
+Em programas/nativos/calculo.c, a função _start usa abi.h para sistema_escrever, sistema_ceder e sistema_sair. O GCC compila C freestanding e usuario.ld liga o binário no endereço virtual 0x40000000. Não usa libc e não é ligado ao código executável do kernel. O arquivo tem até 4096 bytes de código; use pilha e dados privados. O processo possui 4 KiB de pilha e 4 KiB de dados.
+
+### Escalonamento
+O PIT a 100 Hz interrompe o anel 3. PUSHAD e o quadro IRET registram contexto. O kernel preserva o quadro, restaura CR3 e pilha de supervisor e executa outra rodada. A ordem circular escolhe o próximo processo pronto e entra em anel 3 por IRETD. Até quatro ativos (inclusive aguardando), 3000 fatias de CPU e 1 milhão de chamadas por processo. DORMIR permite que um aplicativo aguarde pulsos do relógio sem consumir fatias enquanto dorme. Ainda não há FPU/SIMD de usuário, carregador ELF dinâmico, threads, IPC ou bibliotecas de usuário completas. As chamadas 5 e 6 foram acrescentadas para arquivos de cada aplicativo instalado.
+
+## 23 | Aplicativos BRX
+### Instalar e carregar
+O BRX é o formato executável plano deste sistema. Um programa nativo sem dependência do kernel pode ser empacotado para o disco. A CPU ainda executa em anel 3: o carregador copia o código para a página privada e usa o mesmo escalonamento e ABI.
+
+No terminal:
+~~~text
+instalar calculo
+aplicativos
+ver /apps/calculo.brx
+executar /apps/calculo.brx
+~~~
+INSTALAR copia um binário do catálogo integrado para /apps. Diferente de NATIVO CALCULO, EXECUTAR lê os bytes do BRFS. Os aplicativos podem ser abertos pelo explorador F8 e continuam salvos depois de reiniciar QEMU. INSTALAR recusa substituir um pacote existente. Remova explicitamente com APAGAR /apps/nome.brx para reinstalar; os dados do aplicativo permanecem.
+
+### Formato
+Cabeçalho de 24 bytes: seis inteiros u32 em little-endian. Assinatura BRX1, versão 1, ABI 1, tamanho do código, deslocamento de entrada e checksum FNV-1a do conteúdo. A entrada deve estar dentro do código e o tamanho deve corresponder ao arquivo. O checksum detecta alterações acidentais, não é assinatura de segurança.
+
+O restante é código x86 de 32 bits plano, ligado em 0x40000000. O BRFS1 admite pacotes de até 2047 bytes (código de até 2023); no BRFS2 o carregador aceita até 4096 bytes de código mais 24 bytes de cabeçalho. Pacotes maiores que uma página de código continuam rejeitados. Código RO, dados e pilha seguem as regras do capítulo Paginação. Arquivos ELF, binários crus ou executáveis com formato/checksum incorreto são rejeitados.
+
+### Importar aplicativo externo
+O exemplo diário não está incorporado ao kernel. É um programa C compilado separadamente de programas/externos/diario.c usando abi.h e usuario.ld. No terminal do Nobara, feche a VM anterior:
+~~~sh
+make apps
+make executar APP=build/apps/diario.brx
+~~~
+O Makefile produz build/importacao.img, uma mídia BRIM separada (1 MiB) conectada como segundo IDE virtual. Ela carrega nome e pacote; é lida pelo kernel, e o QEMU usa snapshot para não alterar seu arquivo original. Não há acesso a disco físico. O disco BRFS permanece dados/disco.img.
+
+No brsh da VM:
+~~~text
+importar
+executar /apps/diario.brx
+~~~
+A primeira execução mostra "DIARIO externo: execucao 1". Execute novamente: o número será 2. Após fechar e reabrir a VM com make executar (sem APP), o aplicativo e seus dados continuam disponíveis. IMPORTAR não sobrescreve aplicativos. Se o pacote estiver corrompido ou a mídia não existir, não é instalado.
+
+### Criar seu próprio pacote
+Compile um programa C freestanding com o cabeçalho programas/nativos/abi.h, ou Assembly usando a mesma ABI. Ligue para 0x40000000 pelo script programas/nativos/usuario.ld, sem bibliotecas do host e sem dados globais graváveis. Use a pilha e a página privada de dados.
+~~~sh
+python3 ferramentas/empacotar_brx.py \
+    programa.bin programa.brx
+make executar APP=programa.brx
+~~~
+O arquivo .bin deve ser binário plano, não ELF. Nome do pacote: até 24 letras minúsculas ASCII, números, _ ou -. Apenas importe códigos que você produziu ou em que confia. O sistema é experimental e ainda não é uma sandbox para software hostil de produção.
+
+## 24 | ABI de arquivos
+### Dados persistentes por aplicativo
+A ABI admite duas operações para os aplicativos carregados do disco BRX, mediante chamadas INT 0x80. Programas do catálogo NATIVO ainda não têm acesso a esse serviço; instale-os primeiro caso o código use arquivos. O namespace deriva do nome do pacote: /dados-apps/<nome>/.
+
+~~~text
+EAX=5 (LER_ARQ)
+EBX = ponteiro para o nome terminado em NUL
+ECX = destino gravável no usuário
+EDX = capacidade, de 1 a 256 bytes
+EAX retorna bytes lidos ou erro
+
+EAX=6 (GRAVAR_ARQ)
+EBX = ponteiro para o nome terminado em NUL
+ECX = origem legível no usuário
+EDX = quantidade, de 1 a 256 bytes
+EAX retorna bytes escritos ou erro
+~~~
+Somente nomes simples (até 31 caracteres), sem caminho, barra, .. nem extensão BRX. O kernel monta o caminho dentro do diretório do aplicativo, valida todos os ponteiros e a permissão de escrita do buffer de leitura, e não permite sobrescrever código RO. O diretório é criado quando houver a primeira gravação. Gravação substitui o conteúdo; leitura retorna até a capacidade, sem NUL ao final. O texto escrito não pode conter NUL.
+
+No C, use os adaptadores de abi.h:
+~~~c
+char buf[32];
+int n = sistema_ler_arquivo("nota.txt", buf, 32);
+sistema_gravar_arquivo("nota.txt", "abc", 3);
+~~~
+O exemplo cabe no contexto de uma função C de usuário. Não digite esses comandos no brsh ou no compilador P.
+
+Retornos: -2 inexistente, -5 falha de armazenamento, -13 acesso não permitido, -14 endereço ou tamanho inválido, -22 nome ou formato inválido, -38 chamada desconhecida. Se a leitura for menor que o arquivo, o resultado é parcial; não existe offset ou streaming nesta ABI.
+
+O diretório de dados do diário é /dados-apps/diario; consulte o arquivo:
+~~~text
+ver /dados-apps/diario/contagem.txt
+~~~
+O próprio aplicativo testa que "../fora.txt" é recusado e que não pode ler para a página de código. Não há ACL, usuários ou arquivos gerais por descritores; este é um confinamento lógico de nomes dentro do disco virtual, não proteção de arquivos do host. O terminal ainda pode editar/apagar os dados do aplicativo quando o dono quiser.
+
+## 25 | BRFS2 e migração
+### O que mudou
+O BRFS1 teve suas duas áreas de armazenamento nos setores 1 a 256. A versão 2 usa novos bancos a partir dos setores 257 e 1152, com 895 setores cada. Cada banco tem cabeçalho de 512 bytes e registros compactados: tipo, tamanho, caminho e conteúdo somente na quantidade utilizada. O novo cabeçalho inclui marca BRFS2, geração, quantidade, total de bytes e checksum.
+
+Na versão BRFS2, a imagem virtual original tem 1 MiB. A capacidade lógica de conteúdo é de até 64 vezes 6143 bytes, descontadas as entradas utilizadas por pastas (cerca de 384 KiB no máximo). O restante guarda gerações de recuperação e a região legada. Não confunda o tamanho da imagem com o espaço disponível para documentos. Não há alocação de clusters ou fragmentação clássica neste modelo de snapshots.
+
+### Atualizar um disco existente
+Feche a instância antiga do QEMU. No Nobara, se desejar, faça uma cópia independente da imagem dados/disco.img antes da atualização. Inicie a nova versão:
+~~~sh
+make executar
+~~~
+Dentro do brsh:
+~~~text
+volume
+migrar
+volume
+~~~
+Se o volume estiver em BRFS1, a migração lê a geração válida e grava uma nova cópia nos setores reservados ao BRFS2. Os setores do BRFS1 (incluindo cabeçalho e ambos os bancos) não são alterados. Após gravação e leitura de verificação, o núcleo passa a usar BRFS2. Se a imagem for nova, ela já é iniciada como BRFS2; MIGRAR informa que não é necessário.
+
+O sistema mantém leitura e gravação em BRFS1 até a migração solicitada. Depois de migrar, use a versão nova: um kernel antigo só conhece os snapshots BRFS1, portanto não enxergaria as mudanças posteriores. Se os dois novos bancos estiverem inválidos, o núcleo não os reformata; quando possível, recupera BRFS1 em modo protegido contra gravação.
+
+### Testes e integridade
+ferramentas/testar_brfs.py usa a implementação real em disco simulado: 64 entradas, arquivos máximos, rollback, checksum, cópia/movimento e migração sem alterar a região legada. ferramentas/testar_migracao.py usa uma imagem BRFS1 sintética dentro do QEMU, preserva um aplicativo e dados antigos, migra, importa um BRX de 4 KiB, reinicia e confirma persistência. Ambos são executados por make testar; não abrem o disco pessoal do usuário.
+
+## 26 | Desktop e jogos
+### Menu Iniciar
+No canto superior esquerdo, clique em Iniciar. O menu mostra atalhos de terminal, editor, calculadora, monitor, explorador, manual, aplicativos gráficos e Cobrinha. Um clique fora do menu o fecha. F10 alterna para a janela dos aplicativos gráficos; a barra inferior mantém os atalhos anteriores.
+
+### Jogo da Cobrinha
+Clique em Jogar cobrinha no menu ou use JOGAR no brsh. O jogo inicia aguardando; pressione P ou uma seta para começar. Use as setas ou W/A/S/D para mudar a direção. P pausa ou continua, R reinicia a rodada, Q ou Esc encerra o jogo.
+
+A cobrinha ganha uma unidade de pontuação ao comer a fruta e cresce. Colidir com a parede ou com seu próprio corpo termina a rodada. O jogo tem capacidade de 80 segmentos e termina com vitória ao alcançar esse limite. Evite a direção exatamente oposta à anterior.
+
+O programa roda em modo usuário x86, não é desenhado por um aplicativo C do núcleo: a lógica do jogo e a pontuação estão em programas/nativos/cobra.c. O kernel recebe pedidos gráficos, entrega a entrada e protege a memória.
+
+### Recorde persistente
+No terminal:
+~~~text
+instalar cobra
+jogar
+~~~
+O pacote /apps/cobra.brx será gravado no volume; JOGAR e o menu passam a utilizar a versão instalada. O recorde é armazenado por syscall em /dados-apps/cobra/recorde.txt sempre que uma nova pontuação máxima é alcançada. Ao reiniciar QEMU, o recorde será lido de volta. A versão NATIVO COBRA executada diretamente do catálogo tem apenas recorde da sessão, pois não possui acesso a arquivos.
+
+Se o volume estiver cheio ou sem gravação, a sessão continua jogável e o recorde fica na memória. A instalação não sobrescreve um pacote existente.
+
+### Alternar aplicativos
+O aplicativo pode continuar executando enquanto outra janela estiver em foco; pressione P para pausar antes de alternar. A fila de teclado do aplicativo gráfico recebe teclas somente quando sua janela está em foco. F1 volta ao terminal, F10 volta à janela gráfica. O botão Próximo seleciona outra superfície disponível. O X encerra o processo nativo exibido. PROCESSOS e ENCERRAR <pid> continuam funcionando.
+
+## 27 | ABI gráfica
+### Superfícies por processo
+grafico_nativo.c fornece uma superfície privada de 320 x 200 pixels RGB para cada posição nativa. O processo em anel 3 não tem acesso direto ao framebuffer nem às superfícies de outros processos. O núcleo valida as coordenadas e os ponteiros; todas as operações são aplicadas à superfície do processo que chamou.
+
+Existem dois buffers por superfície: o quadro em construção e o quadro apresentado. O aplicativo desenha no primeiro, depois chama GRAF_MOSTRAR para copiar o resultado ao segundo. O compositor do desktop apresenta a imagem completa ampliada (2x quando há espaço, 1x em tela menor). O programa nunca precisa escrever na memória do dispositivo.
+
+### Chamadas INT 0x80
+~~~text
+7  GRAF_ABRIR   cria/seleciona superfície
+8  GRAF_RET     EBX=XY, ECX=LA, EDX=RGB
+9  GRAF_MOSTRAR apresenta o quadro
+10 GRAF_TECLA   próxima tecla ou 0
+11 GRAF_TEXTO   EBX=ponteiro para pedido
+12 DORMIR       EBX=pulsos de 1 a 1000
+~~~
+XY usa os 16 bits baixos para x e altos para y. LA usa baixos para largura e altos para altura. RGB tem 24 bits no formato 0xRRGGBB. Retângulos que intersectam a borda são recortados; coordenadas iniciais fora da área são rejeitadas. O pedido de texto contém quatro palavras de 32 bits: XY, RGB, ponteiro de texto e número de bytes (1 a 64). O kernel verifica a página do pedido e as páginas da string. A fonte usa glifos de 8 x 18.
+
+A chamada 10 devolve um código de tecla, ou 0 se não houver entrada. Os adaptadores em abi.h definem GRAF_CIMA, GRAF_BAIXO, GRAF_ESQ, GRAF_DIR e GRAF_ESC. As letras retornam seus códigos de caracteres. Ainda não há eventos de botão de mouse para os aplicativos.
+
+DORMIR salva o contexto com estado Dormindo e agenda o despertar pelos pulsos do PIT. A CPU não executa o aplicativo enquanto ele aguarda. Os demais processos e a UI continuam ativos. O escalonamento preemptivo continua aplicado quando o usuário está executando.
+
+### Um desenho em C
+No código de um aplicativo nativo que usa abi.h:
+~~~c
+grafico_abrir();
+grafico_retangulo(0, 0, 320, 200, 0x10212D);
+grafico_retangulo(20, 30, 80, 40, 0x49D6A4);
+grafico_texto_literal(20, 80, 0xFFFFFF, "Oi");
+grafico_apresentar();
+sistema_dormir(100);
+sistema_sair(0);
+~~~
+O aplicativo precisa ser compilado separadamente (modo usuário, código até 4 KiB), empacotado em BRX ou integrado ao catálogo. O exemplo não é código P. Observe o arquivo cobra.c como referência completa.
+
+### Verificação de proteção
+NATIVO TESTE_GRAFICO executa um teste educacional: pedido sem superfície, coordenada inválida, ponteiro de supervisor e texto inválido são rejeitados; um retângulo na borda é recortado. O kernel permanece ativo. Erros: -13 sem superfície, -14 ponteiro inválido, -22 dimensão inválida. O programa exibe o resultado pelo terminal. F1 retorna ao brsh.
+
+## 28 | Limites e estudo
+### O que já funciona
+Rede virtual opcional Ethernet/ARP/IPv4/ICMP/DHCP/UDP/TFTP/TCP/HTTP, boot próprio via Multiboot, ISR de relógio/teclado/mouse, heap, tarefas cooperativas, desktop, brsh, editor, calculadora, monitor, explorador, BRFS2 com migração compatível, cópia e movimento, compilação P e VM de execução limitada, paginação, processos x86 de anel 3, escalonamento preemptivo de usuário e chamadas de sistema. O manual fica incorporado ao kernel e pode ser consultado offline.
+
+### O que ainda não existe
+Carregamento de ELF32 e PE32 estáticos disponível (capítulos 35–40). Alocação de quadros fora do pool reservado, espaço de endereços extensível, carregamento ELF dinâmico e PE com relocação, threads, IPC, descritores e acesso completo a arquivos por chamadas de sistema, DNS, TLS e sockets POSIX completos, drivers de dispositivos reais variados, sistema de arquivos padrão, áudio, segurança multiusuário e compilador P completo. Não é um sistema operacional de uso diário, nem substitui o Nobara.
+
+### Trilha sugerida
+1. Leia inicio.asm e acompanhe nucleo_principal.
+2. Entenda pixel e retangulo; desenhe uma janela simples em C.
+3. Estude o heap e o autoteste em memoria.c.
+4. Trace a interrupção do PIT até relogio_pulsos.
+5. Execute comandos BRFS e faça pequenos programas P.
+6. Estude a emissão de instruções em compilador_p.c, máquina de pilha em maquina_p.c, CHAMAR/RETORNAR e saltos de enquanto.
+7. Trace as chamadas INT 0x80 e o escalonador em nativos.c.
+8. Trace a importação BRX e as chamadas de arquivo do diário.
+9. Leia cobra.c e siga GRAF_RET até o compositor do desktop.
+10. Trace um ping do brsh até rede.c e rtl8139.c. Próxima etapa: ampliar sockets, carregadores e eventos de mouse e outras funções da ABI.
+
+A melhor forma de aprender é conseguir explicar cada camada com suas próprias palavras. Preserve testes, documentação e compatibilidade: alterações devem ser validadas no QEMU antes de evoluir o projeto.
+
+## 29 | Rede Ethernet e IPv4
+### Como ativar o laboratório
+Por padrão, make executar não conecta nenhuma placa de rede. Feche a VM e use no Nobara:
+
+~~~sh
+make executar REDE=1
+~~~
+
+O QEMU conecta uma RTL8139 emulada à sua rede virtual em modo restrito (restrict=on). Não há TAP, bridge, redirecionamento de portas do host, acesso à rede física ou roteamento de pacotes para a internet. Não mude as opções de isolamento para este núcleo experimental.
+
+No brsh:
+
+~~~text
+rede
+ping
+rede
+~~~
+
+REDE mostra MAC, IPv4, cache ARP, quadros transmitidos e recebidos, erros e respostas ICMP. PING (ou PING 10.0.2.2) investiga apenas o roteador virtual. O endereço local é concedido pelo DHCP do QEMU (normalmente 10.0.2.15/24); o roteador virtual tem 10.0.2.2. Não é um teste de acesso à internet. Outro destino é recusado.
+
+### Driver RTL8139
+nucleo/rtl8139.c consulta a configuração PCI por portas 0xCF8/0xCFC no barramento primário e reconhece o identificador 10EC:8139. Lê a região de portas de I/O (BAR0), habilita acesso às portas e bus mastering e reinicia a placa. As áreas de DMA estão na memória do núcleo, endereçada por identidade; o modo usuário não pode acessá-las.
+
+O hardware emulado transmite por quatro descritores alternados e recebe em um anel de 8192 bytes. O driver avança CAPR ao liberar cada quadro e trata a volta ao começo do anel. Verifica tamanhos antes de copiar e remove os quatro bytes de CRC da recepção. Erros grosseiros e overflow provocam uma reinicialização limitada da placa. O laço do kernel consulta até oito quadros por rodada em vez de usar interrupções de rede.
+
+### O caminho de um ping
+1. Ethernet transporta os quadros dentro da rede virtual.
+2. ARP solicita o endereço MAC correspondente a 10.0.2.2 por broadcast. O roteador responde com seu MAC.
+3. IPv4 encapsula um pedido ICMP Echo (tipo 8). Inteiros de rede usam bytes mais significativos primeiro.
+4. O roteador envia ICMP Echo Reply (tipo 0). O kernel valida MAC, endereços IP, comprimentos, checksums, identificador, sequência e conteúdo.
+5. O brsh exibe a resposta e o tempo em milissegundos (resolução de 10 ms, pelo PIT). O valor 0 ms significa menos de um pulso virtual, não latência física zero.
+
+As fases ARP e ICMP têm prazos independentes de dois segundos e não bloqueiam o desktop. Quando o link cai, a interface continua utilizável e o ping informa tempo limite. O comando seguinte renova a resolução ARP.
+
+### Teste e próximos passos
+make testar-rede usa VMs temporárias sem o disco pessoal; testa inicialização sem placa, três pings, rejeição de endereço externo, perda e recuperação do link, e confirma os quatro tipos de quadro em uma captura PCAP temporária. O código oferece DHCP, UDP e um cliente TFTP limitado (capítulo 30). Ainda não oferece DNS, TLS, sockets POSIX completos, roteamento, IPv6 ou drivers para placas reais.
+
+## 30 | DHCP, UDP e TFTP
+### Como usar
+Execute no Nobara, com a instância antiga fechada:
+
+~~~sh
+make executar REDE=1
+~~~
+
+O sistema obtém automaticamente um endereço da rede virtual restrita. Veja as mensagens DISCOVER, OFFER, REQUEST e ACK. No brsh:
+
+~~~text
+rede
+ping 10.0.2.2
+udp
+baixar ola.txt
+dhcp
+~~~
+
+O comando UDP mostra contadores de datagramas enviados, recebidos e inválidos. BAIXAR transfere somente o arquivo público ola.txt do laboratório por TFTP, apresenta o conteúdo na tela e não o grava no disco. DHCP solicita de novo o endereço; durante a aquisição, PING/BAIXAR aguardam a concessão. Se o DHCP não responder após três tentativas, a rede fica sem endereço; digite DHCP para tentar novamente. O ping e TFTP destinam-se exclusivamente ao roteador virtual, não à internet.
+
+### DHCPv4
+O cliente usa portas UDP 68 (cliente) e 67 (servidor). Antes de ter IPv4, transmite de 0.0.0.0 para 255.255.255.255 com identificador de transação e MAC. O servidor oferece um endereço; o cliente envia REQUEST com a oferta e o identificador do servidor. Somente um ACK válido permite usar o endereço. O parser confere limites de opções, identificador, MAC, cookie, tipo, servidor, máscara e duração da concessão. Nesta implementação restrita, o servidor deve ser 10.0.2.2, a máscara /24 e a oferta deve pertencer à faixa local. Não é um cliente DHCP universal: não há verificação de conflito, negociação de DNS, renovação unicast T1/T2 ou múltiplos servidores. Ao vencer o prazo, o sistema invalida o endereço e refaz a descoberta; concessões muito longas são reconsultadas em até um dia.
+
+### UDP
+O datagrama UDP contém portas de origem e destino, tamanho e checksum. A função udp_enviar em nucleo/rede.c monta cabeçalhos Ethernet, IPv4 e UDP, calcula checksum de um complemento incluindo o pseudo-cabeçalho IPv4 e transmite pelo RTL8139. Na recepção são verificados os tamanhos, checksum IPv4 e checksum UDP quando presente (zero é permitido no IPv4). Fragmentos são descartados. O laço principal atende pacotes sem bloquear a interface ou os outros processos.
+
+### TFTP local
+O QEMU fornece um servidor TFTP somente leitura para a pasta programas/rede-lab. Ela contém exclusivamente um arquivo criado para a demonstração, sem dados privados. Não coloque documentos pessoais nessa pasta. Nenhuma porta física é aberta e restrict=on permanece em vigor. O cliente envia RRQ para UDP 69, espera DATA e responde ACK ao identificador de porta do servidor, reconhecendo blocos repetidos e retransmitindo quando necessário. O arquivo termina quando o último bloco tem menos de 512 bytes (inclusive um bloco vazio quando o tamanho é múltiplo de 512). Limite: 2048 bytes, caracteres ASCII imprimíveis e novas linhas. O arquivo é somente exibido na memória; o TFTP não oferece upload nem caminhos arbitrários; o TCP/HTTP local é apresentado no capítulo 31. TFTP é simples e sem criptografia ou autenticação; use exclusivamente este laboratório isolado.
+
+### Testes
+make testar-rede confirma os quatro passos DHCP, datagramas UDP reais, transferência de texto TFTP, timeout e recuperação após desconexão, transferência em dois blocos e ping ao roteador. O teste usa arquivo sintético em diretório temporário, não utiliza o disco pessoal nem a rede física.
+
+## 31 | TCP e cliente HTTP
+### Experimente o primeiro cliente HTTP
+No Nobara, feche a VM antiga e execute:
+
+~~~sh
+make executar REDE=1
+~~~
+
+Aguarde o DHCP e, no brsh:
+
+~~~text
+http
+http /longo
+http /erro
+tcp
+~~~
+
+HTTP consulta o endereço virtual fixo 10.0.2.100 na porta 8080. A rota / devolve uma resposta 200; /longo transfere uma resposta em vários segmentos, mostrando só o início do texto; /erro devolve 404. TCP mostra segmentos enviados/recebidos, descartes, retransmissões e respostas HTTP completas. Nenhuma URL externa, porta arbitrária, arquivo privado ou argumento de comando é aceito.
+
+### Da conexão TCP à resposta
+nucleo/tcp_http.c implementa uma conexão de laboratório por vez. ARP resolve o MAC do servidor virtual; o encapsulamento Ethernet e IPv4 permanece em rede.c. O checksum TCP inclui pseudo-cabeçalho IPv4 e comprimento do segmento.
+
+1. O cliente envia SYN com número inicial de sequência e anuncia MSS de 536 bytes. O servidor retorna SYN-ACK com seu número inicial e confirmação do SYN.
+2. O cliente confirma com ACK e transmite um pedido GET HTTP/1.0, com Connection: close.
+3. Cada byte entregue ao aplicativo avança a sequência esperada. ACK confirma o próximo byte esperado; números de sequência são comparados com aritmética modular. Segmentos futuros são descartados e o ACK atual é enviado, para que o servidor possa retransmitir. Duplicatas e sobreposições não duplicam o conteúdo.
+4. Um SYN, pedido ou FIN não confirmado é retransmitido após um segundo, no máximo três retransmissões. O limite total da conexão é 15 segundos. Um RST aceitável ou timeout encerra a operação, sem bloquear o desktop.
+5. O FIN do servidor é confirmado e o cliente envia seu FIN. Depois do ACK final, a resposta é analisada; o comando não apresenta sucesso apenas por ter estabelecido TCP.
+
+O parser exige linha de status HTTP/1.0 ou HTTP/1.1, cabeçalhos terminados por CRLF, Content-Length único, nenhum Transfer-Encoding e quantidade exata de bytes. Aceita corpo de texto ASCII de até 2048 bytes, cabeçalhos de até 1024 e buffer total de até 4096; mostra até os primeiros 240 bytes. Não suporta HTML renderizado, compressão, chunked, redirecionamentos, TLS, cookies, HTTP persistente ou acesso à internet; a interface limitada de sockets está no capítulo 33. Não é implementação TCP de produção: não tem controle de congestionamento completo, janela dinâmica de envio, reordenação em buffer, conexões concorrentes ou servidor TCP.
+
+### Servidor dentro do laboratório
+O QEMU mantém restrict=on e adiciona apenas guestfwd=tcp:10.0.2.100:8080 para executar um script fixo, ferramentas/servidor_http.py. O script recebe o pedido pelo canal da conexão e devolve texto de demonstração; não abre arquivos, não interpreta entrada como comando, não usa a rede física e não escuta portas no computador. Cada conexão tem duração limitada. O endereço .100 é exclusivamente virtual. Nenhum hostfwd, bridge ou TAP é utilizado.
+
+### Testes
+make testar-tcp executa a máquina de estados real com segmento sintético: retransmissão de SYN/GET/FIN, checksum inválido, dados fora de ordem, duplicata, HTTP truncado ou com Content-Length duplicado e timeout. make testar-rede verifica no QEMU quatro conexões HTTP reais, captura pacotes SYN/SYN-ACK/FIN, respostas 200 e 404, vários segmentos e retorno da conexão após desligar e religar a placa. Os testes não usam o disco pessoal.
+
+Referências normativas: RFC 9293 (TCP), RFC 9112 (HTTP/1.1) e documentação Network Emulation do QEMU.
+
+## 32 | Memória dinâmica dos processos
+### Quadros físicos e páginas virtuais
+O núcleo reserva uma área física alinhada de 512 quadros de 4096 bytes (2 MiB), incluída no próprio kernel. É um pool de quadros real, não um heap de bytes nem um alocador de toda a RAM Multiboot. Ele atribui quadros quando um processo é criado e quando solicita páginas adicionais. O código permanece somente leitura, a página de guarda permanece ausente e a pilha e os dados privados continuam mapeados. Todas as páginas são zeradas ao alocar e ao devolver. Não existe swap ou paginação sob demanda.
+
+O intervalo virtual de heap é 0x40004000 a 0x40013FFF, com até 16 páginas por processo. Os endereços virtuais podem ser iguais entre processos, mas cada diretório CR3 usa quadros físicos distintos. O núcleo grava PTEs e invalida a tradução antiga com INVLPG quando a tabela está ativa. A validação de ponteiros de syscall percorre as entradas da tabela do processo atual, verifica presença, permissão de usuário e, para escrita, bit RW. Assim uma cópia que atravessa duas páginas só é aceita se ambas estiverem mapeadas e autorizadas.
+
+### Chamadas de sistema
+13 ALLOC_PAGINAS: EBX = quantidade de 1 a 16; retorna endereço virtual positivo ou erro (-12 falta de espaço, -22 pedido inválido).
+14 LIBERAR_PAGINAS: EBX = endereço exato retornado e ECX = quantidade original; retorna 0 ou -22. Não permite liberar uma página do meio de uma alocação, endereço desalinhado, código, pilha ou memória de outro processo.
+
+O núcleo libera automaticamente código, dados, pilha e heap após retorno normal, exceção ou ENCERRAR. Programas vizinhos não perdem seus quadros quando um app termina. O pool reservado não esgota a RAM do host; seu tamanho é fixo e o gerenciador ainda não usa toda a memória física fornecida pelo bootloader.
+
+### Experimente
+
+~~~text
+paginas
+nativo memteste
+paginas
+nativo memisolado
+nativo memisolado
+paginas
+nativo memfalha
+~~~
+
+MEMTESTE confirma zero inicial, escrita atravessando página, recusa de liberação parcial, expansão e devolução automática. MEMISOLADO guarda seu PID na página privada e verifica-o depois de dormir. MEMFALHA escreve em página já liberada: o processador gera page fault de usuário, que não interrompe o núcleo.
+
+Em programas C, use sistema_alocar_paginas(n) e sistema_liberar_paginas(endereco,n), definidos em programas/nativos/abi.h. Não é malloc ainda; o desenvolvedor pode implementar um alocador de bytes sobre essas páginas.
+
+## 33 | Sockets de aplicativos
+### Interface de laboratório em anel 3
+O núcleo oferece um descritor TCP de propriedade exclusiva a um processo. Os aplicativos não acessam diretamente a placa RTL8139, o buffer do kernel ou as tabelas PCI; utilizam INT 0x80. A única conexão permitida é 10.0.2.100:8080, dentro da rede QEMU restrita. O descritor 1 pertence ao processo que o abriu; outro processo não consegue consultá-lo, usá-lo ou fechá-lo. O limite atual é uma conexão total, com envio de uma mensagem de até 128 bytes, recebimento até 4096 bytes e leitura em blocos de até 256. Não se trata de sockets POSIX completos nem de acesso à internet.
+
+~~~text
+15 SOCKET_ABRIR     retorna descritor 1, ou erro
+16 SOCKET_ESTADO    EBX=descritor, 0 conectando, 1 conectado, 2 encerrado
+17 SOCKET_ENVIAR    EBX=descritor, ECX=ponteiro, EDX=bytes
+18 SOCKET_LER       EBX=descritor, ECX=buffer, EDX=capacidade
+19 SOCKET_FECHAR    EBX=descritor
+~~~
+
+As chamadas são não bloqueantes. -11 significa tentar novamente, -9 descritor inválido ou pertencente a outro processo, -14 ponteiro inválido, -16 conexão ocupada, -100 rede indisponível e -5 erro de conexão. LER retorna número de bytes, 0 quando o fluxo acabou e não há mais dados; ENVIAR retorna bytes enviados. Fechar libera o descritor, inclusive quando o usuário encerra o processo. Falhas e saídas normais também liberam o recurso. O aplicativo pode usar DORMIR para aguardar, sem ocupar a CPU.
+
+### Aplicativo de teste
+Reinicie com make executar REDE=1, aguarde DHCP, e no brsh digite:
+
+~~~text
+nativo socketapp
+~~~
+
+O programa C abre o socket, aguarda o handshake, envia GET, recebe a resposta HTTP diretamente em sua página privada e exibe o conteúdo. Ele mantém o descritor alguns segundos para testar isolamento e então sai sem chamar FECHAR; o núcleo recupera o socket e todas as páginas. O programa SOCKETINTRUSO, executado enquanto SOCKETAPP mantém o descritor, confirma que não pode usá-lo. Consulte programas/nativos/socketapp.c e abi.h, além de nucleo/rede.c e tcp_http.c.
+
+## 34 | SDK de drivers
+### Ambiente descartável
+No Nobara:
+
+~~~sh
+make executar-drivers
+~~~
+
+A VM usa o dispositivo educacional QEMU EDU, sem rede e sem disco pessoal. O sistema funciona em RAM. Não teste drivers experimentais no computador físico. Em brsh:
+
+~~~text
+pci
+drivers
+driver edu
+~~~
+
+PCI enumera funções do barramento primário e mostra fabricante, produto e classe, em hexadecimal. DRIVERS mostra os drivers compilados e seu estado. DRIVER EDU solicita ao dispositivo uma operação de fatorial: resultado esperado 120. O driver acessa BAR0 MMIO e verifica a identificação e inversão do registrador antes de iniciar. A computação é acompanhada por consulta de status e timeout, sem travar a interface. O RTL8139 existente também usa o novo serviço PCI e registro.
+
+### Criar um driver em C
+No Nobara, dentro do projeto:
+
+~~~sh
+make novo-driver NOME=meu_driver
+make iso
+make executar-drivers
+~~~
+
+O gerador cria drivers/meu_driver.c, sem sobrescrever arquivo existente. O modelo compila imediatamente; sua inicialização retorna falso até o desenvolvedor implementar a detecção e configuração do dispositivo. Não use o identificador de outra placa sem ler sua especificação.
+
+Use o cabeçalho nucleo/driver.h, a macro REGISTRAR_DRIVER e as funções de ciclo de vida iniciar, atualizar e diagnostico. O Makefile descobre drivers/*.c; o linker reúne os descritores em uma seção reservada. O gerenciador chama iniciar uma vez na inicialização do kernel, antes dos aplicativos, e atualiza somente os drivers ativos no laço principal. O nome é utilizado pelo comando DRIVER. O arquivo drivers/edu.c demonstra uma implementação real, incluindo pci_buscar, pci_ler32, pci_ativar e driver_mmio_mapear.
+
+O SDK mapeia uma página MMIO de BAR em endereço alto durante a inicialização, exclusivamente para supervisor, com cache desabilitado na PTE e invalidação do TLB. O driver deve conferir BAR, registradores, alinhamento e limites, e usar acessos de 32 bits conforme o dispositivo. Não confunda endereço de porta de I/O com endereço MMIO. Consultas e operações longas devem ter prazo e não bloquear o desktop. Atualmente o SDK utiliza polling; não há registro genérico de IRQ, DMA de dispositivos arbitrários, hotplug, PnP completo, módulos carregáveis ou isolamento entre drivers. Drivers correm no anel 0 e podem derrubar a VM, razão para o ambiente descartável.
+
+### Testes e referência
+make testar-recursos executa páginas dinâmicas e sockets em VM temporária, incluindo falha de acesso após liberação, isolamento entre processos e recuperação após ENCERRAR. make testar-drivers valida o gerador, a detecção PCI, BAR0, inversão, cálculo real no EDU e execução após alternar para anel 3. Veja drivers/README.md e a documentação oficial QEMU EDU.
+
+## 35 | Carregador ELF32
+### Primeiro programa independente
+No Nobara:
+
+~~~sh
+make sdk
+make executar APP=build/sdk/elf_ola.elf
+~~~
+
+No brsh, em um volume BRFS2:
+
+~~~text
+importar
+aplicativos
+ver /apps/elf_ola.elf
+executar /apps/elf_ola.elf
+paginas
+~~~
+
+O arquivo ELF original é instalado no volume, não convertido em BRX. O kernel valida novamente na execução; o explorador identifica como aplicativo e o editor não tenta abri-lo como texto. A mídia externa é temporária, anexada somente para importação. O executável permanece ao reiniciar sem mídia.
+
+### Formato suportado
+nucleo/executavel.c interpreta ELF32 little-endian, ET_EXEC, máquina EM_386, versão 1 e até oito program headers. Aceita segmentos PT_LOAD de código e dados da ABI do sistema, com endereço fixo na faixa 0x40020000–0x4011FFFF, alinhamento de página no endereço, tamanho do arquivo menor ou igual ao tamanho de memória, e entrada em código presente. Verifica limites, alinhamento, sobreposições e rejeita segmentos W+X. O espaço não presente no arquivo é zerado (BSS). PT_NULL e GNU_STACK não mapeiam segmentos; os demais tipos são recusados. O sistema não usa as seções para decidir a execução, mas os segmentos.
+
+As páginas são alocadas dinamicamente e mapeadas no CR3 privado, com código somente leitura e dados graváveis. O núcleo não oferece NX nesta arquitetura x86 sem PAE, portanto o bit de execução da imagem é uma validação de carregamento, não uma garantia de DEP. A pilha e o heap do usuário permanecem independentes da imagem. Todos os quadros são recuperados caso a carga falhe ou o processo termine.
+
+A ABI é INT 0x80 própria, não a ABI Linux. Não há dynamic linker, relocação ELF, bibliotecas compartilhadas, TLS, argc/argv Linux ou executáveis ELF64. O SDK gera binários freestanding sem libc ou carregador externo.
+
+## 36 | Carregador PE32
+### Executáveis Windows experimentais
+No Nobara:
+
+~~~sh
+make sdk
+make executar APP=build/sdk/win_ola.exe
+~~~
+
+No brsh:
+
+~~~text
+importar
+ver /apps/win_ola.exe
+executar /apps/win_ola.exe
+ver /dados-win/win_ola/ola.txt
+~~~
+
+PE32 é o formato Portable Executable usado por executáveis Windows de 32 bits. O SDK constrói cabeçalhos MZ, PE, COFF, Optional Header, seções e diretório de importação reais. objdump reconhece o resultado como pei-i386 e lista KERNEL32.dll e USER32.dll. A execução foi testada em nosso sistema no QEMU, não no Windows real.
+
+### Limites da compatibilidade
+O carregador aceita PE32 x86 de usuário, não DLL nem PE32+, com base fixa 0x40020000 ou tabelas HIGHLOW válidas (capítulo 39), seções alinhadas em 4096 bytes e alinhamento de arquivo de 512 a 4096 bytes. A área de imagem é limitada a 1 MiB; o arquivo instalado pode ter até 65535 bytes em BRFS3 (6143 em BRFS2). Valida cabeçalhos, tamanhos, seções, permissões, entrada e diretórios. Rejeita tipos de relocação não suportados, TLS, CLR, importação por ordinal e diretórios não implementados. A maioria dos EXEs tradicionais depende de funções, bibliotecas e serviços que ainda não existem aqui; não espere executar programas Windows comuns ou instaladores.
+
+Importações são resolvidas por nome de DLL e função, em uma lista fixa. O núcleo registra os endereços na IAT somente depois de validar toda a tabela. Os endereços apontam para trampolins em uma página de usuário somente leitura, com convenção stdcall e INT 0x80. Não se carregam DLLs reais do Windows. As versões e APIs são implementações independentes do nosso kernel.
+
+## 37 | Win32 inicial
+### APIs disponíveis
+KERNEL32.dll: ExitProcess, GetStdHandle (stdout/stderr), WriteFile, ReadFile, CreateFileA, CloseHandle, GetTickCount, Sleep, GetCurrentProcessId, VirtualAlloc, VirtualFree e GetLastError.
+
+USER32.dll: MessageBoxA (MB_OK e hWnd nulo). Uma janela de diálogo é desenhada na superfície do processo; Enter ou espaço confirma IDOK. O processo aguarda sem bloquear o desktop; fechar a janela interrompe o processo. O texto e título são ASCII e limitados a 63 caracteres. Não há controles Win32 arbitrários, GDI, registro, COM ou DLLs reais.
+
+VirtualAlloc aceita endereço NULL, MEM_RESERVE | MEM_COMMIT e PAGE_READWRITE, limitado a 16 páginas privadas. VirtualFree aceita endereço original, tamanho zero e MEM_RELEASE. Sleep usa o relógio do kernel com limite de dez segundos por chamada. GetLastError retorna códigos simples de erro; não implementa todos os detalhes de semântica da API original.
+
+Para arquivo, CreateFileA aceita nome simples, um único descritor por processo, leitura OPEN_EXISTING ou escrita CREATE_ALWAYS. Somente /dados-win/<nome> é acessível por essas APIs. Não aceita caminhos arbitrários, dispositivos, diretórios ou compartilhamento; ReadFile/WriteFile são síncronos de até 256 bytes por operação. O próprio aplicativo deve fechar o descritor; o estado é descartado ao terminar. Dados dos aplicativos ELF ficam em /dados-elf/<nome>, separados dos BRX.
+
+### Teste de janela
+No Nobara:
+
+~~~sh
+make executar APP=build/sdk/win_janela.exe
+~~~
+
+No brsh:
+
+~~~text
+importar
+executar /apps/win_janela.exe
+~~~
+
+Aparecerá uma caixa "Primeira janela Win32". Pressione Enter. O aplicativo recebe IDOK, escreve no terminal e encerra normalmente. Use F1 para voltar ao terminal.
+
+## 38 | SDK de aplicativos C
+### Construção e importação
+A pasta sdk contém os scripts de ligação e exemplos. make sdk compila elf_ola.elf, win_ola.exe e win_janela.exe em build/sdk, sem incluir os aplicativos no catálogo interno da ISO. GCC, NASM, GNU ld, objcopy e Python já instalados são suficientes. Para um novo projeto:
+
+~~~sh
+make novo-app NOME=meu_app FORMATO=elf
+make aplicativo NOME=meu_app FORMATO=elf
+make executar APP=build/sdk/meu_app.elf
+~~~
+
+Ou use FORMATO=exe e o cabeçalho sdk/aplicativos/win32.h para a camada Win32. O código-fonte é criado em sdk/aplicativos/<nome>.c, sem sobrescrever um existente. Edite-o, compile e importe com IMPORTAR. O link ELF usa sdk/elf.ld; para PE, sdk/pe.ld fixa a entrada e páginas e ferramentas/gerar_pe.py monta o executável PE com tabela de importações, seções e preenchimento corretos. Esta versão gera executáveis pequenos de base fixa, sem CRT; arquivos que excedem a capacidade do volume (65535 bytes em BRFS3) são recusados na importação. O SDK de BRX continua funcionando.
+
+### Testes
+make testar-formatos roda o carregador real no host sobre entradas válidas e inválidas, todos os truncamentos e milhares de mutações em páginas de guarda. make testar-executaveis valida em QEMU um ELF real, dois PE32 reais, arquivo privado Win32, diálogo modal, recusa de importação desconhecida e entrada inválida, persistência após reboot e devolução de quadros. Nenhum teste abre dados/disco.img. make testar engloba os testes anteriores.
+
+Referências: ELF gABI (program loading), Microsoft PE Format e documentação Win32. Este projeto é uma implementação educacional, sem prometer compatibilidade total com Windows ou Linux.
+
+## 39 | Realocação PE32
+### Base tradicional do Windows
+Antes, o sistema aceitava somente PE32 ligado em 0x40020000, faixa reservada de imagem em modo usuário. Ele agora também aceita uma imagem com base preferida diferente, alinhada a 64 KiB, desde que possua os registros de realocação necessários. O SDK oferece um executável com base convencional 0x00400000 e seção .reloc. O núcleo não mapeia esse endereço físico nem o confunde com a memória do kernel: move a imagem para 0x40020000 no CR3 privado.
+
+No Nobara:
+
+~~~sh
+make sdk
+make executar APP=build/sdk/win_dinamico_reloc.exe
+~~~
+
+No brsh:
+
+~~~text
+importar
+executar /apps/win_dinamico_reloc.exe
+paginas
+~~~
+
+O exemplo imprime a quantidade de referências realocadas, acessa variáveis e strings absolutas, consulta o módulo atual e usa APIs de memória e arquivos. O núcleo utiliza apenas quadros físicos do pool reservado.
+
+### Como funciona
+A base de imagem atual é fixa em 0x40020000. Para cada bloco do diretório 5 de PE (.reloc), o carregador valida Page RVA, tamanho, alinhamento e limites. IMAGE_REL_BASED_ABSOLUTE (tipo 0) é preenchimento; IMAGE_REL_BASED_HIGHLOW (tipo 3) ajusta uma referência absoluta de 32 bits. O valor original precisa apontar para uma posição mapeada da imagem preferida; o novo valor é base atual mais o deslocamento original. O carregador aceita até 512 ajustes, impede alvos sobrepostos, fora da imagem, dentro da tabela de relocação ou nas páginas de importação, e valida todo o conjunto antes de aplicar os ajustes. Referências que cruzam o limite de uma página são recusadas nesta implementação.
+
+A IAT é preenchida depois das realocações. O formato fixo anterior continua funcionando sem tabela quando sua base coincide com a do núcleo. Uma imagem de base diferente e com relocação removida é recusada. O método não implementa ASLR, PE64, relocação de DLLs, bibliotecas externas ou execução de programas Windows arbitrários.
+
+### Compilar código C relocável
+O SDK usa GNU ld --emit-relocs para preservar R_386_32 no ELF intermediário; ferramentas/gerar_pe.py converte os offsets absolutos em blocos HIGHLOW, sem inventar ajustes. R_386_PC32/PLT32 não mudam com a base. As referências aos símbolos da IAT também são relocadas. O PE resultante é reconhecido como pei-i386 por objdump, com ImageBase 0x00400000 e Base Relocation Directory.
+
+~~~sh
+make novo-app NOME=meu_app FORMATO=exe
+make aplicativo-win NOME=meu_app
+make executar APP=build/sdk/meu_app_reloc.exe
+~~~
+
+Aplique IMPORTAR e EXECUTAR como antes. O comando make aplicativo NOME=meu_app FORMATO=exe ainda produz a versão de base fixa.
+
+## 40 | Compatibilidade Win32 ampliada
+### Módulos virtuais e resolução dinâmica
+O subconjunto passou de 13 para 25 funções. GetModuleHandleA(NULL) retorna a base real da imagem no processo. GetModuleHandleA e LoadLibraryA reconhecem apenas kernel32.dll e user32.dll (também sem a extensão), por nomes simples; retornam identificadores virtuais. Nenhuma DLL é lida do disco ou carregada do Windows. FreeLibrary reconhece esses módulos fixos, sem descarregar ou contar referências. GetProcAddress aceita somente nomes case-sensitive de APIs implementadas nesses módulos e devolve ponteiro para trampolim CPL3. Não aceita ordinais, exportações de outros executáveis nem bibliotecas arbitrárias.
+
+GetModuleFileNameA retorna caminho sintético C:\apps\<nome>.exe para o processo atual; GetCommandLineA retorna essa string sem argumentos em uma página privada do processo. SetLastError e GetLastError armazenam o erro no contexto individual.
+
+### Heap e arquivos
+GetProcessHeap devolve um identificador virtual. HeapAlloc e HeapFree encaminham para o alocador de páginas, de modo que uma pequena alocação ainda ocupa ao menos 4 KiB; o limite compartilhado com VirtualAlloc é 16 páginas. Os blocos são zerados; a liberação requer o endereço exato retornado. Não é um heap Windows completo.
+
+GetFileSize consulta o tamanho do único arquivo privado aberto. SetFilePointer desloca a posição de leitura a partir do início, posição atual ou fim, limitado ao conteúdo existente. Apenas deslocamentos de 32 bits são suportados; posicionamento de escrita e arquivos esparsos não existem. Os dados permanecem em /dados-win/<nome>. GetLastError informa os erros de parâmetros, handle e arquivo desta versão.
+
+### Testes
+make testar-reloc verifica executável convencional, importação recusada quando um tipo de relocação é inválido, resolução dinâmica de GetTickCount, rejeição de DLL e função desconhecidas, identificador do módulo, heap, busca em arquivo, reboot e liberação dos quadros. make testar-formatos acrescenta a terceira imagem aos truncamentos e mutações, testa duplicatas, bloco incorreto, referência inválida e ausência da tabela. Nenhuma VM de teste abre dados/disco.img. O SDK gera arquivos PE32 verdadeiros, mas não foram testados em Windows real.
+
+## 41 | BRFS3 e executáveis maiores
+### Capacidade
+A terceira versão mantém 64 entradas e eleva o tamanho máximo por arquivo a 65535 bytes (quase 64 KiB). A imagem dedicada ampliada tem 16 MiB; aproximadamente 4 MiB de conteúdo podem ser armazenados, descontando entradas de pastas. O restante é reservado para snapshots alternados e o formato anterior. Ainda não é um sistema de arquivos de clusters com streaming: cada operação compacta a tabela de arquivos em um banco e confirma o snapshot pela soma de verificação.
+
+O código reserva a região dos bancos BRFS3 depois do setor 2048. Cada banco ocupa 8320 setores; o prefixo de 1 MiB contendo BRFS1 e BRFS2 nunca é sobrescrito pela migração ou por gravações BRFS3. A assinatura do disco virtual continua BRFS1 no setor zero; o kernel identifica o formato pelo cabeçalho válido mais recente de sua região. O driver ATA consulta capacidade por IDENTIFY e não tenta usar BRFS3 em uma imagem pequena. Se os dois bancos BRFS3 estiverem inválidos, um BRFS2 válido é montado somente para leitura.
+
+### Ampliação explícita do disco
+Feche completamente o QEMU. No Nobara, dentro da pasta do projeto:
+
+~~~sh
+make ampliar-disco
+make executar
+~~~
+
+O primeiro comando cria dados/disco.img.brfs2-backup sem sobrescrever backup incompatível, verifica os bytes e amplia dados/disco.img de 1 MiB para 16 MiB sem modificar seu prefixo. Ele recusa imagens inválidas e tenta obter o bloqueio exclusivo do arquivo. Não o execute com QEMU aberto. O comando não converte o formato; no brsh execute:
+
+~~~text
+volume
+migrar3
+volume
+~~~
+
+MIGRAR3 só aceita um BRFS2 válido, gravável, com imagem ampliada e bancos BRFS3 novos vazios. Se a imagem ainda estiver em BRFS1, execute MIGRAR primeiro, depois MIGRAR3. Não utilize kernels antigos para gravar em uma imagem migrada. Se a migração não for solicitada, o BRFS2 e seu limite de 6143 bytes continuam funcionando. A versão antiga permanece preservada, mas não enxerga alterações posteriores. O backup é uma cópia de 1 MiB anterior à ampliação.
+
+### Memória e programas maiores
+O kernel usa identidade supervisor dos primeiros 32 MiB (exceto página zero), mais framebuffer e MMIO explícito. O pool reservado passa a 512 quadros de 4096 bytes (2 MiB), compartilhados entre até quatro processos. A imagem de executável pode ocupar até 1 MiB de endereços virtuais, mais uma página de trampolins, continuando privada. O heap de usuário por processo permanece até 16 páginas; a soma de quadros reais disponíveis limita quantos programas grandes coexistem. Se não houver memória, a carga falha e desfaz as páginas já alocadas. QEMU requer os 64 MiB de RAM configurados no projeto.
+
+O SDK PE agora separa seções de código e dados maiores, posicionando IAT e relocação em regiões próprias do arquivo. Os binários antigos continuam reconhecidos pelo diretório da imagem, sem depender dos offsets do SDK novo. O limite de importação passa a 65535 bytes; executáveis maiores ainda não são aceitos. O formato BRX mantém seu limite anterior de 4 KiB.
+
+### Testes de aplicativos maiores
+Depois de MIGRAR3, feche a VM e rode:
+
+~~~sh
+make executar APP=build/sdk/elf_grande.elf
+~~~
+
+No brsh: IMPORTAR e EXECUTAR /apps/elf_grande.elf. O ELF verifica mais de 24 KiB no arquivo e 128 KiB de BSS. Para PE32, feche a VM e rode:
+
+~~~sh
+make executar APP=build/sdk/win_grande_reloc.exe
+~~~
+
+No brsh: IMPORTAR e EXECUTAR /apps/win_grande_reloc.exe. O programa PE32 possui mais de 16 KiB de código/dados no arquivo e referências relocadas. Ao sair, PAGINAS deve indicar todos os quadros livres, se nenhum outro processo nativo estiver rodando. make testar-brfs valida os limites e recuperação; make testar-brfs3 testa backup, migração, prefixo preservado e execução/reinício em imagens temporárias.
+
+## 42 | Desktop moderno
+### Aparência e navegação
+O ambiente gráfico ganhou papel de parede em gradiente, formas geométricas nativas, ícones individuais e um cartão que mostra processos, quadros livres e a versão BRFS. Os atalhos na área de trabalho abrem aplicativos ao clicar; o menu Iniciar ainda oferece os mesmos comandos e atalhos F1–F10. A barra de tarefas destaca o aplicativo em foco e mostra quais janelas estão abertas ou minimizadas. O sistema desenha tudo no framebuffer RGB usando C, sem biblioteca gráfica externa.
+
+### Controles das janelas
+Na barra de título, clique no botão menos para minimizar, no quadrado para maximizar/restaurar e no X para fechar. Minimizar não encerra o aplicativo nem seu processo: clique no respectivo botão da barra de tarefas ou atalho de função para restaurá-lo. Maximizar ajusta a janela à região disponível da tela; clicar novamente restaura posição e dimensões anteriores. Arraste pela barra de título quando não estiver maximizada. Fechar uma janela nativa gráfica encerra o processo selecionado como antes.
+
+Para ver o desktop inicial, minimize o terminal. O cartão mostra informações reais do núcleo; o tempo de atividade fica na barra de tarefas. A aparência foi testada na resolução de 800 x 600. O sistema ainda não oferece redimensionamento livre por bordas, transparência de janelas, animações ou múltiplos monitores.
+
+### Verificar
+make testar-desktop captura o desktop e o editor maximizado/restaurado, abre aplicativos por ícones e barra de tarefas, testa o menu e confirma que o terminal continua usável. O teste não utiliza disco pessoal.
+
+
+## 43 | Mídia externa FAT16
+### Por que FAT16?
+O Furya OS pode ler arquivos de mídia virtual com o formato FAT16, usado por outros sistemas. O disco BRFS interno continua independente e recebe cópias somente quando você solicita. A mídia externa nunca é escrita pelo núcleo.
+
+### Preparar uma imagem de exemplo
+No Nobara, com QEMU fechado:
+~~~sh
+make fat-exemplo
+make executar FAT=build/fat-exemplo.img
+~~~
+O alvo usa mkfs.fat e mtools para gerar uma imagem de 32 MiB com textos, subpasta DOCS e executáveis de demonstração. Não sobrescreve uma imagem existente. Para uma imagem própria, informe seu caminho em FAT. Não combine APP e FAT: ambos usam o disco IDE auxiliar. Não conecte discos físicos.
+
+### Explorar e ler
+~~~text
+FAT
+FATLISTAR /
+FATLISTAR /DOCS
+FATVER /DOCS/NOTAS.TXT
+~~~
+Use caminhos absolutos da mídia e nomes curtos 8.3, sem distinção entre maiúsculas e minúsculas. FATVER exibe texto até 4096 bytes.
+
+### Copiar para o volume BRFS
+~~~text
+FATCOPIAR /OLA.TXT /ola.txt
+VER /ola.txt
+~~~
+A origem é a mídia FAT16, o destino é o BRFS. Não sobrescreve arquivos ou pastas existentes, respeita o limite por arquivo do seu volume e recusa destinos reservados para aplicativos. Arquivo inválido ou incompleto não é importado.
+
+### Instalar aplicativos da mídia
+~~~text
+FATAPP /OLA.ELF olaelf
+EXECUTAR /apps/olaelf.elf
+FATAPP /OLA.EXE olawin
+EXECUTAR /apps/olawin.exe
+~~~
+FATAPP aceita BRX, ELF32 ou PE32 com as mesmas validações da mídia BRIM. O executável deve ser compatível com a ABI do Furya OS, os formatos e as APIs implementadas. Nada é executado automaticamente.
+
+### Limites e proteção
+Volumes FAT16 sem tabela de partições, de até 256 MiB, setores de 512 bytes. Entradas curtas ASCII A-Z, números, sublinhado, hífen e til. Nomes longos não são interpretados; use o alias curto quando disponível. FATLISTAR mostra até 128 entradas por comando. Cadeias fragmentadas são suportadas; ciclos, grupos inválidos, cadeias truncadas e divergências entre as duas cópias FAT são rejeitados. Além de FAT16, FAT32 e uma partição MBR primária são suportados: consulte o capítulo 44. Não há suporte a FAT12, exFAT, NTFS, GPT, partições estendidas, gravação externa ou dispositivos USB.
+
+
+## 44 | FAT32 e partições MBR
+### Compatibilidade ampliada
+A mídia externa aceita tanto FAT16 quanto FAT32. O núcleo detecta o formato pelo layout do volume, valida o tamanho e lê grupos FAT32 acima do limite de 16 bits. O diretório raiz FAT32 também é uma cadeia de grupos, assim como as subpastas.
+
+### Gerar e conectar uma mídia FAT32
+No Nobara, com QEMU fechado:
+~~~sh
+make fat32-exemplo
+make executar FAT=build/fat32-exemplo.img
+~~~
+A imagem de demonstração tem 65 MiB, com uma partição FAT32 de 64 MiB iniciada no setor 2048. O gerador cria arquivos novos, sem sobrescrever imagens existentes.
+
+### Comandos no Furya OS
+~~~text
+FAT
+FATLISTAR /
+FATVER /DOCS/NOTAS.TXT
+FATCOPIAR /OLA.TXT /fat32.txt
+FATAPP /OLA.ELF fat32elf
+EXECUTAR /apps/fat32elf.elf
+~~~
+Os comandos identificam automaticamente FAT16 ou FAT32; o FAT informa também se a mídia foi montada via MBR. Os limites de arquivo do BRFS e dos executáveis continuam iguais.
+
+### Validação do volume
+O leitor valida o setor inicial, o tamanho real do disco, o tamanho da partição, as regiões reservadas, tabelas de alocação, grupos e diretórios. Em FAT32, respeita a FAT ativa quando o espelhamento está desabilitado; caso contrário, compara as duas tabelas. O leitor recusa cadeias inválidas, cíclicas ou truncadas, antes de copiar para BRFS. Somente leitura; não grava na mídia auxiliar.
+
+### Limitações
+Setores de 512 bytes, volume de até 256 MiB, nomes curtos ASCII 8.3, uma única partição FAT primária reconhecida por MBR ou volume diretamente na imagem. Não há GPT, partições estendidas, seleção de múltiplas partições ou suporte a discos físicos. Um programa ELF ou EXE ainda precisa ser compatível com o carregador e APIs do Furya OS.
+
+
+## 45 | Explorador de mídias externas
+### Alternar o volume
+Inicie com uma mídia virtual FAT16 ou FAT32 conectada. No Nobara, com QEMU fechado:
+~~~sh
+make executar FAT=build/fat32-exemplo.img
+~~~
+Pressione F8 para abrir Arquivos. Clique em BRFS ou FAT, ou pressione Tab. O caminho aparece abaixo da barra de ações. A navegação de cada volume é independente.
+
+### Navegar e visualizar
+Use as setas para selecionar um item, Enter ou Abrir para entrar na pasta, e Backspace ou Subir para retornar. Clique na linha para selecionar, e clique novamente para abrir. Atualizar (F5) relê o diretório externo; não há leitura contínua durante o desenho da tela.
+
+Um texto externo de até 4096 bytes abre uma prévia somente leitura. Use setas, Page Up, Page Down, Home e End para rolar. Esc ou Voltar fecha a prévia. Arquivos binários não são editados ou executados diretamente da mídia.
+
+### Importar com segurança
+Selecione o arquivo externo e clique em Importar (F6). Antes da cópia, o rodapé indica o destino. Arquivo comum vai para a pasta do BRFS que você estava explorando, com nome em minúsculas. Para escolher outro destino, navegue primeiro na aba BRFS e volte à aba FAT.
+
+Executáveis BRX, ELF e EXE são validados e instalados em /apps, com nome em minúsculas. Um til no alias curto do aplicativo é convertido em sublinhado. Nenhum programa externo é executado automaticamente; alterne para BRFS e abra o aplicativo após a instalação.
+
+### Mensagens e limites
+O rodapé mostra sucesso, erros, mídia ausente e estado da gravação. Arquivos existentes nunca são sobrescritos durante importação. Limites do volume BRFS, caminhos e formatos de aplicativos continuam ativos. A mídia FAT permanece intocada. O teste make testar-explorador-fat usa QEMU e discos temporários: mouse, teclado, prévia, importação, duplicidade, execução posterior e reinício sem mídia.
