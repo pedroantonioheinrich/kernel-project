@@ -7,7 +7,7 @@ import sys
 class Seg(c.Structure):
     _fields_=[(x,c.c_uint64) for x in ("va","off","arq","mem","flags")]
 class Plano(c.Structure):
-    _fields_=[(x,c.c_uint64) for x in ("entrada","phdr","phnum","phent","topo","bias","interp_off","interp_len","dinamico","tls_va","tls_arq","tls_mem","tls_alin","relro_va","relro_mem","nseg","npag")]+[("seg",Seg*16),("permissoes",c.c_ubyte*480)]
+    _fields_=[(x,c.c_uint64) for x in ("entrada","phdr","phnum","phent","topo","bias","interp_off","interp_len","dinamico","tls_va","tls_arq","tls_mem","tls_alin","relro_va","relro_mem","nseg","npag")]+[("seg",Seg*16),("permissoes",c.c_ubyte*480),("dinamico_arq",c.c_uint64),("dinamico_mem",c.c_uint64)]
 f=c.CDLL(str(pathlib.Path(sys.argv[1]).resolve())).elf_plano64
 f.argtypes=[c.c_void_p,c.c_uint64,c.c_uint64,c.POINTER(Plano)]
 f.restype=c.c_int

@@ -2,23 +2,7 @@
  * Saída transacional: plano inalterado se a validação falhar.
  * Janela de imagem de laboratório de 4 MiB..~6 MiB (480 páginas).
  */
-typedef __UINT64_TYPE__ u64;
-typedef __UINT32_TYPE__ u32;
-typedef unsigned char byte;
-#define BASE 0x400000ULL
-#define PAG 4096ULL
-#define NP 480U
-#define MAX_SEG 16U
-#define LIM (BASE+PAG*NP)
-struct segmento64 {u64 va,off,arq,mem,flags;};
-struct plano64 {
-    u64 entrada,phdr,phnum,phent,topo,bias,interp_off,interp_len,dinamico,tls_va,tls_arq,tls_mem,tls_alin,relro_va,relro_mem,nseg,npag;
-    struct segmento64 seg[MAX_SEG];
-    byte permissoes[NP];
-};
-_Static_assert(sizeof(struct plano64)==1256,"ABI plano64");
-_Static_assert(__builtin_offsetof(struct plano64,permissoes)==776,"ABI permissoes");
-_Static_assert(__builtin_offsetof(struct plano64,seg)==136,"ABI segmentos");
+#include "elf_plano64.h"
 static u64 ler(const byte *p,unsigned n){
     u64 v=0; for(unsigned i=0;i<n;++i)v|=(u64)p[i]<<(8*i); return v;
 }
@@ -51,7 +35,7 @@ int elf_plano64(const byte *f,u64 n,u64 bias,struct plano64 *saida)
             for(u64 j=0;j+1<arq;++j)if(!f[off+j])return -5;
             p.interp_off=off;p.interp_len=arq;continue;
         }
-        if(t==2){if(p.dinamico || !na_imagem(va,mem))return -5;p.dinamico=va;dyn_mem=mem;continue;}
+        if(t==2){if(p.dinamico || !na_imagem(va,mem))return -5;p.dinamico=va;p.dinamico_arq=arq;p.dinamico_mem=mem;dyn_mem=mem;continue;}
         if(t==7){if(p.tls_mem || !na_imagem(va,mem) || (al>1&&!pot2(al)))return -5;p.tls_va=va;p.tls_arq=arq;p.tls_mem=mem;p.tls_alin=al;continue;}
         if(t==0x6474e552){if(p.relro_mem || !na_imagem(va,mem))return -5;p.relro_va=va;p.relro_mem=mem;continue;}
         if(t==4 || t==6 || t==0x6474e550 || t==0x6474e553)continue; /* Nota, PHDR, EH frame, GNU property */

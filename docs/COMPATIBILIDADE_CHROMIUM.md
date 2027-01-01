@@ -78,15 +78,29 @@ A prova executa duas versões do aplicativo: 55 chamadas Linux no ELF de uma pá
 
 **Teste:** build novo, 34 confirmações host UBSan, dois ELF estáticos no host, reexecução com recursos abertos e 5 perfis QEMU aprovados; todos os 4096 quadros livres após cada saída/falta. Ainda não executa glibc/PT_INTERP/Chromium. Próximo: relocação ELF64 PIE controlada e criação de carregador dinâmico, ampliar endereçamento e escalonamento.
 
+## Marco 8: PIE ELF64 relocável e RELRO (01/01/2027)
+
+O planejador exporta o intervalo real de PT_DYNAMIC. Um segundo planejador C valida integralmente a tabela dinâmica e as entradas DT_RELA/R_X86_64_RELATIVE sem modificar o arquivo ou o espaço de destino. Rejeita PT_INTERP, DT_NEEDED, TLS estático, relocação simbólica, text relocation, duplicatas, destinos RX/faltantes/desalinhados, overflow, addends fora da imagem e RELRO incompatível. Somente após o plano completo o kernel grava os ponteiros nos quadros físicos e torna as páginas RELRO somente leitura/NX antes da entrada de usuário. Perfil deliberadamente limitado, sem resolução/importação de símbolos, glibc ou dependências.
+
+A biblioteca própria ET_DYN passa no dlopen Linux; no Furya a mesma biblioteca roda a partir da entrada ELF em base 0x440000, e uma versão ligada como executável PIE sem intérprete roda em 0x480000. Ambas verificam dois ponteiros relocados, dados RW, getpid/arch_prctl/write/exit e a rejeição de escrita via syscall em RELRO. Uma terceira versão em 0x4c0000 tenta uma escrita direta em RELRO: a CPU gera #PF, somente o processo termina e o kernel recupera os 4096 quadros. Quatro mutações executadas pelo planejador freestanding dentro do guest são rejeitadas sem publicar saída parcial: DT_NEEDED, GLOB_DAT, destino RX e duplicata.
+
+**Teste:** build novo sem avisos, 54 confirmações host UBSan (incluindo dlopen próprio e planos de três imagens ET_DYN), cinco perfis QEMU aprovados. Não confundir relocações relativas sem imports com suporte a um interpretador de processo ou ao carregador dinâmico glibc.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.
 2. **Memória e execução:** endereços físicos de 64 bits, mapa de memória, páginas de 4 KiB, isolamento e NX, espaço virtual por processo, ELF64 estático, syscall ABI e transição ring 3. Testar falhas de acesso e retorno seguro.
 3. **Compatibilidade POSIX:** libc e runtime C/C++, threads/TLS, sincronização/futex, relógios, sinais, descritores, arquivos e mmap; carregador ELF dinâmico, relocação e bibliotecas. Rodar programas de referência e testes concorrentes.
 4. **Rede e segurança:** múltiplas conexões, sockets, DNS moderno, RNG seguro, relógio confiável, cadeia de certificados e TLS nativo; verificar timeouts, validações e rejeição de certificados inválidos.
-5. **Portabilidade gráfica:** implementar backend Ozone (eventos, superfícies, clipboard, compositor e áudio conforme necessário). Renderização por software inicialmente, com testes de desempenho em QEMU. Compilar content_shell no host para o alvo, validar HTML/CSS/JS local e depois HTTPS com isolamento.
+5. **Motor offline e portabilidade gráfica:** testar primeiro um build headless Ozone de content_shell no Linux e, somente depois de atender aos pré-requisitos de runtime, reproduzir no Furya x64 offline. Depois implementar backend Ozone próprio (eventos, superfícies, clipboard, compositor e áudio conforme necessário). Renderização por software inicialmente, com testes de desempenho em QEMU.
 6. **Chromium:** portar serviços multiprocesso, IPC, filesystem, sandbox e políticas de permissões. Não desabilitar o sandbox para navegar na internet; manter builds reproduzíveis, atualização de segurança e testes de compatibilidade.
 7. **Chrome comercial (opcional):** investigar suporte oficial ou ABI Linux x86-64 completa (syscalls, ELF, loader, glibc, sockets, gráficos, sandbox). Não assumir que o binário proprietário ou o instalador .deb/.rpm possa ser redistribuído ou executado.
+
+### Três portões de validação (não confundir resultados)
+
+- **ABI dinâmica:** executar o mesmo ELF com PT_INTERP e uma biblioteca compartilhada separada, via interpretador no Nobara e no Furya. Um PIE sem imports/interpretador ou uma prova com loader próprio não prova compatibilidade glibc; avaliar loader glibc genuíno separadamente.
+- **Motor offline:** quando o runtime permitir, verificar o build upstream escolhido no Linux, então executar fixture HTML/CSS/JS local em QEMU/Furya com headless Ozone (saída PNG prevista na documentação upstream). A mudança de texto por JS e a geometria CSS devem estar visíveis no artefato produzido dentro do guest; conservar imagem e log, sem exigir hash de pixels idêntico entre plataformas. Não desabilitar sandbox para usar rede.
+- **Navegação nativa:** backend de janela/input, HTTPS nativo, sandbox e processos isolados, páginas públicas genuínas no Furya. Só esse portão concluído permite afirmar que Chromium funciona como navegador; não demonstra automaticamente que o Chrome comercial pode ser instalado.
 
 ### Referências primárias
 - [Chromium: Linux build instructions](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/docs/linux/build_instructions.md)

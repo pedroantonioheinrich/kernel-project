@@ -39,7 +39,13 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK" in texto
                 assert "ABI LINUX 55 CHAMADAS E AUXV NA VM MULTIPAGINA OK" in texto
                 assert "CR3 PML4 PDPT PD PT EXCLUSIVOS LIBERADOS OK" in texto
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==6
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==9
+                assert "PIE TENTA ESCREVER EM RELRO" in texto
+                assert "RELRO ESCRITA GEROU PF RING3 E 4096 QUADROS LIVRES OK" in texto
+                assert "4 RELOCACOES INVALIDAS REJEITADAS NO GUEST SEM PUBLICAR PLANO OK" in texto
+                assert texto.count("PIE ET_DYN RELOCADO E EXECUTADO OK")==2
+                assert texto.count("PIE RELATIVE 2 ALVOS RELRO RO E 4096 QUADROS LIVRES OK")==2
+                assert [int(x) for x in re.findall(r"FURYA64: PIE BASE (\d+)",texto)]==[0x440000,0x480000]
                 assert "PROCESSO TERMINA COM RECURSOS ABERTOS OK" in texto
                 assert "EXIT RECUPEROU MMAP BRK TLS FD PIPE E 4096 QUADROS OK" in texto
                 assert "PF RING3 ENCERROU PROCESSO E RECUPEROU 4096 QUADROS OK" in texto

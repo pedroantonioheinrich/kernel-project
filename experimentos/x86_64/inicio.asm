@@ -150,8 +150,9 @@ modo64:
 .proximo_amplo:
     call amplo_testar
     inc qword [rel amplo_passo]
-    cmp qword [rel amplo_passo],4
+    cmp qword [rel amplo_passo],7
     jbe .proximo_amplo
+    call amplo_reloc_negativos
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64
