@@ -14,8 +14,10 @@ gramática para a ABI/BRFS próprios, testando cada comando.
   edição de linha, diretórios/arquivos BRFS, execução BRX/ELF/PE/P, variáveis,
   sequências e condição com status, pipelines de texto síncrono,
   redirecionamentos transacionais e filtros BUSCAR/CONTAR/ORDENAR.
-- Próximas etapas: expansão de curingas, scripts, formatação
-  de IMPRIMIR, integração de ambiente e status de processos (não fingir
+- Scripts cooperativos com argumentos e status, curingas no último componente
+  e IMPRIMIR --FORMATO S/D/U/O/X/F/E/G. Limites de 8192 B/128 linhas,
+  20 argumentos/512 B na expansão, saída 511 B.
+- Próximas etapas: integração de ambiente e status de processos (não fingir
   POSIX). Permissões/proprietários exigem evolução real do BRFS e segurança.
 - Sem acesso ao sistema de arquivos do Nobara ou execução de comandos do host.
 

@@ -43,6 +43,6 @@ void nucleo_principal(uint32_t magia,uint32_t endereco){
     if(primeira&&primeira!=10&&primeira!=TECLA_ESC)area_tecla(primeira);
     for(;;){
         uint16_t t;while((t=teclado_ler())!=0)area_tecla(t);
-        drivers_atualizar();rede_atualizar();navegador_atualizar();programas_atualizar();nativos_executar();ceder();area_atualizar();__asm__ volatile("hlt":::"memory");
+        brsh_atualizar();drivers_atualizar();rede_atualizar();navegador_atualizar();programas_atualizar();nativos_executar();ceder();area_atualizar();__asm__ volatile("hlt":::"memory");
     }
 }

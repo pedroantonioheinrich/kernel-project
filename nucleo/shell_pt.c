@@ -16,6 +16,7 @@ bool shell_separar(const char *p,shell_sequencia *s){
         if(c=='\\'&&aspas!='\''){if(!p[n+1])return false;n+=2;continue;}
         if(aspas){if(c==aspas)aspas=0;n++;continue;}
         if(c=='\''||c=='"'){aspas=c;n++;continue;}
+        if(c=='#'&&(!n||espaco(p[n-1])||p[n-1]==';'||p[n-1]=='|'||p[n-1]=='&'))break;
         if(c=='&'&&n>=2&&p[n-2]=='2'&&p[n-1]=='>'&&p[n+1]=='1'){n+=2;continue;}
         if(c==';'||c=='&'||c=='|'){
             if(c=='&'&&p[n+1]!='&')return false;
@@ -41,7 +42,7 @@ static bool por_texto(shell_palavras *p,const char *s){
 }
 static bool expandir(const char **atual,shell_palavras *p,shell_variavel obter,void *ctx){
     const char *s=*atual+1;char nome[32];unsigned n=0;
-    if(*s=='?'||*s=='$'){nome[n++]=*s++;}
+    if(*s=='?'||*s=='$'||*s=='#'){nome[n++]=*s++;}
     else if(*s=='{'){
         s++;while(nome_char(*s)&&n+1<sizeof nome)nome[n++]=*s++;
         if(!n||*s!='}')return false;
@@ -68,7 +69,7 @@ bool shell_lexer(const char *s,shell_palavras *p,shell_variavel obter,void *ctx)
     memset(p,0,sizeof *p);
     while(*s){
         while(espaco(*s))s++;
-        if(!*s)break;
+        if(!*s||*s=='#')break;
         if(p->argc==SHELL_PALAVRAS_MAX||p->usado>=sizeof p->texto)return false;
         unsigned tamanho_op=0,tipo=redirecionador(s,&tamanho_op);
         p->tipo[p->argc]=tipo;p->argv[p->argc++]=p->texto+p->usado;
@@ -93,9 +94,25 @@ bool shell_lexer(const char *s,shell_palavras *p,shell_variavel obter,void *ctx)
                 s++;inicio=false;continue;
             }
             if(!por(p,c))return false;
+            if(!aspas&&(c=='*'||c=='?'))p->meta[p->usado-1]=1;
             s++;inicio=false;
         }
         if(aspas||!por(p,0))return false;
     }
     return true;
+}
+
+
+/* Curingas simples, sem recursão; meta marca apenas os caracteres não
+ * protegidos por aspas, escapes ou expansão de variável. */
+bool shell_glob_combina(const char *padrao,const uint8_t *meta,const char *nome){
+    unsigned p=0,n=0,estrela=UINT32_MAX,consumidos=0;
+    while(nome[n]){
+        if(padrao[p]=='*'&&meta[p]){estrela=p++;consumidos=n;continue;}
+        if(padrao[p]&&((padrao[p]=='?'&&meta[p])||padrao[p]==nome[n])){p++;n++;continue;}
+        if(estrela==UINT32_MAX)return false;
+        p=estrela+1;n=++consumidos;
+    }
+    while(padrao[p]=='*'&&meta[p])p++;
+    return padrao[p]==0;
 }

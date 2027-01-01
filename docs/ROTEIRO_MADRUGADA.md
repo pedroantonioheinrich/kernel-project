@@ -126,3 +126,11 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Três documentos independentes, 64 KiB por buffer alocado sob demanda, 128 edições por aba. Ctrl+Tab, Ctrl+W e x nas abas salvas. Alterações protegidas, cursor e desfazer preservados, caminhos atualizados nas operações BRFS.
 - testar-ide, testar-gerencia, testar-desktop verificam edição, abas alteradas, escrita, proteção contra exclusão e navegação. Manual capítulo 66.
 - Próximo: BRSH scripts e glob, diagnósticos/autocomplete do IDE, refinamentos do frontend P e navegação web.
+
+
+## Etapa 18 — scripts, curingas e formatação BRSH
+- Furya Code multi-buffer publicado em df22ecd91f03a8b177b1a9cd3dc3f6c797e0741c.
+- Regressão completa make -j3 testar desse checkpoint: saída 0, 721 confirmações OK; todos os testes de integração aprovados (66 capítulos).
+- RODAR-SCRIPT/FONTE: snapshot de texto, pré-validação, argumentos e status, comentário, LER e cancelamento; uma linha por rodada, sem script aninhado. Curingas * e ? no último componente de caminhos, ordenados, aspas protegidas, sem redirecionamento ou remoção em lote implícita.
+- IMPRIMIR --FORMATO: S/D/U/O/X/F/E/G, largura, precisão, sinais e bases, cálculo decimal por dígitos. Saída limitada e erros sem gravação parcial. testar-shell-scripts, testar-shell-pt e testar-shell-fluxos aprovados em QEMU. Manual capítulo 67, captura 97.
+- Próximo: diagnóstico de compilação e autocomplete no Furya Code, recursos restantes de P (ownership limitado e VM).

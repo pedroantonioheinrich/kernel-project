@@ -1565,7 +1565,7 @@ Arquivos: CRIAR-ARQUIVO, REMOVER-ARQUIVO, COPIAR-ARQUIVO, MOVER-ARQUIVO, RENOMEA
 
 Gramática: aspas simples/duplas, escapes, $NOME, ${NOME}, $?, $$, ~, ;, && e || (até oito comandos por linha). Aspas simples impedem expansão. VARIAVEIS NOME="valor"; REMOVER-VARIAVEL NOME; LER NOME lê a próxima linha. EXPORTAR marca variável, mas ainda não a herda nos processos. IMPRIMIR aceita -N, -E (\N, \T, \R, \\), --SEPARADOR, -- e --AJUDA. HISTORICO guarda 500 linhas na sessão. Ctrl+A/E, Ctrl+U/C, Home/End e setas editam a linha. SAIR [código] recolhe o terminal sem desligar o sistema; F1 retorna.
 
-O status $? representa sucesso, falha ou erro de sintaxe dos novos comandos síncronos (0, 1, 2; desconhecido 127; cancelado 130). As operações nativas assíncronas antigas não fornecem o status final do processo à sequência. Pipelines e redirecionamentos de texto síncrono estão descritos no capítulo 61. Formatação avançada, curingas, permissões e proprietários POSIX ainda não estão implementados; consulte docs/PARIDADE_BRSH_LINGUAGEMP.md. O brsh não executa comandos no host.
+O status $? representa sucesso, falha ou erro de sintaxe dos novos comandos síncronos (0, 1, 2; desconhecido 127; cancelado 130). As operações nativas assíncronas antigas não fornecem o status final do processo à sequência. Pipelines e redirecionamentos de texto síncrono estão descritos no capítulo 61. Scripts, formatação avançada e curingas são descritos no capítulo 67; permissões e proprietários POSIX ainda não estão implementados; consulte docs/PARIDADE_BRSH_LINGUAGEMP.md. O brsh não executa comandos no host.
 
 make testar-shell-pt valida o lexer no host e a gramática, operações de arquivos/pastas, variáveis e atalhos reais em QEMU.
 
@@ -1699,3 +1699,41 @@ Até três documentos abertos ao mesmo tempo, com buffers separados de até 64 K
 - Renomear/mover arquivo em uso atualiza o caminho da aba. Para excluir um documento aberto, feche a aba. A memória do buffer é liberada ao fechar.
 
 Teste make testar-ide verifica edição e desfazer em documentos diferentes, alternância, proteção contra perda de alterações, busca, execução de P e gravação BRFS. Não é necessário instalar VS Code ou Electron.
+
+
+## 67 | Scripts, curingas e formatação BRSH
+
+Crie um arquivo de texto .brsh no Furya Code. O comando RODAR-SCRIPT, também FONTE ou SCRIPT, copia o conteúdo antes de executar (snapshot), valida sintaxe e limites, e executa uma linha por rodada do sistema. São até 8192 bytes, 128 linhas, 159 bytes por linha e nove argumentos. Linhas iniciadas por # e comentários após espaço são ignorados fora de aspas.
+
+~~~text
+# exemplo: /mensagem.brsh
+IMPRIMIR "Olá $1, argumentos: $#"
+VARIAVEIS RESULTADO=ok
+IMPRIMIR $RESULTADO
+SAIR 0
+~~~
+
+~~~sh
+RODAR-SCRIPT /mensagem.brsh Pedro
+RODAR-SCRIPT --CONTINUAR /mensagem.brsh Pedro
+~~~
+
+$0 é o caminho do script, $1 a $9 são argumentos, $# é a quantidade, $? é o status anterior. O script usa as variáveis e pasta atual do BRSH. Por padrão para ao final da linha se o status é diferente de zero; --CONTINUAR ignora essa interrupção. SAIR encerra o script sem ocultar o terminal. LER pode pedir uma linha; Ctrl+C/Esc cancela o script com status 130. Chamadas nativas assíncronas não são aguardadas e scripts aninhados não são permitidos.
+
+Curingas * (zero ou mais caracteres) e ? (um caractere) expandem o último componente de um caminho em comandos PT-BR de arquivos, IMPRIMIR e RODAR-SCRIPT. A ordem é lexicográfica, arquivos ocultos exigem ponto inicial, aspas/escapes protegem curingas, não há expansão de curingas vindos de variáveis. Sem correspondência ou excesso de 20 argumentos/512 bytes gera erro. Redirecionamentos não aceitam curingas. Comandos legados como HTTP recebem a linha original. Remover, mover e copiar continuam exigindo os argumentos especificados; nenhuma remoção em lote implícita.
+
+~~~sh
+IMPRIMIR *.txt
+IMPRIMIR /notas/?.txt
+LER-ARQUIVO /notas/*.txt | CONTAR LINHAS
+IMPRIMIR '*.txt'
+~~~
+
+IMPRIMIR --FORMATO aceita %S cadeia, %D inteiro com sinal, %U inteiro sem sinal, %O octal, %X hexadecimal, %F decimal fixo, %E notação científica, %G decimal compacto, %% porcentagem. Largura até 511 e precisão até 64, saída total até 511 bytes. Aceita alinhamento à esquerda, zero, sinal, prefixos # e arredondamento decimal por dígitos (meio afastado de zero, sem FPU do kernel), ponto ou vírgula na entrada e ponto decimal na saída. Não combina --FORMATO com -E ou --SEPARADOR. Valores ausentes, inválidos ou excedentes não geram saída parcial.
+
+~~~sh
+IMPRIMIR --FORMATO "NOME: %S; IDADE: %D; NOTA: %.2F" ANA 27 9.5
+IMPRIMIR --FORMATO "%-8S %+08D %#X %.2E" P 42 255 999.5
+~~~
+
+make testar-shell-scripts valida scripts reais, snapshot, argumentos, status, entrada, comentário, falha/cancelamento, expansão e formatação. make testar-shell-pt e make testar-shell-fluxos validam compatibilidade.

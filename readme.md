@@ -382,3 +382,6 @@ Instruções e limites: [LinguagemP no Furya](linguagem-p/README.md).
 Blood tests no ELF: `blood test`, `prover`, `afirmar`, provedores isolados de FS/rede/tempo/aleatório e retorno de falha. Manual capítulo 64.
 
 Entrada interativa P ELF: `ler(nome)`, `ler(idade)`, `ler(altura)`; campo APP> por processo, validação e cancelamento. `make testar-p-entrada`, capítulo 65.
+
+### Scripts, curingas e formatação BRSH
+RODAR-SCRIPT/FONTE com argumentos e status, snapshot e execução cooperativa; curingas * e ? no último componente; IMPRIMIR --FORMATO S/D/U/O/X/F/E/G. `make testar-shell-scripts`, manual capítulo 67.

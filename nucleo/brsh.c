@@ -19,6 +19,7 @@
 #include "midia_fat.h"
 #include "fpu.h"
 #include "shell_pt.h"
+#include "shell_formato.h"
 extern int lp_programa(void);
 #define COLUNAS 88
 #define LINHAS 56
@@ -40,6 +41,16 @@ typedef struct {char nome[VAR_NOME],valor[VAR_VALOR];bool exportada;} variavel_s
 static variavel_shell variaveis[VAR_MAX];
 static bool leitura_pendente;
 static char leitura_nome[VAR_NOME],status_texto[12];
+#define SCRIPT_MAX 8192u
+#define SCRIPT_LINHAS_MAX 128u
+#define SCRIPT_ARGS_MAX 9u
+static struct {
+    bool ativo,continuar,encerrar,checar;
+    unsigned pos,tam,linha,argc;
+    char nome[CAMINHO_MAX],args[SCRIPT_ARGS_MAX][VAR_VALOR],texto[SCRIPT_MAX+1];
+} script;
+static void executar(char *comando);
+
 #define FLUXO_MAX 4096u
 typedef struct {char texto[FLUXO_MAX+1];unsigned n;bool excedeu;} fluxo_texto;
 static fluxo_texto fluxo_saida,fluxo_erro,fluxo_anterior,fluxo_entrada;
@@ -180,6 +191,12 @@ static const char *var_obter(const char *n,void *ctx){
     if(!strcmp(n,"HOME"))return "/";
     if(!strcmp(n,"$")||!strcmp(n,"PID"))return "1";
     if(!strcmp(n,"?")){numero_texto(status_shell,status_texto);return status_texto;}
+    if(script.ativo){
+        if(!strcmp(n,"#")){numero_texto(script.argc,status_texto);return status_texto;}
+        if(n[0]>='0'&&n[0]<='9'&&!n[1]){
+            unsigned k=(unsigned)(n[0]-'0');return !k?script.nome:k<=script.argc?script.args[k-1]:"";
+        }
+    }
     int i=var_buscar(n);return i>=0?variaveis[i].valor:"";
 }
 static bool var_definir(const char *n,const char *v,bool exportar){
@@ -204,20 +221,27 @@ static int pt_ir(const char *alvo){
     copiar_texto(pasta_anterior,pasta_atual,sizeof pasta_anterior);copiar_texto(pasta_atual,p,sizeof pasta_atual);brsh_linha(pasta_atual);return 0;
 }
 static int pt_imprimir(char **v,unsigned n){
-    bool nova=true,esc=false,erro_saida=false;const char *sep=" ";unsigned i=1;
+    bool nova=true,esc=false,erro_saida=false,sep_escolhido=false;const char *sep=" ",*modelo=0;unsigned i=1;
     while(i<n){
         const char *o=v[i];
         if(!strcmp(o,"--")){i++;break;}
         if(iguais_sem_caixa(o,"-N")||iguais_sem_caixa(o,"--SEM-NOVA-LINHA"))nova=false;
         else if(iguais_sem_caixa(o,"-E")||iguais_sem_caixa(o,"--SEQUENCIAS"))esc=true;
-        else if(iguais_sem_caixa(o,"--SEPARADOR")){if(++i==n)return pt_erro("Uso: IMPRIMIR --SEPARADOR texto argumentos",2);sep=v[i];}
-        else if(iguais_sem_caixa(o,"--AJUDA"))return pt_erro("IMPRIMIR [-N] [-E] [--SEPARADOR texto] [--] [texto ...]",0);
+        else if(iguais_sem_caixa(o,"--SEPARADOR")){if(++i==n)return pt_erro("Uso: IMPRIMIR --SEPARADOR texto argumentos",2);sep=v[i];sep_escolhido=true;}
+        else if(iguais_sem_caixa(o,"--AJUDA"))return pt_erro("IMPRIMIR [-N] [-E] [--SEPARADOR texto] [--FORMATO modelo] [--] [texto ...]",0);
         else if(iguais_sem_caixa(o,"--ERRO"))erro_saida=true;
-        else if(iguais_sem_caixa(o,"--FORMATO"))return pt_erro("Formatação avançada ainda não disponível.",2);
+        else if(iguais_sem_caixa(o,"--FORMATO")){if(modelo||++i==n)return pt_erro("Uso: IMPRIMIR --FORMATO modelo valores",2);modelo=v[i];}
         else break;
         i++;
     }
     char buf[512];unsigned pos=0;
+    if(modelo){
+        if(esc||sep_escolhido)return pt_erro("--FORMATO não combina com -E ou --SEPARADOR.",2);
+        unsigned r=shell_formatar(modelo,n-i,v+i,buf,sizeof buf);
+        if(r!=SHELL_FMT_OK)return pt_erro(r==SHELL_FMT_MODELO?"Modelo de formato inválido.":r==SHELL_FMT_VALOR?"Valores não correspondem ao formato.":"Formato excede limite de saída.",2);
+        if(erro_saida){brsh_erro(buf);if(nova)brsh_erro("\n");}else if(nova)brsh_linha(buf);else brsh_escrever(buf);
+        return 0;
+    }
     for(unsigned j=i;j<n;j++){
         if(j>i)for(const char *k=sep;*k;k++){if(pos+1>=sizeof buf)return pt_erro("Saída excede 511 bytes.",2);buf[pos++]=*k;}
         for(const char *k=v[j];*k;k++){
@@ -400,12 +424,13 @@ static const ajuda_pt lista_pt[]={
     {"MOVER-PASTA","MOVER-PASTA <origem> <destino>"},{"RENOMEAR-PASTA","RENOMEAR-PASTA <origem> <destino>"},
     {"CRIAR-ARQUIVO","CRIAR-ARQUIVO <arquivo>"},{"REMOVER-ARQUIVO","REMOVER-ARQUIVO <arquivo>"},
     {"COPIAR-ARQUIVO","COPIAR-ARQUIVO <origem> <destino>"},{"MOVER-ARQUIVO","MOVER-ARQUIVO <origem> <destino>"},
-    {"RENOMEAR-ARQUIVO","RENOMEAR-ARQUIVO <origem> <destino>"},{"LER-ARQUIVO","LER-ARQUIVO <arquivo>"},
+    {"RENOMEAR-ARQUIVO","RENOMEAR-ARQUIVO <origem> <destino>"},{"LER-ARQUIVO","LER-ARQUIVO <arquivo> [arquivos...]"},
     {"SOBRESCREVER-ARQUIVO","SOBRESCREVER-ARQUIVO <origem> <destino>"},{"ADICIONAR-NO-ARQUIVO","ADICIONAR-NO-ARQUIVO <origem> <destino>"},
     {"MOSTRAR-DIR","MOSTRAR-DIR / PRINTAR-DIR - mostra PWD"},
     {"VARIAVEIS","VARIAVEIS [NOME=valor ...]"},{"EXPORTAR","EXPORTAR NOME[=valor] - marca variável"},
     {"REMOVER-VARIAVEL","REMOVER-VARIAVEL NOME ..."},{"LER","LER [NOME] - lê a próxima linha"},
-    {"IMPRIMIR","IMPRIMIR [-N] [-E] [--ERRO] [--SEPARADOR TEXTO] [--] texto"},
+    {"IMPRIMIR","IMPRIMIR [-N] [-E] [--ERRO] [--FORMATO MODELO] [--SEPARADOR TEXTO] texto"},
+    {"RODAR-SCRIPT","RODAR-SCRIPT [--CONTINUAR] arquivo.brsh [args]"},
     {"CONTAR","CONTAR [LINHAS|BYTES] - lê fluxo de texto"},
     {"BUSCAR","BUSCAR <texto> - filtra linhas do fluxo"},
     {"ORDENAR","ORDENAR - ordena linhas do fluxo"},
@@ -469,6 +494,36 @@ static int pt_filtro(const char *cmd,char **v,unsigned n){
     for(unsigned i=0;i<total;i++)exibir_linha_fluxo(s+linhas[i].inicio,linhas[i].n);
     return 0;
 }
+static int script_iniciar(char **v,unsigned n){
+    if(script.ativo)return pt_erro("Scripts aninhados ainda não são permitidos.",2);
+    bool continuar=n>1&&iguais_sem_caixa(v[1],"--CONTINUAR");unsigned i=continuar?2:1;
+    if(i>=n||n-i-1>SCRIPT_ARGS_MAX)return pt_erro("Uso: RODAR-SCRIPT [--CONTINUAR] arquivo [até 9 argumentos]",2);
+    char caminho[CAMINHO_MAX];if(!resolver(v[i],caminho))return 2;
+    const entrada_arquivo *e=arquivos_obter(caminho);
+    if(!e||e->tipo!=1||!e->tamanho||e->tamanho>SCRIPT_MAX||!texto_valido(e->dados,e->tamanho))
+        return pt_erro("Script deve ser um arquivo de texto de 1 a 8192 bytes.",2);
+    /* Pré-validação de todos os limites e da sintaxe antes da primeira ação. */
+    char raw[TAM_LINHA];shell_sequencia seq;unsigned linhas=0;
+    for(unsigned pos=0;pos<e->tamanho;){
+        unsigned inicio=pos;while(pos<e->tamanho&&e->dados[pos]!='\n')pos++;
+        unsigned fim=pos;if(fim>inicio&&e->dados[fim-1]=='\r')fim--;
+        if(++linhas>SCRIPT_LINHAS_MAX||fim-inicio>=TAM_LINHA)return pt_erro("Script excede 128 linhas ou 159 bytes por linha.",2);
+        memcpy(raw,e->dados+inicio,fim-inicio);raw[fim-inicio]=0;
+        if(!shell_separar(raw,&seq)){brsh_escrever("Sintaxe inválida na linha ");brsh_numero(linhas);brsh_linha(". Script não executado.");return 2;}
+        if(pos<e->tamanho)pos++;
+    }
+    for(unsigned k=i+1;k<n;k++)if(comprimento(v[k])>=VAR_VALOR)return pt_erro("Argumento de script excede 95 bytes.",2);
+    memset(&script,0,sizeof script);script.ativo=true;script.continuar=continuar;script.argc=n-i-1;script.tam=e->tamanho;
+    copiar_texto(script.nome,caminho,sizeof script.nome);
+    for(unsigned k=0;k<script.argc;k++)copiar_texto(script.args[k],v[i+1+k],VAR_VALOR);
+    memcpy(script.texto,e->dados,e->tamanho);script.texto[e->tamanho]=0;
+    brsh_escrever("BRSH: iniciando script ");brsh_linha(script.nome);return 0;
+}
+static void script_terminar(unsigned codigo){
+    status_shell=codigo;leitura_pendente=false;
+    brsh_escrever("BRSH: script finalizado, status ");brsh_numero(codigo);brsh_linha(".");
+    memset(&script,0,sizeof script);area_sujar();
+}
 static int executar_pt(shell_palavras *p){
     unsigned n=p->argc;char **v=p->argv;if(!n)return 0;
     const char *cmd=v[0];
@@ -481,6 +536,7 @@ static int executar_pt(shell_palavras *p){
         for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)brsh_linha(lista_pt[i].uso);
         brsh_linha("Gramática: aspas, variáveis, ; && || | < > >> 2> 2>> 2>&1 (texto síncrono).");return 0;
     }
+    if(pt_nome(cmd,"RODAR-SCRIPT","FONTE")||pt_nome(cmd,"SCRIPT",0))return script_iniciar(v,n);
     if(pt_nome(cmd,"IMPRIMIR",0))return pt_imprimir(v,n);
     if(pt_nome(cmd,"CONTAR","BUSCAR")||pt_nome(cmd,"ORDENAR",0))return pt_filtro(cmd,v,n);
     if(pt_nome(cmd,"IMPRIMA",0))return pt_erro("Use IMPRIMIR --AJUDA.",2);
@@ -518,11 +574,16 @@ static int executar_pt(shell_palavras *p){
        pt_nome(cmd,"RENOMEAR-PASTA","RENOMEAR-ARQUIVO")||pt_nome(cmd,"SOBRESCREVER-ARQUIVO","ADICIONAR-NO-ARQUIVO"))return pt_transferir(cmd,v,n);
     if(pt_nome(cmd,"LER-ARQUIVO",0)){
         if(n==1&&fluxo_in){brsh_escrever(fluxo_in);return 0;}
-        if(n!=2)return pt_erro("Uso: LER-ARQUIVO <arquivo>",2);
-        char caminho[CAMINHO_MAX];if(!resolver(v[1],caminho))return 2;
-        const entrada_arquivo *e=arquivos_obter(caminho);if(!e||e->tipo!=1)return pt_erro("Arquivo não encontrado.",1);
-        if(!texto_valido(e->dados,e->tamanho))return pt_erro("Arquivo binário: use o visualizador ou a API de arquivos.",1);
-        if(fluxo_capturando)brsh_escrever(e->dados);else brsh_linha(e->dados);return 0;
+        if(n<2)return pt_erro("Uso: LER-ARQUIVO <arquivo> [arquivos...]",2);
+        const entrada_arquivo *arquivos[SHELL_PALAVRAS_MAX];
+        for(unsigned i=1;i<n;i++){
+            char caminho[CAMINHO_MAX];if(!resolver(v[i],caminho))return 2;
+            const entrada_arquivo *e=arquivos_obter(caminho);if(!e||e->tipo!=1)return pt_erro("Arquivo não encontrado.",1);
+            if(!texto_valido(e->dados,e->tamanho))return pt_erro("Arquivo binário: use o visualizador ou a API de arquivos.",1);
+            arquivos[i]=e;
+        }
+        for(unsigned i=1;i<n;i++){if(fluxo_capturando)brsh_escrever(arquivos[i]->dados);else brsh_linha(arquivos[i]->dados);}
+        return 0;
     }
     if(pt_nome(cmd,"VARIAVEIS","EXPORTAR"))return pt_variaveis(v,n,iguais_sem_caixa(cmd,"EXPORTAR"));
     if(pt_nome(cmd,"REMOVER-VARIAVEL",0)){
@@ -544,6 +605,7 @@ static int executar_pt(shell_palavras *p){
     if(pt_nome(cmd,"SAIR",0)){
         uint32_t codigo=status_shell;
         if(n>2||(n==2&&(!pid_ler(v[1],&codigo)||codigo>255)))return pt_erro("Uso: SAIR [0..255]",2);
+        if(script.ativo){script.encerrar=true;return (int)codigo;}
         brsh_linha("Sessão do terminal recolhida. F1 retorna ao brsh.");area_recolher(APP_TERMINAL);return (int)codigo;
     }
     return -1;
@@ -600,10 +662,66 @@ static bool gravar_fluxo(const char *p,const fluxo_texto *f,bool anexar){
     editor_atualizar_mudanca(0,p);
     return true;
 }
+/* Expande somente o último componente, para nomes BRFS determinísticos.
+ * Não há expansão recursiva de diretórios ou de destinos de redirecionamento. */
+static bool glob_adicionar(shell_palavras *p,const char *prefixo,unsigned prefixo_n,const char *nome,unsigned tipo){
+    unsigned n=(unsigned)comprimento(nome);
+    if(p->argc>=SHELL_PALAVRAS_MAX||prefixo_n+n+1>sizeof p->texto-p->usado)return false;
+    p->argv[p->argc]=p->texto+p->usado;p->tipo[p->argc++]=tipo;
+    memcpy(p->texto+p->usado,prefixo,prefixo_n);p->usado+=prefixo_n;
+    memcpy(p->texto+p->usado,nome,n+1);p->usado+=n+1;return true;
+}
+static bool glob_expandir(shell_palavras *p){
+    if(!p->argc||p->tipo[0]!=SHELL_PALAVRA)return true;
+    const char *cmd=p->argv[0];
+    /* Comandos legados recebem a linha original (inclui argumentos de
+     * executáveis e URLs). Não interpretar '?' de uma URL como curinga. */
+    const char *suportados[]={"IMPRIMIR","LER-ARQUIVO","LISTAR","LISTAR-PASTA","IR-PARA","ENTRAR",
+        "CRIAR-PASTA","CRIAR-ARQUIVO","REMOVER-PASTA","REMOVER-ARQUIVO","COPIAR-PASTA","COPIAR-ARQUIVO",
+        "MOVER-PASTA","MOVER-ARQUIVO","RENOMEAR-PASTA","RENOMEAR-ARQUIVO","SOBRESCREVER-ARQUIVO",
+        "ADICIONAR-NO-ARQUIVO","RODAR-SCRIPT","FONTE","SCRIPT"};
+    bool aceito=false;
+    for(unsigned i=0;i<sizeof suportados/sizeof *suportados;i++)if(iguais_sem_caixa(cmd,suportados[i])){aceito=true;break;}
+    if(!aceito)return true;
+    bool tem=false;for(unsigned i=0;i<p->usado;i++)if(p->meta[i]){tem=true;break;}
+    if(!tem)return true;
+    shell_palavras novo;memset(&novo,0,sizeof novo);bool destino=false;
+    for(unsigned i=0;i<p->argc;i++){
+        const char *s=p->argv[i];unsigned tipo=p->tipo[i];const uint8_t *m=p->meta+(s-p->texto);
+        unsigned n=(unsigned)comprimento(s),prefixo=0;bool curinga=false;
+        for(unsigned j=0;j<n;j++){if(m[j])curinga=true;if(s[j]=='/')prefixo=j+1;}
+        if(tipo!=SHELL_PALAVRA){destino=tipo!=SHELL_RED_MERGE;if(!glob_adicionar(&novo,"",0,s,tipo))return false;continue;}
+        if(!curinga||!i){
+            if(!glob_adicionar(&novo,"",0,s,tipo))return false;
+            destino=false;continue;
+        }
+        if(destino){brsh_linha("Curingas não são aceitos em redirecionamentos.");return false;}
+        for(unsigned j=0;j<prefixo;j++)if(m[j]){brsh_linha("Curingas somente no último componente do caminho.");return false;}
+        char pasta[CAMINHO_MAX],base[CAMINHO_MAX];
+        if(prefixo>=sizeof base)return false;
+        if(prefixo){memcpy(base,s,prefixo);base[prefixo]=0;if(!caminho_resolver(pasta_atual,base,pasta))return false;}
+        else copiar_texto(pasta,pasta_atual,sizeof pasta);
+        const char *nomes[ARQ_MAX];unsigned total=0;
+        for(unsigned j=0;j<ARQ_MAX;j++){
+            const entrada_arquivo *e=arquivos_indice(j);if(!e||!e->tipo||!arquivos_filho(pasta,e->caminho))continue;
+            const char *nome=e->caminho;for(const char *k=nome;*k;k++)if(*k=='/')nome=k+1;
+            if(*nome=='.'&&s[prefixo]!='.')continue;
+            if(!shell_glob_combina(s+prefixo,m+prefixo,nome))continue;
+            unsigned pos=total;while(pos&&strcmp(nomes[pos-1],nome)>0){nomes[pos]=nomes[pos-1];pos--;}
+            nomes[pos]=nome;total++;
+        }
+        if(!total){brsh_linha("Curinga sem correspondência.");return false;}
+        for(unsigned j=0;j<total;j++)if(!glob_adicionar(&novo,s,prefixo,nomes[j],SHELL_PALAVRA)){brsh_linha("Expansão de curingas excede 20 argumentos ou 512 bytes.");return false;}
+        novo.expandiu_glob=true;destino=false;
+    }
+    unsigned offsets[SHELL_PALAVRAS_MAX];
+    for(unsigned i=0;i<novo.argc;i++)offsets[i]=(unsigned)(novo.argv[i]-novo.texto);
+    *p=novo;for(unsigned i=0;i<p->argc;i++)p->argv[i]=p->texto+offsets[i];return true;
+}
 static bool analisar_segmento(const char *comando,shell_segmento seg,char *raw,shell_palavras *p,redirecoes_pt *r){
     unsigned tam=seg.fim-seg.inicio;
     memcpy(raw,comando+seg.inicio,tam);raw[tam]=0;
-    return shell_lexer(raw,p,var_obter,0)&&redirecoes_ler(p,r);
+    return shell_lexer(raw,p,var_obter,0)&&glob_expandir(p)&&redirecoes_ler(p,r);
 }
 static unsigned executar_fluxo(const char *comando,const shell_sequencia *seq,unsigned ini,unsigned fim){
     char raw[TAM_LINHA];shell_palavras p;redirecoes_pt r;
@@ -638,6 +756,7 @@ static unsigned executar_fluxo(const char *comando,const shell_sequencia *seq,un
     return resultado;
 }
 static void executar(char *comando){
+    bool estava_script=script.ativo;
     shell_sequencia seq;
     if(!shell_separar(comando,&seq)){status_shell=2;brsh_linha("Erro de sintaxe: aspas, operadores ou limite de comandos.");return;}
     for(unsigned i=0;i<seq.total;){
@@ -649,20 +768,40 @@ static void executar(char *comando){
         if(fim>i||r.tem)status_shell=executar_fluxo(comando,&seq,i,fim);
         else{
             int st=executar_pt(&palavras);
-            if(st<0){status_legado=0;executar_legado(raw);st=(int)status_legado;}
+            if(st<0){if(palavras.expandiu_glob)st=pt_erro("Curingas disponíveis somente para comandos PT-BR.",2);else{status_legado=0;executar_legado(raw);st=(int)status_legado;}}
             status_shell=(unsigned)st;
         }
         i=fim+1;
+        if(script.encerrar||(!estava_script&&script.ativo)){if(i<seq.total)brsh_linha("Script programado; restante da sequência não executado.");break;}
         if(leitura_pendente&&i<seq.total){brsh_linha("LER suspende a sequência; digite a resposta.");break;}
     }
+}
+void brsh_atualizar(void){
+    if(!script.ativo||leitura_pendente)return;
+    if(script.encerrar||(script.checar&&status_shell&&!script.continuar)){script_terminar(status_shell);return;}
+    script.checar=false;
+    /* Uma linha por rodada do sistema: outras janelas e tarefas continuam. */
+    while(script.pos<script.tam){
+        unsigned inicio=script.pos;while(script.pos<script.tam&&script.texto[script.pos]!='\n')script.pos++;
+        unsigned fim=script.pos;if(script.pos<script.tam)script.pos++;
+        script.linha++;if(fim>inicio&&script.texto[fim-1]=='\r')fim--;
+        char raw[TAM_LINHA];memcpy(raw,script.texto+inicio,fim-inicio);raw[fim-inicio]=0;
+        char *p=pular_espacos(raw);if(!*p||*p=='#')continue;
+        executar(raw);script.checar=true;return;
+    }
+    script_terminar(status_shell);
 }
 static void restaurar_historico(int pos){
     if(pos<0||pos>=(int)num_historico)return;
     copiar_texto(entrada,historico[pos],TAM_LINHA);tamanho=comprimento(entrada);cursor=tamanho;
 }
-bool brsh_console_disponivel(void){return !tamanho&&!leitura_pendente&&!fluxo_capturando;}
+bool brsh_console_disponivel(void){return !tamanho&&!leitura_pendente&&!fluxo_capturando&&!script.ativo;}
 void brsh_tecla(uint16_t tecla){
     if(nativo_console_tecla(tecla))return;
+    if(script.ativo&&(tecla==TECLA_ESC||tecla==TECLA_CTRL_C)){
+        tamanho=cursor=0;entrada[0]=0;brsh_linha("^C");script_terminar(130);return;
+    }
+    if(script.ativo&&!leitura_pendente)return;
     if(tecla==10){
         entrada[tamanho]=0;
         if(leitura_pendente){
@@ -698,7 +837,7 @@ void brsh_desenhar(int x,int y,int l,int a,bool ativo){
     int yy=y+8;for(unsigned r=(unsigned)inicio_l;r<=linha;r++){for(int i=0;i<col&&i<(int)COLUNAS&&saida[r][i];i++)caractere_grafico(x+8+i*LARGURA_FONTE,yy,saida[r][i],texto);yy+=ALTURA_FONTE;}
     const char *app=nativo_console_edicao(),*edicao=app?app:entrada;
     size_t tam=app?comprimento(app):tamanho,pos=app?tam:cursor;
-    int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,app?" APP> ":leitura_pendente?"ler > ":"brsh> ",verde);
+    int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,app?" APP> ":leitura_pendente?"ler > ":script.ativo?"script":"brsh> ",verde);
     int max=col-6;size_t off=pos>(size_t)(max-1)?pos-(size_t)(max-1):0;
     for(int i=0;i<max&&off+(size_t)i<tam;i++)caractere_grafico(x+8+(i+6)*LARGURA_FONTE,base,(uint8_t)edicao[off+i],texto);
     if(ativo&&(relogio_pulsos()/50)%2==0)retangulo(x+8+(6+(int)(pos-off))*LARGURA_FONTE,base+15,LARGURA_FONTE,2,verde);
