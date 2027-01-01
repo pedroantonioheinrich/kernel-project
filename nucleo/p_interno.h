@@ -3,6 +3,8 @@
 #include "programas.h"
 #include "console_usuario.h"
 #define P_COD_MAX 512
+#define P_UNIDADES_MAX 8u
+typedef struct {const char *nome,*fonte;} p_unidade;
 #define P_CELULAS 64
 #define P_VARS 32
 #define P_FUNCOES 8
@@ -22,7 +24,7 @@ typedef enum {
     P_EXIBIR,P_EXIBIR_TEXTO,P_RETORNAR,
     P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ
 } p_operacao;
-typedef struct {p_operacao op;int32_t arg;uint16_t linha,coluna;} p_instrucao;
+typedef struct {p_operacao op;int32_t arg;uint16_t linha,coluna;uint8_t unidade;} p_instrucao;
 typedef enum {P_TIPO_INTEIRO,P_TIPO_TEXTO,P_TIPO_VAZIO} p_tipo;
 typedef struct {
     char nome[24];uint16_t entrada,parametros;
@@ -32,6 +34,7 @@ typedef struct {
     p_instrucao instrucoes[P_COD_MAX];unsigned tamanho,entrada;
     p_funcao funcoes[P_FUNCOES];unsigned total_funcoes;
     char textos[P_TEXTOS];unsigned texto_usado;
+    char unidades[P_UNIDADES_MAX][64];unsigned total_unidades;
 } p_codigo;
 typedef struct {int32_t locais[P_CELULAS];unsigned retorno,base;} p_quadro;
 typedef struct {
@@ -43,6 +46,8 @@ typedef struct {
     bool entrada_pendente,entrada_aberta;unsigned entrada_base,entrada_tipo;
 } p_processo;
 bool p_compilar(p_codigo *codigo,const char *fonte);
+bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned total,p_diagnostico *d,bool mostrar,bool permitir_usar);
+bool p_compilar_arquivo(p_codigo *codigo,const char *caminho,const char *fonte,p_diagnostico *d,bool mostrar);
 bool p_compilar_detalhado(p_codigo *codigo,const char *fonte,p_diagnostico *d,bool mostrar);
 void p_passo(p_processo *p);
 void p_prefixo(const p_processo *p);

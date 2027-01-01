@@ -198,3 +198,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Declarações registro antes de funções, até oito tipos/16 campos de inteiro, lógico e cadeia, instâncias locais independentes, offset e tipo resolvidos na compilação, campos inicializados, leitura e operadores de campo. Sem ponteiros ou registros aninhados na VM.
 - testar-p-registros, testar-p-matrizes e testar-p-cadeias aprovados. P REGISTRO: Pedro | idade=38 | ativo=1 | outra=Furya, entrada de campo, erro de campo inexistente, GC e escopo. Manual capítulo 76, capturas 110–111.
 - Próximo: usar módulos BRFS no compilador nativo; reais e serviços adicionais.
+
+
+## Etapa 28 — módulos BRFS e diagnóstico de unidade P
+- Registros VM publicados em a58283c6c645d3365307ff59c4022cc604c028e2.
+- Compilador nativo resolve diretivas usar em arquivos BRFS, ordena dependências, deduplica e bloqueia ciclos, ausências, caminhos absolutos e ..; funções e registros de outras fontes, limite de oito fontes/64 KiB. Furya Code Ctrl+J/F7 usa os módulos salvos e mantém fonte principal alterado em memória.
+- testar-p-modulos, testar-p-registros e testar-manual aprovados. QEMU confirmou valor 42 pelo terminal e editor, erro de módulo com nome/linha/coluna e falha de divisão dentro da biblioteca. Manual capítulo 77, captura 112.
+- Próximo: serviços privados de arquivos da VM, biblioteca de tipos e reais, ergonomia do editor e evolução do navegador.

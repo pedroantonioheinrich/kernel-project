@@ -5,8 +5,9 @@
 #define PROG_MAX 4
 typedef enum {PROG_LIVRE,PROG_EXECUTANDO,PROG_FINALIZADO,PROG_FALHOU,PROG_PARADO} estado_programa;
 typedef struct {uint32_t pid,passos;estado_programa estado;int32_t retorno;char nome[64];} info_programa;
-typedef struct {bool verificado,erro;uint16_t linha,coluna;uint32_t pos;char mensagem[128];} p_diagnostico;
+typedef struct {bool verificado,erro;uint16_t linha,coluna;uint32_t pos;char arquivo[64],mensagem[128];} p_diagnostico;
 bool programa_verificar(const char *fonte,p_diagnostico *d);
+bool programa_verificar_arquivo(const char *caminho,const char *fonte,p_diagnostico *d);
 bool programa_iniciar_detalhado(const char *caminho,const char *fonte,p_diagnostico *d);
 bool programa_iniciar_detalhado_ambiente(const char *caminho,const char *fonte,p_diagnostico *d,const ambiente_processo *ambiente);
 const char *programa_exemplo(const char *nome,const char **caminho);

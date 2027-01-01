@@ -10,7 +10,7 @@ typedef struct {char nome[24];unsigned n;campo_p campos[P_CAMPOS_MAX];} registro
 typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro;bool vetor,constante,logico;} simbolo_p;
 typedef struct {unsigned inicio,primeiro_pare;} laco_p;
 typedef struct {
-    p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;
+    p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;unsigned unidade;
     simbolo_p vars[P_VARS];unsigned total_vars,celulas,prof;
     registro_p registros[P_REGISTROS_MAX];unsigned total_registros;
     tipo_p retorno;bool retorno_logico;
@@ -43,7 +43,7 @@ static bool palavra(compilador *c,const char *s){
 }
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
-    const char *palavras[]={"inicio","registro","funcao","inteiro","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
+    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
     for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
     return false;
 }
@@ -71,7 +71,7 @@ static uint32_t emitir(compilador *c,p_operacao op,int32_t a){
     if(c->erro)return 0;
     if(c->codigo->tamanho>=P_COD_MAX){erro(c,"Programa grande demais");return 0;}
     unsigned i=c->codigo->tamanho++;p_instrucao *b=&c->codigo->instrucoes[i];b->op=op;b->arg=a;
-    posicao(c,c->p,&b->linha,&b->coluna);return i;
+    posicao(c,c->p,&b->linha,&b->coluna);b->unidade=(uint8_t)c->unidade;return i;
 }
 static void corrigir(compilador *c,unsigned i,unsigned alvo){if(!c->erro&&i<c->codigo->tamanho)c->codigo->instrucoes[i].arg=(int32_t)alvo;}
 static uint32_t numero(compilador *c){
@@ -472,33 +472,55 @@ static bool assinatura(compilador *c,bool primeira){
     if(primeira)f->parametros=(uint16_t)n;
     return !c->erro;
 }
-bool p_compilar_detalhado(p_codigo *codigo,const char *fonte,p_diagnostico *d,bool mostrar){
+/* A resolução BRFS é feita antes da compilação. Esta etapa apenas consome
+ * diretivas iniciais já validadas e compila unidades em ordem de dependência. */
+static void ignorar_usos(compilador *c,bool permitir){
+    while(!c->erro&&palavra(c,"usar")){
+        if(!permitir){erro(c,"usar exige resolução de módulo BRFS");return;}
+        exigir(c,"\"");if(c->erro)return;
+        while(*c->p&&*c->p!='"'&&*c->p!='\n'&&*c->p!='\r')c->p++;
+        if(*c->p!='"'){erro(c,"Caminho de módulo não fechado");return;}
+        c->p++;(void)simbolo(c,";");
+    }
+}
+static void selecionar_unidade(compilador *c,const p_unidade *u,unsigned i){
+    c->p=c->inicio=u->fonte;c->unidade=i;
+}
+bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned total,p_diagnostico *d,bool mostrar,bool permitir_usar){
     if(d)memset(d,0,sizeof *d);
-    if(!codigo||!fonte)return false;
-    memset(codigo,0,sizeof *codigo);codigo->texto_usado=1;
-    compilador c={.codigo=codigo,.p=fonte,.inicio=fonte};
-    // Registros são descritos antes das assinaturas e não ocupam bytecode.
-    while(!c.erro&&palavra(&c,"registro")){if(!registro_ler(&c,true))break;}
-    // Primeira passagem permite chamadas futuras e recursivas com tipos conhecidos.
-    while(!c.erro&&palavra(&c,"funcao")){if(!assinatura(&c,true))break;pular_bloco(&c);}
-    if(!c.erro){
-        c.p=fonte;
+    if(!codigo||!unidades||!total||total>P_UNIDADES_MAX)return false;
+    for(unsigned i=0;i<total;i++)if(!unidades[i].fonte)return false;
+    memset(codigo,0,sizeof *codigo);codigo->texto_usado=1;codigo->total_unidades=total;
+    for(unsigned i=0;i<total;i++)copiar_texto(codigo->unidades[i],unidades[i].nome?unidades[i].nome:"",sizeof codigo->unidades[i]);
+    compilador c={.codigo=codigo};
+    // Registros e assinaturas de todas as unidades são declarados antes da emissão.
+    for(unsigned i=0;i<total&&!c.erro;i++){
+        selecionar_unidade(&c,&unidades[i],i);ignorar_usos(&c,permitir_usar);
+        while(!c.erro&&palavra(&c,"registro")){if(!registro_ler(&c,true))break;}
+        while(!c.erro&&palavra(&c,"funcao")){if(!assinatura(&c,true))break;pular_bloco(&c);}
+        if(i+1<total&&!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}
+    }
+    for(unsigned i=0;i<total&&!c.erro;i++){
+        selecionar_unidade(&c,&unidades[i],i);ignorar_usos(&c,permitir_usar);
         while(!c.erro&&palavra(&c,"registro")){if(!registro_ler(&c,false))break;}
         while(!c.erro&&palavra(&c,"funcao")){
             if(!assinatura(&c,false))break;
             bloco(&c);emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);
         }
+        if(i+1<total){if(!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}continue;}
         c.total_vars=c.celulas=0;c.retorno=INTEIRO;c.retorno_logico=false;
         if(!c.erro&&!palavra(&c,"inicio"))erro(&c,"Esperado inicio()");
-        codigo->entrada=codigo->tamanho;exigir(&c,"(");exigir(&c,")");bloco(&c);
-        espaco(&c);if(*c.p)erro(&c,"Conteúdo após o programa");
-        emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);
+        if(!c.erro){codigo->entrada=codigo->tamanho;exigir(&c,"(");exigir(&c,")");bloco(&c);
+            espaco(&c);if(*c.p)erro(&c,"Conteúdo após o programa");
+            emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}
     }
     if(d)d->verificado=true;
     if(c.erro){
         uint16_t l,k;posicao(&c,c.pos_erro,&l,&k);
+        const char *arquivo=codigo->unidades[c.unidade];
         if(d){
-            d->erro=true;d->linha=l;d->coluna=k;d->pos=(uint32_t)(c.pos_erro-fonte);
+            d->erro=true;d->linha=l;d->coluna=k;d->pos=(uint32_t)(c.pos_erro-c.inicio);
+            copiar_texto(d->arquivo,arquivo,sizeof d->arquivo);
             copiar_texto(d->mensagem,c.erro,sizeof d->mensagem);
             if(c.esperado){unsigned n=(unsigned)comprimento(d->mensagem);if(n+3<sizeof d->mensagem){
                 d->mensagem[n++]=' ';d->mensagem[n++]='\'';copiar_texto(d->mensagem+n,c.esperado,sizeof d->mensagem-n-1);
@@ -508,11 +530,16 @@ bool p_compilar_detalhado(p_codigo *codigo,const char *fonte,p_diagnostico *d,bo
         if(mostrar){
             brsh_escrever("Compilação P: ");brsh_escrever(c.erro);
             if(c.esperado){brsh_escrever(" '");brsh_escrever(c.esperado);brsh_escrever("'");}
-            brsh_escrever(" (linha ");brsh_numero(l);brsh_escrever(", coluna ");brsh_numero(k);brsh_linha(")");
+            brsh_escrever(" (linha ");brsh_numero(l);brsh_escrever(", coluna ");brsh_numero(k);
+            if(total>1&&*arquivo){brsh_escrever(", arquivo ");brsh_escrever(arquivo);}
+            brsh_linha(")");
         }
         return false;
     }
     if(d)copiar_texto(d->mensagem,"Sem erros na compilação P (VM nativa)",sizeof d->mensagem);
     return true;
+}
+bool p_compilar_detalhado(p_codigo *codigo,const char *fonte,p_diagnostico *d,bool mostrar){
+    p_unidade u={"",fonte};return p_compilar_unidades(codigo,&u,1,d,mostrar,false);
 }
 bool p_compilar(p_codigo *codigo,const char *fonte){return p_compilar_detalhado(codigo,fonte,0,true);}

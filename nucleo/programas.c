@@ -6,12 +6,15 @@ bool programa_verificar(const char *fonte,p_diagnostico *d){
     static p_codigo temporario;
     return p_compilar_detalhado(&temporario,fonte,d,false);
 }
+bool programa_verificar_arquivo(const char *caminho,const char *fonte,p_diagnostico *d){
+    static p_codigo temporario;return p_compilar_arquivo(&temporario,caminho,fonte,d,false);
+}
 bool programa_iniciar_detalhado_ambiente(const char *nome,const char *fonte,p_diagnostico *d,const ambiente_processo *ambiente){
     if(d)memset(d,0,sizeof *d);
     unsigned i;for(i=0;i<PROG_MAX&&processos[i].info.estado==PROG_EXECUTANDO;i++);
     if(i==PROG_MAX){brsh_linha("Limite de programas simultâneos.");return false;}
     p_processo *p=&processos[i];memset(p,0,sizeof *p);
-    if(!p_compilar_detalhado(&p->codigo,fonte,d,true))return false;
+    if(!p_compilar_arquivo(&p->codigo,nome,fonte,d,true))return false;
     if(ambiente&&ambiente->n<=AMBIENTE_MAX)p->ambiente=*ambiente;
     p->pc=p->codigo.entrada;p->info.pid=proximo_pid++;p->info.estado=PROG_EXECUTANDO;
     copiar_texto(p->info.nome,nome,sizeof p->info.nome);

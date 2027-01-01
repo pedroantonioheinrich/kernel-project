@@ -422,7 +422,7 @@ A VM usa a pilha de operandos: coloca os números, retira dois operandos, calcul
 
 A VM não permite ponteiros, acesso arbitrário ao hardware ou chamadas ao sistema. Cada programa tem estado separado, mas o próprio interpretador executa no núcleo; isso não equivale a isolamento por hardware.
 
-O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Na VM nativa, funções tipadas, cadeias dinâmicas, lógicos, vetores/matrizes tipados, registros escalares locais, comparações, condições, leitura interativa e ambiente são suportados. Reais x87, módulos e arquivos já funcionam na variante ELF compilada pelo frontend original no host; a VM nativa ainda não possui todos esses recursos. Consulte os capítulos 63–75 para a evolução e os limites precisos.
+O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Na VM nativa, funções tipadas, cadeias dinâmicas, lógicos, vetores/matrizes tipados, registros escalares locais, comparações, condições, leitura interativa e ambiente são suportados. Módulos BRFS com funções e registros também funcionam na VM nativa; reais x87 e serviços de arquivo estão disponíveis na variante ELF compilada pelo frontend original no host. Consulte os capítulos 63–77 para a evolução e os limites precisos.
 
 ## 17 | Funções P
 ### Parâmetros e retorno
@@ -1947,3 +1947,30 @@ EXEMPLO registros abre um programa pronto no Furya Code. O ponto acessa um campo
 Campos inexistentes ou repetidos, incompatibilidade de tipo e acesso ao registro inteiro como valor são rejeitados. A VM ainda não aceita registros aninhados, arrays de registro, passagem/retorno de registros em função ou ponteiros; o frontend ELF oferece recursos mais amplos.
 
 make testar-p-registros verifica os campos, instâncias, coleta, entrada e recuperação após diagnóstico de compilação, no host e QEMU.
+
+
+## 77 | Módulos BRFS no compilador P nativo
+
+Divida um programa P em fontes .lp. Crie e salve uma biblioteca com funções ou registros no Furya Code, por exemplo matematica.lp:
+
+~~~text
+funcao inteiro dobro(inteiro n) {
+    retorne n * 2;
+}
+~~~
+
+Na mesma pasta, crie principal.lp:
+
+~~~text
+usar "matematica.lp";
+inicio() {
+    exibir(dobro(21));
+    retorne 0;
+}
+~~~
+
+Pressione Ctrl+J para verificar ou F7 para executar diretamente; o resultado é 42. O fonte principal pode estar alterado e não salvo; bibliotecas são lidas do BRFS. Importações devem anteceder declarações e podem ter ponto e vírgula. Bibliotecas podem importar outras bibliotecas; cada fonte é resolvida e compilada uma vez, antes de quem a utiliza. O arquivo principal deve ter inicio(); os demais só declaram funções e registros.
+
+Os caminhos são relativos à pasta do fonte que importa e devem estar contidos na árvore do programa principal. O compilador recusa caminhos absolutos, segmentos .., ciclos, módulos ausentes e arquivos não textuais. Limite de oito fontes e 65535 bytes ao todo, além dos limites normais de funções, registros e instruções da VM. Os nomes seguem um espaço compartilhado; duplicidades são rejeitadas. Não há importação do sistema hospedeiro.
+
+Erros trazem arquivo, linha e coluna; o painel PROBLEMAS mostra o nome da biblioteca quando o diagnóstico vem de outro arquivo. Falhas de execução também indicam a unidade quando há módulos. make testar-p-modulos valida a compilação em memória e dependências reais em BRFS no QEMU.

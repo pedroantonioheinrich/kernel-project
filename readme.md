@@ -403,3 +403,6 @@ VM P nativa: `ler(variavel)` para cadeia, inteiro e lógico, com APP> cooperativ
 VM P: matrizes de duas dimensões e vetores de inteiro, cadeia e lógico; índices verificados, GC e ler de elemento. EXEMPLO matrizes, `make testar-p-matrizes`, capítulo 75.
 
 Registros escalares VM: declarações tipadas, instâncias locais, campos, GC e ler(campo). EXEMPLO registros, `make testar-p-registros`, capítulo 76.
+
+
+Módulos na VM P: `usar "biblioteca.lp";` resolve funções e registros de arquivos BRFS, incluindo dependências transitivas; diagnósticos indicam o arquivo. Ctrl+J/F7, `make testar-p-modulos`, capítulo 77.

@@ -5,7 +5,8 @@ void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid
 static void falha(p_processo *p,const char *s){
     console_usuario_liberar(CONSOLE_DONO_P,p->info.pid);p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
     if(p->pc&&p->pc<=p->codigo.tamanho){const p_instrucao *i=&p->codigo.instrucoes[p->pc-1];
-        brsh_escrever(" (linha ");brsh_numero(i->linha);brsh_escrever(", coluna ");brsh_numero(i->coluna);brsh_escrever(")");}
+        brsh_escrever(" (linha ");brsh_numero(i->linha);brsh_escrever(", coluna ");brsh_numero(i->coluna);
+        if(p->codigo.total_unidades>1&&i->unidade<p->codigo.total_unidades){brsh_escrever(", arquivo ");brsh_escrever(p->codigo.unidades[i->unidade]);}brsh_escrever(")");}
     brsh_linha("");
 }
 static p_quadro *quadro(p_processo *p){return &p->quadros[p->profundidade];}

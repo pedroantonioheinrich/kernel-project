@@ -153,14 +153,15 @@ static void editor_fechar_aba(void){
 }
 static void editor_apontar_erro(void){
     if(editor_diag.verificado&&editor_diag.erro){
-        doc_cursor=editor_diag.pos>doc_len?doc_len:editor_diag.pos;
-        editor_diag_visivel=true;estado_editor="Erro de compilação; consulte PROBLEMAS";
+        bool local=!editor_diag.arquivo[0]||!strcmp(editor_diag.arquivo,caminho_doc);
+        if(local)doc_cursor=editor_diag.pos>doc_len?doc_len:editor_diag.pos;
+        editor_diag_visivel=true;estado_editor=local?"Erro de compilação; consulte PROBLEMAS":"Erro em módulo; consulte PROBLEMAS";
     }
 }
 static void editor_verificar(void){
     if(!editor_e_codigo()){estado_editor="Verificação disponível para arquivos .lp";return;}
     editor_auto=false;editor_diag_visivel=true;
-    programa_verificar(doc,&editor_diag);
+    programa_verificar_arquivo(caminho_doc,doc,&editor_diag);
     if(editor_diag.erro){editor_apontar_erro();serial_texto("EDITOR: diagnostico P: ");serial_linha(editor_diag.mensagem);}
     else{estado_editor="Verificação concluída, sem erros";serial_linha("EDITOR: verificacao P sem erros");}
 }
@@ -367,7 +368,7 @@ static void editor_desenhar(int x,int y,int l,int a){
             if(ch!='\n'&&c==col){r++;c=0;nova=false;}
             if(r>=ocultas&&r-ocultas<rows&&nova&&c==0){
                 numero_linha(x+lado+17,y+84+(r-ocultas)*ALTURA_FONTE,real);
-                if(editor_diag.verificado&&editor_diag.erro&&editor_diag.linha==real)retangulo(x+lado+13,y+84+(r-ocultas)*ALTURA_FONTE,3,ALTURA_FONTE,RGB(250,105,112));
+                if(editor_diag.verificado&&editor_diag.erro&&(!editor_diag.arquivo[0]||!strcmp(editor_diag.arquivo,caminho_doc))&&editor_diag.linha==real)retangulo(x+lado+13,y+84+(r-ocultas)*ALTURA_FONTE,3,ALTURA_FONTE,RGB(250,105,112));
             }
             nova=false;if(i==doc_len)break;
             if(codigo&&i>=token_fim)cor=cor_token(i,&token_fim);
@@ -376,7 +377,7 @@ static void editor_desenhar(int x,int y,int l,int a){
                 int xx=x+editor_texto_x+c*8,yy=y+84+(r-ocultas)*ALTURA_FONTE;
                 if(busca_pos!=UINT32_MAX&&i>=busca_pos&&i-busca_pos<busca_tamanho)retangulo(xx,yy,8,ALTURA_FONTE,TEMA_DESTAQUE);
                 caractere_grafico(xx,yy,ch,cor);
-                if(editor_diag.verificado&&editor_diag.erro&&editor_diag.pos==i)retangulo(xx,yy+15,8,2,RGB(250,105,112));
+                if(editor_diag.verificado&&editor_diag.erro&&(!editor_diag.arquivo[0]||!strcmp(editor_diag.arquivo,caminho_doc))&&editor_diag.pos==i)retangulo(xx,yy+15,8,2,RGB(250,105,112));
             }
             c++;
         }
@@ -390,7 +391,10 @@ static void editor_desenhar(int x,int y,int l,int a){
         int yy=y+a-27-painel_diag;uint32_t alerta=editor_diag.verificado&&editor_diag.erro?RGB(250,105,112):verde;
         retangulo(x+lado,yy,l-lado,painel_diag,TEMA_SUPERFICIE2);
         retangulo(x+lado,yy,l-lado,2,alerta);
-        texto_grafico(x+lado+8,yy+6,"PROBLEMAS | VM P",alerta);
+        texto_grafico(x+lado+8,yy+6,"PROBLEMAS",alerta);
+        if(editor_diag.verificado&&editor_diag.arquivo[0]&&strcmp(editor_diag.arquivo,caminho_doc))
+            texto_limitado(x+lado+96,yy+6,editor_nome(editor_diag.arquivo),muted,(l-lado-250)/8);
+        else texto_grafico(x+lado+96,yy+6,"VM P",muted);
         if(editor_diag.verificado&&editor_diag.erro){
             char b[12];texto_grafico(x+l-155,yy+6,"Ln",muted);numero_texto(editor_diag.linha,b);texto_grafico(x+l-130,yy+6,b,tinta);
             texto_grafico(x+l-85,yy+6,"Col",muted);numero_texto(editor_diag.coluna,b);texto_grafico(x+l-51,yy+6,b,tinta);
