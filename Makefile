@@ -467,7 +467,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-vm-entrada testar-p-matrizes testar-p-registros testar-p-modulos testar-p-arquivos testar-p-reais testar-p-efeitos testar-p-vm-rede testar-p-escolha testar-p-refinamento testar-p-blood-vm testar-p-ownership-vm testar-p-modelos-vm testar-p-regvetor testar-p-estruturas testar-p-copia-registro testar-p-funcoes-registro testar-p-depurador testar-p-pontos testar-p-variaveis testar-p-referencias testar-p-globais testar-p-data testar-p-ipc testar-p-json testar-p-fs-util testar-p-cli testar-p-argumentos-vm testar-p-ref-assinatura testar-p-texto testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-shell-controle testar-ambiente testar-ide testar-ide-selecao testar-ide-recuo testar-ide-troca testar-ide-rapido testar-ide-terminal testar-ide-pares testar-ide-paleta testar-ide-simbolos testar-ide-formatar testar-ide-definicao testar-ide-diagnosticos testar-p-fluxo testar-shell-path testar-shell-completar testar-shell-apelidos testar-shell-alias testar-shell-busca-hist testar-shell-arquivos testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-explorador-busca testar-imagens testar-favoritos testar-marca testar-navegador testar-web-abas testar-web-imagens testar-web-busca testar-web-form testar-web-historico testar-web-salvar testar-web-zoom testar-web-ancoras testar-web-brfs testar-web-leitura testar-tema testar-configuracoes testar-rtc testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-clipboard testar-ide-comentar testar-brsh-perfil testar-web-copiar testar-p-globais-modulos testar-brsh-rolagem testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-vm-entrada testar-p-matrizes testar-p-registros testar-p-modulos testar-p-arquivos testar-p-reais testar-p-efeitos testar-p-vm-rede testar-p-escolha testar-p-refinamento testar-p-blood-vm testar-p-ownership-vm testar-p-modelos-vm testar-p-regvetor testar-p-estruturas testar-p-copia-registro testar-p-funcoes-registro testar-p-depurador testar-p-pontos testar-p-variaveis testar-p-referencias testar-p-globais testar-p-data testar-p-ipc testar-p-json testar-p-fs-util testar-p-cli testar-p-argumentos-vm testar-p-ref-assinatura testar-p-texto testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-shell-controle testar-ambiente testar-ide testar-ide-selecao testar-ide-recuo testar-ide-troca testar-ide-rapido testar-ide-terminal testar-ide-pares testar-ide-paleta testar-ide-simbolos testar-ide-formatar testar-ide-definicao testar-ide-diagnosticos testar-p-fluxo testar-shell-path testar-shell-completar testar-shell-apelidos testar-shell-alias testar-shell-busca-hist testar-shell-arquivos testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-explorador-busca testar-imagens testar-favoritos testar-marca testar-navegador testar-web-abas testar-web-imagens testar-web-busca testar-web-form testar-web-historico testar-web-salvar testar-web-zoom testar-web-ancoras testar-web-brfs testar-web-leitura testar-tema testar-configuracoes testar-rtc testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:
@@ -567,3 +567,23 @@ testar-p-json: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_json.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_real.c nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_json
 	$(PASTA)/testar_p_json
 	python3 ferramentas/testar_p_json_vm.py $(PASTA)/kernel.iso
+
+.PHONY: testar-clipboard testar-ide-comentar testar-brsh-perfil testar-web-copiar testar-p-globais-modulos testar-brsh-rolagem
+
+testar-clipboard: iso
+	python3 ferramentas/testar_clipboard.py $(PASTA)/kernel.iso
+
+testar-ide-comentar: iso
+	python3 ferramentas/testar_ide_comentar.py $(PASTA)/kernel.iso
+
+testar-brsh-perfil: iso
+	python3 ferramentas/testar_brsh_perfil.py $(PASTA)/kernel.iso
+
+testar-web-copiar: iso
+	python3 ferramentas/testar_web_copiar.py $(PASTA)/kernel.iso
+
+testar-p-globais-modulos: iso
+	python3 ferramentas/testar_p_globais_modulos.py $(PASTA)/kernel.iso
+
+testar-brsh-rolagem: iso
+	python3 ferramentas/testar_brsh_rolagem.py $(PASTA)/kernel.iso

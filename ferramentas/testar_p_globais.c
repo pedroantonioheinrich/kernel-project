@@ -46,6 +46,20 @@ int main(void){
     memset(&p,0,sizeof p);assert(p_compilar_unidades(&p.codigo,u,2,0,false,true));p.pc=p.codigo.entrada;p.info.estado=PROG_EXECUTANDO;
     while(p.info.estado==PROG_EXECUTANDO)p_passo(&p);
     assert(p.info.retorno==42&&p.info.estado==PROG_FINALIZADO);
+    const p_unidade mods[]={
+        {"/base.lp","constante inteiro base=40;cadeia texto_base=\"fu\";"},
+        {"/util.lp","usar \"base.lp\";inteiro contador=base+1;funcao inteiro avancar() efeitos estado{contador+=1;retorne contador;}"},
+        {"/main.lp","usar \"util.lp\";cadeia nome=texto_base+\"rya\";inicio(){se(nome==\"furya\"){retorne avancar();}retorne 0;}"}
+    };
+    memset(&p,0,sizeof p);assert(p_compilar_unidades(&p.codigo,mods,3,0,false,true));
+    p.pc=p.codigo.entrada;p.info.estado=PROG_EXECUTANDO;
+    while(p.info.estado==PROG_EXECUTANDO)p_passo(&p);
+    assert(p.info.retorno==42&&p.info.estado==PROG_FINALIZADO);
+    const p_unidade erro_mod[]={{"/util.lp","\ninteiro x=y;"},{"/main.lp","usar \"util.lp\";inteiro y=2;inicio(){}"}};
+    p_diagnostico d;assert(!p_compilar_unidades(&p.codigo,erro_mod,2,&d,false,true));
+    assert(!strcmp(d.arquivo,"/util.lp")&&d.linha==2);
+    const p_unidade dup[]={{"/util.lp","inteiro x=1;"},{"/main.lp","usar \"util.lp\";inteiro x=2;inicio(){}"}};
+    assert(!p_compilar_unidades(&p.codigo,dup,2,&d,false,true)&&strstr(d.mensagem,"GLO001"));
     static p_processo outro;
     memset(&p,0,sizeof p);memset(&outro,0,sizeof outro);
     const char *fonte="inteiro x=40;inicio(){x+=1;x+=1;retorne x;}";

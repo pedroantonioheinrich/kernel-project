@@ -380,3 +380,15 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral checkpoint 679cc1e: 1556 confirmações OK, exit 0 às 09:24 BRT. Validação isolada combinada 80–85: 100 confirmações OK, exit 0 às 09:27 BRT. Corrigida dependência de ligação do harness do manual (IPC e JSON).
 
 - Validação focada 80–85 no checkout principal: 100 confirmações OK, exit 0 às 09:28 BRT.
+
+## Etapas 86–91
+- 86: clipboard texto de sessão entre IDE, BRSH, Web e Explorador, colagem segura sem execução; teste e regressões 67 OK exit0 (210).
+- 87: comentário de linhas P Ctrl+/, operação reversível e paleta; 33 OK exit0 (211).
+- 88: perfil de aliases explícito, validação integral, proteção do destino, limpar histórico; 60 OK exit0 (212).
+- 89: Ctrl+Enter link em nova aba, Ctrl+Shift+C página textual para IDE; 39 OK exit0 (213–214).
+- 90: globais em módulos P, inicialização ordenada e diagnóstico correto; UBSan trap host e 79 OK exit0 em QEMU/regressões (215).
+- 91: scrollback BRSH buffer circular de 256 linhas e Ctrl+PgUp/PgDn, 59 confirmações OK exit0, capturas verificadas (216–217).
+
+- Regressão integral checkpoint ce66445: 1625 confirmações OK, exit 0 às 09:44 BRT. Validação isolada combinada 86–91: 97 confirmações OK, exit 0.
+
+- Validação focada 86–91 no checkout principal: 97 confirmações OK, exit 0 às 09:45 BRT.

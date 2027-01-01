@@ -25,6 +25,7 @@ typedef struct {
     p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;unsigned unidade;
     simbolo_p vars[P_VARS];unsigned total_vars,celulas,prof,escopo;bool proibir_alias;
     simbolo_p globais[P_GLOBAIS_MAX];const char *global_inicio[P_GLOBAIS_MAX],*global_valor[P_GLOBAIS_MAX],*global_fim[P_GLOBAIS_MAX];
+    const char *global_fonte[P_GLOBAIS_MAX];uint8_t global_unidade[P_GLOBAIS_MAX];
     unsigned total_globais,globais_visiveis;bool em_global_init;
     registro_p registros[P_REGISTROS_MAX];unsigned total_registros;
     tipo_p retorno;unsigned retorno_registro;int retorno_refinamento;bool retorno_logico,em_teste;
@@ -1122,12 +1123,12 @@ static void ignorar_usos(compilador *c,bool permitir){
 static void selecionar_unidade(compilador *c,const p_unidade *u,unsigned i){
     c->p=c->inicio=u->fonte;c->unidade=i;
 }
-/* Escalares globais do fonte principal: pré-declaração sem código e
+/* Escalares globais das dependências e fonte principal: pré-declaração sem código e
  * inicialização em ordem antes dos testes e de inicio(). */
 static bool global_topo(compilador *c,bool primeira){
     espaco(c);const char *ini=c->p;
     if(!primeira){
-        for(unsigned i=0;i<c->total_globais;i++)if(c->global_inicio[i]==ini){c->p=c->global_fim[i];return true;}
+        for(unsigned i=0;i<c->total_globais;i++)if(c->global_unidade[i]==c->unidade&&c->global_inicio[i]==ini){c->p=c->global_fim[i];return true;}
         return false;
     }
     bool constante=palavra(c,"constante"),logico=false;tipo_p tipo;
@@ -1143,7 +1144,7 @@ static bool global_topo(compilador *c,bool primeira){
     unsigned i=c->total_globais++;simbolo_p *s=&c->globais[i];memset(s,0,sizeof *s);
     copiar_texto(s->nome,nome,sizeof s->nome);s->tipo=tipo;s->global=true;s->base=i;s->comprimento=1;
     s->registro=-1;s->refinamento=ref;s->origem_emprestimo=-1;s->constante=constante;s->logico=logico;
-    c->global_inicio[i]=ini;c->global_valor[i]=0;
+    c->global_inicio[i]=ini;c->global_valor[i]=0;c->global_fonte[i]=c->inicio;c->global_unidade[i]=(uint8_t)c->unidade;
     if(simbolo(c,"=")){
         c->global_valor[i]=c->p;
         while(*c->p&&!c->erro){
@@ -1157,9 +1158,10 @@ static bool global_topo(compilador *c,bool primeira){
     exigir(c,";");c->global_fim[i]=c->p;return true;
 }
 static void globais_inicializar(compilador *c){
-    const char *retomar=c->p;c->em_global_init=true;c->codigo->total_globais=c->total_globais;
+    const char *retomar=c->p,*fonte=c->inicio;unsigned unidade=c->unidade;c->em_global_init=true;c->codigo->total_globais=c->total_globais;
     for(unsigned i=0;i<c->total_globais&&!c->erro;i++){
         simbolo_p *s=&c->globais[i];c->globais_visiveis=i;c->p=c->global_valor[i]?c->global_valor[i]:c->global_inicio[i];
+        c->inicio=c->global_fonte[i];c->unidade=c->global_unidade[i];
         unsigned inicio=c->codigo->tamanho;
         if(c->global_valor[i]){exigir_tipo(c,expressao(c),s->tipo);exigir(c,";");if(c->p!=c->global_fim[i]&&!c->erro)erro(c,"GLO001: inicializador inválido");}
         else emitir(c,P_VALOR,0);
@@ -1167,7 +1169,7 @@ static void globais_inicializar(compilador *c){
         emitir(c,P_GUARDAR_GLOBAL,(int32_t)i);
         p_debug_var *d=&c->codigo->globais[i];copiar_texto(d->nome,s->nome,sizeof d->nome);d->base=(uint8_t)i;d->tipo=(uint8_t)s->tipo;d->n=1;d->movido=UINT16_MAX;d->flags=(s->logico?P_DEP_LOGICO:0)|(s->constante?P_DEP_CONST:0);
     }
-    c->globais_visiveis=c->total_globais;c->em_global_init=false;if(!c->erro)c->p=retomar;
+    c->globais_visiveis=c->total_globais;c->em_global_init=false;if(!c->erro){c->p=retomar;c->inicio=fonte;c->unidade=unidade;}
 }
 bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned total,p_diagnostico *d,bool mostrar,bool permitir_usar){
     if(d)memset(d,0,sizeof *d);
@@ -1184,10 +1186,10 @@ bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned tot
             else if(palavra(&c,"verificar")){if(!pular_modelo(&c,false))break;}
             else if(palavra(&c,"registro")){if(!registro_ler(&c,true))break;}
             else if(palavra(&c,"funcao")){if(!assinatura(&c,true))break;pular_bloco(&c);}
-            else if(i+1==total&&global_topo(&c,true)){}
+            else if(global_topo(&c,true)){}
             else break;
         }
-        if(i+1<total&&!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}
+        if(i+1<total&&!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter declarações, registros e funções (sem inicio ou blood test)");}
     }
     c.globais_visiveis=c.total_globais;
     for(unsigned i=0;i<total&&!c.erro;i++){
@@ -1197,10 +1199,10 @@ bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned tot
             else if(palavra(&c,"verificar")){if(!modelo_verificar(&c))break;}
             else if(palavra(&c,"registro")){if(!registro_ler(&c,false))break;}
             else if(palavra(&c,"funcao")){if(!assinatura(&c,false))break;bloco(&c);if(c.retorno_registro)emitir(&c,P_FALHA_RETORNO,0);else if(c.retorno_refinamento>=0)emitir(&c,P_FALHA_RETORNO_REFINADO,0);else{emitir(&c,P_VALOR,0);emitir(&c,P_RETORNAR,0);}debug_fechar_vars(&c,0);}
-            else if(i+1==total&&global_topo(&c,false)){}
+            else if(global_topo(&c,false)){}
             else break;
         }
-        if(i+1<total){if(!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter somente registros e funções");}continue;}
+        if(i+1<total){if(!c.erro){espaco(&c);if(*c.p)erro(&c,"Módulo deve conter declarações, registros e funções (sem inicio ou blood test)");}continue;}
         c.total_vars=c.celulas=c.escopo=0;c.proibir_alias=false;c.retorno=INTEIRO;c.retorno_logico=false;c.retorno_registro=0;c.retorno_refinamento=-1;
         codigo->entrada=codigo->tamanho;
         globais_inicializar(&c);

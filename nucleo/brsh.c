@@ -3,6 +3,7 @@
 #include "video.h"
 #include "tema.h"
 #include "rtc.h"
+#include "clipboard.h"
 #include "entrada.h"
 #include "arquitetura.h"
 #include "memoria.h"
@@ -24,11 +25,11 @@
 #include "shell_formato.h"
 extern int lp_programa(void);
 #define COLUNAS 88
-#define LINHAS 56
+#define LINHAS 256
 #define TAM_LINHA 160
 #define MAX_HISTORICO 500
 static uint8_t saida[LINHAS][COLUNAS];
-static unsigned linha,coluna,largura_saida=COLUNAS;
+static unsigned linha,coluna,largura_saida=COLUNAS,primeira_saida,rolagem_saida,pagina_saida=16;
 static char entrada[TAM_LINHA];
 static size_t tamanho,cursor;
 static char historico[MAX_HISTORICO][TAM_LINHA];
@@ -79,12 +80,17 @@ static void fluxo_adicionar(fluxo_texto *f,const char *s){
 }
 bool brsh_pasta_em_uso(const char *caminho){return arquivos_subarvore(caminho,pasta_atual);}
 static void nova_linha(void){
-    coluna=0;if(++linha>=LINHAS){memmove(saida[0],saida[1],(LINHAS-1)*COLUNAS);memset(saida[LINHAS-1],0,COLUNAS);linha=LINHAS-1;}
+    coluna=0;
+    if(linha+1<LINHAS)linha++;
+    else primeira_saida=(primeira_saida+1)%LINHAS;
+    memset(saida[(primeira_saida+linha)%LINHAS],0,COLUNAS);
+    if(rolagem_saida&&rolagem_saida<linha)rolagem_saida++;
+
 }
 static void saida_caractere(uint8_t c){
     if(c=='\n'){nova_linha();return;}if(c=='\r'){coluna=0;return;}if(c=='\t')c=' ';
     if(coluna>=largura_saida)nova_linha();
-    saida[linha][coluna++]=c;
+    saida[(primeira_saida+linha)%LINHAS][coluna++]=c;
 }
 void brsh_escrever(const char *s){if(fluxo_capturando){fluxo_adicionar(&fluxo_saida,s);return;}serial_texto(s);while(*s)saida_caractere(ler_grafema(&s));area_sujar();}
 void brsh_linha(const char *s){brsh_escrever(s);brsh_escrever("\n");}
@@ -93,7 +99,7 @@ static void brsh_erro(const char *s){
     else brsh_escrever(s);
 }
 void brsh_numero(uint32_t n){char b[12];numero_texto(n,b);brsh_escrever(b);}
-void brsh_limpar(void){memset(saida,0,sizeof saida);linha=coluna=0;area_sujar();}
+void brsh_limpar(void){memset(saida,0,sizeof saida);linha=coluna=primeira_saida=rolagem_saida=0;area_sujar();}
 void brsh_iniciar(void){
     int colunas=(video_largura()-42)/LARGURA_FONTE;if(colunas>30&&colunas<COLUNAS)largura_saida=(unsigned)colunas;
     var_definir("PATH","/apps",true);
@@ -582,7 +588,7 @@ static const ajuda_pt lista_pt[]={
     {"LISTAR-PASTA","LISTAR-PASTA [pasta]"},
     {"CONFIGURACOES","CONFIGURACOES - painel de tema e teclado"},
     {"DATA","DATA - relógio RTC da máquina (sem ajuste de fuso)"},
-    {"APELIDO","APELIDO [nome comando] - define atalho de sessão"},{"REMOVER-APELIDO","REMOVER-APELIDO nome"},
+    {"APELIDO","APELIDO [nome comando|--SALVAR arquivo|--CARREGAR arquivo]"},{"REMOVER-APELIDO","REMOVER-APELIDO nome"},
     {"ARVORE","ARVORE [pasta] - árvore de diretórios BRFS"},{"ESPACO","ESPACO [caminho] - tamanho lógico e contagem"},{"BUSCAR-ARQUIVO","BUSCAR-ARQUIVO [-I] texto [pasta] - busca por nome"},{"COPIAR-PASTA","COPIAR-PASTA <origem> <destino>"},
     {"MOVER-PASTA","MOVER-PASTA <origem> <destino>"},{"RENOMEAR-PASTA","RENOMEAR-PASTA <origem> <destino>"},
     {"CRIAR-ARQUIVO","CRIAR-ARQUIVO <arquivo>"},{"REMOVER-ARQUIVO","REMOVER-ARQUIVO <arquivo>"},
@@ -615,7 +621,7 @@ static const ajuda_pt lista_pt[]={
     {"COPIAR-PARA","COPIAR-PARA origem destino - detecta arquivo ou pasta"},
     {"MOVER-PARA","MOVER-PARA origem destino - detecta arquivo ou pasta"},
     {"ORDENAR","ORDENAR - ordena linhas do fluxo"},
-    {"HISTORICO","HISTORICO - últimos 500 comandos"},{"SAIR","SAIR [0..255] - oculta terminal"}
+    {"HISTORICO","HISTORICO [--LIMPAR] - últimos 500 comandos"},{"SAIR","SAIR [0..255] - oculta terminal"}
 };
 /* Apelidos do BRSH original com operações realmente disponíveis no Furya.
  * Não simulam programas Linux externos nem traduzem opções não suportadas. */
@@ -628,7 +634,8 @@ static const struct {const char *nome,*alvo;} apelidos_pt[]={
     {"IMPRIMIR-TEXTO","IMPRIMIR"}
 };
 #define APELIDOS_MAX 16u
-static struct {char nome[24];const char *alvo;} apelidos_usuario[APELIDOS_MAX];
+typedef struct {char nome[24];const char *alvo;} apelido_pessoal;
+static apelido_pessoal apelidos_usuario[APELIDOS_MAX];
 static int apelido_buscar(const char *nome){
     for(unsigned i=0;i<APELIDOS_MAX;i++)if(apelidos_usuario[i].nome[0]&&iguais_sem_caixa(nome,apelidos_usuario[i].nome))return (int)i;
     return -1;
@@ -891,9 +898,70 @@ static bool comando_interno(const char *nome){
     for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++)if(iguais_sem_caixa(nome,nomes_internos[i]))return true;
     return false;
 }
+/* Perfil de atalhos: dados, nunca um script. Importação tudo-ou-nada. */
+static const char perfil_marca[]="FURYA-BRSH-APELIDOS 1\n";
+#define PERFIL_MAX 1024u
+static const char *perfil_alvo(const char *nome){
+    for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)if(iguais_sem_caixa(nome,lista_pt[i].nome)){
+        const char *alvo=lista_pt[i].nome;
+        if(iguais_sem_caixa(alvo,"APELIDO")||iguais_sem_caixa(alvo,"REMOVER-APELIDO"))return 0;
+        return alvo;
+    }return 0;
+}
+static bool perfil_nome_livre(const char *nome){
+    if(!apelido_nome(nome))return false;
+    for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++)if(iguais_sem_caixa(nome,nomes_internos[i]))return false;
+    for(unsigned i=0;i<sizeof apelidos_pt/sizeof *apelidos_pt;i++)if(iguais_sem_caixa(nome,apelidos_pt[i].nome))return false;
+    char caminho[CAMINHO_MAX];return !procurar_comando(nome,caminho);
+}
+static bool perfil_analisar(const entrada_arquivo *e,apelido_pessoal *novo){
+    unsigned m=sizeof perfil_marca-1;
+    if(!e||e->tipo!=1||e->tamanho<m||e->tamanho>PERFIL_MAX )return false;
+    for(unsigned i=0;i<m;i++)if(e->dados[i]!=perfil_marca[i])return false;
+    memset(novo,0,APELIDOS_MAX*sizeof *novo);
+    unsigned p=m,n=0;
+    while(p<e->tamanho){
+        unsigned a=p;while(p<e->tamanho&&e->dados[p]!='='&&e->dados[p]!='\n')p++;
+        if(p==e->tamanho||e->dados[p]!='='||p-a==0||p-a>=sizeof novo[0].nome||n==APELIDOS_MAX)return false;
+        char nome[24],alvo[32];memcpy(nome,e->dados+a,p-a);nome[p-a]=0;
+        if(comprimento(nome)!=p-a||!perfil_nome_livre(nome))return false;
+        for(unsigned i=0;i<n;i++)if(iguais_sem_caixa(novo[i].nome,nome))return false;
+        a=++p;while(p<e->tamanho&&e->dados[p]!='\n')p++;
+        if(p==e->tamanho||p-a==0||p-a>=sizeof alvo)return false;
+        memcpy(alvo,e->dados+a,p-a);alvo[p-a]=0;
+        if(comprimento(alvo)!=p-a)return false;
+        const char *canon=perfil_alvo(alvo);if(!canon)return false;
+        copiar_texto(novo[n].nome,nome,sizeof novo[n].nome);novo[n++].alvo=canon;p++;
+    }
+    return true;
+}
+static int pt_perfil(bool carregar,const char *arg){
+    char caminho[CAMINHO_MAX];
+    if(!resolver(arg,caminho))return 2;
+    if(pt_reservado(caminho)||arquivos_diretorio(caminho))return pt_erro("Caminho de perfil inválido ou protegido.",1);
+    const entrada_arquivo *e=arquivos_obter(caminho);
+    apelido_pessoal novo[APELIDOS_MAX];
+    if(carregar){
+        if(!perfil_analisar(e,novo))return pt_erro("Perfil inválido; atalhos atuais preservados.",1);
+        memcpy(apelidos_usuario,novo,sizeof novo);brsh_linha("Perfil de apelidos carregado.");return 0;
+    }
+    if(e&&!perfil_analisar(e,novo))return pt_erro("Destino já existe e não é um perfil válido; nenhum dado alterado.",1);
+    if(!editor_pode_mover(0,caminho))return pt_erro("Guarde o documento atual antes de salvar o perfil.",1);
+    char dados[PERFIL_MAX+1];unsigned n=sizeof perfil_marca-1;memcpy(dados,perfil_marca,n);
+    for(unsigned i=0;i<APELIDOS_MAX;i++)if(apelidos_usuario[i].nome[0]){
+        unsigned a=comprimento(apelidos_usuario[i].nome),b=comprimento(apelidos_usuario[i].alvo);
+        if(a+b+2>PERFIL_MAX-n)return pt_erro("Perfil excede o limite.",1);
+        memcpy(dados+n,apelidos_usuario[i].nome,a);n+=a;dados[n++]='=';
+        memcpy(dados+n,apelidos_usuario[i].alvo,b);n+=b;dados[n++]='\n';
+    }
+    dados[n]=0;
+    if(!arquivos_gravar(caminho,dados,n))return pt_erro(arquivos_erro(),1);
+    editor_atualizar_mudanca(0,caminho);brsh_linha("Perfil de apelidos salvo.");return 0;
+}
 static int pt_apelido(const char *cmd,char **v,unsigned n){
     bool remover=iguais_sem_caixa(cmd,"REMOVER-APELIDO");
     if(!remover&&n==1){apelidos_listar();return 0;}
+    if(!remover&&n==3&&(iguais_sem_caixa(v[1],"--SALVAR")||iguais_sem_caixa(v[1],"--CARREGAR")))return pt_perfil(iguais_sem_caixa(v[1],"--CARREGAR"),v[2]);
     if(n!=(remover?2u:3u)||!apelido_nome(v[1]))return pt_erro(remover?"Uso: REMOVER-APELIDO nome":"Uso: APELIDO [nome comando]",2);
     int pos=apelido_buscar(v[1]);
     if(remover){if(pos<0)return pt_erro("Apelido pessoal não encontrado.",1);memset(&apelidos_usuario[pos],0,sizeof apelidos_usuario[pos]);brsh_linha("Apelido removido.");return 0;}
@@ -938,6 +1006,12 @@ static int executar_pt(shell_palavras *p){
     const char *cmd=apelido_alvo(v[0]);
     if(pt_nome(cmd,"P",0))return pt_p_cli(v,n);
     if(pt_nome(cmd,"APELIDO","REMOVER-APELIDO"))return pt_apelido(cmd,v,n);
+    if(iguais_sem_caixa(cmd,"HISTORICO")&&n>1){
+        if(n!=2||!iguais_sem_caixa(v[1],"--LIMPAR"))return pt_erro("Uso: HISTORICO [--LIMPAR]",2);
+        memset(historico,0,sizeof historico);num_historico=0;pos_historico=-1;
+        memset(hist_consulta,0,sizeof hist_consulta);hist_tam=0;hist_encontrado=-1;busca_historico=false;
+        brsh_linha("Histórico da sessão limpo.");return 0;
+    }
     if(pt_nome(cmd,"AJUDA",0)&&n==2){
         const char *alvo=apelido_alvo(v[1]);if(alvo!=v[1]){brsh_escrever("Apelido: ");brsh_escrever(v[1]);brsh_escrever(" -> ");brsh_linha(alvo);}
         for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)if(iguais_sem_caixa(alvo,lista_pt[i].nome)){brsh_linha(lista_pt[i].uso);return 0;}
@@ -947,7 +1021,7 @@ static int executar_pt(shell_palavras *p){
         ajuda();brsh_linha("BRSH PT-BR | comandos adicionais:");
         for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)brsh_linha(lista_pt[i].uso);
         for(unsigned i=0;i<sizeof apelidos_pt/sizeof *apelidos_pt;i++){brsh_escrever(apelidos_pt[i].nome);brsh_escrever(" -> ");brsh_linha(apelidos_pt[i].alvo);}
-        brsh_linha("Gramática: aspas, variáveis, ; && || | < > >> 2> 2>> 2>&1 (texto síncrono).");brsh_linha("Tab: completar comando ou caminho simples. Ctrl+R: buscar histórico.");listar_path();return 0;
+        brsh_linha("Gramática: aspas, variáveis, ; && || | < > >> 2> 2>> 2>&1 (texto síncrono).");brsh_linha("Tab: completar. Ctrl+R: buscar histórico. Ctrl+PgUp/PgDn: saída anterior.");listar_path();return 0;
     }
     if(pt_nome(cmd,"DEPURAR",0)){
         if(n<2)return pt_erro("Uso: DEPURAR arquivo.lp [args]",2);
@@ -1400,6 +1474,14 @@ static void hist_tecla(uint16_t tecla){
     area_sujar();
 }
 void brsh_tecla(uint16_t tecla){
+    if(tecla==TECLA_CTRL_PGUP||tecla==TECLA_CTRL_PGDN){
+        unsigned linhas_atras=pagina_saida>1?pagina_saida-1:1;
+        unsigned max=linha>linhas_atras-1?linha-(linhas_atras-1):0;
+        if(tecla==TECLA_CTRL_PGUP){rolagem_saida+=linhas_atras;if(rolagem_saida>max)rolagem_saida=max;}
+        else rolagem_saida=rolagem_saida>linhas_atras?rolagem_saida-linhas_atras:0;
+        serial_linha(rolagem_saida?"BRSH: saída antiga":"BRSH: saída ao vivo");area_sujar();return;
+    }
+    if(tecla==10)rolagem_saida=0;
     if(console_usuario_tecla(tecla))return;
     if(script.ativo&&(tecla==TECLA_ESC||tecla==TECLA_CTRL_C)){
         tamanho=cursor=0;entrada[0]=0;brsh_linha("^C");script_terminar(130);return;
@@ -1410,6 +1492,18 @@ void brsh_tecla(uint16_t tecla){
     }
     if(script.ativo&&!leitura_pendente)return;
     if(busca_historico){hist_tecla(tecla);return;}
+    if(tecla==TECLA_CTRL_SHIFT_C){
+        if(tamanho&&clipboard_gravar(entrada,(unsigned)tamanho))brsh_linha("BRSH: linha copiada para a sessão.");
+        else brsh_linha("BRSH: linha vazia ou inválida.");
+        area_sujar();return;
+    }
+    if(tecla==TECLA_CTRL_V||tecla==TECLA_CTRL_SHIFT_V){
+        unsigned n;const char *s=clipboard_ler(&n);
+        if(!n||n>=TAM_LINHA-tamanho){brsh_linha("BRSH: área de transferência vazia ou linha longa demais.");return;}
+        for(unsigned i=0;i<n;i++)if((uint8_t)s[i]<32||(uint8_t)s[i]==127){brsh_linha("BRSH: colagem multilinha ou com controles recusada.");return;}
+        memmove(entrada+cursor+n,entrada+cursor,tamanho-cursor+1);memcpy(entrada+cursor,s,n);
+        cursor+=n;tamanho+=n;pos_historico=-1;serial_linha("BRSH: texto colado para edição");area_sujar();return;
+    }
     if(tecla==TECLA_CTRL_R&&!leitura_pendente){
         busca_historico=true;hist_tam=0;hist_consulta[0]=0;hist_buscar((int)num_historico-1,-1);area_sujar();return;
     }
@@ -1446,8 +1540,24 @@ void brsh_desenhar(int x,int y,int l,int a,bool ativo){
     const uint32_t fundo=TEMA_FUNDO,texto=TEMA_TEXTO,verde=TEMA_ACENTO,suave=TEMA_SUAVE;
     retangulo(x,y,l,a,fundo);int col=l/LARGURA_FONTE-2,rows=a/ALTURA_FONTE-2;if(col<10||rows<2)return;
     if(busca_historico&&rows>2)rows--;
-    int inicio_l=(int)linha-rows+1;if(inicio_l<0)inicio_l=0;
-    int yy=y+8;for(unsigned r=(unsigned)inicio_l;r<=linha;r++){for(int i=0;i<col&&i<(int)COLUNAS&&saida[r][i];i++)caractere_grafico(x+8+i*LARGURA_FONTE,yy,saida[r][i],texto);yy+=ALTURA_FONTE;}
+    pagina_saida=(unsigned)rows;
+    int yy=y+8;
+    if(rolagem_saida&&rows>1){
+        rows--;unsigned max=linha>(unsigned)rows-1?linha-((unsigned)rows-1):0;
+        if(rolagem_saida>max)rolagem_saida=max;
+        if(rolagem_saida){retangulo(x,yy-2,l,ALTURA_FONTE+2,TEMA_DESTAQUE);
+            char info[64],n[12];numero_texto(rolagem_saida,n);copiar_texto(info,"Saída anterior: -",sizeof info);
+            unsigned k=comprimento(info);copiar_texto(info+k,n,sizeof info-k);
+            texto_limitado(x+8,yy,info,verde,col);yy+=ALTURA_FONTE;}
+        else rows++;
+    }
+    unsigned ultima=linha-rolagem_saida;
+    int inicio_l=(int)ultima-rows+1;if(inicio_l<0)inicio_l=0;
+    for(unsigned r=(unsigned)inicio_l;r<=ultima;r++){
+        const uint8_t *reg=saida[(primeira_saida+r)%LINHAS];
+        for(int i=0;i<col&&i<(int)COLUNAS&&reg[i];i++)caractere_grafico(x+8+i*LARGURA_FONTE,yy,reg[i],texto);
+        yy+=ALTURA_FONTE;
+    }
     const char *app=console_usuario_edicao(),*edicao=app?app:busca_historico?hist_consulta:entrada;
     size_t tam=app?comprimento(app):busca_historico?hist_tam:tamanho,pos=app?tam:busca_historico?hist_tam:cursor;
     int base=y+a-ALTURA_FONTE-7;

@@ -494,3 +494,5 @@ BRSH: APELIDO e REMOVER-APELIDO definem atalhos de sessão para comandos catalog
 P: globais escalares privadas e efeito estado, CLI P, data_hora() RTC real com mock de teste. Furya: DATA e relógio de barra, busca de arquivos BRFS Ctrl+F e formatação de recuo P Ctrl+Shift+I. Capítulos 123–128.
 
 Furya OS: IPC P↔nativos real (texto/hex); Ctrl+Shift+G para definições P entre módulos; navegador offline brfs:/, código/tabelas/Unicode e JSON HTTP. P dispõe parser JSON puro e dados privados listar/anexar/renomear/remover. Capítulos 129–134.
+
+Experiência integrada: clipboard de texto em RAM, Ctrl+/ no editor P, perfil de atalhos BRSH, histórico limpo com HISTORICO --LIMPAR, links em nova aba e cópia de página Web, globais em módulos P e scrollback Ctrl+PgUp/PgDn. Capítulos 135–140.

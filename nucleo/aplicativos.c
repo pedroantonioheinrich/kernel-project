@@ -14,6 +14,7 @@
 #include "midia_fat.h"
 #include "tema.h"
 #include "imagem.h"
+#include "clipboard.h"
 #define EDITOR_MAX ARQ_BYTES
 static char *doc;
 static unsigned doc_len,doc_cursor,editor_ancora=UINT32_MAX;
@@ -40,8 +41,7 @@ static bool editor_e_codigo(void);
 typedef struct {unsigned pos,offset,removidos,inseridos;} editor_edicao;
 static editor_edicao edicoes[EDITOR_EDICOES];
 static unsigned edicoes_total,edicoes_pos,edicoes_bytes;
-static char historico_editor[EDITOR_HIST_BYTES],clipboard_editor[EDITOR_CLIP_BYTES],indentacao_trabalho[EDITOR_CLIP_BYTES];
-static unsigned clipboard_len;
+static char historico_editor[EDITOR_HIST_BYTES],indentacao_trabalho[EDITOR_CLIP_BYTES];
 /* Um buffer de texto e histórico independentes por aba; alocação sob demanda. */
 typedef struct {
     char *texto;unsigned len,cursor,ancora,total,pos,bytes;bool alterado,diag_visivel;p_diagnostico diag;
@@ -295,11 +295,12 @@ static void editor_copiar(bool cortar){
     if(!editor_selecao(&ini,&fim)){estado_editor="Selecione texto antes de copiar ou cortar";return;}
     if(fim-ini>EDITOR_CLIP_BYTES){estado_editor="Seleção excede 8 KiB da área de transferência";return;}
     if(cortar&&!editor_tamanho_valido(ini,fim-ini,0))return;
-    memcpy(clipboard_editor,doc+ini,fim-ini);clipboard_len=fim-ini;
+    if(!clipboard_gravar(doc+ini,fim-ini)){estado_editor="Texto inválido para área de transferência";return;}
     if(cortar){if(!editor_substituir(ini,fim-ini,0,0))return;estado_editor="Trecho cortado";serial_linha("EDITOR: corte");}
     else{estado_editor="Trecho copiado";serial_linha("EDITOR: copia");}
 }
 static void editor_colar(void){
+    unsigned clipboard_len;const char *clipboard_editor=clipboard_ler(&clipboard_len);
     if(!clipboard_len){estado_editor="Área de transferência vazia";return;}
     unsigned ini=doc_cursor,fim=doc_cursor;(void)editor_selecao(&ini,&fim);
     if(editor_substituir(ini,fim-ini,clipboard_editor,clipboard_len)){
@@ -429,6 +430,46 @@ static void editor_indentar(bool reduzir){
 }
 /* Recuo estrutural conservador: só espaços no começo de linha de código.
  * Comentários multilinha e cadeias multilinha mantêm seu texto original. */
+/* Alterna // nas linhas P selecionadas ou na linha atual; a edição é atômica. */
+static void editor_comentar(void){
+    if(!editor_e_codigo()){estado_editor="Comentar linhas: abra um arquivo P (.lp)";return;}
+    unsigned ini=doc_cursor,fim=doc_cursor,antigo=doc_cursor;
+    bool selecionado=editor_selecao(&ini,&fim);ini=inicio_linha(ini);
+    if(!selecionado||fim!=inicio_linha(fim))fim=fim_linha(fim);
+    bool todos=true,alguma=false;
+    for(unsigned p=ini;p<fim;){
+        unsigned e=p;while(e<fim&&doc[e]!='\n')e++;
+        unsigned q=p;while(q<e&&(doc[q]==' '||doc[q]=='\t'))q++;
+        if(q<e){alguma=true;if(q+1>=e||doc[q]!='/'||doc[q+1]!='/')todos=false;}
+        p=e<fim?e+1:e;
+    }
+    if(!alguma){estado_editor="Nenhuma linha de código para comentar";return;}
+    unsigned n=0,cursor=ini;
+    for(unsigned p=ini;p<fim;){
+        unsigned e=p;while(e<fim&&doc[e]!='\n')e++;
+        unsigned q=p;while(q<e&&(doc[q]==' '||doc[q]=='\t'))q++;
+        unsigned remove=(todos&&q<e)?2u:0u;
+        if(remove&&q+remove<e&&doc[q+remove]==' ')remove++;
+        unsigned ins=(!todos&&q<e)?3u:0u,linha_fim=e<fim?e+1:e;
+        unsigned total=linha_fim-p-remove+ins;
+        if(total>sizeof indentacao_trabalho-n){estado_editor="Seleção grande demais para comentar";return;}
+        if(!selecionado&&antigo>=p&&antigo<=e){
+            unsigned off=antigo-p;
+            if(antigo>=q){if(remove)off=antigo<q+remove?q-p:off-remove;else off+=ins;}
+            cursor=ini+n+off;
+        }
+        memcpy(indentacao_trabalho+n,doc+p,q-p);n+=q-p;
+        if(ins){memcpy(indentacao_trabalho+n,"// ",ins);n+=ins;}
+        memcpy(indentacao_trabalho+n,doc+q+remove,linha_fim-q-remove);
+        n+=linha_fim-q-remove;p=linha_fim;
+    }
+    if(editor_substituir(ini,fim-ini,indentacao_trabalho,n)){
+        if(selecionado){editor_ancora=ini;doc_cursor=ini+n;}
+        else doc_cursor=cursor<=doc_len?cursor:doc_len;
+        estado_editor=todos?"Comentários de linha removidos":"Linhas comentadas";
+        serial_linha(todos?"EDITOR: comentarios removidos":"EDITOR: linhas comentadas");
+    }
+}
 static void editor_formatar_recuo(void){
     if(!editor_e_codigo()){estado_editor="Formatação de recuo disponível em fonte .lp.";return;}
     if(doc_len>sizeof indentacao_trabalho){estado_editor="Formatação limitada a 8 KiB por documento.";return;}
@@ -613,6 +654,7 @@ static const editor_comando paleta_comandos[]={
     {"Ir para definição P", "ir para definicao p ctrl+shift+g", TECLA_CTRL_SHIFT_G},
     {"Alternar recuo automático", "alternar recuo automatico ctrl+i", TECLA_CTRL_I},
     {"Formatar recuo P", "formatar recuo p ctrl+shift+i", TECLA_CTRL_SHIFT_I},
+    {"Comentar linhas P", "comentar descomentar linhas p ctrl+/", TECLA_CTRL_BARRA},
     {"Alternar pares automáticos", "alternar pares automaticos ctrl+shift+b", TECLA_CTRL_SHIFT_B},
     {"Alternar explorador", "alternar explorador ctrl+b", TECLA_CTRL_B},
     {"Sugestões de código", "sugestoes autocomplete ctrl+espaco", TECLA_CTRL_ESPACO},
@@ -1302,6 +1344,7 @@ static void busca_arq_revelar(void){
     estado("Resultado selecionado. Enter abre; F7 mostra ações.",false);serial_texto("EXPLORADOR: localizado ");serial_linha(alvo);
 }
 static void busca_arq_tecla(uint16_t t){
+    if(t==TECLA_CTRL_SHIFT_C){if(busca_arq_sel<busca_arq_n&&clipboard_gravar(busca_arq_resultados[busca_arq_sel],comprimento(busca_arq_resultados[busca_arq_sel])))serial_linha("EXPLORADOR: caminho copiado");return;}
     if(t==TECLA_ESC||t==TECLA_CTRL_F){busca_arq=false;estado("Volume interno BRFS.",false);return;}
     if(t==10){busca_arq_revelar();return;}
     if(t==TECLA_CIMA&&busca_arq_sel)busca_arq_sel--;
@@ -1318,6 +1361,11 @@ static void explorador_tecla(uint16_t t){
     if(gerencia!=GER_FECHADO){gerencia_tecla(t);return;}
     if(busca_arq){busca_arq_tecla(t);return;}
     if(t==TECLA_CTRL_F){busca_arq_abrir();return;}
+    if(t==TECLA_CTRL_SHIFT_C&&!externo&&!previa){
+        const entrada_arquivo *lista[ARQ_MAX];unsigned n=filhos(lista);
+        if(selecionado<n&&clipboard_gravar(lista[selecionado]->caminho,comprimento(lista[selecionado]->caminho))){estado("Caminho copiado para a sessão.",false);serial_linha("EXPLORADOR: caminho copiado");}
+        return;
+    }
     if(t==TECLA_F7){gerencia_abrir();return;}
     if(t==9){escolher_volume(!externo);return;}
     if(t==TECLA_F5){explorador_atualizar();return;}
@@ -1611,6 +1659,7 @@ void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
         else if(t==TECLA_CTRL_G)editor_ir_abrir();
         else if(t==TECLA_CTRL_SHIFT_B){editor_pares=!editor_pares;estado_editor=editor_pares?"Pares automáticos P ativados":"Pares automáticos P desativados";serial_linha(estado_editor);}
         else if(t==TECLA_CTRL_SHIFT_I)editor_formatar_recuo();
+        else if(t==TECLA_CTRL_BARRA)editor_comentar();
         else if(t==TECLA_CTRL_I){editor_recuo=!editor_recuo;estado_editor=editor_recuo?"Recuo automático P ativado":"Recuo automático P desativado";serial_linha(estado_editor);}
         else if(t==TECLA_ESC&&!editor_busca&&!editor_ir){if(editor_ancora!=UINT32_MAX)editor_ancora=UINT32_MAX;else editor_diag_visivel=false;}
         else if(t==TECLA_CTRL_H)editor_abrir_troca();

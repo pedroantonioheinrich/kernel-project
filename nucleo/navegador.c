@@ -9,6 +9,7 @@
 #include "arquivos.h"
 #include "imagem.h"
 #include "aplicativos.h"
+#include "clipboard.h"
 
 #define DONO_WEB 0x10000u
 #define HIST_MAX 16u
@@ -512,10 +513,91 @@ static void zoom_definir(bool maior){
     mensagem(maior?"Texto ampliado 200% nesta aba.":"Texto normal 100% nesta aba.");
     serial_linha(maior?"NAVEGADOR: zoom 200%":"NAVEGADOR: zoom 100%");
 }
+/* Copia a apresentação renderizada, não HTML, cookies ou campos ocultos. */
+static void copiar_pagina(void){
+    if(conectado||aba->parcial||aba->foto.tipo!=IMAGEM_NENHUMA||
+       (!aba->local_valido&&(codigo_http<200||codigo_http>=300||(web_url_externa(url)&&!gateway_confirmado)))){
+        mensagem("Copie apenas uma página de texto completa.");return;
+    }
+    unsigned n=0;
+    if(!exportar_conteudo(&n)||!n||!clipboard_gravar(exportacao,n)){
+        mensagem("Página excede 8 KiB; use Ctrl+S para salvar.");return;
+    }
+    mensagem("Texto da página copiado. Cole no Furya Code.");
+    serial_linha("NAVEGADOR: página copiada");
+}
+/* Abrir link focado em outra aba, resolvendo o endereço na origem antes
+ * de trocar o documento. Fragmentos são absolutos; nenhum formulário é enviado. */
+static void link_nova_aba(void){
+    if(link<0||(unsigned)link>=doc.total||doc.linhas[link].estilo!=WEB_LINK||!doc.linhas[link].href[0]){
+        mensagem("Selecione um link com Tab antes de abrir outra aba.");return;
+    }
+    unsigned livre=WEB_ABAS;for(unsigned i=0;i<WEB_ABAS;i++)if(!abas[i].usada){livre=i;break;}
+    if(livre==WEB_ABAS){mensagem("Limite de três abas.");serial_linha("NAVEGADOR: limite de abas");return;}
+    const char *href=doc.linhas[link].href;
+    char recurso[WEB_URL_MAX],normal[WEB_URL_MAX],r[WEB_ROTA_MAX];
+    unsigned f=0;while(href[f]&&href[f]!='#'&&f<WEB_URL_MAX-1)f++;
+    if(href[f]&&href[f]!='#'){mensagem("Link longo demais.");return;}
+    bool frag=href[f]=='#';
+    if(frag&&!web_ancora_valida(href+f+1)){mensagem("Nome de seção inválido.");return;}
+    if(!f){copiar_texto(normal,url,sizeof normal);if(!normal[0])return;}
+    else{
+        memcpy(recurso,href,f);recurso[f]=0;
+        if(brfs_esquema(recurso)&&!aba->local_valido){mensagem("Link externo para arquivo BRFS bloqueado.");return;}
+        if(brfs_esquema(recurso)||(brfs_esquema(url)&&!http_esquema(recurso))){
+            if(!brfs_endereco(recurso,url,normal)){mensagem("Link BRFS inválido.");return;}
+        }else if(!web_url(recurso,*url&&!brfs_esquema(url)?url:inicio,normal,r)){
+            mensagem("Link inválido.");return;
+        }
+    }
+    if(frag){
+        unsigned n=(unsigned)comprimento(normal),a=(unsigned)comprimento(href+f);
+        if(a>=sizeof normal-n){mensagem("Endereço da seção longo demais.");return;}
+        memcpy(normal+n,href+f,a+1);
+    }
+    iniciar_aba(livre);selecionar_aba(livre);
+    serial_linha("NAVEGADOR: link em nova aba");
+    navegar(normal,true,false);
+}
+static void navegador_copiar(void){
+    const char *s=editando?campo:url;
+    if(aba->form_aberto)s=aba->form_valor;
+    else if(aba->busca_aberta)s=aba->consulta;
+    else if(aba->salvar_aberto)s=aba->salvar_nome;
+    else if(painel_hist&&aba->hist_sel<n_hist)s=historico[aba->hist_sel];
+    else if(painel_fav&&sel_fav<n_fav)s=fav[sel_fav];
+    if(*s&&clipboard_gravar(s,(unsigned)comprimento(s))){mensagem("Texto copiado nesta sessão.");serial_linha("NAVEGADOR: texto copiado");}
+    else mensagem("Nada para copiar.");
+}
+static void navegador_colar(void){
+    unsigned n;const char *s=clipboard_ler(&n);if(!n){mensagem("Área de transferência vazia.");return;}
+    if(aba->salvar_aberto){mensagem("Digite o nome seguro para exportar.");return;}
+    bool termo=aba->busca_aberta||aba->form_aberto;
+    for(unsigned i=0;i<n;i++){
+        uint8_t c=(uint8_t)s[i];if(c<32||c==127||(!termo&&(c==32||c>126))){mensagem("Texto incompatível com este campo.");return;}
+    }
+    if(aba->form_aberto){
+        if(n>=sizeof aba->form_valor-aba->form_n){mensagem("Termo longo demais.");return;}
+        memcpy(aba->form_valor+aba->form_n,s,n+1);aba->form_n+=n;
+    }else if(aba->busca_aberta){
+        if(n>=sizeof aba->consulta-aba->busca_n){mensagem("Busca longa demais.");return;}
+        memcpy(aba->consulta+aba->busca_n,s,n+1);aba->busca_n+=n;busca_editar(0,true);
+    }else{
+        if(!editando||painel_hist||painel_fav){painel_hist=painel_fav=false;foco_endereco();}
+        unsigned atual=(unsigned)comprimento(campo),base=selecionar_tudo?0:atual;
+        if(n>=sizeof campo-base){mensagem("Endereço longo demais.");return;}
+        if(selecionar_tudo){campo[0]=0;cursor=atual=0;selecionar_tudo=false;}
+        memmove(campo+cursor+n,campo+cursor,atual-cursor+1);memcpy(campo+cursor,s,n);cursor+=n;
+    }
+    serial_linha("NAVEGADOR: texto colado sem navegar");area_sujar();
+}
 void navegador_tecla(uint16_t t){
     if(t==TECLA_CTRL_T){nova_aba();return;}
     if(t==TECLA_CTRL_W){fechar_aba();return;}
     if(t==TECLA_CTRL_TAB){proxima_aba();return;}
+    if(t==TECLA_CTRL_SHIFT_C){copiar_pagina();return;}
+    if(t==TECLA_CTRL_C){navegador_copiar();return;}
+    if(t==TECLA_CTRL_V||t==TECLA_CTRL_SHIFT_V){navegador_colar();return;}
     if(aba->salvar_aberto){salvar_tecla(t);return;}
     if(aba->form_aberto){form_tecla(t);return;}
     if(t==TECLA_CTRL_MAIS||t==TECLA_CTRL_MENOS||t==TECLA_CTRL_ZERO){zoom_definir(t==TECLA_CTRL_MAIS);return;}
@@ -556,6 +638,7 @@ void navegador_tecla(uint16_t t){
         }
         area_sujar();return;
     }
+    if(t==TECLA_CTRL_ENTER){link_nova_aba();return;}
     if(t==8)voltar();else if(t==9)selecionar_link();else if(t==10&&link>=0)abrir_link((unsigned)link);
     else if(t==TECLA_CIMA&&rolagem)rolagem--;
     else if(t==TECLA_BAIXO&&rolagem+1<doc.total)rolagem++;
@@ -732,7 +815,7 @@ void navegador_desenhar(int x,int y,int l,int a){
         texto_limitado(x+14,y+a-19,estado,muted,(l-28)/8);
     }else{
         texto_limitado(x+14,y+a-43,estado,claro,(l-28)/8);
-        texto_limitado(x+14,y+a-22,"Ctrl+T: aba | Ctrl+H: histórico | Ctrl+S: salvar | Ctrl+ +/-: zoom",muted,(l-28)/8);
+        texto_limitado(x+14,y+a-22,"Ctrl+T: aba | Ctrl+Enter: link | Ctrl+Shift+C: copiar página",muted,(l-28)/8);
     }
 }
 void navegador_clicar(int x,int y,int l,int a){

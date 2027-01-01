@@ -2485,7 +2485,7 @@ inicio(){
 }
 ~~~
 
-EXEMPLO globais. Até 32 escalares globais (inteiro, real, lógico, cadeia) declarados no fonte principal fora de funções e antes de inicio()/blood tests. Inicialização em ordem, literais/expressões e globais anteriores; sem chamadas de função no inicializador, sem referência a global posterior. Constantes/refinamentos exigem valor, e refinamentos são verificados também na atribuição. Funções e módulos podem acessar as globais; locais/parâmetros com mesmo nome as sombreiam. Cada PID recebe células próprias e cadeias participam do GC. Blood tests restauram as globais iniciais mesmo após falha, inclusive cadeias dinâmicas. Acesso global é efeito estado; funções explicitamente anotadas devem declará-lo (inclui propagação). DEP-VARS/DEP-VALOR mostram globais inicializadas não sombreadas. Não há globais agregadas, referência, mover/emprestar de global, ler direto ou para usando global como contador; use temporário local. make testar-p-globais.
+EXEMPLO globais. Até 32 escalares globais (inteiro, real, lógico, cadeia) declarados em módulos e no fonte principal fora de funções e antes de inicio()/blood tests. Inicialização em ordem, literais/expressões e globais anteriores; sem chamadas de função no inicializador, sem referência a global posterior. Constantes/refinamentos exigem valor, e refinamentos são verificados também na atribuição. Funções e módulos podem acessar as globais; locais/parâmetros com mesmo nome as sombreiam. Cada PID recebe células próprias e cadeias participam do GC. Blood tests restauram as globais iniciais mesmo após falha, inclusive cadeias dinâmicas. Acesso global é efeito estado; funções explicitamente anotadas devem declará-lo (inclui propagação). DEP-VARS/DEP-VALOR mostram globais inicializadas não sombreadas. Não há globais agregadas, referência, mover/emprestar de global, ler direto ou para usando global como contador; use temporário local. make testar-p-globais.
 
 ## 124 | CLI P no terminal
 
@@ -2530,3 +2530,28 @@ EXEMPLO json. json_valido(documento) retorna lógico compatível; json_tamanho(o
 ## 134 | Manipulação de dados privados P
 
 EXEMPLO arquivos-util. listar_arquivos() retorna nomes de arquivos válidos da pasta privada do fonte principal em ordem, uma linha por nome (até 511 bytes, sem subpastas). anexar_arquivo(nome,texto) devolve tamanho total ou status negativo; renomear_arquivo(origem,destino) e remover_arquivo(nome) devolvem 0 ou erro. Não sobrescreve destino da renomeação, não permite travessia, executáveis, fontes ou outras identidades. Dados anteriores permanecem intactos em falha; editor alterado bloqueia gravação, remoção de documento aberto é recusada, nomes de abas se sincronizam após renomear. Provas blood não tocam volume: listagem vazia e mutações negativas -13; efeito fs. Status -22 inválido, -2 ausente, -17 destino existe, -28 limite, -16 conflito de edição, -5 gravação falhou. make testar-p-fs-util.
+
+
+## 135 | Área de transferência interna
+
+Furya OS tem uma área compartilhada de texto de até 8 KiB em RAM (não é a do Nobara, não persiste ao reiniciar). No Furya Code, Ctrl+C/X copiam/cortam a seleção e Ctrl+V cola, com undo. No BRSH Ctrl+Shift+C copia a linha de edição; Ctrl+V ou Ctrl+Shift+V cola no cursor sem executar. Colagem com quebra de linha, controles ou excesso de tamanho é recusada. No Furya Web Ctrl+C copia URL ou campo em foco, Ctrl+V cola sem navegar/enviar; no Explorador Ctrl+Shift+C copia caminho BRFS selecionado. A cópia anterior fica intacta se a nova for recusada. make testar-clipboard.
+
+## 136 | Comentar linhas P no Furya Code
+
+Ctrl+/ ou Comentar linhas P na paleta alterna prefixo // após o recuo da linha atual ou das linhas selecionadas. Se todas as linhas não vazias tiverem prefixo //, remove esse prefixo e um eventual espaço; caso contrário adiciona // a cada linha não vazia, inclusive às já comentadas. Linhas vazias e recuo original ficam preservados. É uma operação de edição reversível, até os limites de 8 KiB de trabalho e 16 KiB de histórico; não altera arquivo salvo até Ctrl+S. Não transforma outras linguagens nem é parser semântico. make testar-ide-comentar.
+
+## 137 | Perfil de atalhos BRSH e privacidade
+
+APELIDO --SALVAR /atalhos.txt grava os atalhos pessoais atuais em perfil BRFS de dados com marca FURYA-BRSH-APELIDOS 1, nunca um script. APELIDO --CARREGAR /atalhos.txt substitui os atalhos da sessão somente se todo o perfil for válido. Até 16 nomes únicos, sem sombra de comandos/PATH, sem aliases encadeados ou argumentos; destino arbitrário existente e alterações não salvas no editor bloqueiam gravação. Nenhum perfil executado no boot ou no host. APELIDO sem argumentos lista; HISTORICO --LIMPAR zera histórico de edição em RAM, não apaga saída gráfica nem logs diagnósticos existentes. LIMPAR apaga a saída gráfica. make testar-brsh-perfil.
+
+## 138 | Copiar página e abrir links em outra aba
+
+No Furya Web, Tab seleciona link e Ctrl+Enter resolve o endereço na página de origem e abre outra aba (limite total de três, sem envio de formulário). Endereços relativos e seções são tratados, links externos para BRFS continuam bloqueados. Ctrl+Shift+C copia a apresentação textual completa (título e linhas, até 8 KiB), sem HTML ativo, formulários ou busca de rede; Ctrl+C copia URL/campo. Conteúdo parcial, imagem, erro HTTP ou página acima do limite não substitui a cópia anterior; use Ctrl+S para exportação de documentos maiores. Cole no Furya Code. make testar-web-copiar.
+
+## 139 | Globais em módulos P
+
+Além do fonte principal, módulos importados por usar podem declarar globais escalares. Dependências são ordenadas antes de seus importadores e deduplicadas; inicializadores leem só globais anteriores, não chamam funções. Limite total de 32 nomes por programa, sem namespaces ou globais agregadas; nomes repetidos são erro. Cada processo tem estado próprio, efeito estado e isolamento blood já existentes. Erros de inicialização identificam arquivo/linha do módulo correto. make testar-p-globais-modulos e testar-p-globais.
+
+## 140 | Scrollback do BRSH
+
+Ctrl+PgUp mostra saída anterior, Ctrl+PgDn volta em direção à saída ao vivo. O terminal mantém até 256 linhas visuais em buffer circular em RAM, inclusive no terminal do editor. A barra superior da saída indica quantas linhas atrás; o prompt continua editável, Enter volta à saída ao vivo. Ao encher, as mais antigas são descartadas; LIMPAR zera o buffer e sai da revisão. Setas e PgUp sem Ctrl continuam acessando histórico de comandos. Não grava saída no disco. make testar-brsh-rolagem.
