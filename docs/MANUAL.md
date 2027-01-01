@@ -422,7 +422,7 @@ A VM usa a pilha de operandos: coloca os números, retira dois operandos, calcul
 
 A VM não permite ponteiros, acesso arbitrário ao hardware ou chamadas ao sistema. Cada programa tem estado separado, mas o próprio interpretador executa no núcleo; isso não equivale a isolamento por hardware.
 
-O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Funções inteiras, vetores inteiros, texto literal, comparações e condições são suportados. Tipos reais, booleanos declarados, objetos, estruturas, leitura de entrada, bibliotecas, importações e manipulação de arquivos por P não fazem parte do subconjunto atual. Esses recursos não devem ser presumidos por existirem em outras versões da linguagem.
+O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Na VM nativa, funções tipadas, cadeias dinâmicas, lógicos, vetores/matrizes de inteiros, cadeias e lógicos, comparações, condições, leitura interativa e ambiente são suportados. Reais x87, registros, módulos e arquivos já funcionam na variante ELF compilada pelo frontend original no host; a VM nativa ainda não possui todos esses recursos. Consulte os capítulos 63–75 para a evolução e os limites precisos.
 
 ## 17 | Funções P
 ### Parâmetros e retorno
@@ -1888,6 +1888,31 @@ inicio() {
 
 O programa P solicita uma linha ao mesmo console protegido dos aplicativos nativos, com identificação de PID e campo APP>. O interpretador suspende a instrução enquanto aguarda, sem consumir passos da VM. Cadeias têm até 255 bytes; inteiros são validados no intervalo de 32 bits com sinal; lógico aceita verdadeiro/falso ou 1/0. Entrada inválida pede nova tentativa. Esc/Ctrl+C cancela com status 130. O teclado das outras janelas não é entregue ao processo.
 
-O console tem uma única sessão ativa independente do tipo de processo. Dois programas P que pedem entrada são atendidos cooperativamente, sem misturar dados. Nenhuma linha digitada é adicionada ao histórico ou log serial pelo console. Constantes e vetores inteiros como um todo não podem ser destinos de ler. A leitura de real continua disponível no runtime ELF, não na VM nativa atual.
+O console tem uma única sessão ativa independente do tipo de processo. Dois programas P que pedem entrada são atendidos cooperativamente, sem misturar dados. Nenhuma linha digitada é adicionada ao histórico ou log serial pelo console. Constantes e vetores/matrizes como um todo não podem ser destinos de ler; elementos indexados podem (capítulo 75). A leitura de real continua disponível no runtime ELF, não na VM nativa atual.
 
 make testar-p-vm-entrada verifica texto, inteiro mínimo, lógico, foco, cancelamento, espera BRSH e dois programas concorrentes. A ABI 73–75 de aplicativos ELF permanece compatível.
+
+
+## 75 | Matrizes e vetores tipados na VM P
+
+O compilador nativo do Furya Code aceita vetores com uma dimensão e matrizes com duas dimensões. Cada elemento pode ser inteiro, cadeia ou lógico. As dimensões são inteiros constantes positivos; o limite por quadro de função permanece 64 células, incluindo todas as variáveis. Os índices começam em zero e linha/coluna são validadas separadamente, antes de ler ou gravar.
+
+~~~text
+inicio() {
+    inteiro matriz[2][3];
+    cadeia nomes[2][2];
+    logico ativo[2];
+    matriz[0][1] = 19;
+    matriz[1][2] = 23;
+    nomes[0][0] = "Furya";
+    nomes[1][1] = " OS";
+    ativo[1] = 7;
+    exibir(nomes[0][0] + nomes[1][1]);
+    exibir(matriz[0][1] + matriz[1][2]);
+    exibir(ativo[1]);
+}
+~~~
+
+EXEMPLO matrizes abre a versão pronta no editor. Pressione F7. Elementos de cadeias participam da coleta de lixo da VM e lógicos são normalizados. ler(matriz[1][2]) ou ler(vetor[0]) solicita entrada para um único elemento válido; índice inválido falha antes de capturar o teclado. Inicialização de conjunto, mais de duas dimensões e constantes vetoriais não são suportadas; atribua elemento por elemento.
+
+make testar-p-matrizes comprova matriz tipada, concatenação, coleta de lixo, limites e entrada de elemento no QEMU.

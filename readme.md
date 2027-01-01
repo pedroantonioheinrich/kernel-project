@@ -399,3 +399,5 @@ BRSH: `AGUARDAR $!` espera trabalhos e devolve status real a $?/&&/||; `TRABALHO
 Ambiente privado: EXPORTAR, snapshots e herança por filhos, ABI 76, `ambiente("NOME")` nas duas variantes P. `make testar-ambiente`, capítulo 73.
 
 VM P nativa: `ler(variavel)` para cadeia, inteiro e lógico, com APP> cooperativo, foco e cancelamento; `make testar-p-vm-entrada`, capítulo 74.
+
+VM P: matrizes de duas dimensões e vetores de inteiro, cadeia e lógico; índices verificados, GC e ler de elemento. EXEMPLO matrizes, `make testar-p-matrizes`, capítulo 75.

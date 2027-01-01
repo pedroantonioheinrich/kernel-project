@@ -184,3 +184,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Console de entrada compartilhado e isolado por tipo de processo e identidade. VM P lê cadeia, inteiro e lógico diretamente no Furya Code/terminal, sem GCC. Espera não consome passos, validação e cancelamento com status 130, exclusão entre programas e janelas independentes.
 - testar-p-vm-entrada, testar-p-entrada e testar-p-fluxo aprovados em QEMU; manual teve dependência host corrigida e todos os exemplos passaram. VM comprovou inteiro mínimo, lógico, tentativa inválida, dois programas, espera/cancelamento. Manual capítulo 74, captura 107.
 - Próximo: matrizes bidimensionais e vetores de cadeia da VM, depois registros e módulos.
+
+
+## Etapa 26 — matrizes e vetores tipados da VM P
+- Entrada VM publicada em d444260433fdbf73937c9d2b5a45cd9277a8fd6a.
+- Matriz 2D e vetor de inteiro, cadeia e lógico, limites por linha/coluna, normalização de lógico, coleta de lixo de cadeias em células, ler de elemento indexado. EXEMPLO matrizes.
+- testar-p-matrizes, testar-p-cadeias e testar-p-fluxo aprovados no host/QEMU. P MATRIZ: Furya OS | soma=42 | ativo=1; leitura 42 e índice inválido rejeitado antes da entrada. Manual capítulo 75, capturas 108–109.
+- Próximo: registros escalares na VM e módulos BRFS.

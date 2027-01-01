@@ -3,7 +3,7 @@
 
 // Compilador de descida recursiva: pré-declara assinaturas e produz bytecode.
 typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO} tipo_p;
-typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento;bool vetor,constante,logico;} simbolo_p;
+typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;bool vetor,constante,logico;} simbolo_p;
 typedef struct {unsigned inicio,primeiro_pare;} laco_p;
 typedef struct {
     p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;
@@ -56,7 +56,7 @@ static simbolo_p *declarar(compilador *c,const char *nome,tipo_p tipo,unsigned n
     if(procurar(c,nome)){erro(c,"Variável repetida");return 0;}
     if(!n||n>P_CELULAS-c->celulas||c->total_vars>=P_VARS){erro(c,"Limite de variáveis locais excedido");return 0;}
     simbolo_p *s=&c->vars[c->total_vars++];copiar_texto(s->nome,nome,sizeof s->nome);
-    s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->vetor=vetor;s->constante=s->logico=false;c->celulas+=n;return s;
+    s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->colunas=0;s->vetor=vetor;s->constante=s->logico=false;c->celulas+=n;return s;
 }
 static uint32_t emitir(compilador *c,p_operacao op,int32_t a){
     if(c->erro)return 0;
@@ -74,6 +74,12 @@ static void exigir_tipo(compilador *c,tipo_p recebido,tipo_p esperado){
 }
 static int32_t vetor_arg(const simbolo_p *s){return (int32_t)((s->base<<8)|s->comprimento);}
 static tipo_p expressao(compilador *c);
+static int32_t matriz_arg(const simbolo_p *s){return (int32_t)((s->base<<16)|((s->comprimento/s->colunas)<<8)|s->colunas);}
+static void indices(compilador *c,const simbolo_p *s){
+    exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");
+    if(s->colunas){exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");}
+}
+
 
 static unsigned literal_texto(compilador *c){
     unsigned inicio=c->codigo->texto_usado;
@@ -141,7 +147,8 @@ static tipo_p fator(compilador *c){
                 simbolo_p *s=procurar(c,nome);
                 if(!s)erro(c,"Variável não declarada");
                 else if(s->vetor){
-                    exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");emitir(c,P_LER_VETOR,vetor_arg(s));
+                    indices(c,s);t=s->tipo;
+                    emitir(c,s->colunas?P_LER_MATRIZ:P_LER_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));
                 }else{t=s->tipo;emitir(c,P_LER,(int32_t)s->base);}
             }
         }
@@ -194,10 +201,18 @@ static tipo_p expressao(compilador *c){
 static void bloco(compilador *c);
 static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logico){
     char nome[24];if(!nome_ler(c,nome))return;
-    bool vetor=simbolo(c,"[");unsigned n=1;
-    if(vetor){if(tipo!=INTEIRO){erro(c,"Vetor deve ser de inteiros");return;}n=numero(c);exigir(c,"]");}
+    bool vetor=simbolo(c,"[");unsigned n=1,colunas=0;
+    if(vetor){
+        n=numero(c);exigir(c,"]");
+        if(simbolo(c,"[")){
+            colunas=numero(c);exigir(c,"]");
+            if(!n||!colunas||n>P_CELULAS||colunas>P_CELULAS/n){erro(c,"Matriz excede limite de 64 células");return;}
+            n*=colunas;
+            if(simbolo(c,"[")){erro(c,"Matriz suporta até duas dimensões");return;}
+        }
+    }
     simbolo_p *s=declarar(c,nome,tipo,n,vetor);if(!s||c->erro)return;
-    s->constante=constante;s->logico=logico;
+    s->constante=constante;s->logico=logico;s->colunas=colunas;
     if(constante&&vetor){erro(c,"Constante vetorial ainda não suportada");return;}
     if(vetor){
         emitir(c,P_ZERAR,vetor_arg(s));
@@ -248,8 +263,9 @@ static void sempre(compilador *c){
 }
 static void atribuicao(compilador *c,simbolo_p *s){
     if(s->constante){erro(c,"Constante não pode ser alterada");return;}
-    if(s->vetor){exigir(c,"[");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,"]");exigir(c,"=");
-        exigir_tipo(c,expressao(c),s->tipo);if(s->logico)emitir(c,P_BOOL,0);emitir(c,P_GUARDAR_VETOR,vetor_arg(s));return;}
+    if(s->vetor){indices(c,s);exigir(c,"=");
+        exigir_tipo(c,expressao(c),s->tipo);if(s->logico)emitir(c,P_BOOL,0);
+        emitir(c,s->colunas?P_GUARDAR_MATRIZ:P_GUARDAR_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));return;}
     p_operacao op=P_VALOR;bool uni=false;
     if(simbolo(c,"++")){op=P_SOMAR;uni=true;}else if(simbolo(c,"--")){op=P_SUBTRAIR;uni=true;}
     else if(simbolo(c,"+="))op=P_SOMAR;else if(simbolo(c,"-="))op=P_SUBTRAIR;
@@ -318,10 +334,13 @@ static void comando(compilador *c){
     }else if(palavra(c,"ler")){
         char nome[24];exigir(c,"(");if(!nome_ler(c,nome))return;
         simbolo_p *s=procurar(c,nome);
-        if(!s||s->constante||s->vetor){erro(c,"ler exige variável escalar mutável");return;}
+        if(!s||s->constante){erro(c,"ler exige variável mutável");return;}
+        if(s->vetor)indices(c,s);
         exigir(c,")");exigir(c,";");
         unsigned tipo=s->tipo==TEXTO?1u:s->logico?2u:0u;
-        emitir(c,P_LER_CONSOLE,(int32_t)(s->base|(tipo<<8)));
+        if(s->colunas)emitir(c,P_LER_CONSOLE_MATRIZ,matriz_arg(s)|(int32_t)(tipo<<24));
+        else if(s->vetor)emitir(c,P_LER_CONSOLE_VETOR,vetor_arg(s)|(int32_t)(tipo<<16));
+        else emitir(c,P_LER_CONSOLE,(int32_t)(s->base|(tipo<<8)));
     }else if(palavra(c,"retorne")||palavra(c,"retorno")){
         if(c->retorno==VAZIO){exigir(c,";");emitir(c,P_VALOR,0);}
         else{exigir_tipo(c,expressao(c),c->retorno);if(c->retorno_logico)emitir(c,P_BOOL,0);exigir(c,";");}

@@ -19,6 +19,12 @@ static bool vetor(p_processo *p,int32_t arg,int32_t indice,unsigned *celula){
     if(indice<0||(uint32_t)indice>=n){falha(p,"Índice fora do vetor");return false;}
     *celula=base+(unsigned)indice;return true;
 }
+static bool matriz(p_processo *p,uint32_t arg,int32_t linha,int32_t coluna,unsigned *celula){
+    unsigned base=(arg>>16)&255u,linhas=(arg>>8)&255u,colunas=arg&255u;
+    if(!linhas||!colunas||base>=P_CELULAS||linhas*colunas>P_CELULAS-base){falha(p,"Matriz inválida");return false;}
+    if(linha<0||coluna<0||(uint32_t)linha>=linhas||(uint32_t)coluna>=colunas){falha(p,"Índice fora da matriz");return false;}
+    *celula=base+(unsigned)linha*colunas+(unsigned)coluna;return true;
+}
 static int indice_cadeia(int32_t v){
     if(v<P_CADEIA_BASE+(int32_t)P_CADEIAS)return (int)(v-P_CADEIA_BASE);
     return -1;
@@ -128,6 +134,11 @@ static void entrada_atualizar(p_processo *p){
     if(!local(p,(int32_t)p->entrada_base))return;
     quadro(p)->locais[p->entrada_base]=valor;p->entrada_pendente=false;
 }
+static void entrada_iniciar(p_processo *p,unsigned base,unsigned tipo){
+    if(tipo>2){falha(p,"Entrada inválida");return;}
+    if(!local(p,(int32_t)base))return;
+    p->entrada_base=base;p->entrada_tipo=tipo;p->entrada_pendente=true;p->entrada_aberta=false;
+}
 void p_passo(p_processo *p){
     if(p->entrada_pendente){entrada_atualizar(p);return;}
     if(p->info.passos++>=P_PASSOS_MAX||p->pc>=p->codigo.tamanho){falha(p,"Limite de execução");return;}
@@ -136,11 +147,16 @@ void p_passo(p_processo *p){
     switch(i.op){
         case P_VALOR:empilhar(p,i.arg);return;
         case P_LER:if(local(p,i.arg))empilhar(p,v[i.arg]);return;
-        case P_LER_CONSOLE:{unsigned base=(uint32_t)i.arg&255u,tipo=(uint32_t)i.arg>>8;if(tipo>2){falha(p,"Entrada inválida");return;}if(!local(p,(int32_t)base))return;p->entrada_base=base;p->entrada_tipo=tipo;p->entrada_pendente=true;p->entrada_aberta=false;return;}
+        case P_LER_CONSOLE:entrada_iniciar(p,(uint32_t)i.arg&255u,(uint32_t)i.arg>>8);return;
+        case P_LER_CONSOLE_VETOR:if(retirar(p,&a)&&vetor(p,i.arg&0xffff,a,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>16);return;
+        case P_LER_CONSOLE_MATRIZ:if(retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg&0xffffffu,a,b,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>24);return;
         case P_GUARDAR:if(local(p,i.arg)&&retirar(p,&a))v[i.arg]=a;return;
         case P_ZERAR:if(vetor(p,i.arg,0,&cel))memset(v+cel,0,((uint32_t)i.arg&255)*sizeof *v);return;
         case P_LER_VETOR:if(retirar(p,&a)&&vetor(p,i.arg,a,&cel))empilhar(p,v[cel]);return;
         case P_GUARDAR_VETOR:if(retirar(p,&b)&&retirar(p,&a)&&vetor(p,i.arg,a,&cel))v[cel]=b;return;
+        case P_LER_MATRIZ:if(retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg,a,b,&cel))empilhar(p,v[cel]);return;
+        case P_GUARDAR_MATRIZ:{int32_t valor;if(retirar(p,&valor)&&retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg,a,b,&cel))v[cel]=valor;return;}
+
         case P_NEGAR:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,-a);}return;
         case P_NAO:if(retirar(p,&a))empilhar(p,!a);return;
         case P_BOOL:if(retirar(p,&a))empilhar(p,!!a);return;

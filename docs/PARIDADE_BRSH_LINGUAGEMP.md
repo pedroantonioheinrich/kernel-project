@@ -70,3 +70,5 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 **Model checking finito:** gramática modelo/estado/inicio/transicao/quando/invariante/verificar, BFS até 64 estados e 256 transições; contraexemplo mínimo bloqueia compilação. Relatório real no ELF. Não é verificação geral de programas arbitrários.
 
 **Entrada VM nativa:** ler(variavel) para cadeia, inteiro e lógico escalar; console compartilhado com ELF, espera cooperativa, validação, cancelamento, foco e exclusividade comprovados.
+
+**Matrizes VM:** vetores e matrizes 2D de inteiro, cadeia e lógico, índices independentes, GC de elementos e ler(indexado). Limite do quadro de 64 células.

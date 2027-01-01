@@ -76,6 +76,20 @@ static const exemplo exemplos[]={
      "        mostrar(\"P CADEIAS: \"+msg+\" | \"+temporario);\n"
      "    }\n"
      "    retorno 0;\n"
+     "}\n"},
+    {"matrizes","/exemplo-matrizes.lp",
+     "# Matrizes e vetores, bounds verificados pela VM\n"
+     "inicio() {\n"
+     "    inteiro m[2][3];\n"
+     "    cadeia nomes[2][2];\n"
+     "    logico ativo[2];\n"
+     "    m[0][1]=19; m[1][2]=23;\n"
+     "    nomes[0][0]=\"Furya\"; nomes[1][1]=\" OS\";\n"
+     "    ativo[1]=7;\n"
+     "    exibir(\"P MATRIZ: \"+nomes[0][0]+nomes[1][1]);\n"
+     "    exibir(\" | soma=\"); exibir(m[0][1]+m[1][2]);\n"
+     "    exibir(\" | ativo=\"); exibir(ativo[1]);\n"
+     "    retorne 0;\n"
      "}\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){
