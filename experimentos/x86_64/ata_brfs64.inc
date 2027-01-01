@@ -1,6 +1,10 @@
 ; Perfil opt-in de laboratório, somente leitura ATA PIO primário mestre.
 ; Nunca emite WRITE, FLUSH ou comandos de alteração de configuração do disco.
+%ifdef MODULO_LIBC64
+%define BRFS_BUFFER 0x2800000
+%else
 %define BRFS_BUFFER 0x2000000
+%endif
 %define BRFS_CAP (8319*512)
 %define BRFS_SETORES 32768
 section .text
@@ -173,8 +177,8 @@ brfs_iniciar:
     jz .ausente
     ; Payload validado permanece supervisor, somente leitura e NX.
     ; O pool de 4096 quadros termina em 32 MiB, antes do volume.
-    lea rbx,[rel pd+16*8]
-    mov eax,0x2000081
+    lea rbx,[rel pd+(BRFS_BUFFER/0x200000)*8]
+    mov eax,BRFS_BUFFER+0x81
     bts rax,63
     mov ecx,4
 .proteger:

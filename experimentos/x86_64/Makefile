@@ -3,14 +3,20 @@ GLIBC_LOCAL ?= 0
 MODULO_LIBC ?= 0
 BRFS_LOCAL ?= 0
 ifeq ($(BRFS_LOCAL),1)
-ifneq ($(GLIBC_LOCAL),0)
-$(error BRFS_LOCAL e GLIBC_LOCAL sao perfis separados)
+ifeq ($(GLIBC_LOCAL),1)
+ifneq ($(MODULO_LIBC),1)
+$(error BRFS_LOCAL com GLIBC_LOCAL exige MODULO_LIBC=1)
 endif
+PASTA ?= ../../build/experimento-x64-brfs-glibc
+BRFS_COM_LIBC := -DBRFS_COM_LIBC
+BRFS_TEST_ARGS := --com-libc
+else
 PASTA ?= ../../build/experimento-x64-brfs-local
-BRFS_DEP := $(PASTA)/brfs64.bin $(PASTA)/aplicativo_vm_modulo_pf64.elf
-BRFS_DEFINE := -DBRFS_LOCAL64=1 -D'ARQUIVO_BRFS64="$(PASTA)/brfs64.bin"' -D'ARQUIVO_BRFS_PF64="$(PASTA)/aplicativo_vm_modulo_pf64.elf"'
-BRFS_APP_DEFINE := -DBRFS_PROVA
-BRFS_TEST := python3 testar_brfs64_vm.py "$(PASTA)/furya64.iso"
+endif
+BRFS_DEP := $(PASTA)/brfs64.bin $(PASTA)/aplicativo_vm_brfs_pf64.elf
+BRFS_DEFINE := -DBRFS_LOCAL64=1 -D'ARQUIVO_BRFS64="$(PASTA)/brfs64.bin"' -D'ARQUIVO_BRFS_PF64="$(PASTA)/aplicativo_vm_brfs_pf64.elf"'
+BRFS_APP_DEFINE := -DBRFS_PROVA $(BRFS_COM_LIBC)
+BRFS_TEST := python3 testar_brfs64_vm.py "$(PASTA)/furya64.iso" $(BRFS_TEST_ARGS)
 endif
 ifeq ($(GLIBC_LOCAL),1)
 ifeq ($(MODULO_LIBC),1)
@@ -143,11 +149,13 @@ $(PASTA)/libc.so.6: $(LIBC_LOCAL) | $(PASTA)
 	sha256sum "$<" "$@"
 endif
 $(PASTA)/aplicativo_glibc64.elf: aplicativo_glibc64.c | $(PASTA)
-	gcc -m64 -O2 -Wall -Wextra -Werror -fPIE -pie -fno-builtin -Wl,-z,now,-z,relro -Wl,--dynamic-linker,/lib64/ld-linux-x86-64.so.2 -o "$@" "$<"
-	"$@"
+	gcc -m64 -O2 -Wall -Wextra -Werror $(BRFS_COM_LIBC) -fPIE -pie -fno-builtin -Wl,-z,now,-z,relro -Wl,--dynamic-linker,/lib64/ld-linux-x86-64.so.2 -o "$@" "$<"
+	"$@" --host
 	readelf -l -d "$@" | grep -E 'interpreter:|NEEDED'
 $(PASTA)/aplicativo_vm_modulo_pf64.elf: $(PASTA)/aplicativo_vm_ampla64.o aplicativo_vm_ampla64.ld
 	ld -m elf_x86_64 -T aplicativo_vm_ampla64.ld -e furya_vm_modulo_pf -o $@ $<
+$(PASTA)/aplicativo_vm_brfs_pf64.elf: $(PASTA)/aplicativo_vm_ampla64.o aplicativo_vm_ampla64.ld
+	ld -m elf_x86_64 -T aplicativo_vm_ampla64.ld -e furya_vm_brfs_pf -o $@ $<
 $(PASTA)/brfs64.o: brfs64.c brfs64.h | $(PASTA)
 	gcc $(CFLAGS64) -fpie -c $< -o $@
 $(PASTA)/brfs64.elf: $(PASTA)/brfs64.o brfs64.ld
@@ -235,4 +243,4 @@ testar: testar-brfs64 testar-pe64 testar-vfs64 testar-carregador testar-quadros 
 STABLE_ISO ?= ../../build/kernel.iso
 testar-brfs64-ponte: $(PASTA)/furya64.iso
 	test "$(BRFS_LOCAL)" = 1
-	python3 testar_brfs64_ponte.py "$(STABLE_ISO)" "$(PASTA)/furya64.iso"
+	python3 testar_brfs64_ponte.py "$(STABLE_ISO)" "$(PASTA)/furya64.iso" $(BRFS_TEST_ARGS)

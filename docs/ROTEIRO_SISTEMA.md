@@ -55,3 +55,7 @@ Cada etapa exige provas de execução, regressões, limites claros e checkpoint 
 ## Windows x64: primeira resolução real de imports (Marco 20)
 
 PE32+ ligado por GNU ld com import de KERNEL32.dll: GetCurrentProcessId e ExitProcess. O kernel resolve somente esses nomes para funções próprias RX, valida integralmente ILT/IAT e grava endereços no carregamento, deixando a IAT RO/NX. O aplicativo chama as duas APIs pela ABI Microsoft x64, verifica identidade e preservação de registradores, finaliza com código 37. A prova negativa tenta escrever na IAT e recebe #PF real, sem modificar o conteúdo; 4096 quadros devolvidos em ambos os casos. Não há DLL Windows instalada, exceções Win32, PEB/TEB ou execução genérica. Próximo: integrar RAM de módulo libc e volume BRFS, então ampliar operações de arquivo/compatibilidade de forma testada.
+
+## Linux e armazenamento na mesma sessão (Marco 21)
+
+O perfil combinado preserva a libc em 32–40 MiB e monta BRFS3 em 40–48 MiB, com reservas e testes de isolamento independentes. Um ELF ligado à glibc genuína já abre, consulta, lê e lista diretórios persistentes pela VFS nativa /volumes/brfs, incluindo dados escritos pela edição de 32 bits em disco virtual descartável. A ausência de volume ou RAM para montagem não impede o runtime Linux. O volume continua somente leitura; não há migração de dados reais. Próxima etapa: aprofundar a compatibilidade Linux com ABI de sincronização/threads ou VFS transacional, e ampliar APIs Win64 próprias sem pôr em risco a edição estável.

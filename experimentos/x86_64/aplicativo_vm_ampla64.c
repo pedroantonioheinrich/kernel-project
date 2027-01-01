@@ -332,3 +332,19 @@ void furya_vm_modulo_pf(void){
     sys(60,81,0,0);
     for(;;)__asm__ volatile("ud2");
 }
+
+#ifdef BRFS_PROVA
+__attribute__((noreturn,used))
+void furya_vm_brfs_pf(void){
+    static const char msg[]="FURYA64: TENTATIVA RING3 DE LER BRFS SUPERVISOR\n";
+    sys(1,1,(u64)msg,sizeof msg-1);
+#ifdef BRFS_COM_LIBC
+    u64 endereco=0x2800000ULL;
+#else
+    u64 endereco=0x2000000ULL;
+#endif
+    __asm__ volatile("mov (%0),%%rax"::"r"(endereco):"rax","memory");
+    sys(60,81,0,0);
+    for(;;)__asm__ volatile("ud2");
+}
+#endif

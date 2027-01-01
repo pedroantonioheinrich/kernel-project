@@ -183,7 +183,7 @@ modo64:
 %ifdef BRFS_LOCAL64
     cmp byte [rel brfs_montado],1
     jne .brfs_pf_fim
-    mov qword [rel amplo_passo],17
+    mov qword [rel amplo_passo],20
     call amplo_testar
 .brfs_pf_fim:
 %endif

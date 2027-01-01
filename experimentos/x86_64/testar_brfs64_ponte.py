@@ -47,5 +47,5 @@ with tempfile.TemporaryDirectory(prefix="furya-ponte-brfs-") as tmp:
     assert versao==3 and itens[CAMINHO]==(1,ATUAL),(versao,geracao,itens)
     banco_i=next(i for i,b in enumerate(BASES) if struct.unpack_from("<I",dados,b*512+4)[0]==geracao)
     print("OK Furya x86-32 escreveu BRFS3 e desligou, dado conferido no disco")
-    executar(x64,dados,"64M",geracao,banco_i,"ATUAL",img)
+    executar(x64,dados,"64M",geracao,banco_i,"ATUAL",img,com_libc="--com-libc" in sys.argv[3:])
     print("OK ponte persistente x86-32 -> x64: mesmo volume e bytes preservados")

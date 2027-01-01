@@ -62,3 +62,19 @@ for mapa in (valido+entrada(0x300000,4096,2),valido+entrada(0x2400000,4096,2),
              entrada(0,0x9f000,1)+entrada(0x100000,0x2300000,1),valido[:-1]):
     assert modulo(mapa)==0
 print("OK módulo Multiboot: 14 intervalos inválidos e metadados rejeitados sem alterar alocador")
+
+# Reservas independentes: 32–40 para libc e 40–48 para BRFS combinado.
+def reserva(opcao,mapa):
+    buf=ct.create_string_buffer(mapa)
+    antes=bytes(estado)
+    resultado=op(opcao,estado,ct.addressof(buf),len(mapa))
+    assert bytes(estado)==antes
+    return resultado
+assert reserva(5,valido)==reserva(6,valido)==1
+curto=entrada(0,0x9f000,1)+entrada(0x100000,0x2b00000,1)
+assert reserva(5,curto)==1 and reserva(6,curto)==0
+assert reserva(5,valido+entrada(0x2900000,4096,2))==1
+assert reserva(6,valido+entrada(0x2900000,4096,2))==0
+assert reserva(5,valido+entrada(0x2100000,4096,2))==0
+assert reserva(6,valido+entrada(0x2100000,4096,2))==1
+print("OK reservas independentes libc e BRFS, insuficiência e regiões reservadas")

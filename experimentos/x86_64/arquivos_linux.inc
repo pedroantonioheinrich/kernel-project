@@ -26,7 +26,7 @@ linux_openat:
     ; VFS de RAM é integralmente somente leitura.
     test edx,0x6c3 ; acesso de escrita/criação/truncamento/append
     jnz .erofs
-    test edx,~0xb8000 ; O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_LARGEFILE
+    test edx,~0xb8800 ; O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_LARGEFILE|O_NONBLOCK (inerte em arquivo/diretorio)
     jnz mem_einval
     mov r15d,edx
     call vfs_resolver_at
@@ -585,7 +585,7 @@ ramfs_objeto_id:
     mov ebx,[rel brfs_plano+8]
     cmp rax,rbx
     ja falha64
-    add r10,0x2000000
+    add r10,BRFS_BUFFER
     ret
 .ramfs:
 %endif

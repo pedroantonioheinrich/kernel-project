@@ -46,7 +46,11 @@ quadros_iniciar:
     mov eax,[rel multiboot_ptr]
     mov ecx,[rax+44]
     mov edx,[rax+48]
+%ifdef MODULO_LIBC64
+    mov edi,6
+%else
     mov edi,5
+%endif
     call quadros_chamar
     test rax,rax
     jz .brfs_sem_ram

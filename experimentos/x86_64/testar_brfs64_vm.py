@@ -3,7 +3,7 @@
 import hashlib,pathlib,subprocess,sys,tempfile,time
 from brfs64_fixture import *
 
-def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None):
+def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False):
     with tempfile.TemporaryDirectory(prefix="furya64-brfs-") as tmp:
         p=pathlib.Path(tmp);img=imagem_existente or p/"volume.img"
         if imagem_existente is None:img.write_bytes(d)
@@ -28,6 +28,13 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None):
                 assert f"BRFS3 BANCO {banco_i}\n" in txt,txt
                 assert f"BRFS VFS {tag} LEITURA GETDENTS STAT MMAP PRIVADO OK" in txt,txt
                 assert "BRFS3 SUPERVISOR RO NX PF RING3 E 4096 QUADROS LIVRES OK" in txt,txt
+            if com_libc:
+                assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in txt,txt
+                assert "MODULO SUPERVISOR PF RING3 E 4096 QUADROS LIVRES OK" in txt,txt
+                if ger is None:
+                    assert "GLIBC BRFS VFS " not in txt,txt
+                else:
+                    assert f"GLIBC BRFS VFS {tag} OPEN FSTAT PREAD READ READDIR EROFS OK" in txt,txt
             assert "PE32+ DIR64 BSS ABI MS X64 PTE E 4096 QUADROS LIVRES OK" in txt
         finally:
             if vm.poll() is None:vm.terminate()
@@ -37,9 +44,10 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None):
 
 if __name__=="__main__":
     iso=pathlib.Path(sys.argv[1]).resolve()
-    d=duplo();executar(iso,d,"64M",8,1,"ATUAL")
-    d[BASES[1]*512+8]^=1;executar(iso,d,"64M",7,0,"ANTIGO")
-    d[BASES[0]*512+8]^=1;executar(iso,d,"64M",None,None,"CORROMPIDO")
-    executar(iso,duplo(),"36M",None,None,"SEM RESERVA RAM")
+    com_libc="--com-libc" in sys.argv[2:]
+    d=duplo();executar(iso,d,"64M",8,1,"ATUAL",com_libc=com_libc)
+    d[BASES[1]*512+8]^=1;executar(iso,d,"64M",7,0,"ANTIGO",com_libc=com_libc)
+    d[BASES[0]*512+8]^=1;executar(iso,d,"64M",None,None,"CORROMPIDO",com_libc=com_libc)
+    executar(iso,duplo(),"44M" if com_libc else "36M",None,None,"SEM RESERVA RAM",com_libc=com_libc)
     pequeno=bytearray(1048576);pequeno[:6]=b"BRFS1\0"
-    executar(iso,pequeno,"64M",None,None,"CAPACIDADE INCOMPATIVEL")
+    executar(iso,pequeno,"64M",None,None,"CAPACIDADE INCOMPATIVEL",com_libc=com_libc)

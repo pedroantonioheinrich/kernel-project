@@ -93,7 +93,7 @@ amplo_testar:
     jmp .raiz
 .elf:
 %ifdef BRFS_LOCAL64
-    cmp qword [rel amplo_passo],17
+    cmp qword [rel amplo_passo],20
     jne .elf_normal
     lea rdi,[rel amplo_brfs_pf]
     mov esi,amplo_brfs_pf_fim-amplo_brfs_pf
@@ -876,9 +876,9 @@ amplo_retorno:
     cmp qword [rel linux_falta_vetor],14
     jne falha64
 %ifdef BRFS_LOCAL64
-    cmp qword [rel amplo_passo],17
+    cmp qword [rel amplo_passo],20
     jne .nao_brfs_pf
-    cmp qword [rel linux_falta_endereco],0x2000000
+    cmp qword [rel linux_falta_endereco],BRFS_BUFFER
     jne falha64
     cmp qword [rel linux_falta_erro],5
     jne falha64
@@ -929,8 +929,8 @@ amplo_retorno:
 %ifdef BRFS_LOCAL64
     cmp byte [rel brfs_montado],1
     jne .sem_brfs_protecao
-    mov r12d,16
-    mov r13d,0x2000000
+    mov r12d,BRFS_BUFFER/0x200000
+    mov r13d,BRFS_BUFFER
 .brfs_protecao:
     mov rax,[rbx+r12*8]
     bt rax,63
@@ -945,7 +945,7 @@ amplo_retorno:
     jne falha64
     inc r12
     add r13,0x200000
-    cmp r12,20
+    cmp r12,BRFS_BUFFER/0x200000+4
     jb .brfs_protecao
 .sem_brfs_protecao:
 %endif
@@ -1168,7 +1168,7 @@ amplo_retorno:
     ret
 .grande_pf:
 %ifdef BRFS_LOCAL64
-    cmp qword [rel amplo_passo],17
+    cmp qword [rel amplo_passo],20
     jne .grande_pf_sem_brfs
     lea rsi,[rel msg_brfs_pf]
     jmp .grande_mostrar

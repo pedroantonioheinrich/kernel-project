@@ -20,7 +20,7 @@ if len(sys.argv) in (4,5):
         assert esperado_mod in host
         print("OK libc módulo: hash completo host e leitura privada")
         app=iso.parent/"aplicativo_glibc64.elf"
-        saida_app=subprocess.check_output([str(app)],cwd=iso.parent,text=True).strip()
+        saida_app=subprocess.check_output([str(app),"--host"],cwd=iso.parent,text=True).strip()
         assert saida_app=="FURYA64: APLICATIVO LINUX GLIBC WRITE STRLEN OK\nFURYA64: GLIBC MALLOC CALLOC REALLOC FREE HEAP MMAP OK"
         elf=subprocess.check_output(["readelf","-l","-d","-r",str(app)],text=True)
         assert "/lib64/ld-linux-x86-64.so.2" in elf and "libc.so.6" in elf
