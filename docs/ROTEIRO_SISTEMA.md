@@ -36,7 +36,7 @@ O parser PE32+ AMD64 e DIR64 do laboratório já mapeia e executa um EXE própri
 
 ## Usabilidade do sistema estável (01/01/2027)
 
-Cursor independente do quadro composto no x86-32, restauração parcial do framebuffer, regiões de realce registradas e coleta atômica de bordas PS/2. Ver [medição e testes do mouse](FLUIDEZ_MOUSE.md). A seguir, organizar a ajuda do BRSH por categorias e manter sintaxe/aliases dos comandos; retornar ao heap Linux x64 depois dessas correções de usabilidade solicitadas por Pedro.
+Cursor independente do quadro composto no x86-32, restauração parcial do framebuffer, regiões de realce registradas e coleta atômica de bordas PS/2. Ver [medição e testes do mouse](FLUIDEZ_MOUSE.md). O BRSH já tem catálogo único de 124 comandos internos em 12 categorias, com índice, filtro por grupo, sintaxe, aliases e colunas compatíveis com janela de 420 px. Após essas duas correções de usabilidade, voltar às áreas críticas: heap Linux x64 real, VFS com persistência testada e compatibilidade Win64 incremental.
 
 ## Ordem de engenharia
 

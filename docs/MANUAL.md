@@ -154,12 +154,16 @@ F4 mostra RAM informada, heap usado e livre, tempo de atividade, tarefas, progra
 
 ## 09 | Terminal brsh
 ### O que é o brsh nativo
-É um interpretador de comandos dentro do kernel, inspirado no Shell-Portugues-BR. Não é o shell Linux original. Não executa bash, comandos POSIX, pipelines, processos Linux, redirecionamento ou programas externos. Não confunda o prompt brsh> com o terminal do Nobara.
+É um interpretador de comandos dentro do kernel, inspirado no Shell-Portugues-BR. Não é o shell Linux original. Não executa Bash nem processos Linux arbitrários. Tem fluxos de texto síncronos, redirecionamentos próprios e executáveis suportados pelo Furya. Não confunda o prompt brsh> com o terminal do Nobara.
 
-Os comandos são insensíveis a maiúsculas/minúsculas. Os nomes de arquivos e variáveis P distinguem maiúsculas de minúsculas. Use Backspace, Delete e setas laterais para editar a linha; cima e baixo para navegar no histórico das últimas 12 entradas. Enter executa.
+Os comandos são insensíveis a maiúsculas/minúsculas. Os nomes de arquivos e variáveis P distinguem maiúsculas de minúsculas. Use Backspace, Delete e setas laterais para editar a linha; cima e baixo para navegar no histórico dos últimos 500 comandos. Enter executa.
 
 ### Comandos gerais
-AJUDA - lista os comandos.
+AJUDA - catálogo dos comandos, agrupados em 12 categorias.
+AJUDA --CATEGORIAS - índice compacto dos grupos.
+AJUDA --CATEGORIA PASTAS - lista somente o grupo escolhido.
+AJUDA <comando> - sintaxe e descrição; funciona com apelidos.
+Use Ctrl+PgUp/PgDn ou a roda do mouse para consultar a saída anterior. As categorias LIMITES deixam claro o que o BRFS ainda não implementa.
 SOBRE - identifica o sistema e tecnologias.
 LIMPAR - limpa o conteúdo visível do terminal.
 IMPRIMIR <texto> - mostra texto. Aspas duplas externas são opcionais.
@@ -1557,7 +1561,7 @@ A chamada 71 (sistema_argumentos em abi.h) consulta ou copia a linha privada: EB
 GetCommandLineA no PE32 inclui argumentos após o caminho virtual C:\apps\<nome>.exe; GetModuleFileNameA permanece apenas o caminho. O SDK contém elf_argumentos.elf e win_argumentos.exe. make testar-argumentos testa argumentos do terminal, filhos com texto, limites, ausência, ponteiros inválidos e caminho PE32; testar-filhos e testar-reloc preservam compatibilidade.
 
 ## 58 | BRSH em português brasileiro
-O terminal do Furya OS incorpora os comandos e estilo do projeto Shell-Portugues-BR de Pedro, adaptados ao BRFS. Os comandos antigos continuam funcionando. Use AJUDA <COMANDO> ou AJUDA.
+O terminal do Furya OS incorpora os comandos e estilo do projeto Shell-Portugues-BR de Pedro, adaptados ao BRFS. Os comandos antigos continuam funcionando. AJUDA exibe o catálogo alfabético por categoria; AJUDA --CATEGORIAS lista os grupos; AJUDA --CATEGORIA REDE filtra; AJUDA <COMANDO> mostra sintaxe e descrição, incluindo apelidos.
 
 Navegação: IR-PARA [pasta|-], VOLTAR-DIR, SALTAR-PARA, MOSTRAR-DIR, PRINTAR-DIR. HOME é /, PWD é a pasta atual e OLDPWD a anterior.
 Pastas: CRIAR-PASTA, REMOVER-PASTA (vazia), LISTAR-PASTA, COPIAR-PASTA (recursiva, commit atômico BRFS), MOVER-PASTA, RENOMEAR-PASTA.

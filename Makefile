@@ -843,3 +843,8 @@ testar-desligamento: iso iso-fhd
 testar-mouse-fluidez: iso iso-fhd
 	python3 ferramentas/testar_mouse_fluidez.py "$(PASTA)/kernel.iso"
 	python3 ferramentas/testar_mouse_fluidez.py "$(PASTA)/kernel-fhd.iso"
+
+.PHONY: testar-shell-ajuda
+testar-shell-ajuda: iso iso-fhd
+	python3 ferramentas/testar_shell_ajuda.py "$(PASTA)/kernel.iso"
+	python3 ferramentas/testar_shell_ajuda.py "$(PASTA)/kernel-fhd.iso"

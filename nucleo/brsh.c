@@ -113,41 +113,7 @@ static void registrar(const char *s){
     copiar_texto(historico[num_historico++],s,TAM_LINHA);
 }
 static char *pular_espacos(char *s){while(*s==' '||*s=='\t')s++;return s;}
-static void ajuda(void){
-    brsh_linha("COMANDOS DISPONÍVEIS");
-    brsh_linha("AJUDA                 Mostra esta lista");
-    brsh_linha("MANUAL [termo]         Abre manual ou busca um termo");
-    brsh_linha("IMPRIMIR <texto>       Exibe uma mensagem");
-    brsh_linha("LIMPAR / SOBRE         Limpa / informações do sistema");
-    brsh_linha("MEMORIA / TEMPO        Heap e tempo de atividade");
-    brsh_linha("TAREFAS / HISTORICO    Tarefas e histórico da sessão");
-    brsh_linha("TECLADO US|ABNT2       Altera o mapa de teclas");
-    brsh_linha("EDITOR / CALCULADORA / MONITOR");
-    brsh_linha("P                      Executa programa P integrado");
-    brsh_linha("LISTAR [pasta] / CAMINHO / ENTRAR <pasta>");
-    brsh_linha("PASTA <nome> / VER <arquivo> / APAGAR <nome>");
-    brsh_linha("COPIAR / MOVER / RENOMEAR <origem> <destino>");
-    brsh_linha("VOLUME / MIGRAR / MIGRAR3  Capacidade e atualização");
-    brsh_linha("EDITOR <arquivo>       Abre/cria arquivo (F5 guarda)");
-    brsh_linha("EXECUTAR <arquivo.lp|.brx|.elf|.exe>  Executa aplicativo");
-    brsh_linha("INSTALAR <nome> / IMPORTAR / APLICATIVOS");
-    brsh_linha("FAT / FATLISTAR [pasta] / FATVER <arquivo>");
-    brsh_linha("FATCOPIAR <origem> <destino> / FATAPP <origem> <nome>");
-    brsh_linha("PROGRAMAS / PARAR <id>  Gerencia programas P");
-    brsh_linha("IPC / NATIVO IPCDUPLA / NATIVO IPCTESTE");
-    brsh_linha("FPU / NATIVO FPUDUPLA / NATIVO FLUTUANTE");
-    brsh_linha("NATIVO LANCADOR       Criação de processos filhos");
-    brsh_linha("EXEMPLO [nome] - lista exemplos ou abre no Furya Code");
-    brsh_linha("NATIVO <nome> / PROCESSOS / ENCERRAR <pid>");
-    brsh_linha("REDE / DHCP / PING    Rede virtual e endereço DHCP");
-    brsh_linha("DNS domínio          Resolve IPv4 público (REDE=3)");
-    brsh_linha("UDP / BAIXAR ola.txt   Estatísticas e TFTP local");
-    brsh_linha("TCP / HTTP             TCP e cliente HTTP local");
-    brsh_linha("PAGINAS / NATIVO MEMGRANDE / NATIVO MEMDUPLA");
-    brsh_linha("PCI / DRIVERS / DRIVER <nome>  Laboratório de drivers");
-    brsh_linha("PROTECAO               Estado da paginação e anel 3");
-    brsh_linha("F1-F4: aplicativos. F8: arquivos. F9: manual. F10: gráficos. F11: navegador.");
-}
+static void ajuda(void);
 static bool resolver(const char *arg,char *p){
     if(!*arg||!caminho_resolver(pasta_atual,arg,p)){brsh_linha("Informe um caminho válido.");status_legado=2;return false;}return true;
 }
@@ -591,59 +557,16 @@ static void executar_legado(char *comando,shell_palavras *palavras){
         else{brsh_escrever("Comando desconhecido: ");brsh_linha(nome);status_legado=127;}
     }
 }
-typedef struct {const char *nome,*uso;} ajuda_pt;
-static const ajuda_pt lista_pt[]={
-    {"IR-PARA","IR-PARA [pasta|-] - muda pasta, HOME ou OLDPWD"},{"VOLTAR-DIR","VOLTAR-DIR - sobe um nível"},
-    {"SALTAR-PARA","SALTAR-PARA <pasta>"},{"CRIAR-PASTA","CRIAR-PASTA <nome>"},{"REMOVER-PASTA","REMOVER-PASTA <pasta vazia>"},
-    {"LISTAR-PASTA","LISTAR-PASTA [pasta]"},
-    {"CONFIGURACOES","CONFIGURACOES - painel de tema e teclado"},
-    {"DATA","DATA - relógio RTC da máquina (sem ajuste de fuso)"},
-    {"APELIDO","APELIDO [nome comando|--SALVAR arquivo|--CARREGAR arquivo]"},{"REMOVER-APELIDO","REMOVER-APELIDO nome"},
-    {"ARVORE","ARVORE [pasta] - árvore de diretórios BRFS"},{"ESPACO","ESPACO [caminho] - tamanho lógico e contagem"},{"BUSCAR-ARQUIVO","BUSCAR-ARQUIVO [-I] texto [pasta] - busca por nome"},{"COPIAR-PASTA","COPIAR-PASTA <origem> <destino>"},
-    {"MOVER-PASTA","MOVER-PASTA <origem> <destino>"},{"RENOMEAR-PASTA","RENOMEAR-PASTA <origem> <destino>"},
-    {"CRIAR-ARQUIVO","CRIAR-ARQUIVO <arquivo>"},{"REMOVER-ARQUIVO","REMOVER-ARQUIVO <arquivo>"},
-    {"COPIAR-ARQUIVO","COPIAR-ARQUIVO <origem> <destino>"},{"MOVER-ARQUIVO","MOVER-ARQUIVO <origem> <destino>"},
-    {"RENOMEAR-ARQUIVO","RENOMEAR-ARQUIVO <origem> <destino>"},{"LER-ARQUIVO","LER-ARQUIVO <arquivo> [arquivos...]"},
-    {"SOBRESCREVER-ARQUIVO","SOBRESCREVER-ARQUIVO <origem> <destino>"},{"ADICIONAR-NO-ARQUIVO","ADICIONAR-NO-ARQUIVO <origem> <destino>"},
-    {"MOSTRAR-DIR","MOSTRAR-DIR / PRINTAR-DIR - mostra PWD"},
-    {"VARIAVEIS","VARIAVEIS [NOME=valor ...]"},{"EXPORTAR","EXPORTAR NOME[=valor] - marca variável"},
-    {"REMOVER-VARIAVEL","REMOVER-VARIAVEL NOME ..."},{"LER","LER [NOME] - lê a próxima linha"},
-    {"IMPRIMIR","IMPRIMIR [-N] [-E] [--ERRO] [--FORMATO MODELO] [--SEPARADOR TEXTO] texto"},
-    {"RODAR-SCRIPT","RODAR-SCRIPT [--CONTINUAR] arquivo.brsh [args]; SE/SENAO/FIM-SE, ENQUANTO/FIM-ENQUANTO"},
-    {"TESTAR","TESTAR -E/-F/-D/-Z/-N/-V valor ou a =/!=/-EQ/-NE/-LT/-LE/-GT/-GE b"},{"CALCULAR","CALCULAR VAR +|-|X|/|% inteiro - atualiza variável"},
-    {"AGUARDAR","AGUARDAR [N:pid|P:pid|pid] - espera cooperativa"},
-    {"EXECUTAR-APP","EXECUTAR-APP caminho [args] - usa argumentos expandidos"},
-    {"TRABALHOS","TRABALHOS - processos nativos e P"},
-    {"QUAL","QUAL nome - identifica comando interno ou executável no PATH"},
-    {"DEP-VARS","DEP-VARS [pid]"},{"DEP-VALOR","DEP-VALOR pid nome"},{"DEP-ELEMENTO","DEP-ELEMENTO pid nome índice [coluna]"},
-    {"DEP-PONTO","DEP-PONTO pid linha [fonte]"},{"DEP-PONTOS","DEP-PONTOS [pid]"},{"DEP-REMOVER-PONTO","DEP-REMOVER-PONTO pid linha [fonte]"},
-    {"P","P --NOVO/--NOVO-GUI pasta | P [--VERIFICAR|--DEPURAR] arquivo.lp [args]"},
-    {"DEPURAR","DEPURAR arquivo.lp [args] - inicia P pausado"},
-    {"DEP-PASSO","DEP-PASSO [pid] - uma instrução VM"},
-    {"DEP-LINHA","DEP-LINHA [pid] - até próxima linha, máximo 128 instruções"},
-    {"DEP-ESTADO","DEP-ESTADO [pid] - próxima posição, quadro e pilha"},
-    {"DEP-LOCAL","DEP-LOCAL pid célula - valor bruto do quadro"},
-    {"DEP-PAUSAR","DEP-PAUSAR [pid] - pausa execução P"},
-    {"DEP-CONTINUAR","DEP-CONTINUAR [pid] - retoma execução P"},
-    {"TEMA","TEMA [furya|nebula|ambar] - personaliza interface"},
-    {"PAPEL","PAPEL [aurora|grade|minimal] - papel de parede"},
-    {"NAVEGADOR","NAVEGADOR [URL|--REDE|--PESQUISAR termo|--WIKI termo|--DIRETO URL]"},
-    {"CONTAR","CONTAR [LINHAS|BYTES] - lê fluxo de texto"},
-    {"BUSCAR","BUSCAR [-I] [-V] [--] <texto> - filtra linhas do fluxo"},
-    {"COPIAR-PARA","COPIAR-PARA origem destino - detecta arquivo ou pasta"},
-    {"MOVER-PARA","MOVER-PARA origem destino - detecta arquivo ou pasta"},
-    {"ORDENAR","ORDENAR - ordena linhas do fluxo"},
-    {"PRANCHETA","PRANCHETA [--LIMPAR] - área de transferência virtual"},{"HISTORICO","HISTORICO [--LIMPAR] - últimos 500 comandos"},{"SAIR","SAIR [0..255] - oculta terminal"}
-};
+#include "brsh_ajuda.inc"
 /* Apelidos do BRSH original com operações realmente disponíveis no Furya.
  * Não simulam programas Linux externos nem traduzem opções não suportadas. */
 static const struct {const char *nome,*alvo;} apelidos_pt[]={
-    {"LISTAR-DIRETORIO","LISTAR-PASTA"},
     {"CRIAR-DIRETORIO","CRIAR-PASTA"},
-    {"REMOVER-DIRETORIO","REMOVER-PASTA"},
     {"FILTRAR","BUSCAR"},
+    {"IMPRIMIR-TEXTO","IMPRIMIR"},
+    {"LISTAR-DIRETORIO","LISTAR-PASTA"},
     {"LISTAR-PROCESSOS","TRABALHOS"},
-    {"IMPRIMIR-TEXTO","IMPRIMIR"}
+    {"REMOVER-DIRETORIO","REMOVER-PASTA"}
 };
 #define APELIDOS_MAX 16u
 typedef struct {char nome[24];const char *alvo;} apelido_pessoal;
@@ -668,6 +591,65 @@ static void apelidos_listar(void){
 static const char *apelido_alvo(const char *nome){
     for(unsigned i=0;i<sizeof apelidos_pt/sizeof *apelidos_pt;i++)if(iguais_sem_caixa(nome,apelidos_pt[i].nome))return apelidos_pt[i].alvo;
     int i=apelido_buscar(nome);return i>=0?apelidos_usuario[i].alvo:nome;
+}
+/* Uma linha por comando, com coluna fixa (50 colunas em janela mínima). */
+static void ajuda_linha(const char *nome,const char *descricao){
+    char b[96];unsigned n=(unsigned)comprimento(nome);
+    if(n>22)n=22;
+    memcpy(b,nome,n);while(n<22)b[n++]=' ';
+    b[n++]=' ';b[n++]='|';b[n++]=' ';
+    copiar_texto(b+n,descricao,sizeof b-n);brsh_linha(b);
+}
+/* A sintaxe detalhada também cabe quando o terminal é redimensionado.
+ * Quebrar apenas entre palavras preserva símbolos, acentos e argumentos. */
+static void ajuda_uso(const char *uso){
+    char b[96];unsigned n=0;
+    while(*uso){
+        const char *fim=uso;while(*fim&&*fim!=' ')fim++;
+        unsigned t=(unsigned)(fim-uso);
+        if(n&&n+1+t>48){b[n]=0;brsh_linha(b);b[0]=b[1]=' ';n=2;}
+        else if(n)b[n++]=' ';
+        if(t>=sizeof b-n)t=(unsigned)sizeof b-n-1;
+        memcpy(b+n,uso,t);n+=t;uso=fim;while(*uso==' ')uso++;
+    }
+    b[n]=0;brsh_linha(b);
+}
+static void ajuda_titulo(unsigned categoria){
+    brsh_linha("");brsh_escrever("== ");brsh_escrever(categorias_ajuda[categoria].chave);
+    brsh_escrever(" | ");brsh_escrever(categorias_ajuda[categoria].titulo);brsh_linha(" ==");
+}
+static void ajuda_categoria(unsigned categoria){
+    ajuda_titulo(categoria);ajuda_linha("COMANDO","DESCRIÇÃO");
+    for(unsigned i=0;i<AJUDA_TOTAL;i++)if(lista_pt[i].categoria==categoria)
+        ajuda_linha(lista_pt[i].nome,lista_pt[i].descricao);
+}
+static void ajuda_indice(void){
+    brsh_linha("FURYA BRSH | CATEGORIAS DE COMANDOS");
+    brsh_linha("AJUDA --CATEGORIA <nome>");
+    for(unsigned i=0;i<AJ_TOTAL;i++)ajuda_linha(categorias_ajuda[i].chave,categorias_ajuda[i].titulo);
+    brsh_linha("AJUDA <comando>: sintaxe e descrição.");
+}
+static void ajuda(void){
+    brsh_linha("FURYA BRSH | CATÁLOGO DE COMANDOS");
+    brsh_numero(AJUDA_TOTAL);brsh_linha(" comandos internos, por categoria.");
+    brsh_linha("AJUDA --CATEGORIAS: índice rápido.");
+    brsh_linha("AJUDA <comando>: sintaxe.");
+    for(unsigned c=0;c<AJ_TOTAL;c++)ajuda_categoria(c);
+    brsh_linha("");brsh_linha("== APELIDOS INCORPORADOS ==");
+    for(unsigned i=0;i<sizeof apelidos_pt/sizeof *apelidos_pt;i++)
+        ajuda_linha(apelidos_pt[i].nome,apelidos_pt[i].alvo);
+    brsh_linha("== APELIDOS PESSOAIS ==");apelidos_listar();
+    brsh_linha("== GRAMÁTICA E ATALHOS ==");
+    brsh_linha("Aspas, variáveis, ; && || | < > >>");
+    brsh_linha("2> 2>> 2>&1 (fluxos de texto síncronos).");
+    brsh_linha("Tab: completar | Ctrl+R: histórico");
+    brsh_linha("Ctrl+PgUp/PgDn ou roda: rolar saída.");
+    brsh_linha("F1-F4, F8-F11: aplicativos; F9: manual.");
+    brsh_linha("== EXECUTÁVEIS NO PATH ==");listar_path();
+    brsh_linha("");
+    brsh_linha("AJUDA --CATEGORIAS: consultar grupos.");
+    brsh_linha("AJUDA --CATEGORIA PASTAS: exemplo.");
+    brsh_linha("AJUDA <comando>: detalhes e sintaxe.");
 }
 static bool pt_nome(const char *n,const char *a,const char *b){return iguais_sem_caixa(n,a)||(b&&iguais_sem_caixa(n,b));}
 static bool texto_valido(const char *s,unsigned n){
@@ -904,17 +886,15 @@ static void script_terminar(unsigned codigo){
     brsh_escrever("BRSH: script finalizado, status ");brsh_numero(codigo);brsh_linha(".");
     memset(&script,0,sizeof script);area_sujar();
 }
-static const char *nomes_internos[]={"ADICIONAR-NO-ARQUIVO", "AGUARDAR", "AJUDA", "ALTERAR-PROPRIEDADE", "APAGAR", "APELIDO", "APLICATIVOS", "ARQUIVOS", "ARVORE", "BAIXAR", "BUSCAR", "BUSCAR-ARQUIVO", "CALCULADORA", "CALCULAR", "CAMINHO", "CONFIGURACOES", "CONTAR", "COPIAR", "COPIAR-ARQUIVO", "COPIAR-PARA", "COPIAR-PASTA", "CRIAR-ARQUIVO", "CRIAR-PASTA", "DATA", "DEP-CONTINUAR", "DEP-ELEMENTO", "DEP-ESTADO", "DEP-LINHA", "DEP-LOCAL", "DEP-PASSO", "DEP-PAUSAR", "DEP-PONTO", "DEP-PONTOS", "DEP-REMOVER-PONTO", "DEP-VALOR", "DEP-VARS", "DEPURAR", "DHCP", "DNS", "DRIVER", "DRIVERS", "EDITOR", "ENCERRAR", "ENTRAR", "ESPACO", "EXECUTAR", "EXECUTAR-APP", "EXEMPLO", "EXPORTAR", "FAT", "FATAPP", "FATCOPIAR", "FATLISTAR", "FATVER", "FONTE", "FPU", "GRAFICOS", "HISTORICO", "HTTP", "IMPORTAR", "IMPRIMA", "IMPRIMIR", "INSTALAR", "IPC", "IR-PARA", "JOGAR", "LER", "LER-ARQUIVO", "LIMPAR", "LISTAR", "LISTAR-PASTA", "MANUAL", "MEMORIA", "MIGRAR", "MIGRAR3", "MODIFICAR-PERMISSOES", "MONITOR", "MOSTRAR-DIR", "MOVER", "MOVER-ARQUIVO", "MOVER-PARA", "MOVER-PASTA", "NATIVO", "NAVEGADOR", "ORDENAR", "P", "PAGINAS", "PAPEL", "PARAR", "PASTA", "PCI", "PING", "PRANCHETA", "PRINTAR-DIR", "PROCESSOS", "PROGRAMAS", "PROTECAO", "QUAL", "REDE", "REMOVER-APELIDO", "REMOVER-ARQUIVO", "REMOVER-PASTA", "REMOVER-VARIAVEL", "RENOMEAR", "RENOMEAR-ARQUIVO", "RENOMEAR-PASTA", "RODAR-SCRIPT", "SAIR", "SALTAR-PARA", "SCRIPT", "SOBRE", "SOBRESCREVER-ARQUIVO", "TAREFAS", "TCP", "TECLADO", "TEMA", "TEMPO", "TESTAR", "TRABALHOS", "UDP", "VARIAVEIS", "VER", "VOLTAR-DIR", "VOLUME"};
 static bool comando_interno(const char *nome){
     nome=apelido_alvo(nome);
-    for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++)if(iguais_sem_caixa(nome,nomes_internos[i]))return true;
-    return false;
+    return ajuda_buscar(nome)!=0;
 }
 /* Perfil de atalhos: dados, nunca um script. Importação tudo-ou-nada. */
 static const char perfil_marca[]="FURYA-BRSH-APELIDOS 1\n";
 #define PERFIL_MAX 1024u
 static const char *perfil_alvo(const char *nome){
-    for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)if(iguais_sem_caixa(nome,lista_pt[i].nome)){
+    for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)if(lista_pt[i].apelidavel&&iguais_sem_caixa(nome,lista_pt[i].nome)){
         const char *alvo=lista_pt[i].nome;
         if(iguais_sem_caixa(alvo,"APELIDO")||iguais_sem_caixa(alvo,"REMOVER-APELIDO"))return 0;
         return alvo;
@@ -922,7 +902,7 @@ static const char *perfil_alvo(const char *nome){
 }
 static bool perfil_nome_livre(const char *nome){
     if(!apelido_nome(nome))return false;
-    for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++)if(iguais_sem_caixa(nome,nomes_internos[i]))return false;
+    if(ajuda_buscar(nome))return false;
     for(unsigned i=0;i<sizeof apelidos_pt/sizeof *apelidos_pt;i++)if(iguais_sem_caixa(nome,apelidos_pt[i].nome))return false;
     char caminho[CAMINHO_MAX];return !procurar_comando(nome,caminho);
 }
@@ -986,7 +966,7 @@ static int pt_apelido(const char *cmd,char **v,unsigned n){
     const char *alvo=0;
     if(apelido_buscar(v[2])>=0)return pt_erro("Apelidos pessoais não podem apontar para outro apelido pessoal.",2);
     const char *canon=apelido_alvo(v[2]);
-    for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)if(iguais_sem_caixa(canon,lista_pt[i].nome)){alvo=lista_pt[i].nome;break;}
+    for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)if(lista_pt[i].apelidavel&&iguais_sem_caixa(canon,lista_pt[i].nome)){alvo=lista_pt[i].nome;break;}
     if(!alvo||iguais_sem_caixa(alvo,"APELIDO")||iguais_sem_caixa(alvo,"REMOVER-APELIDO"))
         return pt_erro("Escolha comando PT-BR do catálogo; não use scripts ou argumentos.",2);
     if(pos<0){for(unsigned i=0;i<APELIDOS_MAX;i++)if(!apelidos_usuario[i].nome[0]){pos=(int)i;break;}}
@@ -1069,16 +1049,23 @@ static int executar_pt(shell_palavras *p){
         memset(hist_consulta,0,sizeof hist_consulta);hist_tam=0;hist_encontrado=-1;busca_historico=false;
         brsh_linha("Histórico da sessão limpo.");return 0;
     }
-    if(pt_nome(cmd,"AJUDA",0)&&n==2){
-        const char *alvo=apelido_alvo(v[1]);if(alvo!=v[1]){brsh_escrever("Apelido: ");brsh_escrever(v[1]);brsh_escrever(" -> ");brsh_linha(alvo);}
-        for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)if(iguais_sem_caixa(alvo,lista_pt[i].nome)){brsh_linha(lista_pt[i].uso);return 0;}
-        return pt_erro("Use AJUDA para o catálogo ou MANUAL para detalhes dos comandos do Furya.",0);
-    }
-    if(pt_nome(cmd,"AJUDA",0)&&n==1){
-        ajuda();brsh_linha("BRSH PT-BR | comandos adicionais:");
-        for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)brsh_linha(lista_pt[i].uso);
-        for(unsigned i=0;i<sizeof apelidos_pt/sizeof *apelidos_pt;i++){brsh_escrever(apelidos_pt[i].nome);brsh_escrever(" -> ");brsh_linha(apelidos_pt[i].alvo);}
-        brsh_linha("Gramática: aspas, variáveis, ; && || | < > >> 2> 2>> 2>&1 (texto síncrono).");brsh_linha("Tab: completar. Ctrl+R: buscar histórico. Ctrl+PgUp/PgDn: saída anterior.");listar_path();return 0;
+    if(pt_nome(cmd,"AJUDA",0)){
+        if(n==1){ajuda();return 0;}
+        if(n==2&&iguais_sem_caixa(v[1],"--CATEGORIAS")){ajuda_indice();return 0;}
+        if(n==3&&iguais_sem_caixa(v[1],"--CATEGORIA")){
+            for(unsigned c=0;c<AJ_TOTAL;c++)if(iguais_sem_caixa(v[2],categorias_ajuda[c].chave)){
+                ajuda_categoria(c);brsh_linha("AJUDA <comando>: detalhes e sintaxe.");return 0;
+            }
+            ajuda_indice();return pt_erro("Categoria desconhecida.",2);
+        }
+        if(n==2){
+            const char *alvo=apelido_alvo(v[1]);
+            if(alvo!=v[1]){brsh_escrever("Apelido: ");brsh_escrever(v[1]);brsh_escrever(" -> ");brsh_linha(alvo);}
+            const ajuda_pt *h=ajuda_buscar(alvo);
+            if(h){ajuda_uso(h->uso);brsh_escrever("Descrição: ");brsh_linha(h->descricao);return 0;}
+            return pt_erro("Use AJUDA para o catálogo ou MANUAL para detalhes dos comandos do Furya.",0);
+        }
+        return pt_erro("Uso: AJUDA [comando|--CATEGORIAS|--CATEGORIA nome]",2);
     }
     if(pt_nome(cmd,"DEPURAR",0)){
         if(n<2)return pt_erro("Uso: DEPURAR arquivo.lp [args]",2);
@@ -1492,8 +1479,8 @@ static void completar_terminal(void){
     const char *filtro=entrada+inicio;completar_n=0;bool caminho=primeira||tem_barra(filtro);
     if(!caminho){
         char nome[CAMINHO_MAX];
-        for(unsigned i=0;i<sizeof nomes_internos/sizeof *nomes_internos;i++){
-            copiar_texto(nome,nomes_internos[i],sizeof nome);
+        for(unsigned i=0;i<AJUDA_TOTAL;i++){
+            copiar_texto(nome,lista_pt[i].nome,sizeof nome);
             for(char *p=nome;*p;p++)if(*p>='A'&&*p<='Z')*p+=32;
             completar_adicionar(nome,filtro,true);
         }
