@@ -2040,3 +2040,12 @@ O navegador aceita imagens PPM P6 e BMP sem compressão até os limites de 32 Ki
 No REDE=2, o gateway opt-in pode receber PNG, JPEG, WebP, GIF e BMP públicos, validar o destino e TLS no host e converter o primeiro quadro para PPM de até 112 x 80 pixels. Essa conversão opcional requer Pillow no host; sem ele, imagens públicas são recusadas, mas texto e imagens de laboratório continuam funcionando. O limite original é 1 MiB, até 2048 pixels por dimensão e quatro milhões de pixels; metadados e animação não são enviados à VM. O Furya não armazena nem interpreta o original comprimido. Por exemplo, https://httpbin.org/image/png foi recebido e exibido em QEMU com TLS validado no gateway.
 
 requisitar() da LinguagemP continua aceitando somente texto, não corpos de imagem. make testar-web-imagens verifica o laboratório; make testar-web-imagens-publicas inclui o endpoint HTTPS público opt-in. Não é suporte a toda a web moderna.
+
+
+## 82 | Localizar texto no Furya Web
+
+Ctrl+F abre a busca local da aba. Digite uma palavra ou expressão curta. O navegador conta ocorrências nas linhas renderizadas, destaca a linha e o trecho, e rola até a ocorrência atual. Enter, seta para baixo ou o botão > avança; seta para cima ou < retrocede. Após o último resultado, volta ao primeiro. Esc fecha a busca.
+
+A comparação ignora maiúsculas e minúsculas ASCII; acentos são comparados como grafemas UTF-8 registrados. A busca ocorre nas linhas renderizadas, não em scripts ou estilos descartados, e não atravessa a quebra de uma linha. O estado de busca permanece na aba enquanto você consulta outra aba e é limpo ao navegar para outro documento. Nenhuma consulta é enviada à rede.
+
+Com REDE=1, abra /grande, Ctrl+F e busque linha. O documento de laboratório tem 200 ocorrências. make testar-web-busca comprova contagem, navegação circular, ausência de resultado, abas e nenhuma requisição de rede causada pela busca.

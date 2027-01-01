@@ -420,3 +420,6 @@ Furya Web multiaba: três documentos e históricos independentes, navegação em
 
 
 Furya Web imagens HTTP: /galeria no laboratório; MIME PPM/BMP limitada, PNG público HTTPS convertido em PPM pelo gateway (Pillow opcional, sem metadados/scripts), imagem preservada por aba. `make testar-web-imagens` e `make testar-web-imagens-publicas`, capítulo 81.
+
+
+Ctrl+F no Furya Web: localização de texto renderizado por aba, contagem, destaque e navegação circular sem pedidos de rede. `make testar-web-busca`, capítulo 82.

@@ -250,3 +250,24 @@ bool web_documento_ler(web_documento *doc,const web_resposta *r){
     }
     linha(&w);if(!doc->titulo[0])copiar_texto(doc->titulo,"Documento HTML",sizeof doc->titulo);return true;
 }
+
+unsigned web_buscar(const web_documento *doc,const char *consulta,unsigned ordem,unsigned *linha_saida,unsigned *coluna_saida){
+    if(linha_saida)*linha_saida=UINT32_MAX;
+    if(coluna_saida)*coluna_saida=UINT32_MAX;
+    if(!doc||!consulta||!*consulta)return 0;
+    unsigned k=(unsigned)comprimento(consulta),total=0;
+    if(k>WEB_COLUNAS)return 0;
+    for(unsigned i=0;i<doc->total&&i<WEB_LINHAS;i++){
+        const char *s=doc->linhas[i].texto;unsigned n=(unsigned)comprimento(s);
+        if(k>n)continue;
+        for(unsigned p=0;p+k<=n;p++){
+            unsigned j=0;
+            while(j<k&&minusculo(s[p+j])==minusculo(consulta[j]))j++;
+            if(j==k){
+                total++;
+                if(total==ordem){if(linha_saida)*linha_saida=i;if(coluna_saida)*coluna_saida=p;}
+            }
+        }
+    }
+    return total;
+}

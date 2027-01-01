@@ -233,3 +233,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Parser HTTP aceita PPM/BMP limitados e HTML img como link explícito com alt, sem baixar imagens automaticamente. Decodificação de pixels no kernel, imagem por aba e erros seguros. Gateway público converte formatos raster com Pillow opcional, limite de 1 MiB/4 milhões de pixels e 112×80 no PPM, TLS/DNS/IP continuam validados. Requisitar P rejeita binário.
 - Proposta isolada passou testar-navegador, testar-p-rede, parser/gateway e testar_web_imagens.py --internet. Imagem 96x64 local e PNG público https://httpbin.org/image/png recebido e convertido 80x80; captura 119–121. Manual capítulo 81.
 - Próximo: busca na página e seleção/clipboard do editor, já aprovados isoladamente.
+
+
+## Etapa 33 — buscar texto no navegador
+- Imagens HTTP/HTTPS publicadas em 1e2ece77008a1e5c60bac0aed4136949a18aa010. Testes integrados testar-web-imagens-publicas, testar-navegador e testar-p-rede aprovados novamente.
+- Ctrl+F busca local em texto renderizado, contagem 1/total, destaque de linha/trecho, próxima/anterior circular e estado por aba. Consulta não sai da VM; ignora caixa ASCII e aceita acentos do teclado.
+- Cópia isolada confirmou 200 ocorrências no /grande, avanço/retorno, resultado ausente, aba preservada e nenhuma requisição causada pela busca. Manual capítulo 82, capturas 125–126.
+- Próximo: seleção, clipboard e undo de blocos no Furya Code.

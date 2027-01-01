@@ -28,4 +28,7 @@ bool web_url_externa(const char *url);
 bool web_url(const char *entrada,const char *base,char *url,char *rota);
 bool web_http_resposta(const char *dados,unsigned n,web_resposta *resposta);
 bool web_documento_ler(web_documento *doc,const web_resposta *resposta);
+/* Busca local sem distinguir caixa ASCII. Retorna total de ocorrências da
+ * consulta nas linhas renderizadas e localização da ordem (1-based). */
+unsigned web_buscar(const web_documento *doc,const char *consulta,unsigned ordem,unsigned *linha,unsigned *coluna);
 #endif

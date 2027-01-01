@@ -52,6 +52,13 @@ int main(void){
     assert(!web_http_resposta(resposta,n-1,&r));
     const char svg[]="HTTP/1.0 200 OK\r\nContent-Type: image/svg+xml\r\nContent-Length: 1\r\n\r\na";
     assert(!web_http_resposta(svg,sizeof svg-1,&r));
+    const char busca_html[]="<p>Furya furya FURYA</p><p>Outra linha furya</p>";
+    web_resposta busca_r={.corpo=busca_html,.tamanho=sizeof busca_html-1,.html=true};
+    assert(web_documento_ler(&d,&busca_r));
+    unsigned linha,col;
+    assert(web_buscar(&d,"FuRyA",2,&linha,&col)==4&&linha==0&&col==6);
+    assert(web_buscar(&d,"furya",4,&linha,&col)==4&&linha==1&&col==12);
+    assert(web_buscar(&d,"inexistente",1,&linha,&col)==0&&linha==UINT32_MAX);
     puts("OK HTTP/HTML: framing, links locais, entidades, cabeçalhos e conteúdo ativo descartado.");
     return 0;
 }
