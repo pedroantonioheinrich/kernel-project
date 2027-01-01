@@ -143,3 +143,7 @@ FDs de laboratório 3–10 mapeiam descrições abertas independentes, que guard
 ## Identidade FANG e CI/CD (01/01/2027)
 
 Edição estável x86-32 com a nova identidade FANG: emblema vetorial original, máscara angular em prata fria, olhos/ponta verde ácido, carvão, diagonais discretas e contraste alto. Boot, desktop, janela, ícones e paleta Furya foram atualizados; Nebula/Âmbar e preferências persistentes preservados, sem mudar coordenadas de controles. Capturas reais Full HD em assets/furya-desktop.png. Tests de marca (pixels), tema, Web FHD e mouse aprovados; cursor independente mediana 4,4 ms no teste QMP FHD. GitHub Actions automatiza suíte rápida e oferece matriz completa manual; asserção antiga de AJUDA atualizada para o catálogo organizado, integração local aprovada.
+
+## Processos com CR3 privados e preempção (Marco 42)
+
+Laboratório opt-in executa simultaneamente dois processos CPL3 CPU-bound, alternados pelo PIT, com pilhas, dados, FS/TLS e SSE privados. Exige dois avanços comprovados por processo; testa sem e com RDRAND, inclusive junto a glibc, threads e BRFS/ATA. Núcleo não preemptado, quadro supervisor preservado. Próximo: finalização isolada de processos com exceções de usuário, IDs/estado/IPC e criação de espaços dinâmicos; ainda não é fork/exec geral.

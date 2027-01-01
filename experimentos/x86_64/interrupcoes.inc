@@ -127,6 +127,19 @@ irq_relogio:
     inc qword [rel ticks64]
     mov al,0x20
     out 0x20,al
+%ifdef PROC_PREEMPT64
+    test byte [rsp+16],3
+    jz .pp_normal
+    cmp byte [rel pp_ativo],1
+    jne .pp_normal
+    cmp byte [rel pp_vivos],3
+    jne .pp_normal
+    test byte [rel ticks64],1
+    jnz .pp_normal
+    pop rax
+    jmp pp_irq
+.pp_normal:
+%endif
 %ifdef PREEMPT_LOCAL64
     test byte [rsp+16],3 ; CS no quadro (RAX salvo)
     jz .normal

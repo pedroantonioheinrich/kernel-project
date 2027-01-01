@@ -4,6 +4,14 @@ MODULO_LIBC ?= 0
 BRFS_LOCAL ?= 0
 BRFS_TX_TEST ?= 0
 PREEMPT_LOCAL ?= 0
+CAT_LOCAL ?= 0
+PTHREAD_LOCAL ?= 0
+PROC_PREEMPT_LOCAL ?= 0
+ifeq ($(PROC_PREEMPT_LOCAL),1)
+PASTA ?= ../../build/experimento-x64-proc-preempt-$(GLIBC_LOCAL)$(MODULO_LIBC)$(BRFS_LOCAL)$(BRFS_TX_TEST)$(PREEMPT_LOCAL)$(CAT_LOCAL)$(PTHREAD_LOCAL)
+PROC_PREEMPT_DEFINE := -DPROC_PREEMPT64=1
+PROC_PREEMPT_ARGS := --proc-preempt
+endif
 ifeq ($(BRFS_TX_TEST),1)
 ifneq ($(GLIBC_LOCAL)$(MODULO_LIBC)$(BRFS_LOCAL),111)
 $(error BRFS_TX_TEST exige GLIBC_LOCAL=1 MODULO_LIBC=1 BRFS_LOCAL=1)
@@ -16,8 +24,6 @@ endif
 ATA_TX_DEP := $(PASTA)/brfs-tx64.bin
 ATA_TX_DEFINE := -DBRFS_TX64=1 -D'ARQUIVO_BRFS_TX64="$(PASTA)/brfs-tx64.bin"'
 endif
-CAT_LOCAL ?= 0
-PTHREAD_LOCAL ?= 0
 ifeq ($(PREEMPT_LOCAL),1)
 ifneq ($(PTHREAD_LOCAL),1)
 $(error PREEMPT_LOCAL exige PTHREAD_LOCAL=1)
@@ -287,8 +293,8 @@ $(PASTA)/pe-plano-host.so: pe_plano64.c elf_plano64.h | $(PASTA)
 testar-pe64: $(PASTA)/pe-plano-host.so $(PASTA)/aplicativo_pe64.exe $(PASTA)/aplicativo_pe_import64.exe $(PASTA)/aplicativo_pe_console64.exe $(PASTA)/aplicativo_pe_arquivos64.exe
 	python3 testar_pe64.py "$(PASTA)/pe-plano-host.so" "$(PASTA)/aplicativo_pe64.exe"
 	python3 testar_pe_import64.py "$(PASTA)/pe-plano-host.so" "$(PASTA)/aplicativo_pe_import64.exe" "$(PASTA)/aplicativo_pe_console64.exe" "$(PASTA)/aplicativo_pe_arquivos64.exe"
-$(PASTA)/inicio.o: inicio.asm $(ATA_TX_DEP) ata_brfs_tx64.inc arquivos_win64.inc $(PASTA)/aplicativo_pe_arquivos64.exe $(PREEMPT_DEP) $(PTHREAD_DEP) $(PASTA)/aplicativo_clone3_64.elf $(PASTA)/aplicativo_thread64.elf threads_linux.inc sinais_linux.inc sinais_entrega.inc $(CAT_DEP) $(PASTA)/aplicativo_pe_console64.exe $(PASTA)/aplicativo_pe_iat_pf64.exe $(PASTA)/aplicativo_pe_import64.exe $(BRFS_DEP) ata_brfs64.inc $(PASTA)/pe_plano64.bin $(PASTA)/aplicativo_pe64.exe $(PASTA)/vfs64.bin $(GLIBC_DEP) $(MODULO_PF_DEP) interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc vm_linux.inc quadros.inc tempo_linux.inc aleatorio_linux.inc arquivos_linux.inc temporarios_linux.inc temporarios_ops_linux.inc io_vetores64.inc descritores_dup64.inc ipc_linux.inc elf_amplo.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/tempo64.bin $(PASTA)/elf_plano64.bin $(PASTA)/elf_reloc64.bin $(PASTA)/aplicativo_pie64.so $(PASTA)/aplicativo_pie64.elf $(PASTA)/aplicativo_pie_falta64.elf $(PASTA)/aplicativo_amplo64.elf $(PASTA)/aplicativo_vm_ampla64.elf $(PASTA)/aplicativo_vm_guard64.elf $(PASTA)/aplicativo_vm_nx64.elf $(PASTA)/aplicativo_vm_ro64.elf $(PASTA)/furya-fixture.txt $(PASTA)/libfurya-demo.so $(PASTA)/ld-furya64.so $(PASTA)/aplicativo_dinamico64.elf $(PASTA)/interp-simbolo-falta.elf $(PASTA)/interp-destino-rx.elf $(PASTA)/interp-necessaria-falta.elf $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
-	nasm -f elf32 $(ATA_TX_DEFINE) -D'ARQUIVO_PE_ARQUIVOS64="$(PASTA)/aplicativo_pe_arquivos64.exe"' -D'ARQUIVO_CLONE3_64="$(PASTA)/aplicativo_clone3_64.elf"' -D'ARQUIVO_THREAD64="$(PASTA)/aplicativo_thread64.elf"' $(PREEMPT_DEFINE) $(PTHREAD_DEFINE) $(CAT_DEFINE) $(BRFS_DEFINE) -D'ARQUIVO_PE_CONSOLE64="$(PASTA)/aplicativo_pe_console64.exe"' -D'ARQUIVO_PE_IMPORT64="$(PASTA)/aplicativo_pe_import64.exe"' -D'ARQUIVO_PE_IAT_PF64="$(PASTA)/aplicativo_pe_iat_pf64.exe"' -D'ARQUIVO_PE_PLANO64="$(PASTA)/pe_plano64.bin"' -D'ARQUIVO_PE64="$(PASTA)/aplicativo_pe64.exe"' -D'ARQUIVO_VFS64="$(PASTA)/vfs64.bin"' $(GLIBC_DEFINE) $(MODULO_DEFINE) -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_RELOC64="$(PASTA)/elf_reloc64.bin"' -D'ARQUIVO_PIE_EXE64="$(PASTA)/aplicativo_pie64.elf"' -D'ARQUIVO_PIE_FALTA64="$(PASTA)/aplicativo_pie_falta64.elf"' -D'ARQUIVO_PIE64="$(PASTA)/aplicativo_pie64.so"' -D'ARQUIVO_PLANO64="$(PASTA)/elf_plano64.bin"' -D'ARQUIVO_GUARD64="$(PASTA)/aplicativo_vm_guard64.elf"' -D'ARQUIVO_NX64="$(PASTA)/aplicativo_vm_nx64.elf"' -D'ARQUIVO_RO64="$(PASTA)/aplicativo_vm_ro64.elf"' -D'ARQUIVO_GRANDE64="$(PASTA)/aplicativo_vm_ampla64.elf"' -D'ARQUIVO_AMPLO64="$(PASTA)/aplicativo_amplo64.elf"' -D'ARQUIVO_LIB64="$(PASTA)/libfurya-demo.so"' -D'ARQUIVO_INTERP64="$(PASTA)/ld-furya64.so"' -D'ARQUIVO_INTERP_SIMFALTA64="$(PASTA)/interp-simbolo-falta.elf"' -D'ARQUIVO_INTERP_RX64="$(PASTA)/interp-destino-rx.elf"' -D'ARQUIVO_INTERP_NEEDED64="$(PASTA)/interp-necessaria-falta.elf"' -D'ARQUIVO_DINAMICO64="$(PASTA)/aplicativo_dinamico64.elf"' -D'CAMINHO_INTERP64="$(abspath $(PASTA))/ld-furya64.so"' -D'ARQUIVO_FIXTURE64="$(PASTA)/furya-fixture.txt"' -D'ARQUIVO_TEMPO64="$(PASTA)/tempo64.bin"' -D'ARQUIVO_QUADROS64="$(PASTA)/quadros64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
+$(PASTA)/inicio.o: inicio.asm $(ATA_TX_DEP) ata_brfs_tx64.inc arquivos_win64.inc $(PASTA)/aplicativo_pe_arquivos64.exe $(PREEMPT_DEP) $(PTHREAD_DEP) $(PASTA)/aplicativo_clone3_64.elf $(PASTA)/aplicativo_thread64.elf threads_linux.inc sinais_linux.inc sinais_entrega.inc $(CAT_DEP) $(PASTA)/aplicativo_pe_console64.exe $(PASTA)/aplicativo_pe_iat_pf64.exe $(PASTA)/aplicativo_pe_import64.exe $(BRFS_DEP) ata_brfs64.inc $(PASTA)/pe_plano64.bin $(PASTA)/aplicativo_pe64.exe $(PASTA)/vfs64.bin $(GLIBC_DEP) $(MODULO_PF_DEP) interrupcoes.inc usuario.inc processos.inc processos_preempt64.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc vm_linux.inc quadros.inc tempo_linux.inc aleatorio_linux.inc arquivos_linux.inc temporarios_linux.inc temporarios_ops_linux.inc io_vetores64.inc descritores_dup64.inc ipc_linux.inc elf_amplo.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/tempo64.bin $(PASTA)/elf_plano64.bin $(PASTA)/elf_reloc64.bin $(PASTA)/aplicativo_pie64.so $(PASTA)/aplicativo_pie64.elf $(PASTA)/aplicativo_pie_falta64.elf $(PASTA)/aplicativo_amplo64.elf $(PASTA)/aplicativo_vm_ampla64.elf $(PASTA)/aplicativo_vm_guard64.elf $(PASTA)/aplicativo_vm_nx64.elf $(PASTA)/aplicativo_vm_ro64.elf $(PASTA)/furya-fixture.txt $(PASTA)/libfurya-demo.so $(PASTA)/ld-furya64.so $(PASTA)/aplicativo_dinamico64.elf $(PASTA)/interp-simbolo-falta.elf $(PASTA)/interp-destino-rx.elf $(PASTA)/interp-necessaria-falta.elf $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
+	nasm -f elf32 $(ATA_TX_DEFINE) $(PROC_PREEMPT_DEFINE) -D'ARQUIVO_PE_ARQUIVOS64="$(PASTA)/aplicativo_pe_arquivos64.exe"' -D'ARQUIVO_CLONE3_64="$(PASTA)/aplicativo_clone3_64.elf"' -D'ARQUIVO_THREAD64="$(PASTA)/aplicativo_thread64.elf"' $(PREEMPT_DEFINE) $(PTHREAD_DEFINE) $(CAT_DEFINE) $(BRFS_DEFINE) -D'ARQUIVO_PE_CONSOLE64="$(PASTA)/aplicativo_pe_console64.exe"' -D'ARQUIVO_PE_IMPORT64="$(PASTA)/aplicativo_pe_import64.exe"' -D'ARQUIVO_PE_IAT_PF64="$(PASTA)/aplicativo_pe_iat_pf64.exe"' -D'ARQUIVO_PE_PLANO64="$(PASTA)/pe_plano64.bin"' -D'ARQUIVO_PE64="$(PASTA)/aplicativo_pe64.exe"' -D'ARQUIVO_VFS64="$(PASTA)/vfs64.bin"' $(GLIBC_DEFINE) $(MODULO_DEFINE) -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_RELOC64="$(PASTA)/elf_reloc64.bin"' -D'ARQUIVO_PIE_EXE64="$(PASTA)/aplicativo_pie64.elf"' -D'ARQUIVO_PIE_FALTA64="$(PASTA)/aplicativo_pie_falta64.elf"' -D'ARQUIVO_PIE64="$(PASTA)/aplicativo_pie64.so"' -D'ARQUIVO_PLANO64="$(PASTA)/elf_plano64.bin"' -D'ARQUIVO_GUARD64="$(PASTA)/aplicativo_vm_guard64.elf"' -D'ARQUIVO_NX64="$(PASTA)/aplicativo_vm_nx64.elf"' -D'ARQUIVO_RO64="$(PASTA)/aplicativo_vm_ro64.elf"' -D'ARQUIVO_GRANDE64="$(PASTA)/aplicativo_vm_ampla64.elf"' -D'ARQUIVO_AMPLO64="$(PASTA)/aplicativo_amplo64.elf"' -D'ARQUIVO_LIB64="$(PASTA)/libfurya-demo.so"' -D'ARQUIVO_INTERP64="$(PASTA)/ld-furya64.so"' -D'ARQUIVO_INTERP_SIMFALTA64="$(PASTA)/interp-simbolo-falta.elf"' -D'ARQUIVO_INTERP_RX64="$(PASTA)/interp-destino-rx.elf"' -D'ARQUIVO_INTERP_NEEDED64="$(PASTA)/interp-necessaria-falta.elf"' -D'ARQUIVO_DINAMICO64="$(PASTA)/aplicativo_dinamico64.elf"' -D'CAMINHO_INTERP64="$(abspath $(PASTA))/ld-furya64.so"' -D'ARQUIVO_FIXTURE64="$(PASTA)/furya-fixture.txt"' -D'ARQUIVO_TEMPO64="$(PASTA)/tempo64.bin"' -D'ARQUIVO_QUADROS64="$(PASTA)/quadros64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
 $(PASTA)/furya64.bin: $(PASTA)/inicio.o ligacao.ld
 	ld -m elf_i386 -T ligacao.ld -o $@ $<
 	grub2-file --is-x86-multiboot $@
@@ -323,8 +329,10 @@ testar-reloc: $(PASTA)/elf-plano-host.so $(PASTA)/elf-reloc-host.so $(PASTA)/apl
 	python3 testar_reloc64.py "$(PASTA)/elf-plano-host.so" "$(PASTA)/elf-reloc-host.so" "$(PASTA)/aplicativo_pie64.so" "$(PASTA)/elf-pie-demo" "$(PASTA)/aplicativo_pie64.elf" "$(PASTA)/aplicativo_pie_falta64.elf"
 testar: testar-brfs64 testar-pe64 testar-vfs64 testar-carregador testar-quadros testar-tempo testar-plano testar-reloc $(PASTA)/furya64.iso
 	cd "$(PASTA)" && ./aplicativo_linux64.elf && ./aplicativo_amplo64.elf && ./aplicativo_amplo64.elf leak && ./aplicativo_dinamico64.elf && ./aplicativo_vm_ampla64.elf
-	python3 testar.py "$(PASTA)/furya64.iso" $(GLIBC_TEST_ARGS) $(CAT_TEST_ARGS) $(PTHREAD_TEST_ARGS) $(PREEMPT_TEST_ARGS)
-	$(BRFS_TEST) $(CAT_TEST_ARGS) $(PTHREAD_TEST_ARGS) $(PREEMPT_TEST_ARGS)
+	python3 testar.py "$(PASTA)/furya64.iso" $(GLIBC_TEST_ARGS) $(CAT_TEST_ARGS) $(PTHREAD_TEST_ARGS) $(PREEMPT_TEST_ARGS) $(PROC_PREEMPT_ARGS)
+ifeq ($(BRFS_LOCAL),1)
+	$(BRFS_TEST) $(CAT_TEST_ARGS) $(PTHREAD_TEST_ARGS) $(PREEMPT_TEST_ARGS) $(PROC_PREEMPT_ARGS)
+endif
 
 .PHONY: testar-brfs64-ponte
 STABLE_ISO ?= ../../build/kernel.iso
@@ -340,4 +348,4 @@ testar-brfs64-tx-ponte: $(PASTA)/furya64.iso $(PASTA)/brfs-tx-host.so
 .PHONY: testar-brfs64-ata-tx
 testar-brfs64-ata-tx: $(PASTA)/furya64.iso
 	test "$(BRFS_TX_TEST)" = 1
-	python3 testar_brfs64_ata_tx.py "$(PASTA)/furya64.iso" "$(STABLE_ISO)" $(CAT_TEST_ARGS) $(PTHREAD_TEST_ARGS) $(PREEMPT_TEST_ARGS)
+	python3 testar_brfs64_ata_tx.py "$(PASTA)/furya64.iso" "$(STABLE_ISO)" $(CAT_TEST_ARGS) $(PTHREAD_TEST_ARGS) $(PREEMPT_TEST_ARGS) $(PROC_PREEMPT_ARGS)

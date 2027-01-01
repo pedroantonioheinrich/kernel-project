@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Prova x64 exclusivamente QEMU, sem disco, sem rede."""
 import pathlib,subprocess,sys,tempfile,time,re,datetime
+proc_preempt="--proc-preempt" in sys.argv[2:]
+if proc_preempt:sys.argv.remove("--proc-preempt")
 preempt_local="--preempt" in sys.argv[2:]
 if preempt_local:sys.argv.remove("--preempt")
 pthread_local="--pthread" in sys.argv[2:]
@@ -70,6 +72,11 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "IRQ0 PIT 5 TICKS OK" in texto
                 assert texto.count("RING3 TSS SYSCALL E 3 FALTAS U/S R/W NX E I/O NEGADO OK") == 3
                 assert "2 ESPACOS CR3 A-B-A DADOS PRIVADOS OK" in texto
+                if proc_preempt:
+                    assert "PROCESSOS PREEMPT CR3 RAM TLS SSE PRIVADOS OK" in texto
+                    print("OK dois processos CPL3 CPU-bound, dois avanços por processo, CR3/TLS/SSE separados")
+                else:
+                    assert "PROCESSOS PREEMPT CR3 RAM TLS SSE PRIVADOS OK" not in texto
                 assert "ELF64 REAL PT_LOAD BSS E EXECUCAO C RING3 OK" in texto
                 assert "ELF64 COM SYSCALL LINUX ESCREVEU OK" in texto
                 assert "ABI LINUX SYSCALL WRITE GETPID EXIT E ERROS OK" in texto

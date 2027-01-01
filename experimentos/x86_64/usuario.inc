@@ -86,6 +86,10 @@ syscall_usuario:
     cmp edx,3
     pop rdx
     jne excecao_inesperada
+%ifdef PROC_PREEMPT64
+    cmp byte [rel pp_ativo],1
+    je pp_sair
+%endif
     inc qword [rel chamadas_usuario]
     cmp rax,1
     je .soma
@@ -279,4 +283,69 @@ usuario_falha:
     mov eax,2
     int 0x80
     ud2
+%ifdef PROC_PREEMPT64
+; Ambos executam código idêntico, sem syscall ou yield antes do final.
+pp_usuario:
+    mov ax,U_SS
+    mov ds,ax
+    mov es,ax
+    cmp [abs U_DADOS],rdi
+    jne .falha
+    cmp [fs:0],rdi
+    jne .falha
+    push rdi
+    lea rcx,[rdi+0x123]
+    lea r11,[rdi+0x456]
+    lea rbx,[rdi+0x789]
+    lea r12,[rdi+0xabc]
+    movq xmm15,rdi
+    punpcklqdq xmm15,xmm15
+    std
+    xor eax,eax
+.loop:
+    inc rax
+    mov [abs U_DADOS+32],rax
+    cmp byte [abs U_DADOS+40],1
+    jne .loop
+    pushfq
+    pop rdx
+    test edx,0x400
+    jz .falha
+    cld
+    lea rdx,[rdi+0x123]
+    cmp rcx,rdx
+    jne .falha
+    lea rdx,[rdi+0x456]
+    cmp r11,rdx
+    jne .falha
+    lea rdx,[rdi+0x789]
+    cmp rbx,rdx
+    jne .falha
+    lea rdx,[rdi+0xabc]
+    cmp r12,rdx
+    jne .falha
+    cmp [abs U_DADOS],rdi
+    jne .falha
+    cmp [fs:0],rdi
+    jne .falha
+    movq rdx,xmm15
+    cmp rdx,rdi
+    jne .falha
+    psrldq xmm15,8
+    movq rdx,xmm15
+    cmp rdx,rdi
+    jne .falha
+    pop rdx
+    cmp rdx,rdi
+    jne .falha
+    xor edi,edi
+    jmp .sair
+.falha:
+    cld
+    mov edi,1
+.sair:
+    mov eax,0x46
+    int 0x80
+    ud2
+%endif
 times 4096-($-usuario_texto) db 0

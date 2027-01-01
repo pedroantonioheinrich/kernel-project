@@ -143,6 +143,9 @@ modo64:
     call quadros_testar
     call usuario_iniciar
     call processos_testar
+%ifdef PROC_PREEMPT64
+    call processos_preempt_testar
+%endif
     call elf_testar
     call quadros_rollback_testar
     call linux_testar
@@ -350,6 +353,9 @@ pilha_topo:
 %include "interrupcoes.inc"
 %include "usuario.inc"
 %include "processos.inc"
+%ifdef PROC_PREEMPT64
+%include "processos_preempt64.inc"
+%endif
 %include "elf64.inc"
 %include "linux64.inc"
 %include "threads_linux.inc"

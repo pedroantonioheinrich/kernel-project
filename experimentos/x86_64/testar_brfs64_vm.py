@@ -52,6 +52,8 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_
                 assert "PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK" in txt,txt
                 assert "PTHREAD MASCARA SINAIS HERANCA ISOLAMENTO E ERROS OK" in txt,txt
                 assert "SINAL CLASSICO GLIBC HANDLER PENDENCIA SIGRETURN OK" in txt,txt
+            if "--proc-preempt" in sys.argv[2:]:
+                assert "PROCESSOS PREEMPT CR3 RAM TLS SSE PRIVADOS OK" in txt,txt
             if "--preempt" in sys.argv[2:]:
                 assert "PREEMPT PTHREAD CPU SEM SYSCALL GPR SSE TLS OK" in txt,txt
                 assert "PREEMPT EXIT0 TRES SLOTS E 4096 QUADROS LIVRES OK" in txt,txt
