@@ -158,6 +158,25 @@ void p_passo(p_processo *p){
         case P_LER_MATRIZ:if(retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg,a,b,&cel))empilhar(p,v[cel]);return;
         case P_GUARDAR_MATRIZ:{int32_t valor;if(retirar(p,&valor)&&retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg,a,b,&cel))v[cel]=valor;return;}
 
+        case P_FS_LER:
+        case P_FS_EXISTE: {
+            if(!retirar(p,&a))return;
+            const char *nome=texto(p,a);if(!nome)return;
+            const char *raiz=p->codigo.total_unidades?p->codigo.unidades[p->codigo.total_unidades-1]:"";
+            if(i.op==P_FS_EXISTE){int32_t n=p_fs_existe(raiz,nome);if(n<0)falha(p,"Consulta de arquivo P recusada");else empilhar(p,n);return;}
+            char dados[P_CADEIA_BYTES];int32_t n=p_fs_ler(raiz,nome,dados,sizeof dados);
+            if(n<0){falha(p,"Leitura de arquivo P recusada ou indisponível");return;}
+            criar_cadeia(p,dados);return;
+        }
+        case P_FS_ESCREVER: {
+            if(!retirar(p,&b)||!retirar(p,&a))return;
+            const char *nome=texto(p,a),*dados=texto(p,b);if(!nome||!dados)return;
+            const char *raiz=p->codigo.total_unidades?p->codigo.unidades[p->codigo.total_unidades-1]:"";
+            int32_t n=p_fs_escrever(raiz,nome,dados,(unsigned)comprimento(dados));
+            if(n<0)falha(p,"Gravação de arquivo P recusada; dados anteriores preservados");
+            else empilhar(p,0);
+            return;
+        }
         case P_NEGAR:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,-a);}return;
         case P_NAO:if(retirar(p,&a))empilhar(p,!a);return;
         case P_BOOL:if(retirar(p,&a))empilhar(p,!!a);return;

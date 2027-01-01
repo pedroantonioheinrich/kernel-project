@@ -124,7 +124,10 @@ static const nativa_p nativas[]={
     {"iguais",INTEIRO,2,{TEXTO,TEXTO},P_TEXTO_IGUAL},
     {"inteiro_para_cadeia",TEXTO,1,{INTEIRO},P_INTEIRO_TEXTO},
     {"valor_absoluto",INTEIRO,1,{INTEIRO},P_ABSOLUTO},
-    {"ambiente",TEXTO,1,{TEXTO},P_AMBIENTE}
+    {"ambiente",TEXTO,1,{TEXTO},P_AMBIENTE},
+    {"ler_arquivo",TEXTO,1,{TEXTO},P_FS_LER},
+    {"escrever_arquivo",VAZIO,2,{TEXTO,TEXTO},P_FS_ESCREVER},
+    {"arquivo_existe",INTEIRO,1,{TEXTO},P_FS_EXISTE}
 };
 static const nativa_p *nativa_procurar(const char *nome){
     for(unsigned i=0;i<sizeof nativas/sizeof *nativas;i++)if(!strcmp(nome,nativas[i].nome))return &nativas[i];

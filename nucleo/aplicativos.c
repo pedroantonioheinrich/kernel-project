@@ -272,7 +272,7 @@ static void editor_auto_atualizar(void){
         }
         i=fim;
     }
-    const char *palavras[]={"inicio","registro","funcao","inteiro","cadeia","logico","constante","vazio","exibir","ler","retorne","se","senao","enquanto","para","de","ate","sempre","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","valor_absoluto","ambiente"};
+    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","cadeia","logico","constante","vazio","exibir","ler","retorne","se","senao","enquanto","para","de","ate","sempre","pare","continue","verdadeiro","falso","juntar","tamanho_texto","iguais","inteiro_para_cadeia","valor_absoluto","ambiente","ler_arquivo","escrever_arquivo","arquivo_existe"};
     for(unsigned i=0;i<sizeof palavras/sizeof *palavras;i++)sugestao_adicionar(palavras[i],(unsigned)comprimento(palavras[i]),doc+ini,sugestao_prefixo);
     if(!sugestoes_n){editor_auto=false;estado_editor="Nenhuma sugestão para o prefixo";}
     else{editor_auto=true;estado_editor="Sugestões: setas, Enter ou Tab";}

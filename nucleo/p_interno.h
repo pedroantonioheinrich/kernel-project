@@ -22,7 +22,7 @@ typedef enum {
     P_IGUAL,P_DIFERENTE,P_MENOR,P_MAIOR,P_MENOR_IGUAL,P_MAIOR_IGUAL,P_TEXTO_IGUAL,P_TEXTO_DIFERENTE,
     P_SALTO,P_SALTO_FALSO,P_SALTO_VERDADE,P_CHAMAR,P_DESCARTAR,
     P_EXIBIR,P_EXIBIR_TEXTO,P_RETORNAR,
-    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ
+    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE
 } p_operacao;
 typedef struct {p_operacao op;int32_t arg;uint16_t linha,coluna;uint8_t unidade;} p_instrucao;
 typedef enum {P_TIPO_INTEIRO,P_TIPO_TEXTO,P_TIPO_VAZIO} p_tipo;
@@ -49,6 +49,11 @@ bool p_compilar(p_codigo *codigo,const char *fonte);
 bool p_compilar_unidades(p_codigo *codigo,const p_unidade *unidades,unsigned total,p_diagnostico *d,bool mostrar,bool permitir_usar);
 bool p_compilar_arquivo(p_codigo *codigo,const char *caminho,const char *fonte,p_diagnostico *d,bool mostrar);
 bool p_compilar_detalhado(p_codigo *codigo,const char *fonte,p_diagnostico *d,bool mostrar);
+/* Arquivos de texto privados do fonte principal, sem acesso ao hospedeiro.
+ * Retorno negativo indica erro; leitura/escrita retorna tamanho em bytes. */
+int32_t p_fs_ler(const char *fonte,const char *nome,char *saida,unsigned cap);
+int32_t p_fs_escrever(const char *fonte,const char *nome,const char *dados,unsigned n);
+int32_t p_fs_existe(const char *fonte,const char *nome);
 void p_passo(p_processo *p);
 void p_prefixo(const p_processo *p);
 #endif

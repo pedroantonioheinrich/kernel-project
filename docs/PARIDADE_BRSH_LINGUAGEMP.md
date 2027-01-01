@@ -77,3 +77,6 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Módulos VM:** usar "biblioteca.lp" resolve fontes BRFS dentro da árvore do principal; deduplicação, ciclos/ausência/caminhos indevidos rejeitados, até oito fontes/64 KiB, registros e funções compartilhados, diagnóstico de arquivo/linha/coluna. Ctrl+J e F7 no Furya Code compilam os arquivos reais diretamente.
+
+
+**Arquivos VM:** ler_arquivo, escrever_arquivo e arquivo_existe em área BRFS por caminho canônico do programa principal, inclusive chamadas por módulos. Nomes simples, até 511 bytes de texto, proteção contra travessia e executáveis/fontes, persistência ao reiniciar. Sem arquivo do host; terminal administrativo ainda pode acessar o BRFS.

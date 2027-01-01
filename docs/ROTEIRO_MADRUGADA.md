@@ -205,3 +205,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Compilador nativo resolve diretivas usar em arquivos BRFS, ordena dependências, deduplica e bloqueia ciclos, ausências, caminhos absolutos e ..; funções e registros de outras fontes, limite de oito fontes/64 KiB. Furya Code Ctrl+J/F7 usa os módulos salvos e mantém fonte principal alterado em memória.
 - testar-p-modulos, testar-p-registros e testar-manual aprovados. QEMU confirmou valor 42 pelo terminal e editor, erro de módulo com nome/linha/coluna e falha de divisão dentro da biblioteca. Manual capítulo 77, captura 112.
 - Próximo: serviços privados de arquivos da VM, biblioteca de tipos e reais, ergonomia do editor e evolução do navegador.
+
+
+## Etapa 29 — serviços de arquivo na VM LinguagemP
+- Módulos publicados em 7f513ea6d05e0b3cc935edf2f89d66fde657c204. Regressão completa deste checkpoint: make -j3 testar saiu 0, 922 confirmações OK (não testes independentes).
+- ler_arquivo, escrever_arquivo e arquivo_existe usam área /dados-p por fonte principal; bibliotecas compartilham identidade do principal. Texto de até 511 bytes, caminhos/nome limitados e sem travessias/executáveis/fontes. Gravação BRFS confirmada, erros explícitos.
+- Proposta isolada passou testar-p-arquivos e testar-manual, inclusive persistência após reiniciar, isolamento, módulo, recusa e sobrescrita. Manual capítulo 78, captura 113.
+- Próximo: reais decimais na VM, já em validação separada.

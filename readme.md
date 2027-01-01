@@ -406,3 +406,6 @@ Registros escalares VM: declarações tipadas, instâncias locais, campos, GC e 
 
 
 Módulos na VM P: `usar "biblioteca.lp";` resolve funções e registros de arquivos BRFS, incluindo dependências transitivas; diagnósticos indicam o arquivo. Ctrl+J/F7, `make testar-p-modulos`, capítulo 77.
+
+
+Serviços de dados privados da VM P: ler_arquivo, escrever_arquivo e arquivo_existe com BRFS por fonte principal, persistência e limites, sem acessar o host. `make testar-p-arquivos`, capítulo 78.

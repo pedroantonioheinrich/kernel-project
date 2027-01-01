@@ -422,7 +422,7 @@ A VM usa a pilha de operandos: coloca os números, retira dois operandos, calcul
 
 A VM não permite ponteiros, acesso arbitrário ao hardware ou chamadas ao sistema. Cada programa tem estado separado, mas o próprio interpretador executa no núcleo; isso não equivale a isolamento por hardware.
 
-O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Na VM nativa, funções tipadas, cadeias dinâmicas, lógicos, vetores/matrizes tipados, registros escalares locais, comparações, condições, leitura interativa e ambiente são suportados. Módulos BRFS com funções e registros também funcionam na VM nativa; reais x87 e serviços de arquivo estão disponíveis na variante ELF compilada pelo frontend original no host. Consulte os capítulos 63–77 para a evolução e os limites precisos.
+O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Na VM nativa, funções tipadas, cadeias dinâmicas, lógicos, vetores/matrizes tipados, registros escalares locais, comparações, condições, leitura interativa e ambiente são suportados. Módulos BRFS com funções e registros também funcionam na VM nativa; serviços privados de arquivo estão disponíveis na VM e no ELF; reais x87 estão disponíveis na variante ELF compilada pelo frontend original no host. Consulte os capítulos 63–78 para a evolução e os limites precisos.
 
 ## 17 | Funções P
 ### Parâmetros e retorno
@@ -1974,3 +1974,25 @@ Pressione Ctrl+J para verificar ou F7 para executar diretamente; o resultado é 
 Os caminhos são relativos à pasta do fonte que importa e devem estar contidos na árvore do programa principal. O compilador recusa caminhos absolutos, segmentos .., ciclos, módulos ausentes e arquivos não textuais. Limite de oito fontes e 65535 bytes ao todo, além dos limites normais de funções, registros e instruções da VM. Os nomes seguem um espaço compartilhado; duplicidades são rejeitadas. Não há importação do sistema hospedeiro.
 
 Erros trazem arquivo, linha e coluna; o painel PROBLEMAS mostra o nome da biblioteca quando o diagnóstico vem de outro arquivo. Falhas de execução também indicam a unidade quando há módulos. make testar-p-modulos valida a compilação em memória e dependências reais em BRFS no QEMU.
+
+
+## 78 | Arquivos privados de texto na VM P
+
+Programas da VM podem persistir texto no BRFS sem acessar o disco do computador hospedeiro. No editor, crie e salve /diario.lp:
+
+~~~text
+inicio() {
+    se (arquivo_existe("nota.txt")) {
+        exibir(ler_arquivo("nota.txt"));
+    } senao {
+        escrever_arquivo("nota.txt", "Meu primeiro diário.");
+    }
+    retorne 0;
+}
+~~~
+
+Na primeira execução, F7 grava a nota. Na próxima, mesmo após reiniciar a VM, exibe o conteúdo. A identidade é o caminho canônico completo do programa principal: /diario.lp usa /dados-p/diario.lp/nota.txt. Bibliotecas importadas usam a identidade do principal, não a sua própria. Outro programa não consegue ler a nota por estas funções. O terminal administrativo do Furya pode inspecioná-la com VER /dados-p/diario.lp/nota.txt; isto não é isolamento multiusuário do volume.
+
+O nome de dados deve ser simples, até 31 caracteres de letras ASCII, números, hífen, sublinhado ou ponto interno não consecutivo. O caminho total no BRFS deve caber em 63 bytes. A VM armazena até 511 bytes de texto por arquivo. Caminhos absolutos, travessias, fontes P, executáveis e conteúdo binário são recusados. O BRFS confirma gravações e conserva o conteúdo anterior se a gravação falhar. ler_arquivo exige um arquivo existente; arquivo_existe consulta antes de ler. A falha de acesso encerra o programa com diagnóstico, sem afetar o sistema.
+
+As funções são nativas da VM e não requerem GCC. make testar-p-arquivos demonstra a persistência após reiniciar, separação de programas, módulo, sobrescrita e tentativas inválidas no QEMU.
