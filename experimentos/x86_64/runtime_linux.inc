@@ -86,16 +86,18 @@ linux_brk:
     mov rax,[rel brk_atual]
     test rdi,rdi
     jz .atual
-    cmp rdi,U_BRK
+    mov rbx,[rel linux_brk_base]
+    cmp rdi,rbx
     jb .atual
-    cmp rdi,U_BRK+BRK_BYTES
+    add rbx,BRK_BYTES
+    cmp rdi,rbx
     ja .atual
     mov r14,rdi
     lea r12,[rax+4095]
-    sub r12,U_BRK
+    sub r12,[rel linux_brk_base]
     shr r12,12 ; quantidade atual
     lea r13,[rdi+4095]
-    sub r13,U_BRK
+    sub r13,[rel linux_brk_base]
     shr r13,12 ; quantidade desejada
     cmp r12,r13
     ja .diminuir
@@ -154,18 +156,16 @@ linux_brk:
 .atual:
     ret
 .pte:
-    lea rbx,[rel pt_b+256] ; índice 32 (0x420000)
-    mov [rbx+rsi*8],rax
-    mov rax,rsi
-    shl rax,12
-    add rax,U_BRK
-    invlpg [rax]
-    ret
+    mov rdx,[rel linux_brk_base]
+    jmp linux_pte_gravar
 
 runtime_linux_final:
-    cmp qword [rel brk_atual],U_BRK
+    mov rax,[rel linux_brk_base]
+    cmp qword [rel brk_atual],rax
     jne falha64
-    lea rax,[rel pt_b+256]
+    sub rax,U_CODIGO
+    shr rax,9
+    add rax,[rel linux_pt_ativo]
     xor ecx,ecx
 .verificar:
     cmp qword [rax+rcx*8],0

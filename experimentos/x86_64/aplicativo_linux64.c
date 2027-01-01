@@ -19,6 +19,14 @@ static inline long syscall6(u64 n, u64 a, u64 b, u64 c, u64 d, u64 e, u64 f)
 
 static inline long syscall3(u64 n,u64 a,u64 b,u64 c) {return syscall6(n,a,b,c,0,0,0);}
 
+#ifdef AMPLA_RUNTIME
+int furya_amplo_prova(void);
+int furya_amplo_vazamentos(void);
+#define PHNUM_ESPERADO 3
+#else
+#define PHNUM_ESPERADO 2
+#endif
+
 __attribute__((used))
 int furya_linux_main(u64 argc, const char *const *argv, const char *const *envp, const u64 *auxv)
 {
@@ -33,8 +41,24 @@ int furya_linux_main(u64 argc, const char *const *argv, const char *const *envp,
         if(tipo==6) pagesz=valor;
         if(tipo==9) entry=valor;
     }
-    if(pagesz!=4096 || phent!=56 || phnum!=2 || phdr!=0x400040 ||
+    if(pagesz!=4096 || phent!=56 || phnum!=PHNUM_ESPERADO || phdr!=0x400040 ||
        entry<0x400000 || entry>=0x401000 || *(const unsigned *)phdr!=1) erro=24;
+#ifdef AMPLA_RUNTIME
+    if(argc==2 && argv[1][0]=='l' && argv[1][1]=='e' && argv[1][2]=='a' && argv[1][3]=='k' && !argv[1][4])
+        return erro?(int)erro:furya_amplo_vazamentos();
+    if(argc==2 && argv[1][0] && argv[1][1] && !argv[1][2]) {
+        int e=erro?(int)erro:furya_amplo_vazamentos();
+        if(e)return e;
+        if(argv[1][0]=='p' && argv[1][1]=='f')return *(volatile int *)0x100000;
+        if(argv[1][0]=='g' && argv[1][1]=='p') {
+            __asm__ volatile("outb %%al,$0x80"::"a"(0):"memory");
+            return 55;
+        }
+        if(argv[1][0]=='u' && argv[1][1]=='d') __asm__ volatile("ud2");
+        return 56;
+    }
+    if(furya_amplo_prova()!=0) erro=47;
+#endif
     long pid=syscall3(39,0,0,0);
     if (pid<=0) erro=1;
     resultado=(u64)pid;

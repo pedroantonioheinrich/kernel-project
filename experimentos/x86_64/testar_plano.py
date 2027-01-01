@@ -34,9 +34,11 @@ assert all(x in (0,4,5,6) for x in p.permissoes)
 print("OK PIE ELF64 real: PT_INTERP/PT_DYNAMIC/RELRO identificados, sem execução")
 amplo=pathlib.Path(sys.argv[4]).read_bytes()
 r,p=testar(amplo,0)
-assert r==0 and p.nseg==3 and p.npag==6 and p.permissoes[0]==5 and p.permissoes[1]==5 and p.permissoes[8]==4
+assert r==0 and p.nseg==3
+code_pages=(p.seg[0].mem+4095)//4096
+assert 2<=code_pages<=8 and p.npag==code_pages+4 and all(x==5 for x in p.permissoes[:code_pages]) and p.permissoes[8]==4
 assert tuple(p.permissoes[16:19])==(6,6,6)
-print("OK ELF multipágina real: RX, R, RW e BSS em seis páginas")
+print("OK ELF multipágina real: RX, R, RW e BSS em múltiplas páginas")
 def mud(pos,fmt,v):
     a=bytearray(original);struct.pack_into("<"+fmt,a,pos,v);return a
 for a in (mud(18,"H",3),mud(24,"Q",0x401000),mud(32,"Q",2**64-1),mud(68,"I",7),

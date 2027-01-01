@@ -141,6 +141,7 @@ bits 64
 ; Injeta pressão física real: deixa um quadro e solicita dois, verifica rollback.
 ; A reserva é apenas do laboratório, não é disponibilizada a processos.
 quadros_rollback_testar:
+    call linux_configurar_padrao
     mov r12,0x1000000
 .reservar:
     mov edi,1

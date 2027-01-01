@@ -102,7 +102,7 @@ linux_mmap:
     jnz .mapear
     mov rax,r12
     shl rax,12
-    add rax,U_MMAP
+    add rax,[rel linux_mmap_base]
     ret
 .rollback:
     test r15,r15
@@ -126,20 +126,17 @@ mem_pte:
 .nao_presente:
     xor eax,eax
 .gravar:
-    lea rbx,[rel pt_b+24]
-    mov [rbx+rsi*8],rax
-    mov rax,rsi
-    shl rax,12
-    add rax,U_MMAP
-    invlpg [rax]
-    ret
+    mov rdx,[rel linux_mmap_base]
+    jmp linux_pte_gravar
 
 ; Valida intervalo em regiões do pool; RSI índice, R9 quantidade, R8 máscara.
 ; CF=1 erro, sem efeitos colaterais.
 mem_intervalo:
-    cmp rdi,U_MMAP
+    cmp rdi,[rel linux_mmap_base]
     jb .erro
-    cmp rdi,U_MMAP+MMAP_BYTES
+    mov rax,[rel linux_mmap_base]
+    add rax,MMAP_BYTES
+    cmp rdi,rax
     jae .erro
     test edi,4095
     jnz .erro
@@ -150,7 +147,7 @@ mem_intervalo:
     lea r9,[rsi+4095]
     shr r9,12
     mov rsi,rdi
-    sub rsi,U_MMAP
+    sub rsi,[rel linux_mmap_base]
     shr rsi,12
     lea eax,[esi+r9d]
     cmp eax,MMAP_PAGINAS
@@ -222,7 +219,10 @@ mem_enomem:
 memoria_linux_final:
     cmp dword [rel mmap_ocupadas],0
     jne falha64
-    lea rax,[rel pt_b+24]
+    mov rax,[rel linux_mmap_base]
+    sub rax,U_CODIGO
+    shr rax,9
+    add rax,[rel linux_pt_ativo]
     xor ecx,ecx
 .verificar:
     cmp qword [rax+rcx*8],0

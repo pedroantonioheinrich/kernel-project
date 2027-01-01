@@ -113,6 +113,13 @@ excecao_pf_usuario:
     jne excecao_inesperada
     mov rax,cr2
     mov rdx,[rsp+16]
+    cmp qword [rel modo_amplo],1
+    jne .prova_antiga
+    mov [rel linux_falta_endereco],rax
+    mov [rel linux_falta_erro],rdx
+    mov qword [rel linux_falta_vetor],14
+    jmp amplo_retorno
+.prova_antiga:
     cmp qword [rel falhas_usuario],0
     je .supervisor
     cmp qword [rel falhas_usuario],1
@@ -160,6 +167,13 @@ excecao_gp_usuario:
     and eax,3
     cmp eax,3
     jne excecao_inesperada
+    cmp qword [rel modo_amplo],1
+    jne .prova_antiga
+    mov rax,[rsp+8]
+    mov [rel linux_falta_erro],rax
+    mov qword [rel linux_falta_vetor],13
+    jmp amplo_retorno
+.prova_antiga:
     cmp qword [rsp+8],0
     jne excecao_inesperada
     cmp qword [rsp+16],U_VA(prova_io)

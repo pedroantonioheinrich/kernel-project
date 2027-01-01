@@ -146,6 +146,12 @@ modo64:
     call quadros_rollback_testar
     call linux_testar
     call amplo_testar
+    mov qword [rel amplo_passo],1
+.proximo_amplo:
+    call amplo_testar
+    inc qword [rel amplo_passo]
+    cmp qword [rel amplo_passo],4
+    jbe .proximo_amplo
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64
@@ -238,6 +244,7 @@ pilha_topo:
 %include "linux64.inc"
 %include "memoria_linux.inc"
 %include "runtime_linux.inc"
+%include "vm_linux.inc"
 %include "quadros.inc"
 %include "tempo_linux.inc"
 %include "aleatorio_linux.inc"

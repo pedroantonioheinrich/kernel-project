@@ -50,41 +50,28 @@ linux_testar:
     jae falha64
     cmp qword [rel elf_dados],0x1234
     jne falha64
-    ; Inicializa pilha ELF, argc=1, argv[0], envp vazio e auxv mínimo real.
+    ; Zera a pilha reutilizada antes da entrada do novo processo.
     lea rdi,[rel elf_pilha]
     xor eax,eax
     mov ecx,512
     rep stosq
-    lea rdi,[rel elf_pilha+4096-32]
-    lea rsi,[rel linux_argv0]
-    mov ecx,linux_argv0_fim-linux_argv0
-    rep movsb
-    lea rdi,[rel elf_pilha+4096-256]
-    mov qword [rdi],1
-    mov qword [rdi+8],U_PILHA+4096-32
-    mov qword [rdi+16],0
-    mov qword [rdi+24],0
-    mov qword [rdi+32],3
-    mov qword [rdi+40],U_CODIGO+64
-    mov qword [rdi+48],4
-    mov qword [rdi+56],56
-    mov qword [rdi+64],5
-    mov qword [rdi+72],2
-    mov qword [rdi+80],6
-    mov qword [rdi+88],4096
-    mov qword [rdi+96],9
-    mov rax,[rel elf_entrada]
-    mov [rdi+104],rax
-    mov qword [rdi+112],0
-    mov qword [rdi+120],0
-    lea rax,[rel pt_b]
-    mov [rel linux_pt_ativo],rax
+    ; Inicializa o mesmo bootstrap de pilha usado pelo perfil multipágina.
+    lea rdi,[rel elf_pilha+4096]
+    mov esi,U_PILHA+4096
+    mov rdx,[rel elf_entrada]
+    mov ecx,U_CODIGO+64
+    mov r8d,2
+    mov r9d,56
+    call linux_pilha_inicial
+    mov [rel linux_rsp_inicial],rax
+    mov qword [rel linux_pid],42
+    call linux_configurar_padrao
     lea rax,[rel pml4_b]
     mov cr3,rax
     mov qword [rel chamadas_linux],0
     mov [rel pilha_kernel_salva],rsp
     push qword U_SS
-    push qword U_PILHA+4096-256
+    push qword [rel linux_rsp_inicial]
     push qword 0x202
     push qword U_CS
     push qword [rel elf_entrada]
@@ -108,18 +95,6 @@ linux_syscall:
     push r14
     push r15
     inc qword [rel chamadas_linux]
-    cmp qword [rel modo_amplo],0
-    je .despachar
-    cmp rax,1
-    je .write
-    cmp rax,39
-    je .getpid
-    cmp rax,60
-    je .exit
-    cmp rax,231
-    je .exit
-    mov rax,-38
-    jmp .retorno
 .despachar:
     cmp rax,0
     je .read
@@ -207,7 +182,7 @@ linux_syscall:
     call linux_getrandom
     jmp .retorno
 .getpid:
-    mov eax,42
+    mov rax,[rel linux_pid]
     jmp .retorno
 .write:
     cmp rdi,1
@@ -362,8 +337,12 @@ linux_argv0_fim:
 
 section .data align=8
 linux_rsp dq 0
+linux_rsp_inicial dq 0
+linux_pid dq 42
 chamadas_linux dq 0
 linux_pt_ativo dq 0
 linux_user_fim dq 0x428000
 linux_stack_inf dq U_PILHA
 linux_stack_sup dq U_PILHA+4096
+linux_brk_base dq 0x420000
+linux_mmap_base dq 0x403000

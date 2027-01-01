@@ -70,6 +70,14 @@ O kernel aloca quadro real por página, monta PT de outro espaço CR3, copia seg
 
 **Teste:** dois ELF64 iguais em host e guest; 34 confirmações host UBSan (24 ELF, 4 quadros, 2 RTC, 4 plano) e 5 perfis QEMU OK em construção limpa; segundo ELF executou 6 chamadas Linux, primeiro 55. Próxima prioridade: unificar runtime com a janela multipágina, carregador dinâmico, espaço virtual extensível, escalonamento e threads.
 
+## Marco 7: VM Linux multipágina unificada e ciclo de vida do processo (01/01/2027)
+
+A ABI Linux do laboratório agora funciona nos dois perfis ELF64. O contexto ativo fornece a tabela, a janela de usuário, as reservas de mmap/brk e a pilha. O heap do segundo executável começa após o topo real de seus segmentos; as reservas são verificadas antes de publicar o contexto. mmap, mprotect, munmap, brk, FS_BASE, RTC/PIT, arquivos, pipe e poll usam a mesma implementação, e o bootstrap argc/argv/envp/auxv usa PHDR/PHNUM/PHENT/ENTRY do plano ELF. Cada execução multipágina possui PML4, PDPT, PD e PT próprias, alocadas em quadros físicos exclusivos e liberadas depois de restaurar o CR3 do kernel. A PDE do primeiro processo permanece inalterada.
+
+A prova executa duas versões do aplicativo: 55 chamadas Linux no ELF de uma página e 60 no ELF multipágina com BSS e código adicional. Reexecuta o segundo com argumentos sintéticos para deixar mmap, brk, FS_BASE, arquivo e pipe abertos; o kernel libera todos ao sair. Três outras execuções geram #PF por leitura supervisor, #GP por I/O em ring 3 e #UD; somente o processo multipágina termina, sua memória e descritores são recolhidos e o laboratório continua. As exceções de kernel continuam fatais, e ainda não há entrega de sinais POSIX nem escalonador. São processos sequenciais, não threads simultâneas.
+
+**Teste:** build novo, 34 confirmações host UBSan, dois ELF estáticos no host, reexecução com recursos abertos e 5 perfis QEMU aprovados; todos os 4096 quadros livres após cada saída/falta. Ainda não executa glibc/PT_INTERP/Chromium. Próximo: relocação ELF64 PIE controlada e criação de carregador dinâmico, ampliar endereçamento e escalonamento.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.

@@ -64,6 +64,15 @@ excecao_bp:
 
 excecao_ud:
     push rax
+    mov eax,[rsp+16]
+    and eax,3
+    cmp eax,3
+    jne .prova_antiga
+    cmp qword [rel modo_amplo],1
+    jne excecao_inesperada
+    mov qword [rel linux_falta_vetor],6
+    jmp amplo_retorno
+.prova_antiga:
     lea rax,[rel prova_ud]
     cmp [rsp+8],rax
     jne excecao_inesperada

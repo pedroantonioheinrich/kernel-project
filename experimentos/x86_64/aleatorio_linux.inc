@@ -2,6 +2,7 @@
 section .text
 bits 64
 aleatorio_iniciar:
+    mov qword [rel rng_bytes],0
     mov eax,1
     cpuid
     bt ecx,30

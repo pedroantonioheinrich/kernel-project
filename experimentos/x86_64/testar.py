@@ -37,6 +37,15 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "PIPE2 READ WRITE POLL EAGAIN EOF HUP OK" in texto
                 assert "ELF64 MULTIPAGINA RX R RW E BSS EXECUTADO OK" in texto
                 assert "ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK" in texto
+                assert "ABI LINUX 55 CHAMADAS E AUXV NA VM MULTIPAGINA OK" in texto
+                assert "CR3 PML4 PDPT PD PT EXCLUSIVOS LIBERADOS OK" in texto
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==6
+                assert "PROCESSO TERMINA COM RECURSOS ABERTOS OK" in texto
+                assert "EXIT RECUPEROU MMAP BRK TLS FD PIPE E 4096 QUADROS OK" in texto
+                assert "PF RING3 ENCERROU PROCESSO E RECUPEROU 4096 QUADROS OK" in texto
+                assert "GP RING3 ENCERROU PROCESSO E RECUPEROU 4096 QUADROS OK" in texto
+                assert "UD RING3 ENCERROU PROCESSO E RECUPEROU 4096 QUADROS OK" in texto
+                assert texto.count("ELF64 COM SYSCALL LINUX ESCREVEU OK")==2
                 ep=int(re.search(r"FURYA64: RTC EPOCH (\d+)",texto).group(1))
                 base=int(datetime.datetime(2027,1,1,tzinfo=datetime.timezone.utc).timestamp())
                 assert base<=ep<base+30,(base,ep)
