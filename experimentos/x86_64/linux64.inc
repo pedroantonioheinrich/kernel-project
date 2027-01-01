@@ -175,6 +175,8 @@ linux_syscall:
     je .clock
     cmp rax,35
     je .sleep
+    cmp rax,230
+    je thread_clock_nanosleep
     cmp rax,318
     je .random
     cmp rax,39
@@ -265,6 +267,8 @@ linux_syscall:
     call linux_clock_gettime
     jmp .retorno
 .sleep:
+    cmp byte [rel thread_modo],0
+    jne thread_nanosleep
     call linux_nanosleep
     jmp .retorno
 .random:

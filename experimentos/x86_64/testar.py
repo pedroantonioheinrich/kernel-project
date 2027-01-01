@@ -138,11 +138,13 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                             pt_texto=texto.split("FURYA64: PTHREAD GLIBC GENUINO ENTRADA RING3",1)[1]
                             assert "PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK" in pt_texto and "PTHREAD GLIBC EXIT0 E 4096 QUADROS LIVRES OK" in pt_texto,pt_texto
                             pt_calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",pt_texto)]
-                            assert pt_calls.count(435)==7 and pt_calls.count(202)>=6 and pt_calls.count(60)==6 and 231 in pt_calls,pt_calls
+                            assert pt_calls.count(435)==9 and pt_calls.count(202)>=6 and pt_calls.count(60)==8 and 231 in pt_calls,pt_calls
                             assert "PTHREAD TRES TIDS E REUSO SEQUENCIAL OK" in pt_texto
                             assert "PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK" in pt_texto
                             assert "PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK" in pt_texto
                             assert "PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK" in pt_texto
+                            assert "PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK" in pt_texto
+                            assert 230 in pt_calls,pt_calls
                             print("OK pthread_create/join genuínos, TLS e retorno da thread",pt_calls)
                         assert "APP GLIBC RECUSADO SEM ENTROPIA REAL" not in texto
                         print("OK aplicativo real via glibc -- exit0, três RELRO, syscalls",calls)

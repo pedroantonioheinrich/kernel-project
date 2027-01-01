@@ -51,6 +51,41 @@ static int prova_timeout(clockid_t relogio){
     if(ns<40000000||ns>1000000000)return 89;
     return 0;
 }
+static _Atomic unsigned progresso_durante_sono;
+static void *dorminhoco(void *arg){
+    struct timespec ini,fim,prazo={0,60000000};
+    if(clock_gettime(CLOCK_MONOTONIC,&ini)||nanosleep(&prazo,NULL)||clock_gettime(CLOCK_MONOTONIC,&fim))return (void*)(uintptr_t)1;
+    int64_t ns=(int64_t)(fim.tv_sec-ini.tv_sec)*1000000000+fim.tv_nsec-ini.tv_nsec;
+    if(ns<60000000||ns>1000000000||atomic_load(&progresso_durante_sono)!=1)return (void*)(uintptr_t)2;
+    return arg;
+}
+static void *trabalhador(void *arg){
+    atomic_store(&progresso_durante_sono,1);
+    return arg;
+}
+static int prova_sono(void){
+    pthread_attr_t attr;
+    pthread_t a,b;
+    void *ret=NULL;
+    if(pthread_attr_init(&attr)||pthread_attr_setstacksize(&attr,64*1024)||
+       pthread_attr_setguardsize(&attr,4096))return 90;
+    if(pthread_create(&a,&attr,dorminhoco,(void*)(uintptr_t)301)||
+       pthread_create(&b,&attr,trabalhador,(void*)(uintptr_t)302))return 91;
+    if(pthread_join(a,&ret)||ret!=(void*)(uintptr_t)301||
+       pthread_join(b,&ret)||ret!=(void*)(uintptr_t)302||pthread_attr_destroy(&attr))return 92;
+    struct timespec ini,fim,prazo;
+    if(clock_gettime(CLOCK_MONOTONIC,&ini))return 93;
+    prazo=ini;
+    prazo.tv_nsec+=30000000;
+    if(prazo.tv_nsec>=1000000000){++prazo.tv_sec;prazo.tv_nsec-=1000000000;}
+    if(clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&prazo,NULL)||
+       clock_gettime(CLOCK_MONOTONIC,&fim))return 94;
+    int64_t ns=(int64_t)(fim.tv_sec-ini.tv_sec)*1000000000+fim.tv_nsec-ini.tv_nsec;
+    if(ns<30000000||ns>1000000000)return 95;
+    struct timespec invalido={0,1000000000};
+    if(clock_nanosleep(CLOCK_MONOTONIC,0,&invalido,NULL)!=EINVAL)return 96;
+    return 0;
+}
 int main(int argc,char **argv){
     int host=argc==2&&!strcmp(argv[1],"--host");
     if(argc!=1&&!host)return 84;
@@ -92,7 +127,8 @@ int main(int argc,char **argv){
     if(atomic_load(&serial_barreira)!=1||pthread_barrier_destroy(&barreira)||pthread_attr_destroy(&attr))return 74;
     int timeout=prova_timeout(CLOCK_REALTIME);if(timeout)return timeout;
     timeout=prova_timeout(CLOCK_MONOTONIC);if(timeout)return timeout;
-    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\nFURYA64: PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK\n";
+    timeout=prova_sono();if(timeout)return timeout;
+    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\nFURYA64: PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK\nFURYA64: PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK\n";
     if(write(1,msg,sizeof msg-1)!=(ssize_t)(sizeof msg-1))return 77;
     if(!host){
         static const char limite[]="FURYA64: PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK\n";

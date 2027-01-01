@@ -107,3 +107,7 @@ O x64 passa a executar três filhas simultaneamente no mesmo processo com round-
 ## Esperas com prazos reais (Marco 33)
 
 Futex WAIT relativo e WAIT_BITSET absoluto em monotônico/realtime: o kernel mantém deadlines por thread e, sem outra runnable, aguarda os ticks PIT. A glibc executa pthread_cond_timedwait real, mede 40 ms e retorna ETIMEDOUT nos dois relógios. Wake antes do prazo e limpeza do deadline testados. Ainda sem preempção, sinais ou pthread geral; próximo clock_nanosleep cooperativo.
+
+## Sono cooperativo (Marco 34)
+
+A glibc usa clock_nanosleep real e nanosleep relativo; a thread dorme até o prazo sem bloquear outra runnable, ou o kernel aguarda PIT quando não há trabalho disponível. Prova com duas filhas, uma dorme por 60 ms enquanto a outra progride e termina; relógio monotônico absoluto de 30 ms na principal e timespec inválido rejeitado. Ainda sem interrupção por sinais, preempção ou suporte pthread universal.

@@ -33,6 +33,8 @@ thread_iniciar:
     mov qword [rel thread_wakes],0
     mov qword [rel thread_auto_wakes],0
     mov qword [rel thread_timeouts],0
+    mov qword [rel thread_sleeps],0
+    mov qword [rel thread_sleep_wakes],0
     lea rdi,[rel thread_ctx]
     xor eax,eax
     mov ecx,T_SIZE*THREAD_MAX/8
@@ -578,13 +580,20 @@ thread_expirar:
     jb .proximo
     mov qword [rbx+rcx*8],0
     lea rbx,[rel thread_wait_addr]
+    mov r9,[rbx+rcx*8]
     mov qword [rbx+rcx*8],0
     lea rbx,[rel thread_wait_flags]
     mov dword [rbx+rcx*4],0
     imul rdx,rcx,T_SIZE
     lea rbx,[rel thread_ctx]
+    cmp r9,-1 ; sleep não é endereço de futex e retorna sucesso no prazo
+    je .sleep
     mov qword [rbx+rdx+T_RET],-110
     inc qword [rel thread_timeouts]
+    jmp .proximo
+.sleep:
+    mov qword [rbx+rdx+T_RET],0
+    inc qword [rel thread_sleep_wakes]
 .proximo:
     inc ecx
     cmp ecx,THREAD_MAX
@@ -631,6 +640,83 @@ thread_aguardar_temporizador:
 .destino:
     mov [rel thread_atual],al
     jmp thread_restaurar
+
+ ; nanosleep(req,rem), relativo; mantém despacho legacy fora dos perfis.
+thread_nanosleep:
+    mov r12,rsi
+    mov byte [rel thread_timeout_tipo],0
+    jmp thread_sleep_comum
+
+; clock_nanosleep(clockid,flags,req,rem) AMD64, REL/TIMER_ABSTIME.
+thread_clock_nanosleep:
+    cmp edi,0 ; CLOCK_REALTIME
+    je .clock_ok
+    cmp edi,1 ; CLOCK_MONOTONIC
+    jne thread_sleep_invalido
+.clock_ok:
+    cmp esi,1
+    ja thread_sleep_invalido
+    mov r12,r10
+    mov byte [rel thread_timeout_tipo],0
+    test esi,esi
+    jz .converter
+    xor r12d,r12d ; rem ignorado no modo absoluto
+    mov byte [rel thread_timeout_tipo],1
+    test edi,edi
+    jnz .converter
+    mov byte [rel thread_timeout_tipo],2
+.converter:
+    mov rdi,rdx
+
+thread_sleep_comum:
+    call thread_timeout_converter
+    jc linux_syscall.retorno
+    mov r15,rax
+    test r12,r12
+    jz .prazo
+    mov rdi,r12
+    mov esi,16
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+.prazo:
+    cmp r15,[rel ticks64]
+    jbe .ok
+    cmp byte [rel thread_modo],0
+    je .idle_legado
+    call thread_buscar_runnable
+    test eax,eax
+    jns .destino
+    mov eax,0xff
+.destino:
+    mov [rel thread_destino],al
+    movzx eax,byte [rel thread_atual]
+    lea rbx,[rel thread_wait_addr]
+    cmp qword [rbx+rax*8],0
+    jne falha64
+    mov qword [rbx+rax*8],-1
+    lea rbx,[rel thread_wait_flags]
+    mov dword [rbx+rax*4],0
+    lea rbx,[rel thread_deadline]
+    mov [rbx+rax*8],r15
+    inc qword [rel thread_sleeps]
+    jmp thread_salvar
+.idle_legado:
+    cli
+    cmp [rel ticks64],r15
+    jae .ok
+    sti
+    hlt
+    jmp .idle_legado
+.ok:
+    xor eax,eax
+    jmp linux_syscall.retorno
+.efault:
+    mov rax,-14
+    jmp linux_syscall.retorno
+thread_sleep_invalido:
+    mov rax,-22
+    jmp linux_syscall.retorno
 
 ; FUTEX_WAIT=0, FUTEX_WAKE=1, PRIVATE_FLAG=128.
 ; A operação ocorre em kernel sem preempção: comparar e enfileirar é atômico
@@ -937,6 +1023,8 @@ thread_waits: resq 1
 thread_wakes: resq 1
 thread_auto_wakes: resq 1
 thread_timeouts: resq 1
+thread_sleeps: resq 1
+thread_sleep_wakes: resq 1
 thread_tids: resq THREAD_MAX
 thread_wait_addr: resq THREAD_MAX
 thread_wait_flags: resd THREAD_MAX

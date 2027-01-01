@@ -344,3 +344,11 @@ Prova freestanding usa timeout relativo válido de um segundo que recebe wake an
 Regressões finais em nove perfis: 158 padrão, 161 loader, 173 glibc, 163 BRFS, 178 combinado, 180 cat, 179 pthread, 181 completo e 181 ATA de prova; todos exit0.
 
 Dez confirmações da prova hardware ATA e leitura x86-32 continuam aprovadas após as alterações de temporização.
+
+## Marco 34: nanosleep e clock_nanosleep cooperativos (01/01/2027)
+
+O escalonador reutiliza deadlines PIT de 10 ms para sono relativo e absoluto CLOCK_MONOTONIC/CLOCK_REALTIME, limitado a 10 s de horizonte. Valida timespec e, em sono relativo, o buffer opcional rem; o modo absoluto ignora rem. Um slot de sono não é um futex e expira com sucesso, sem permitir WAKE antecipado por endereço. Se outro slot está pronto, o kernel o executa; caso contrário aguarda PIT sem espera ocupada. Sem sinais, EINTR ou cancelamento de sleep neste laboratório; a edição cooperativa segue sem preempção.
+
+A prova glibc original mantém os testes anteriores e cria duas filhas adicionais: nanosleep de pelo menos 60 ms enquanto a segunda progride e termina, joins com retornos corretos, clock_nanosleep monotônico absoluto de pelo menos 30 ms e EINVAL para nanosegundos fora do intervalo. 144 syscalls observadas, nove clone3 (oito aceitos e um EAGAIN), oito exits de filhas, três clock_nanosleep, 16 trocas, nove waits de futex, dois timeouts, cinco wakes clear_child_tid e dois sleeps/términos. Os slots são limpos e 4096 quadros recuperados.
+
+Regressões finais: 158 padrão, 161 loader, 173 glibc, 163 BRFS, 178 combinado, 180 cat, 179 pthread, 181 completo e 181 ATA de prova, todos exit0. Dez confirmações hardware ATA e ponte x86-32 permanecem aprovadas.
