@@ -14,7 +14,9 @@
 #define SHIM_CLOSE (PE_SHIM64+256)
 #define SHIM_SEEK (PE_SHIM64+320)
 #define SHIM_SIZE (PE_SHIM64+384)
-#define MAX_IMPORT 9U
+#define SHIM_VALLOC (PE_SHIM64+448)
+#define SHIM_VFREE (PE_SHIM64+512)
+#define MAX_IMPORT 11U
 struct alvo64 {u64 destino,valor;};
 struct reloc64 {u64 quantidade,relro_inicio,relro_fim;struct alvo64 alvos[MAX_RELOC];};
 _Static_assert(sizeof(struct reloc64)==2072,"ABI reloc64");
@@ -40,7 +42,7 @@ static const struct segmento64 *local(const struct plano64 *p,u64 va,u64 n,u64 f
     }
     return 0;
 }
-/* Perfil import restrito: um descritor, 1..9 thunks por nome, terminadores
+/* Perfil import restrito: um descritor, 1..11 thunks por nome, terminadores
  * e IAT não vinculada. Todas as regiões ficam em .idata RO file-backed
  * (não depende do nome da seção). Nenhuma escrita antes da validação. */
 static int igual_ascii(const byte *s,const char *nome,unsigned n,int sem_caixa){
@@ -90,6 +92,8 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
         const byte *close=imp_ptr(f,off,dir,len,v,2+12);
         const byte *seek=imp_ptr(f,off,dir,len,v,2+17);
         const byte *size=imp_ptr(f,off,dir,len,v,2+14);
+        const byte *va=imp_ptr(f,off,dir,len,v,2+13);
+        const byte *vf=imp_ptr(f,off,dir,len,v,2+12);
         unsigned bit;
         if(pid&&igual_ascii(pid+2,"GetCurrentProcessId",20,0)){alvos[i]=SHIM_PID;tam[4+i]=22;bit=1;}
         else if(saida&&igual_ascii(saida+2,"ExitProcess",12,0)){alvos[i]=SHIM_EXIT;tam[4+i]=14;bit=2;}
@@ -100,6 +104,8 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
         else if(close&&igual_ascii(close+2,"CloseHandle",12,0)){alvos[i]=SHIM_CLOSE;tam[4+i]=14;bit=64;}
         else if(seek&&igual_ascii(seek+2,"SetFilePointerEx",17,0)){alvos[i]=SHIM_SEEK;tam[4+i]=19;bit=128;}
         else if(size&&igual_ascii(size+2,"GetFileSizeEx",14,0)){alvos[i]=SHIM_SIZE;tam[4+i]=16;bit=256;}
+        else if(va&&igual_ascii(va+2,"VirtualAlloc",13,0)){alvos[i]=SHIM_VALLOC;tam[4+i]=15;bit=512;}
+        else if(vf&&igual_ascii(vf+2,"VirtualFree",12,0)){alvos[i]=SHIM_VFREE;tam[4+i]=14;bit=1024;}
         else return 0;
         if(vistos&bit)return 0;
         vistos|=bit;

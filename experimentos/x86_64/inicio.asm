@@ -383,6 +383,7 @@ pilha_topo:
 %include "io_vetores64.inc"
 %include "descritores_dup64.inc"
 %include "arquivos_win64.inc"
+%include "memoria_win64.inc"
 %include "ipc_linux.inc"
 %include "eventfd_linux.inc"
 %include "epoll_linux.inc"

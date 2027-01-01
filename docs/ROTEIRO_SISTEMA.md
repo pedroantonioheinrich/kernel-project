@@ -163,3 +163,7 @@ Contadores de 64 bits privados por descrição aberta com NONBLOCK, CLOEXEC e SE
 ## Multiplexação epoll Linux (Marco 46)
 
 Epoll de nível com tempo zero para pipes/eventfd, ADD/MOD/DEL, máscara e dados 64 bits, cursor circular, aliases/fechamento e reuso seguro de FD. Prova glibc valida EPOLLIN/OUT/ERR/HUP e negativas. Próximo: VirtualAlloc/VirtualFree Win64 e espera Linux temporizada/IPC progressiva.
+
+## Alocação virtual Win64 (Marco 47)
+
+VirtualAlloc/VirtualFree em oito regiões privadas de até 64 KiB, alinhamento 64 KiB, RW/NX ou RO/NX, release exato e verificação de grupo; prova de reuso, limites, proteção e recolhimento. Onze APIs Win64 no perfil PE próprio. Próximo: VirtualProtect/heap, timerfd/epoll com espera e execução de binários externos conforme ABI.

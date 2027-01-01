@@ -29,7 +29,7 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_
                 assert f"BRFS VFS {tag} LEITURA GETDENTS STAT MMAP PRIVADO OK" in txt,txt
                 assert "BRFS3 SUPERVISOR RO NX PF RING3 E 4096 QUADROS LIVRES OK" in txt,txt
             assert ("WIN64 VFS RAMFS LEITURA REAL OK" if ger is None else f"WIN64 VFS BRFS {tag} LEITURA REAL OK") in txt,txt
-            assert "WIN64 VFS 9 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in txt,txt
+            assert "WIN64 VFS 11 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in txt,txt
             if com_libc:
                 assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in txt,txt
                 assert "GLIBC TEMPORARIOS RAM CRIAR ESCREVER LER LIMITES OK" in txt,txt

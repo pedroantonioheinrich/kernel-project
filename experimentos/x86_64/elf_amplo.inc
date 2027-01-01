@@ -111,7 +111,7 @@ amplo_testar:
 .pe_contagem:
     cmp qword [rel amplo_passo],26
     jne .pe_contagem_final
-    mov eax,10
+    mov eax,12
 .pe_contagem_final:
     cmp [rel amplo_reloc],rax
     jne falha64
@@ -983,9 +983,9 @@ amplo_retorno:
     jne .pe_console
     cmp qword [rel linux_exit_status],43
     jne .pe_arq_falha
-    cmp qword [rel chamadas_linux],34
+    cmp qword [rel chamadas_linux],61
     je .pe_checar_iat
-    cmp qword [rel chamadas_linux],35
+    cmp qword [rel chamadas_linux],62
     je .pe_checar_iat
 .pe_arq_falha:
     lea rsi,[rel msg_pe_arq_falha]
@@ -1092,6 +1092,7 @@ amplo_retorno:
     jb .pe_pagina
     call linux_recolher_recursos
     call memoria_linux_final
+    call win_mem_final
     call runtime_linux_final
     call arquivos_linux_final
     call ipc_final
@@ -2534,7 +2535,7 @@ msg_pe_console db "FURYA64: WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QU
 align 16
 amplo_pe_arquivos: incbin ARQUIVO_PE_ARQUIVOS64
 amplo_pe_arquivos_fim:
-msg_pe_arquivos db "FURYA64: WIN64 VFS 9 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
+msg_pe_arquivos db "FURYA64: WIN64 VFS 11 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
 msg_pe_arq_falha db "FURYA64: WIN64 VFS FALHA STATUS CHAMADAS",10,0
 align 16
 amplo_win_shim:
@@ -2638,6 +2639,31 @@ amplo_win_shim:
     mov rdi,rcx
     mov rsi,rdx
     mov eax,0x46590006
+    syscall
+    pop rsi
+    pop rdi
+    ret
+    times 448-($-amplo_win_shim) db 0xcc
+    ; VirtualAlloc
+    push rdi
+    push rsi
+    mov rdi,rcx
+    mov rsi,rdx
+    mov edx,r8d
+    mov r10d,r9d
+    mov eax,0x46590007
+    syscall
+    pop rsi
+    pop rdi
+    ret
+    times 512-($-amplo_win_shim) db 0xcc
+    ; VirtualFree
+    push rdi
+    push rsi
+    mov rdi,rcx
+    mov rsi,rdx
+    mov edx,r8d
+    mov eax,0x46590008
     syscall
     pop rsi
     pop rdi

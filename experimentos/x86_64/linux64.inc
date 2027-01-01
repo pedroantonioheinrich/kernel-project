@@ -136,6 +136,10 @@ linux_syscall:
     je win_file_seek
     cmp rax,0x46590006
     je win_file_size
+    cmp rax,0x46590007
+    je win_virtual_alloc
+    cmp rax,0x46590008
+    je win_virtual_free
     cmp rax,0
     je .read
     cmp rax,1

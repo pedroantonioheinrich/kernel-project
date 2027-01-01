@@ -81,6 +81,149 @@ demo_arquivos:
 .aberto:
     mov r12,rax
     mov ebx,0x11223344
+    ; Reserva/commit de duas páginas, granularidade Windows de 64KiB.
+    xor ecx,ecx
+    mov edx,4097
+    mov r8d,0x3000
+    mov r9d,4
+    call [rel iat_valloc]
+    test rax,rax
+    jz falha
+    test eax,0xffff
+    jnz falha
+    mov r14,rax
+    cmp qword [r14],0
+    jne falha
+    cmp qword [r14+8184],0
+    jne falha
+    mov qword [r14],0x12345678
+    mov qword [r14+8184],0x654321
+    ; Segunda reserva somente leitura, também alinhada.
+    xor ecx,ecx
+    mov edx,1
+    mov r8d,0x3000
+    mov r9d,2
+    call [rel iat_valloc]
+    test rax,rax
+    jz falha
+    test eax,0xffff
+    jnz falha
+    cmp rax,r14
+    je falha
+    mov r15,rax
+    cmp qword [r15],0
+    jne falha
+    ler_args 1
+    mov rdx,r15
+    falha_leitura ; buffer RO não pode sofrer escrita por kernel
+    ; Flags, endereço e tamanho fora do recorte são recusados.
+    xor ecx,ecx
+    mov edx,1
+    mov r8d,0x1000
+    mov r9d,4
+    call [rel iat_valloc]
+    test rax,rax
+    jnz falha
+    xor ecx,ecx
+    mov edx,1
+    mov r8d,0x3000
+    mov r9d,0x40 ; RWX proibido
+    call [rel iat_valloc]
+    test rax,rax
+    jnz falha
+    xor ecx,ecx
+    mov edx,65537
+    mov r8d,0x3000
+    mov r9d,4
+    call [rel iat_valloc]
+    test rax,rax
+    jnz falha
+    mov rcx,r14
+    mov edx,1
+    mov r8d,0x8000
+    call [rel iat_vfree]
+    test eax,eax
+    jnz falha
+    lea rcx,[r14+4096]
+    xor edx,edx
+    mov r8d,0x8000
+    call [rel iat_vfree]
+    test eax,eax
+    jnz falha
+    cmp qword [r14],0x12345678
+    jne falha
+    cmp qword [r14+8184],0x654321
+    jne falha
+    mov rcx,r14
+    xor edx,edx
+    mov r8d,0x8000
+    call [rel iat_vfree]
+    cmp eax,1
+    jne falha
+    mov rcx,r14
+    xor edx,edx
+    mov r8d,0x8000
+    call [rel iat_vfree]
+    test eax,eax
+    jnz falha
+    xor ecx,ecx
+    mov edx,4097
+    mov r8d,0x3000
+    mov r9d,4
+    call [rel iat_valloc]
+    cmp rax,r14
+    jne falha
+    cmp qword [r14],0
+    jne falha
+    cmp qword [r14+8184],0
+    jne falha
+    mov rcx,r14
+    xor edx,edx
+    mov r8d,0x8000
+    call [rel iat_vfree]
+    cmp eax,1
+    jne falha
+    ; Limite de slots e reuso: sete RW + uma RO já viva.
+    xor edi,edi
+.alocar_slots:
+    xor ecx,ecx
+    mov edx,1
+    mov r8d,0x3000
+    mov r9d,4
+    call [rel iat_valloc]
+    test rax,rax
+    jz falha
+    test eax,0xffff
+    jnz falha
+    cmp rax,r15
+    je falha
+    cmp qword [rax],0
+    jne falha
+    lea rsi,[rel alocacoes]
+    mov [rsi+rdi*8],rax
+    inc edi
+    cmp edi,7
+    jb .alocar_slots
+    xor ecx,ecx
+    mov edx,1
+    mov r8d,0x3000
+    mov r9d,4
+    call [rel iat_valloc]
+    test rax,rax
+    jnz falha
+    xor edi,edi
+.liberar_slots:
+    lea rsi,[rel alocacoes]
+    mov rcx,[rsi+rdi*8]
+    xor edx,edx
+    mov r8d,0x8000
+    call [rel iat_vfree]
+    cmp eax,1
+    jne falha
+    inc edi
+    cmp edi,7
+    jb .liberar_slots
+    ; RO continua viva até ExitProcess, prova recolhimento.
     mov rcx,r12
     lea rdx,[rel tamanho]
     call [rel iat_size]
@@ -310,6 +453,8 @@ ilt:
     dd nome_close wrt ..imagebase,0
     dd nome_seek wrt ..imagebase,0
     dd nome_size wrt ..imagebase,0
+    dd nome_valloc wrt ..imagebase,0
+    dd nome_vfree wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -321,6 +466,8 @@ iat_read: dd nome_read wrt ..imagebase,0
 iat_close: dd nome_close wrt ..imagebase,0
 iat_seek: dd nome_seek wrt ..imagebase,0
 iat_size: dd nome_size wrt ..imagebase,0
+iat_valloc: dd nome_valloc wrt ..imagebase,0
+iat_vfree: dd nome_vfree wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -350,11 +497,18 @@ nome_seek: dw 0
 nome_size: dw 0
     db "GetFileSizeEx",0
     align 2,db 0
+nome_valloc: dw 0
+    db "VirtualAlloc",0
+    align 2,db 0
+nome_vfree: dw 0
+    db "VirtualFree",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
 ponteiro: dq demo_arquivos
 posicao: dq 0
 tamanho: dq 0
 tamanho2: dq -1
+alocacoes: times 7 dq 0
 lidos: dd 0
 buffer: times 64 db 0
