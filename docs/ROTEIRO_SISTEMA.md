@@ -91,3 +91,7 @@ Três criações e joins genuínos sequenciais no mesmo processo, TIDs diferente
 ## Leitura Win64 pela árvore nativa (Marco 29)
 
 A unidade virtual C:\ é uma visão do namespace Furya, não duplica arquivos. PE64 próprio de oito imports abre arquivo regular somente leitura, lê, consulta/muda posição, fecha e confere erros. Ramfs e BRFS3 persistente usam os mesmos descritores internos Linux/Win64; nenhuma escrita, truncamento ou caminho de escape é permitido. Ainda sem Unicode, dispositivos, DLL externa e aplicativos Windows genéricos. Próximo: transações BRFS3 em volume de teste e persistência recuperável.
+
+## Transações recuperáveis do BRFS3 (Marco 30)
+
+Motor de commit alterna bancos validando payload antes da escrita, grava cabeçalho invalidado, dados e cabeçalho definitivo com sincronizações; mantém banco ativo intacto. Cria arquivos/pastas, substitui, remove pasta vazia/arquivo e renomeia subárvores, com paths UTF-8 canônicos. Teste injetado de 33 quedas recupera somente árvores completas. Banco produzido em imagem descartável é legível pelas edições x86-32 e x64. O perfil ATA normal ainda não grava; próximo teste hardware exclusivamente em volume sintético marcado.

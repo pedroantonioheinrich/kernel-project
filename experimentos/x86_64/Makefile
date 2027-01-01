@@ -188,6 +188,17 @@ $(PASTA)/aplicativo_vm_modulo_pf64.elf: $(PASTA)/aplicativo_vm_ampla64.o aplicat
 	ld -m elf_x86_64 -T aplicativo_vm_ampla64.ld -e furya_vm_modulo_pf -o $@ $<
 $(PASTA)/aplicativo_vm_brfs_pf64.elf: $(PASTA)/aplicativo_vm_ampla64.o aplicativo_vm_ampla64.ld
 	ld -m elf_x86_64 -T aplicativo_vm_ampla64.ld -e furya_vm_brfs_pf -o $@ $<
+$(PASTA)/brfs-tx64.o: brfs64.c brfs64.h | $(PASTA)
+	gcc $(CFLAGS64) -DBRFS64_TX -fpie -c $< -o $@
+$(PASTA)/brfs-tx64.elf: $(PASTA)/brfs-tx64.o brfs_tx64.ld
+	ld -m elf_x86_64 -T brfs_tx64.ld -o $@ $<
+$(PASTA)/brfs-tx64.bin: $(PASTA)/brfs-tx64.elf
+	objcopy -O binary $< $@
+$(PASTA)/brfs-tx-host.so: brfs64.c brfs64.h | $(PASTA)
+	gcc -shared -fPIC -O2 -Wall -Wextra -Werror -DBRFS64_TX -fsanitize=undefined -fsanitize-undefined-trap-on-error $< -o $@
+.PHONY: testar-brfs64-tx
+testar-brfs64-tx: $(PASTA)/brfs-tx-host.so $(PASTA)/brfs-tx64.bin
+	python3 testar_brfs64_tx.py "$(PASTA)/brfs-tx-host.so"
 $(PASTA)/brfs64.o: brfs64.c brfs64.h | $(PASTA)
 	gcc $(CFLAGS64) -fpie -c $< -o $@
 $(PASTA)/brfs64.elf: $(PASTA)/brfs64.o brfs64.ld
@@ -292,3 +303,8 @@ STABLE_ISO ?= ../../build/kernel.iso
 testar-brfs64-ponte: $(PASTA)/furya64.iso
 	test "$(BRFS_LOCAL)" = 1
 	python3 testar_brfs64_ponte.py "$(STABLE_ISO)" "$(PASTA)/furya64.iso" $(BRFS_TEST_ARGS) $(CAT_TEST_ARGS) $(PTHREAD_TEST_ARGS)
+
+.PHONY: testar-brfs64-tx-ponte
+testar-brfs64-tx-ponte: $(PASTA)/furya64.iso $(PASTA)/brfs-tx-host.so
+	test "$(BRFS_LOCAL)" = 1
+	python3 testar_brfs64_tx_ponte.py "$(STABLE_ISO)" "$(PASTA)/furya64.iso" "$(PASTA)/brfs-tx-host.so" $(BRFS_TEST_ARGS) $(CAT_TEST_ARGS) $(PTHREAD_TEST_ARGS)
