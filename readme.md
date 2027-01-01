@@ -4,7 +4,11 @@
 
 Furya OS é um protótipo educacional de sistema operacional próprio, em C e Assembly x86 de 32 bits, com comandos e interface em português brasileiro. O kernel não depende do Linux durante a execução; o Nobara serve de ambiente de desenvolvimento.
 
+![Desktop Furya OS Full HD, captura real no QEMU](assets/furya-desktop.png)
+
 **Comece aqui:** [Manual em português](docs/MANUAL.md) · [Paridade do BRSH e Linguagem P](docs/PARIDADE_BRSH_LINGUAGEMP.md) · [Histórico técnico](docs/ROTEIRO_MADRUGADA.md)
+
+**Próxima arquitetura:** [Roteiro para Chromium e prova experimental x86-64](docs/COMPATIBILIDADE_CHROMIUM.md). A prova é independente do kernel estável.
 
 ## Executar
 

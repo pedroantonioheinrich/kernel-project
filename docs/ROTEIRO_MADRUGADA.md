@@ -497,3 +497,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral 0848ce8: 2105 confirmações OK, exit0 às 11:56 BRT. Após corrigir a perda de bordas de clique detectada na integração isolada, a validação conjunta de janelas, P Draw/Dev, BRSH Web, fila, UI, explorador, rolagem e imagens registrou 140 confirmações OK, exit0.
 
 - Validação principal 144–156: 269 confirmações OK antes de detectar uma regressão real em HTML grande comprimido. Corrigido gateway: HTML acima do limite descomprimido tenta uma vez a mesma URL com identity, preservando a leitura parcial e bloqueios; 11 testes host OK, RFC público real 10 OK exit0. Reteste de alvos restantes/rede pública: 78 OK exit0, incluindo busca pública, DNS cache, HTTP direto, HTTPS gateway, JPEG e Furya Dev. Todos os componentes passaram; iniciou-se preparação para regressão integral final.
+
+## Encerramento de 01/01/2027
+- Código publicado 5c26c36: construção limpa a partir da árvore Git, 24 confirmações OK e exit 0, incluindo boot Full HD, HTTP direto e HTTPS gateway reais.
+- Regressão integral final no checkout principal: 2177 confirmações OK, exit 0 às 12:28 BRT; os três testes P agora aguardam explicitamente cada novo prompt APP>, sem alterar o kernel.
+- Primeiro marco para Chromium: prova x86-64 independente em QEMU, 2 confirmações OK; modo longo / registradores de 64 bits em qemu64 e rejeição segura em qemu32. Ver docs/COMPATIBILIDADE_CHROMIUM.md. O kernel principal continua x86-32.
+- Captura real do desktop Full HD incorporada ao README. Nenhum disco pessoal ou ambiente externo de produção foi alterado.

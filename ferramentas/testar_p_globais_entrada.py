@@ -12,11 +12,15 @@ with tempfile.TemporaryDirectory(prefix="teste-p-globais-entrada-") as tmp:
         t.aguardar(lambda:os.path.exists(qmp));q=t.Monitor(qmp);t.exigir("SISTEMA: pronto")
         q.comando("editor /ler-global.lp")
         q.digitar('cadeia nome;inteiro total;logico ativo;real nota;inicio(){exibir("nome");ler(nome);exibir("total");ler(total);exibir("ativo");ler(ativo);exibir("nota");ler(nota);exibir(nome);exibir(" ");exibir(total);exibir(" ");exibir(ativo);exibir(" ");exibir(nota);para(total de 1 ate 42){}exibir(" contador ");exibir(total);retorne 0;}')
-        q.tecla("f7");t.exigir("[P 1] Entrada solicitada.")
-        q.comando("furya");t.exigir("total")
-        q.comando("abc");t.exigir("[P 1] Valor inválido.")
-        q.comando("7");t.exigir("ativo")
-        q.comando("verdadeiro");t.exigir("nota")
+        def aguardar_entrada(n):
+            # A VM pode imprimir o rótulo antes de abrir o campo APP>.
+            # Enviar teclas somente após a nova solicitação efetiva.
+            t.aguardar(lambda:t.ler_serial().count("[P 1] Entrada solicitada.")>=n,30)
+        q.tecla("f7");aguardar_entrada(1)
+        q.comando("furya");t.exigir("total");aguardar_entrada(2)
+        q.comando("abc");t.exigir("[P 1] Valor inválido.");aguardar_entrada(3)
+        q.comando("7");t.exigir("ativo");aguardar_entrada(4)
+        q.comando("verdadeiro");t.exigir("nota");aguardar_entrada(5)
         q.comando("2.5");t.exigir("furya 7 1 2.5 contador 42")
         t.exigir("[P 1] Retorno: 0");q.imagem("219-p-global-entrada")
         q.comando("p /ler-global.lp");t.exigir("[P 2] Entrada solicitada.");q.tecla("esc");t.exigir("[P 2] Entrada cancelada, retorno 130")

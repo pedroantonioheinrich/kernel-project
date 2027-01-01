@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Prova x64 exclusivamente QEMU, sem disco, sem rede."""
+import pathlib,subprocess,sys,tempfile,time
+iso=pathlib.Path(sys.argv[1]).resolve()
+with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
+    for cpu,esperado in (("qemu64","FURYA64: registradores 64 bits OK"),("qemu32","FURYA64: CPU sem PAE/long mode; parada segura")):
+        log=pathlib.Path(tmp)/(cpu+".txt")
+        vm=subprocess.Popen(["qemu-system-x86_64","-cpu",cpu,"-m","64M","-accel","tcg","-boot","d","-cdrom",str(iso),"-nic","none","-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        try:
+            ate=time.monotonic()+20
+            while time.monotonic()<ate:
+                texto=log.read_text(errors="replace") if log.exists() else ""
+                if esperado in texto:break
+                if vm.poll() is not None:raise RuntimeError("VM saiu: "+texto)
+                time.sleep(.1)
+            else:raise RuntimeError("Tempo limite: "+texto)
+            if cpu=="qemu64":
+                assert "FURYA64: LONG MODE ATIVO (LMA/PG/PAE)" in texto
+                assert "falha na validacao" not in texto
+            else:assert "LONG MODE ATIVO" not in texto
+            print("OK "+cpu+": "+esperado)
+        finally:
+            if vm.poll() is None:vm.terminate()
+            vm.communicate(timeout=4)

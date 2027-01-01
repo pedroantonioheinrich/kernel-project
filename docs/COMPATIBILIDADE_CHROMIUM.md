@@ -1,0 +1,40 @@
+# Caminho para Chromium e Chrome no Furya OS
+
+Objetivo de longo prazo: executar um navegador moderno nativamente, com isolamento de processos e segurança. Chromium é o projeto de código aberto; Chrome é um produto distribuído pelo Google. Portar Chromium não garante compatibilidade com o instalador/binário Chrome para Linux. O primeiro alvo será um Chromium próprio (começando por content_shell); compatibilidade binária com Linux é uma etapa distinta.
+
+## Estado atual (01/01/2027)
+
+| Requisito | Furya atual |
+|---|---|
+| Arquitetura | Kernel C/Assembly x86 de 32 bits, Multiboot, ELF32 |
+| Memória | Espaços privados, ring 3, heap nativo inicial 64 KiB, imagem ~1 MiB, região grande 2 MiB; até quatro nativos, memória física limitada a 256 MiB; não há NX no modo atual sem PAE |
+| Executáveis | ELF32 estático ET_EXEC (PT_LOAD), PE32 experimental; sem ELF64 ou carregador dinâmico |
+| ABI | INT 0x80 própria, chamadas 1–89; não equivale à ABI Linux |
+| Rede | DHCP, DNS A/CNAME, TCP/HTTP direto e HTTPS pelo gateway com validação TLS no host; sem TLS nativo |
+| Interface | Framebuffer, HD/Full HD, teclado, mouse, janelas; sem backend Ozone |
+| Navegador | Leitor HTML/texto/imagens, abas, busca, favoritos; sem motor JavaScript/CSS completo |
+
+## Marco 0: prova isolada do modo longo x86-64
+
+`make -C experimentos/x86_64 testar`
+
+A ISO experimental independente entra em modo protegido de 32 bits pelo GRUB, verifica PAE e long mode, monta PML4/PDPT/PD com identidade supervisor do primeiro GiB e páginas de 2 MiB, ativa PAE, EFER.LME e paginação, carrega GDT e salta para código de 64 bits. Confirma EFER.LMA, CR0.PG, CR4.PAE e uma operação de registradores acima de 4 GiB (não é um teste de memória acima de 4 GiB).
+
+Testes QEMU TCG: qemu64 deve confirmar modo longo e registradores; qemu32 deve recusar e parar com segurança. Sem disco, sem rede e sem afetar a ISO padrão. A prova não implementa ainda um kernel x64 completo, IDT, memória privada de aplicações ou drivers x64.
+
+## Ordem de execução e critérios de aceite
+
+1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.
+2. **Memória e execução:** endereços físicos de 64 bits, mapa de memória, páginas de 4 KiB, isolamento e NX, espaço virtual por processo, ELF64 estático, syscall ABI e transição ring 3. Testar falhas de acesso e retorno seguro.
+3. **Compatibilidade POSIX:** libc e runtime C/C++, threads/TLS, sincronização/futex, relógios, sinais, descritores, arquivos e mmap; carregador ELF dinâmico, relocação e bibliotecas. Rodar programas de referência e testes concorrentes.
+4. **Rede e segurança:** múltiplas conexões, sockets, DNS moderno, RNG seguro, relógio confiável, cadeia de certificados e TLS nativo; verificar timeouts, validações e rejeição de certificados inválidos.
+5. **Portabilidade gráfica:** implementar backend Ozone (eventos, superfícies, clipboard, compositor e áudio conforme necessário). Renderização por software inicialmente, com testes de desempenho em QEMU. Compilar content_shell no host para o alvo, validar HTML/CSS/JS local e depois HTTPS com isolamento.
+6. **Chromium:** portar serviços multiprocesso, IPC, filesystem, sandbox e políticas de permissões. Não desabilitar o sandbox para navegar na internet; manter builds reproduzíveis, atualização de segurança e testes de compatibilidade.
+7. **Chrome comercial (opcional):** investigar suporte oficial ou ABI Linux x86-64 completa (syscalls, ELF, loader, glibc, sockets, gráficos, sandbox). Não assumir que o binário proprietário ou o instalador .deb/.rpm possa ser redistribuído ou executado.
+
+### Referências primárias
+- [Chromium: Linux build instructions](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/docs/linux/build_instructions.md)
+- [Chromium: Ozone platform overview](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/docs/ozone_overview.md)
+- [Chromium: Linux sandbox](https://chromium.googlesource.com/chromium/src/+/main/sandbox/linux)
+
+A árvore estável do Furya continua sendo a referência para regressões. Trata-se de um objetivo de engenharia de sistema operacional, não da instalação imediata do Chrome. O suporte à Web atual não equivale a um motor moderno.
