@@ -22,7 +22,13 @@ A ISO experimental independente entra em modo protegido de 32 bits pelo GRUB, ve
 
 Além do Assembly, uma carga C freestanding é compilada para ELF64 (AMD64), ligada sem libc e embutida como código plano na ISO de prova. Após alinhar a pilha, o boot passa dois valores de 64 bits em RDI/RSI pela ABI System V AMD64 e verifica o retorno em RAX; a função usa sua própria pilha e confirma ponteiros de 64 bits em compilação. Isso não é ainda um carregador ELF64 de aplicativos.
 
-Testes QEMU TCG: qemu64 deve confirmar modo longo, registradores e função C; qemu32 deve recusar e parar com segurança. Sem disco, sem rede e sem afetar a ISO padrão. A prova não implementa ainda um kernel x64 completo, IDT, memória privada de aplicações ou drivers x64.
+Testes QEMU TCG: qemu64 deve confirmar modo longo, registradores e função C; qemu32 deve recusar e parar com segurança. Sem disco, sem rede e sem afetar a ISO padrão. A prova não implementa ainda um kernel x64 completo ou drivers para uso geral.
+
+## Marco 1: interrupções e isolamento inicial (01/01/2027)
+
+A mesma ISO independente instala 256 entradas da IDT, confirma INT3 e UD2 com retorno, remapeia o PIC e recebe cinco IRQs reais do PIT (~100 Hz). Ativa NX e CR0.WP, instala TSS com pilha ring 0 e I/O negado e executa código em ring 3. Três páginas virtuais de 4 KiB separam código RX, pilha RW/NX e dados RW/NX. A prova confirma INT 80h própria (inclusive ENOSYS), três faltas #PF controladas por U/S, R/W e NX, e #GP por I/O direto negado. Uma falha não prevista para com segurança; o teste deliberado não é mecanismo de tratamento de faltas de aplicações gerais.
+
+**Testes:** qemu64 conclui todas as verificações, qemu32 recusa modo longo e qemu64,-nx recusa execução sem NX. Não há ainda carregador ELF64, processos simultâneos, memória dinâmica, drivers gerais ou ABI Linux.
 
 ## Ordem de execução e critérios de aceite
 

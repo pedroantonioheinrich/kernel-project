@@ -3,7 +3,7 @@
 import pathlib,subprocess,sys,tempfile,time
 iso=pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
-    for cpu,esperado in (("qemu64","FURYA64: C FREESTANDING AMD64 ABI OK"),("qemu32","FURYA64: CPU sem PAE/long mode; parada segura")):
+    for cpu,esperado in (("qemu64","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","FURYA64: CPU sem NX; parada segura")):
         log=pathlib.Path(tmp)/(cpu+".txt")
         vm=subprocess.Popen(["qemu-system-x86_64","-cpu",cpu,"-m","64M","-accel","tcg","-boot","d","-cdrom",str(iso),"-nic","none","-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
@@ -17,6 +17,11 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
             if cpu=="qemu64":
                 assert "FURYA64: LONG MODE ATIVO (LMA/PG/PAE)" in texto
                 assert "FURYA64: registradores 64 bits OK" in texto
+                assert "C FREESTANDING AMD64 ABI OK" in texto
+                assert "IDT INT3 E UD2 COM RETORNO OK" in texto
+                assert "IRQ0 PIT 5 TICKS OK" in texto
+                assert "RING3 TSS SYSCALL E 3 FALTAS U/S R/W NX E I/O NEGADO OK" in texto
+                assert "EXCECAO INESPERADA" not in texto
                 assert "falha na validacao" not in texto
             else:
                 assert "LONG MODE ATIVO" not in texto

@@ -505,3 +505,6 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Captura real do desktop Full HD incorporada ao README. Nenhum disco pessoal ou ambiente externo de produção foi alterado.
 
 - Marco Chromium complementar: carga C freestanding compilada como ELF64, sem relocações e sem libc, invocada pela ABI System V AMD64; build limpo separado e 2 testes QEMU OK às 12:29 BRT (qemu64 executa C, qemu32 recusa).
+
+## Retomada 12:57 BRT — arquitetura x64
+- Marco 1: IDT 256 gates, INT3/UD2 recuperáveis, PIC/PIT com cinco IRQs reais, TSS/INT 80h ring 3; páginas 4 KiB RX e RW/NX, três #PF controladas e #GP por I/O negado. QEMU qemu64, qemu32 e qemu64,-nx: 3 OK, exit 0 às 13:00 BRT. ISO principal e disco pessoal intocados.

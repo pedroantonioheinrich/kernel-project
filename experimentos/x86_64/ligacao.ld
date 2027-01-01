@@ -6,5 +6,8 @@ SECTIONS {
     .text : { *(.text*) }
     .rodata : { *(.rodata*) }
     .data ALIGN(4096) : { *(.data*) }
+    .usuario_texto ALIGN(4096) : { *(.usuario_texto) }
     .bss ALIGN(4096) : { *(.bss*) *(COMMON) }
+    ASSERT(SIZEOF(.usuario_texto) == 4096, "Pagina de usuario precisa ser exclusiva")
+    ASSERT(. < 2M, "Laboratorio precisa caber na primeira pagina supervisor")
 }

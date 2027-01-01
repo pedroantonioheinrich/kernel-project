@@ -11,7 +11,7 @@ $(PASTA)/carga64.elf: $(PASTA)/carga64.o carga64.ld
 	ld -m elf_x86_64 -T carga64.ld -o $@ $<
 $(PASTA)/carga64.bin: $(PASTA)/carga64.elf
 	objcopy -O binary $< $@
-$(PASTA)/inicio.o: inicio.asm $(PASTA)/carga64.bin | $(PASTA)
+$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc $(PASTA)/carga64.bin | $(PASTA)
 	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' $< -o $@
 $(PASTA)/furya64.bin: $(PASTA)/inicio.o ligacao.ld
 	ld -m elf_i386 -T ligacao.ld -o $@ $<

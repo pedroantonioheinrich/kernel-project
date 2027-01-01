@@ -25,6 +25,8 @@ _start:
     cpuid
     test edx,1<<29
     jz sem64
+    test edx,1<<20
+    jz sem_nx
 
     mov eax,cr4
     or eax,1<<5
@@ -33,14 +35,18 @@ _start:
     mov cr3,eax
     mov ecx,0xc0000080
     rdmsr
-    or eax,1<<8
+    or eax,(1<<8)|(1<<11)
     wrmsr
     lgdt [gdtr]
     mov eax,cr0
-    or eax,0x80000001
+    or eax,0x80010001
     mov cr0,eax
     jmp 0x08:modo64
 
+sem_nx:
+    mov esi,msg_sem_nx
+    call texto32
+    jmp sem64.parar
 sem64:
     mov esi,msg_sem64
     call texto32
@@ -128,6 +134,13 @@ modo64:
     jne falha64
     lea rsi,[rel msg_c64]
     call texto64
+    call interrupcoes_iniciar
+    call interrupcoes_testar
+    call relogio_testar
+    call usuario_iniciar
+    call usuario_testar
+    lea rsi,[rel msg_final]
+    call texto64
     jmp parar64
 falha64:
     lea rsi,[rel msg_falha]
@@ -159,16 +172,22 @@ carga64:
 
 section .rodata align=8
 msg32 db "FURYA64: entrada protegida 32 bits",10,0
+msg_sem_nx db "FURYA64: CPU sem NX; parada segura",10,0
 msg_sem64 db "FURYA64: CPU sem PAE/long mode; parada segura",10,0
 msg64 db "FURYA64: LONG MODE ATIVO (LMA/PG/PAE)",10,0
 msg_reg db "FURYA64: registradores 64 bits OK",10,0
 msg_c64 db "FURYA64: C FREESTANDING AMD64 ABI OK",10,0
+msg_final db "FURYA64: LABORATORIO CONCLUIDO OK",10,0
 msg_falha db "FURYA64: falha na validacao",10,0
+section .data align=8
 align 8
 gdt:
     dq 0
     dq 0x00209a0000000000
     dq 0x0000920000000000
+    dq 0x0000f20000000000 ; dados DPL3
+    dq 0x0020fa0000000000 ; codigo DPL3
+gdt_tss: dq 0,0
 gdt_fim:
 gdtr:
     dw gdt_fim-gdt-1
@@ -176,22 +195,35 @@ gdtr:
 
 ; Identidade supervisor do primeiro GiB, apenas para o experimento.
 section .data align=4096
+align 4096
 pml4:
-    dd pdpt+3,0
+    dd pdpt+7,0
     times 511 dq 0
 align 4096
 pdpt:
-    dd pd+3,0
+    dd pd+7,0
     times 511 dq 0
 align 4096
 pd:
 %assign i 0
 %rep 512
+%if i=2
+    dd pt_usuario+7,0
+%else
     dq (i*0x200000)|0x83
+%endif
 %assign i i+1
 %endrep
+align 4096
+pt_usuario:
+    dd usuario_texto+5,0
+    dd usuario_pilha+7,0x80000000
+    dd usuario_dados+7,0x80000000
+    times 509 dq 0
 
 section .bss align=16
 resb 16384
 pilha_topo:
+%include "interrupcoes.inc"
+%include "usuario.inc"
 section .note.GNU-stack noalloc noexec nowrite progbits
