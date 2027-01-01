@@ -1,4 +1,4 @@
-; Epoll de nível, timeout zero, sobre pipe e eventfd não bloqueantes.
+; Epoll de nível, timeout limitado single-thread, sobre pipe/eventfd/timerfd.
 ; Registros por (descrição alvo, número FD); 8 por epoll, sem nesting/ET/ONESHOT.
 %define EP_REC64 16
 %define EP_ROW64 (FD_MAX*EP_REC64)
@@ -114,15 +114,22 @@ linux_epoll_ctl:
     ret
 
 ; RDI epfd, RSI saída, RDX maxevents, R10 timeout.
-linux_epoll_wait:
-    test r10d,r10d
+linux_epoll_pwait:
+    test r8,r8 ; máscara temporária não implementada
     jnz ep_enosys
+    jmp linux_epoll_wait
+
+linux_epoll_wait:
     cmp edx,1
     jl mem_einval
     cmp edx,FD_MAX
     ja mem_einval
     mov r14,rsi
     mov r15d,edx
+    mov eax,r10d
+    call espera_prazo_ms
+    jc .ret_erro
+    mov r13,rax
     call fd_validar
     jc ep_ebadf
     lea rbx,[rel fd_tipo]
@@ -134,9 +141,11 @@ linux_epoll_wait:
     mov edx,7
     call linux_validar_buffer
     jc ep_efault
+    push r13 ; prazo de espera, preservado durante IRQ0
     imul rax,r11,EP_ROW64
     lea r13,[rel ep_reg]
     add r13,rax
+.reiniciar:
     lea rbx,[rel ep_cursor]
     movzx r8d,byte [rbx+r11]
     xor r9d,r9d
@@ -175,7 +184,19 @@ linux_epoll_wait:
 .fim:
     lea rbx,[rel ep_cursor]
     mov [rbx+r11],r8b
+    test r9d,r9d
+    jnz .ret
+    mov rax,[rel ticks64]
+    cmp rax,[rsp]
+    jae .ret
+    sti
+    hlt
+    cli
+    jmp .reiniciar
+.ret:
+    add rsp,8
     mov eax,r9d
+.ret_erro:
     ret
 
 ; R12 descrição de pipe/eventfd; EAX máscara real. Preserva iteradores.

@@ -478,3 +478,11 @@ timerfd_create(283), timerfd_settime(286) e timerfd_gettime(287) em CLOCK_MONOTO
 A prova glibc arma one-shot e observa epoll/poll antes/depois do prazo real, confirma uma expiração, EFAULT preserva pendência, programa periódico acumula pelo menos quatro, gettime e intervalos, disarm, ABS monotônico, old_value/new_value sobrepostos, ponteiros inválidos sem alterar timer, aliases e limpeza de inscrições no último close. Todos os buffers são validados antes de publicação. Sem acesso a relógio/dispositivos do host além do RTC e PIT emulados.
 
 Validação final: 456 syscalls glibc, perfil máximo 192 confirmações, dez ATA/ponte e dez regressões 164/167/179/169/184/186/185/187/187/188, todos exit0.
+
+## Marco 49: espera finita real em poll/epoll Linux (01/01/2027)
+
+poll(7) e epoll_wait(232) agora aceitam timeout 0 (consulta imediata) ou 1–10000 ms quando o runtime está em modo de processo sem threads adicionais. Prazos usam PIT de 100 Hz, arredondamento conservador e HLT entre IRQs, em vez de laço CPU-bound. A cada tick, reavaliam prontidão de pipe/eventfd/timerfd e retornam cedo se houver evento, ou zero após prazo. O kernel não preempta em CPL0; espera com threads ativas ou indefinida retorna ENOSYS para não congelar pares. epoll_pwait(281) aceita somente máscara NULL; máscara temporária não implementada. Saída validada integralmente antes de dormir, sem alterar páginas enquanto a VM não executa.
+
+Prova glibc genuína mede CLOCK_MONOTONIC: timeout de 30 ms sem evento não retorna cedo; timerfd de 70 ms acorda poll, epoll_wait e epoll_pwait antes de timeout longo de 1500 ms; dados de evento e contador de expiração exatos. Máscara não nula recusada. Todos recursos e quadros devolvidos. Sem suporte geral a bloqueio com múltiplas threads ou sinais remotos.
+
+Validação final: 482 syscalls glibc, perfil máximo 192 confirmações, dez ATA/ponte; dez regressões 164/167/179/169/184/186/185/187/187/188, todos exit0. Manual embutido atualizado e compilado na ISO; exemplos P do manual passaram.

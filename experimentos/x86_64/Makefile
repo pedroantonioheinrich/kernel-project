@@ -213,7 +213,7 @@ $(PASTA)/aplicativo_pthread64.elf: aplicativo_pthread64.c aplicativo_sinal_regs6
 	gcc -m64 -O2 -Wall -Wextra -Werror -fPIE -pie -pthread -Wl,-z,now,-z,relro -Wl,--dynamic-linker,/lib64/ld-linux-x86-64.so.2 -o "$@" aplicativo_pthread64.c aplicativo_sinal_regs64.S
 	"$@" --host
 	readelf -l -d "$@" | grep -E 'interpreter:|NEEDED'
-$(PASTA)/aplicativo_glibc64.elf: aplicativo_glibc64.c prova_temporarios64.h prova_temporarios_ops64.h prova_vetores64.h prova_dup64.h prova_eventfd64.h prova_epoll64.h prova_timerfd64.h | $(PASTA)
+$(PASTA)/aplicativo_glibc64.elf: aplicativo_glibc64.c prova_temporarios64.h prova_temporarios_ops64.h prova_vetores64.h prova_dup64.h prova_eventfd64.h prova_epoll64.h prova_timerfd64.h prova_espera64.h | $(PASTA)
 	gcc -m64 -O2 -Wall -Wextra -Werror $(BRFS_COM_LIBC) -fPIE -pie -fno-builtin -Wl,-z,now,-z,relro -Wl,--dynamic-linker,/lib64/ld-linux-x86-64.so.2 -o "$@" "$<"
 	"$@" --host
 	readelf -l -d "$@" | grep -E 'interpreter:|NEEDED'

@@ -164,10 +164,43 @@ pipe_write:
     mov rax,-14
     ret
 
-; poll(fd[], nfds, timeout=0), revents de 16 bits.
+; EAX timeout em ms signed. 0 imediata; 1..10000ms por PIT no
+; contexto sem outras threads; indefinida/multithread ainda não suportada.
+espera_prazo_ms:
+    test eax,eax
+    js .sem_suporte
+    jz .agora
+    cmp eax,10000
+    ja .invalido
+    cmp byte [rel thread_modo],0
+    jne .sem_suporte
+    add eax,9
+    xor edx,edx
+    mov ecx,10
+    div ecx
+    inc eax ; não vence antes do próximo tick
+    add rax,[rel ticks64]
+    clc
+    ret
+.agora:
+    mov rax,[rel ticks64]
+    clc
+    ret
+.sem_suporte:
+    mov rax,-38
+    stc
+    ret
+.invalido:
+    mov rax,-22
+    stc
+    ret
+
+; poll(fd[], nfds, timeout), revents de 16 bits.
 linux_poll:
-    test rdx,rdx
-    jnz mem_einval
+    mov eax,edx
+    call espera_prazo_ms
+    jc .ret_erro
+    mov r12,rax
     cmp rsi,FD_MAX
     ja mem_einval
     mov r13,rsi
@@ -175,7 +208,12 @@ linux_poll:
     mov edx,7
     call linux_validar_buffer
     jc .efault
-    mov r14,rdi
+    mov r8,rdi
+    mov r9,r13
+    push r12
+.reiniciar:
+    mov r14,r8
+    mov r13,r9
     xor r15d,r15d
 .loop:
     test r13,r13
@@ -253,7 +291,20 @@ linux_poll:
     dec r13
     jmp .loop
 .fim:
+    test r15,r15
+    jnz .ret
+    mov rax,[rel ticks64]
+    cmp rax,[rsp]
+    jae .ret
+    ; Nenhuma execução de usuário durante esta espera de uma VM single-thread.
+    sti
+    hlt
+    cli
+    jmp .reiniciar
+.ret:
+    add rsp,8
     mov rax,r15
+.ret_erro:
     ret
 .efault:
     mov rax,-14

@@ -184,6 +184,8 @@ linux_syscall:
     je .epoll_ctl
     cmp rax,232
     je .epoll_wait
+    cmp rax,281
+    je .epoll_pwait
     cmp rax,283
     je .timerfd_create
     cmp rax,286
@@ -344,6 +346,9 @@ linux_syscall:
     jmp .retorno
 .epoll_wait:
     call linux_epoll_wait
+    jmp .retorno
+.epoll_pwait:
+    call linux_epoll_pwait
     jmp .retorno
 .timerfd_create:
     call linux_timerfd_create

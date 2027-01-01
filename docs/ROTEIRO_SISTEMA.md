@@ -171,3 +171,7 @@ VirtualAlloc/VirtualFree em oito regiões privadas de até 64 KiB, alinhamento 6
 ## Timerfd Linux monotônico (Marco 48)
 
 Timer virtual por descrição aberta, relógio PIT 100 Hz, one-shot/periódico/absoluto, contagem de expirações, poll/epoll e encerramento seguro. Prova glibc valida prazos reais, alias, parâmetros e buffers inválidos. Próximo: poll/epoll com espera temporizada e carregamento de executáveis a partir do volume nativo.
+
+## Espera finita por eventos Linux (Marco 49)
+
+Poll/epoll usam prazo do PIT de 1–10000 ms para uma VM com uma thread, HLT entre interrupções, retornam cedo com timerfd; timeout zero continua imediato. epoll_pwait aceita máscara NULL. Prova glibc de prazo e prontidão; espera multithread/indefinida ainda indisponível. Próximo: migrar Linguagem P nativa para Assembly, e carregamento executável a partir do BRFS.

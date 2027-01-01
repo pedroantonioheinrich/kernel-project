@@ -15,7 +15,7 @@ static int provar_epoll(void){
     errno=0;
     if(epoll_wait(e,out,0,0)!=-1||errno!=EINVAL)return 244;
     errno=0;
-    if(epoll_wait(e,out,4,1)!=-1||errno!=ENOSYS)return 244;
+    if(epoll_wait(e,out,4,-1)!=-1||errno!=ENOSYS)return 244;
     int reg=open("/tmp/reuso",O_RDONLY);
     if(reg<0)return 244;
     errno=0;
