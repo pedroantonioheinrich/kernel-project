@@ -169,6 +169,16 @@ modo64:
 %ifdef MODULO_LIBC64
     mov qword [rel amplo_passo],17
     call amplo_testar
+    mov qword [rel amplo_passo],18
+    call aleatorio_iniciar
+    cmp byte [rel rng_disponivel],1
+    jne .app_sem_rng
+    call amplo_testar
+    jmp .app_fim
+.app_sem_rng:
+    lea rsi,[rel msg_app_sem_rng]
+    call texto64
+.app_fim:
 %endif
     lea rsi,[rel msg_final]
     call texto64

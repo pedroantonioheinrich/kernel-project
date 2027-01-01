@@ -14,8 +14,8 @@ GLIBC_TEST_ARGS := "$(PASTA)/ld-linux-local.so" "$(LD_SO_LOCAL)"
 ifeq ($(MODULO_LIBC),1)
 LIBC_LOCAL ?= /usr/lib64/libc.so.6
 MODULO_DEP := $(PASTA)/libc.so.6
-MODULO_DEFINE := -DMODULO_LIBC64=1 -D'ARQUIVO_MODULO_PF64="$(PASTA)/aplicativo_vm_modulo_pf64.elf"'
-MODULO_PF_DEP := $(PASTA)/aplicativo_vm_modulo_pf64.elf
+MODULO_DEFINE := -DMODULO_LIBC64=1 -D'ARQUIVO_APP_GLIBC64="$(PASTA)/aplicativo_glibc64.elf"' -D'ARQUIVO_MODULO_PF64="$(PASTA)/aplicativo_vm_modulo_pf64.elf"'
+MODULO_PF_DEP := $(PASTA)/aplicativo_vm_modulo_pf64.elf $(PASTA)/aplicativo_glibc64.elf
 GLIBC_TEST_ARGS += "$(PASTA)/libc.so.6"
 endif
 else
@@ -131,6 +131,10 @@ $(PASTA)/libc.so.6: $(LIBC_LOCAL) | $(PASTA)
 	cp "$<" "$@"
 	sha256sum "$<" "$@"
 endif
+$(PASTA)/aplicativo_glibc64.elf: aplicativo_glibc64.c | $(PASTA)
+	gcc -m64 -O2 -Wall -Wextra -Werror -fPIE -pie -fno-builtin -Wl,-z,now,-z,relro -Wl,--dynamic-linker,/lib64/ld-linux-x86-64.so.2 -o "$@" "$<"
+	"$@"
+	readelf -l -d "$@" | grep -E 'interpreter:|NEEDED'
 $(PASTA)/aplicativo_vm_modulo_pf64.elf: $(PASTA)/aplicativo_vm_ampla64.o aplicativo_vm_ampla64.ld
 	ld -m elf_x86_64 -T aplicativo_vm_ampla64.ld -e furya_vm_modulo_pf -o $@ $<
 $(PASTA)/inicio.o: inicio.asm $(GLIBC_DEP) $(MODULO_PF_DEP) interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc vm_linux.inc quadros.inc tempo_linux.inc aleatorio_linux.inc arquivos_linux.inc ipc_linux.inc elf_amplo.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/quadros64.bin $(PASTA)/tempo64.bin $(PASTA)/elf_plano64.bin $(PASTA)/elf_reloc64.bin $(PASTA)/aplicativo_pie64.so $(PASTA)/aplicativo_pie64.elf $(PASTA)/aplicativo_pie_falta64.elf $(PASTA)/aplicativo_amplo64.elf $(PASTA)/aplicativo_vm_ampla64.elf $(PASTA)/aplicativo_vm_guard64.elf $(PASTA)/aplicativo_vm_nx64.elf $(PASTA)/aplicativo_vm_ro64.elf $(PASTA)/furya-fixture.txt $(PASTA)/libfurya-demo.so $(PASTA)/ld-furya64.so $(PASTA)/aplicativo_dinamico64.elf $(PASTA)/interp-simbolo-falta.elf $(PASTA)/interp-destino-rx.elf $(PASTA)/interp-necessaria-falta.elf $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)

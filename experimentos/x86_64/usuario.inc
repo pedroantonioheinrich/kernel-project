@@ -118,6 +118,8 @@ excecao_pf_usuario:
     jne .prova_antiga
     mov [rel linux_falta_endereco],rax
     mov [rel linux_falta_erro],rdx
+    mov rax,[rsp+24]
+    mov [rel linux_falta_rip],rax
     mov qword [rel linux_falta_vetor],14
     jmp amplo_retorno
 .prova_antiga:
@@ -172,6 +174,8 @@ excecao_gp_usuario:
     jne .prova_antiga
     mov rax,[rsp+8]
     mov [rel linux_falta_erro],rax
+    mov rax,[rsp+16]
+    mov [rel linux_falta_rip],rax
     mov qword [rel linux_falta_vetor],13
     jmp amplo_retorno
 .prova_antiga:

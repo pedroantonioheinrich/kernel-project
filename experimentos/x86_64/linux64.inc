@@ -99,13 +99,25 @@ linux_syscall:
     push r15
     inc qword [rel chamadas_linux]
 %ifdef ARQUIVO_GLIBC64
+    mov qword [rel linux_trace_atual],-1
     cmp qword [rel amplo_passo],16
+    je .registrar
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],18
     jne .despachar
+%else
+    jmp .despachar
+%endif
+.registrar:
     mov rbx,[rel linux_trace_n]
     cmp rbx,256
     jae .despachar
     lea r12,[rel linux_trace]
     mov [r12+rbx*8],rax
+    mov [rel linux_trace_atual],rbx
+    lea r12,[rel linux_trace_ret]
+    mov qword [r12+rbx*8],0
+    bts qword [r12+rbx*8],63
     inc qword [rel linux_trace_n]
 %endif
 .despachar:
@@ -119,6 +131,12 @@ linux_syscall:
     je .close
     cmp rax,5
     je .fstat
+    cmp rax,17
+    je .pread64
+    cmp rax,21
+    je .access
+    cmp rax,262
+    je .newfstatat
     cmp rax,7
     je .poll
     cmp rax,293
@@ -145,6 +163,12 @@ linux_syscall:
     je .random
     cmp rax,39
     je .getpid
+    cmp rax,186
+    je .getpid ; única thread do processo atual
+    cmp rax,218
+    je .set_tid
+    cmp rax,302
+    je .prlimit
     cmp rax,102 ; getuid
     je .uid
     cmp rax,107 ; geteuid
@@ -167,6 +191,15 @@ linux_syscall:
     jmp .retorno
 .fstat:
     call linux_fstat
+    jmp .retorno
+.pread64:
+    call linux_pread64
+    jmp .retorno
+.access:
+    call linux_access
+    jmp .retorno
+.newfstatat:
+    call linux_newfstatat
     jmp .retorno
 .poll:
     call linux_poll
@@ -206,6 +239,43 @@ linux_syscall:
     jmp .retorno
 .getpid:
     mov rax,[rel linux_pid]
+    jmp .retorno
+.set_tid:
+    test rdi,rdi
+    jz .tid_gravar
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+.tid_gravar:
+    mov [rel linux_child_tid],rdi
+    mov rax,[rel linux_pid]
+    jmp .retorno
+.prlimit:
+    ; Perfil de uma thread: consulta RLIMIT_STACK do próprio processo.
+    test edi,edi
+    jz .prlimit_pid
+    cmp edi,[rel linux_pid]
+    jne .esrch
+.prlimit_pid:
+    cmp esi,3
+    jne .einval
+    test rdx,rdx
+    jnz .einval ; nenhuma alteração de limites neste laboratório
+    test r10,r10
+    jz .zero
+    mov rdi,r10
+    mov esi,16
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    mov rax,[rel linux_stack_sup]
+    sub rax,[rel linux_stack_inf]
+    mov [rdi],rax
+    mov [rdi+8],rax
+    jmp .zero
+.esrch:
+    mov rax,-3
     jmp .retorno
 .uid:
     mov eax,AUX_UID
@@ -337,6 +407,10 @@ linux_syscall:
 %ifdef ARQUIVO_GLIBC64
     cmp qword [rel amplo_passo],16
     je .exit_ok
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],18
+    je .exit_ok
+%endif
 %endif
     cmp qword [rel amplo_passo],9
     jb falha64
@@ -344,10 +418,19 @@ linux_syscall:
     ja falha64
 .exit_ok:
     mov [rel linux_exit_status],rdi
+    call linux_tid_limpar
     cmp qword [rel modo_amplo],1
     je amplo_retorno
     jmp linux_retorno
 .retorno:
+%ifdef ARQUIVO_GLIBC64
+    mov rbx,[rel linux_trace_atual]
+    cmp rbx,256
+    jae .sem_trace_ret
+    lea r12,[rel linux_trace_ret]
+    mov [r12+rbx*8],rax
+.sem_trace_ret:
+%endif
     pop r15
     pop r14
     pop r13
@@ -400,6 +483,20 @@ linux_syscall:
     push rcx
     iretq
 
+; CLONE_CHILD_CLEARTID de uma única thread, sem inventar futex/scheduler.
+linux_tid_limpar:
+    mov rdi,[rel linux_child_tid]
+    mov qword [rel linux_child_tid],0
+    test rdi,rdi
+    jz .fim
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .fim
+    mov dword [rdi],0
+.fim:
+    ret
+
 linux_retorno:
     mov rsp,[rel pilha_kernel_salva]
     mov ax,0x10
@@ -437,10 +534,33 @@ linux_trace_exibir:
     cmp r12,[rel linux_trace_n]
     jae .fim
     lea rsi,[rel msg_syscall_trace]
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],18
+    jne .trace_nome
+    lea rsi,[rel msg_app_syscall_trace]
+.trace_nome:
+%endif
     call texto64
     lea rbx,[rel linux_trace]
     mov rax,[rbx+r12*8]
     call tempo_decimal
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],18
+    jne .proximo
+    lea rsi,[rel msg_app_ret_trace]
+    call texto64
+    lea rbx,[rel linux_trace_ret]
+    mov rax,[rbx+r12*8]
+    mov rdx,0x8000000000000000
+    cmp rax,rdx
+    jne .ret_num
+    lea rsi,[rel msg_app_sem_retorno]
+    call texto64
+    jmp .proximo
+.ret_num:
+    call tempo_decimal
+.proximo:
+%endif
     inc r12
     jmp .loop
 .fim:
@@ -462,12 +582,20 @@ linux_argv0_fim:
 linux_argv_glibc db "ld-linux-x86-64.so.2",0
 linux_argv_glibc_fim:
 msg_syscall_trace db "FURYA64: LD.SO SYSCALL ",0
+%ifdef MODULO_LIBC64
+linux_argv_app db "aplicativo_glibc64.elf",0
+linux_argv_app_fim:
+msg_app_syscall_trace db "FURYA64: APP SYSCALL ",0
+msg_app_ret_trace db "FURYA64: APP RET ",0
+msg_app_sem_retorno db "SEM RETORNO",10,0
+%endif
 %endif
 
 section .data align=8
 linux_rsp dq 0
 linux_rsp_inicial dq 0
 linux_pid dq 42
+linux_child_tid dq 0
 linux_exit_status dq 0
 chamadas_linux dq 0
 linux_pd_ativo dq 0
@@ -481,4 +609,6 @@ linux_mmap_base dq 0x403000
 section .bss align=8
 linux_trace_n: resq 1
 linux_trace: resq 256
+linux_trace_atual: resq 1
+linux_trace_ret: resq 256
 %endif

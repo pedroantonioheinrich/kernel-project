@@ -19,6 +19,12 @@ if len(sys.argv) in (4,5):
         host=subprocess.check_output([str(iso.parent/"aplicativo_vm_ampla64.elf")],cwd=iso.parent,text=True)
         assert esperado_mod in host
         print("OK libc módulo: hash completo host e leitura privada")
+        app=iso.parent/"aplicativo_glibc64.elf"
+        saida_app=subprocess.check_output([str(app)],cwd=iso.parent,text=True).strip()
+        assert saida_app=="FURYA64: APLICATIVO LINUX GLIBC WRITE STRLEN OK"
+        elf=subprocess.check_output(["readelf","-l","-d","-r",str(app)],text=True)
+        assert "/lib64/ld-linux-x86-64.so.2" in elf and "libc.so.6" in elf and "strlen@" in elf and "write@" in elf
+        print("OK aplicativo host é ELF PT_INTERP e NEEDED libc, símbolos dinâmicos")
 elif len(sys.argv)!=2:
     raise SystemExit("uso: testar.py ISO [LD_SO_COPIA LD_SO_ORIGINAL [LIBC_MODULO]]")
 perfis=(("qemu64,-rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu64,+rdrand","64M","FURYA64: LABORATORIO CONCLUIDO OK"),("qemu32","64M","FURYA64: CPU sem PAE/long mode; parada segura"),("qemu64,-nx","64M","FURYA64: CPU sem NX; parada segura"),("qemu64","24M","FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA"),("qemu64,-sse2","64M","FURYA64: CPU sem FPU/FXSR/SSE2; parada segura"))
@@ -66,12 +72,29 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "ELF64 TRES PT_LOAD MULTIPAGINA E RECURSOS LIBERADOS OK" in texto
                 assert "ABI LINUX 64 CHAMADAS E AUXV NA VM MULTIPAGINA OK" in texto
                 assert "CR3 PML4 PDPT PD PT EXCLUSIVOS LIBERADOS OK" in texto
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==17+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==17+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")
                 if modulo is not None:
                     assert f"MODULO LIBC RAMFS RO NX FNV {hash_mod}" in texto
                     assert esperado_mod in texto
                     assert "MODULO SUPERVISOR PF RING3 E 4096 QUADROS LIVRES OK" in texto
                     print("OK módulo libc integral, RO/NX e page fault de hardware")
+                    if cpu=="qemu64,+rdrand":
+                        assert "APP GLIBC PT_INTERP REAL ENTRADA RING3" in texto
+                        assert saida_app in texto
+                        assert "APP GLIBC EXIT 0" in texto and "APP GLIBC VETOR 0" in texto
+                        assert "APP GLIBC RELRO MAIN E INTERP RO NX OK" in texto
+                        assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in texto
+                        calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",texto)]
+                        assert all(x in calls for x in (12,257,17,5,9,158,218,302,318,39,1,231)),calls
+                        assert calls.count(10)>=3 and calls[-1]==231,calls
+                        assert texto.count("APP SYSCALL 10\nFURYA64: APP RET 0")==3
+                        assert "APP GLIBC RECUSADO SEM ENTROPIA REAL" not in texto
+                        print("OK aplicativo real via glibc -- exit0, três RELRO, syscalls",calls)
+                    else:
+                        assert "APP GLIBC RECUSADO SEM ENTROPIA REAL" in texto
+                        assert "APP GLIBC PT_INTERP REAL ENTRADA RING3" not in texto
+                        assert saida_app not in texto
+                        print("OK aplicativo glibc não executado sem RNG")
                 else:
                     assert "MODULO LIBC RAMFS RO NX FNV" not in texto
                     assert "LIBC PRIVADA READ MMAP FNV" not in texto

@@ -26,13 +26,22 @@ static int mmap_arquivo(void){
     const char msg[]="FURYA64: MMAP ARQUIVO PRIVADO OFFSET FIXED NOREPLACE CAUDA OK\n";
     u64 st[18];
     byte bloco[128];
-    long fd=sys(257,(u64)-100,(u64)nome,0);
+    long fd=sys(257,(u64)(unsigned)-100,(u64)nome,0);
     if(fd<0)return 31;
     if(sys(5,fd,(u64)st,0)||st[6]<=4096||!(st[6]&4095))return 32;
+    u64 st2[18];
+    if(sys(21,(u64)nome,4,0)!=0||sys(21,(u64)"furya-nao-existe",0,0)!=-2)return 83;
+    if(sys6(262,(u64)(unsigned)-100,(u64)nome,(u64)st2,0,0,0)||st2[6]!=st[6])return 84;
+    if(sys6(262,fd,(u64)"",(u64)st2,0x1000,0,0)||st2[6]!=st[6])return 85;
+    if(sys6(17,fd,(u64)bloco,5,4096,0,0)!=5||sys(8,fd,0,1)!=0)return 86;
+    if(sys6(17,fd,0x100000,5,4096,0,0)!=-14||sys(8,fd,0,1)!=0)return 90;
+    if(sys6(262,fd,(u64)"",0x100000,0x1000,0,0)!=-14)return 91;
+    if(sys6(262,999,(u64)"",(u64)st2,0x1000,0,0)!=-9)return 92;
     u64 tamanho=st[6], arredondado=(tamanho+4095)&~4095ULL;
-    long a=sys6(9,0,arredondado,1,0x1002,fd,0);
+    long a=sys6(9,0,arredondado,1,0x1802,fd,0);
     if(a<0)return 33;
     volatile byte *p=(volatile byte*)a;
+    for(unsigned j=0;j<5;++j)if(bloco[j]!=p[4096+j])return 87;
     if(sys(8,fd,0,1)!=0)return 34;
     for(u64 off=0;off<tamanho;){
         u64 n=tamanho-off;if(n>sizeof bloco)n=sizeof bloco;
@@ -59,6 +68,9 @@ static int mmap_arquivo(void){
     if(sys(3,fd,0,0))return 50;
     if(sys6(9,0,4096,1,2,fd,0)!=-9)return 51;
     if(q[4096]!=p[0])return 52; /* mapeamento sobrevive ao close */
+    q=(volatile byte*)b;q[4095]='x';
+    /* a página seguinte está ocupada, mas PROT_NONE para verificar nome incompleto. */
+    if(sys(10,b+4096,4096,0)||sys(257,(u64)(unsigned)-100,b+4095,0)!=-14)return 93;
     if(sys(11,a,arredondado,0)||sys(11,b,8192,0))return 53;
     if(sys(1,1,(u64)msg,sizeof msg-1)!=(long)sizeof msg-1)return 54;
     return 0;
@@ -153,6 +165,10 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     p=(volatile byte*)m;
     if(p[0]||p[N-1])erro=19;
     if(sys(11,(u64)p,N,0)!=0)erro=20;
+    /* Tipos int da ABI e consulta real do limite de pilha sem alterá-lo. */
+    long tid=sys(186,0,0,0);u64 limites[2]={0,0};
+    if(tid!=sys(39,0,0,0)||sys6(302,0,3,0,(u64)limites,0,0)||!limites[0]||limites[0]>limites[1])erro=88;
+    if(sys(1,1,0x100000,1)!=-14)erro=89;
     int modulo=provar_modulo();
     if(modulo)erro=(u64)modulo;
     int arquivo=mmap_arquivo();

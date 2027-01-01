@@ -49,9 +49,9 @@ linux_mmap:
     mov r14,rax
     lea r13,[rsi+4095]
     shr r13,12
-    ; Somente PRIVATE, ANONYMOUS, FIXED, FIXED_NOREPLACE, DENYWRITE.
+    ; Somente PRIVATE, ANONYMOUS, FIXED, FIXED_NOREPLACE, DENYWRITE e EXECUTABLE (dicas históricas).
     mov rax,r10
-    and rax,~0x101032
+    and rax,~0x101832
     jnz mem_einval
     test r10,2
     jz mem_einval
@@ -67,7 +67,7 @@ linux_mmap:
     jnz mem_einval
     test r10,0x20
     jz .arquivo
-    cmp r8,-1
+    cmp r8d,-1
     jne mem_einval
     test r9,r9
     jnz mem_einval
@@ -280,17 +280,25 @@ mem_intervalo:
 linux_mprotect:
     ; Programa com PT_INTERP: a unica alteração fora de mmap é tornar
     ; exatamente seu RELRO previamente validado somente leitura/NX.
-    cmp qword [rel linux_relro_inicio],0
+    lea r12,[rel linux_relro_inicio]
+    cmp qword [r12],0
+    je .relro2
+    cmp rdi,[r12]
+    je .relro_validar
+.relro2:
+    lea r12,[rel linux_relro2_inicio]
+    cmp qword [r12],0
     je .anonimo
-    cmp rdi,[rel linux_relro_inicio]
+    cmp rdi,[r12]
     jne .anonimo
+.relro_validar:
     cmp rdx,1
     jne mem_einval
-    mov rax,[rel linux_relro_fim]
+    mov rax,[r12+8]
     sub rax,rdi
     cmp rsi,rax
     jne mem_einval
-    cmp qword [rel linux_relro_feito],0
+    cmp qword [r12+16],0
     jne mem_einval
     mov rcx,rsi
     shr rcx,12
@@ -322,7 +330,7 @@ linux_mprotect:
     add rdi,4096
     dec rcx
     jnz .relro
-    mov qword [rel linux_relro_feito],1
+    mov qword [r12+16],1
     xor eax,eax
     ret
 .anonimo:

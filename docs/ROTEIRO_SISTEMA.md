@@ -1,0 +1,37 @@
+# Furya OS — kernel, compatibilidade e organização do armazenamento
+
+Direção aprovada por Pedro em 01/01/2027: evoluir o kernel primeiro, viabilizar Linux e Windows progressivamente, organizar o sistema de arquivos com uma identidade própria em português. Furya AI fica para depois.
+
+## Hierarquia nativa proposta
+
+Nomes internos previsíveis, minúsculos, sem espaços ou acentos; o explorador exibe rótulos em português.
+
+| Raiz | Responsabilidade |
+| --- | --- |
+| /sistema | Núcleo, bibliotecas, drivers, serviços e recursos do sistema; protegido, atualização controlada. |
+| /programas | Aplicativos instalados, manifestos e recursos, separados dos arquivos que produzem. |
+| /usuarios | Uma pasta por conta, com documentos, imagens, projetos, downloads, dados e preferências privados. |
+| /dados | Dados de serviços compartilhados e armazenamento de aplicações do sistema, com proprietário explícito. |
+| /config | Configuração global, validada e com padrão seguro. Preferências pessoais ficam em /usuarios. |
+| /temporarios | Dados descartáveis por sessão ou prazo, limpeza controlada. Nunca documentos pessoais. |
+| /volumes | Pontos de montagem identificáveis para mídia, rede e discos virtuais, sem misturar com o sistema. |
+| /compat | Visões isoladas Linux e Windows, quando requeridas. Não duplicar arquivos ou expor o host. |
+
+O explorador deve apresentar primeiro documentos, programas e volumes, não uma lista de diretórios técnicos. Dentro de cada conta, categorias personalizáveis e busca por nome, tipo, data e origem; favoritos, histórico local e lixeira só depois de regras de propriedade e recuperação bem definidas.
+
+## Compatibilidade e migração
+
+- O BRFS estável atualmente usa /apps, /dados-apps, /dados-elf, /dados-win, /dados-p e configurações /furya-*.txt. **Não mover nem apagar dados existentes.** Primeiro criar uma resolução VFS de aliases, com testes sobre discos temporários e revisão de caminhos reservados. A organização proposta é um objetivo, não está implementada.
+- A hierarquia Linux virtual (por exemplo /lib64, /usr/lib64, /etc, /proc, /tmp e /home) deve existir como visão de compatibilidade, não como segunda cópia do armazenamento. A unidade C: e DLLs em Windows devem igualmente ser resolvidas em uma visão por processo.
+- Montagens e aliases precisam prevenir .. fora do escopo, travessia por links, alteração de diretórios protegidos e vazamento entre contas/processos. Definir semântica de nomes, maiúsculas/minúsculas e permissões por VFS; não copiar regras de um sistema para outro de forma implícita.
+- Migração futura: inventário/manifesto, verificação de capacidade, cópias e hashes em volume temporário, operação transacional recuperável, manter aliases compatíveis e só alterar o volume do usuário com autorização explícita. Não modificar dados/disco.img no desenvolvimento.
+
+## Ordem de engenharia
+
+1. **Kernel x64 e Linux:** ELF real com glibc já foi comprovado no Marco 15. Expandir memória/heap, processos/threads, TLS, futex, sinais, descritores e VFS; testes com executáveis genuínos, falhas e limpeza de recursos. Depois rede/TLS e gráficos com isolamento.
+2. **VFS e sistema de arquivos:** interface única para ramfs, BRFS e montagens; namespaces por processo, permissões, paths canônicos, aliases e testes de persistência/recuperação. A partir dela aplicar a hierarquia nativa no explorador e terminal mantendo o legado.
+3. **Windows:** Furya estável tem PE32 educacional com realocações HIGHLOW e 25 APIs Win32 próprias, sem DLLs externas. Preservar essa implementação. No laboratório x64, implementar parser PE32+ validado, mapeamento e relocação DIR64, ABI Microsoft x64, tabela de imports e módulos próprios, TLS/heap/arquivos por VFS e chamadas observadas de programas de referência. Testar via toolchain disponível e QEMU com isolamento; não distribuir DLLs proprietárias nem prometer execução de programas Windows arbitrários.
+4. **Navegador:** content_shell headless com HTML/CSS/JS offline, depois backend gráfico/Ozone, HTTPS nativo, processos e sandbox ativo; somente então chamar Chromium nativo de funcional.
+5. **Assistente nativo Furya AI:** depois do núcleo e segurança, avaliar login oficial com ChatGPT para projetos open-source ou API, sem chaves expostas no guest. Não é prioridade atual.
+
+Cada etapa exige provas de execução, regressões, limites claros e checkpoint no GitHub. Não confundir compatibilidade de um fixture com suporte completo a um sistema operacional.

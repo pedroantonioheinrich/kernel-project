@@ -17,6 +17,8 @@ linux_configurar_padrao:
 ; Configuracao so após liberar as reservas anteriores. Valida páginas
 ; antes de publicar estado. Janela de baixo endereço, até 12 MiB de usuário.
 linux_configurar_vm:
+    cmp qword [rel linux_child_tid],0
+    jne falha64
     test rdi,rdi
     jz falha64
     mov rax,rdi
@@ -306,6 +308,14 @@ linux_pilha_inicial:
     lea rdi,[r11-32]
     lea rsi,[rel linux_argv0]
     mov ecx,linux_argv0_fim-linux_argv0
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],18
+    jne .nao_app_nome
+    lea rsi,[rel linux_argv_app]
+    mov ecx,linux_argv_app_fim-linux_argv_app
+    jmp .copiar_nome
+.nao_app_nome:
+%endif
 %ifdef ARQUIVO_GLIBC64
     cmp qword [rel linux_arg_extra],16
     jne .copiar_nome
@@ -320,6 +330,7 @@ linux_pilha_inicial:
 ; Recolhe recursos de um contexto já suspenso, mas ainda selecionado como
 ; VM Linux ativa. Não depende de o aplicativo cooperar com munmap/close.
 linux_recolher_recursos:
+    mov qword [rel linux_child_tid],0
     xor r15d,r15d
 .mmap:
     lea rbx,[rel mmap_frames]
@@ -365,5 +376,8 @@ linux_at_base dq 0
 linux_relro_inicio dq 0
 linux_relro_fim dq 0
 linux_relro_feito dq 0
+linux_relro2_inicio dq 0
+linux_relro2_fim dq 0
+linux_relro2_feito dq 0
 linux_mmap_solicitado dq MMAP_PAGINAS
 linux_mmap_paginas dq MMAP_PAGINAS

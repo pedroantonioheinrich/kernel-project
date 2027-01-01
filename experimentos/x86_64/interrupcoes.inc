@@ -70,6 +70,8 @@ excecao_ud:
     jne .prova_antiga
     cmp qword [rel modo_amplo],1
     jne excecao_inesperada
+    mov rax,[rsp+8]
+    mov [rel linux_falta_rip],rax
     mov qword [rel linux_falta_vetor],6
     jmp amplo_retorno
 .prova_antiga:

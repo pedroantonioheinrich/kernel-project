@@ -4,6 +4,7 @@
 section .text
 bits 64
 fd_validar:
+    mov edi,edi ; FD é int Linux, bits altos não fazem parte do argumento
     cmp rdi,3
     jb .erro
     cmp rdi,3+FD_MAX
@@ -18,62 +19,18 @@ fd_validar:
     ret
 
 linux_openat:
-    cmp rdi,-100 ; AT_FDCWD
+    cmp edi,-100 ; argumento C int: AT_FDCWD pode vir com extensão zero
     jne .ebadf
-    cmp rdx,0 ; O_RDONLY
+    cmp edx,0 ; O_RDONLY
     je .flags
-    cmp rdx,0x80000 ; O_RDONLY | O_CLOEXEC
+    cmp edx,0x80000 ; O_RDONLY | O_CLOEXEC
     jne mem_einval
 .flags:
-    mov r12,rsi
-    mov rdi,r12
-    lea rsi,[rel fixture_nome]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    mov r15d,1
-    test eax,eax
-    jnz .escolhido
-    mov rdi,r12
-    lea rsi,[rel biblioteca_nome]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    test eax,eax
-%ifdef MODULO_LIBC64
-    jnz .biblioteca_encontrada
-    cmp qword [rel modulo_tamanho],0
-    je .enoent
-    mov rdi,r12
-    lea rsi,[rel libc_nome]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    test eax,eax
-    jnz .libc_encontrada
-    mov rdi,r12
-    lea rsi,[rel libc_nome_lib64]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    test eax,eax
-    jnz .libc_encontrada
-    mov rdi,r12
-    lea rsi,[rel libc_nome_usr]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    test eax,eax
-    jz .enoent
-.libc_encontrada:
-    mov r15d,3
-    jmp .escolhido
-.biblioteca_encontrada:
-%else
-    jz .enoent
-%endif
-    mov r15d,2
-.escolhido:
+    mov rdi,rsi
+    call ramfs_buscar
+    test rax,rax
+    js .fim
+    mov r15,rax
     xor ecx,ecx
 .buscar:
     bt [rel fd_ativos],ecx
@@ -92,15 +49,143 @@ linux_openat:
     lea rbx,[rel fd_objeto]
     mov [rbx+rcx],r15b
     lea eax,[ecx+3]
+.fim:
     ret
 .ebadf:
     mov rax,-9
     ret
+
+; RDI nome usuário -> id de objeto regular ou errno negativo.
+ramfs_buscar:
+    mov r12,rdi
+    mov r13,rdi
+    mov r14d,4096
+.validar_nome:
+    mov rdi,r13
+    mov esi,1
+    mov edx,5
+    call linux_validar_buffer
+    jc .efault
+    cmp byte [r13],0
+    je .nome_pronto
+    inc r13
+    dec r14
+    jnz .validar_nome
+    mov rax,-36 ; ENAMETOOLONG
+    ret
+.nome_pronto:
+    mov rdi,r12
+    lea rsi,[rel fixture_nome]
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    test eax,eax
+    jnz .fixture
+    mov rdi,r12
+    lea rsi,[rel biblioteca_nome]
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    test eax,eax
+    jnz .biblioteca
+%ifdef MODULO_LIBC64
+    cmp qword [rel modulo_tamanho],0
+    je .enoent
+    mov rdi,r12
+    lea rsi,[rel libc_nome]
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    test eax,eax
+    jnz .libc
+    mov rdi,r12
+    lea rsi,[rel libc_nome_lib64]
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    test eax,eax
+    jnz .libc
+    mov rdi,r12
+    lea rsi,[rel libc_nome_usr]
+    call ramfs_comparar_nome
+    cmp eax,-14
+    je .efault
+    test eax,eax
+    jnz .libc
+%endif
+.enoent:
+    mov rax,-2
+    ret
 .efault:
     mov rax,-14
     ret
-.enoent:
-    mov rax,-2
+.fixture:
+    mov eax,1
+    ret
+.biblioteca:
+    mov eax,2
+    ret
+%ifdef MODULO_LIBC64
+.libc:
+    mov eax,3
+    ret
+%endif
+
+linux_access:
+    cmp esi,7
+    ja mem_einval
+    mov r15d,esi
+    call ramfs_buscar
+    test rax,rax
+    js .fim
+    ; Todos os objetos são somente leitura (0444).
+    test r15d,3
+    jnz .negado
+    xor eax,eax
+.fim:
+    ret
+.negado:
+    mov rax,-13
+    ret
+
+; pread64: cópia de intervalo sem modificar posição de descritor.
+linux_pread64:
+    call fd_validar
+    jc .ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],1
+    jne .espipe
+    test r10,r10
+    js mem_einval
+    mov r13,r10
+    call ramfs_objeto
+    cmp r13,r11
+    jae .zero
+    mov r14,r11
+    sub r14,r13
+    cmp rdx,r14
+    cmovb r14,rdx
+    mov rdi,rsi
+    mov rsi,r14
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    lea rsi,[r10+r13]
+    mov rcx,r14
+    rep movsb
+    mov rax,r14
+    ret
+.zero:
+    xor eax,eax
+    ret
+.ebadf:
+    mov rax,-9
+    ret
+.espipe:
+    mov rax,-29
+    ret
+.efault:
+    mov rax,-14
     ret
 
 linux_read:
@@ -223,6 +308,49 @@ linux_fstat:
     lea rbx,[rel fd_objeto]
     movzx r13d,byte [rbx+r12]
     mov rdi,rsi
+    jmp ramfs_stat_objeto
+.ebadf:
+    mov rax,-9
+    ret
+
+linux_newfstatat:
+    ; Subconjunto: AT_FDCWD para nome regular ou AT_EMPTY_PATH para FD.
+    test r10d,~0x1100
+    jnz mem_einval
+    mov r15,rdx
+    mov r14,rdi
+    mov r13,rsi
+    mov rdi,rsi
+    mov esi,1
+    mov edx,5
+    call linux_validar_buffer
+    jc ramfs_stat_objeto.efault
+    cmp byte [r13],0
+    jne .nome
+    test r10d,0x1000
+    jz .enoent
+    mov rdi,r14
+    mov rsi,r15
+    jmp linux_fstat
+.nome:
+    cmp r14d,-100
+    jne linux_fstat.ebadf
+    mov rdi,r13
+    push r15
+    call ramfs_buscar
+    pop r15
+    test rax,rax
+    js .fim
+    mov r13,rax
+    call ramfs_objeto_id
+    mov rdi,r15
+    jmp ramfs_stat_objeto
+.enoent:
+    mov rax,-2
+.fim:
+    ret
+
+ramfs_stat_objeto:
     mov esi,144 ; struct stat Linux AMD64
     mov edx,7
     call linux_validar_buffer
@@ -305,16 +433,18 @@ ramfs_comparar_nome:
 ; R12 índice validado de arquivo regular; R10 bytes, R11 comprimento.
 ramfs_objeto:
     lea rbx,[rel fd_objeto]
-    cmp byte [rbx+r12],1
+    movzx eax,byte [rbx+r12]
+ramfs_objeto_id:
+    cmp eax,1
     jne .biblioteca
     lea r10,[rel fixture_dados]
     mov r11,fixture_dados_fim-fixture_dados
     ret
 .biblioteca:
-    cmp byte [rbx+r12],2
+    cmp eax,2
 %ifdef MODULO_LIBC64
     je .biblioteca_ok
-    cmp byte [rbx+r12],3
+    cmp eax,3
     jne falha64
     mov r11,[rel modulo_tamanho]
     test r11,r11
