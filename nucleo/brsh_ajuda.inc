@@ -33,6 +33,7 @@ static const ajuda_pt lista_pt[]={
     {"CALCULAR","Calcula em variável","CALCULAR VAR +|-|X|/|% inteiro - atualiza variável",AJ_SCRIPTS,true},
     {"CAMINHO","Mostra pasta atual","CAMINHO - exibe o diretório atual",AJ_PASTAS,false},
     {"CONFIGURACOES","Abre configurações","CONFIGURACOES - painel de tema e teclado",AJ_INTERFACE,true},
+    {"COMPILAR-P","Compila P para código de máquina","COMPILAR-P arquivo.lp nome [--SUBSTITUIR] - gera BRX nativo no Furya",AJ_PROGRAMAS,true},
     {"CONTAR","Conta linhas ou bytes","CONTAR [LINHAS|BYTES] - lê fluxo de texto",AJ_TEXTO,true},
     {"COPIAR","Copia entrada","COPIAR <origem> <destino> - copia entrada",AJ_ARQUIVOS,false},
     {"COPIAR-ARQUIVO","Copia arquivo","COPIAR-ARQUIVO <origem> <destino>",AJ_ARQUIVOS,true},

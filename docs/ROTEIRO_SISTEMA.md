@@ -179,3 +179,7 @@ Poll/epoll usam prazo do PIT de 1–10000 ms para uma VM com uma thread, HLT ent
 ## Núcleo numérico P em Assembly (Marco 50)
 
 ALU escalar/compostos e comparações mistas executadas por instruções x86, todos sete serviços de decimal fixo em Assembly; implementação C antiga removida do binário e mantida só como referência de teste. 400 mil operações inteiras, 450 mil comparações mistas, 25 mil pares reais em AMD64/i386; prova VM QEMU. Próximo: pilha, endereçamento, salto e despacho de bytecode em Assembly, depois lexer/frontend e serviços; sem remover módulos ainda sem equivalência.
+
+## Compilador nativo P dentro do guest (Marco 51)
+
+COMPILAR-P gera BRX i386 RX a partir de fonte salvo no BRFS sem compilador host; subconjunto de inicio, inteiros/lógicos, controle, texto literal e exibir. Prova editor/salvar/compilar/executar em ring3, recompilar e preservar binário em erro. Verifica pilha/fluxo, IR e limites antes de publicar. Próximo: funções/arrays do backend e migração de mecanismos VM/parser para Assembly; manter F7 e depurador.

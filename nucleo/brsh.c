@@ -24,6 +24,7 @@
 #include "fpu.h"
 #include "shell_pt.h"
 #include "shell_formato.h"
+#include "p_nativo.h"
 extern int lp_programa(void);
 #define COLUNAS 88
 #define LINHAS 256
@@ -1150,6 +1151,15 @@ static int executar_pt(shell_palavras *p){
     if(pt_nome(cmd,"CALCULAR",0))return pt_calcular(v,n);
     if(pt_nome(cmd,"AGUARDAR",0))return n<=2?trabalho_aguardar(n==2?v[1]:0):pt_erro("Uso: AGUARDAR [pid]",2);
     if(pt_nome(cmd,"TRABALHOS",0)){if(n!=1)return 2;listar_programas();listar_nativos();return 0;}
+    if(pt_nome(cmd,"COMPILAR-P",0)){
+        bool substituir=n==4&&iguais_sem_caixa(v[3],"--SUBSTITUIR");
+        if(n!=3&&!substituir)return pt_erro("Uso: COMPILAR-P arquivo.lp nome [--SUBSTITUIR]",2);
+        char caminho[CAMINHO_MAX];if(!resolver(v[1],caminho))return 2;
+        size_t tam=comprimento(caminho);
+        const entrada_arquivo *fonte=arquivos_obter(caminho);
+        if(!fonte||fonte->tipo!=1||tam<3||!iguais_sem_caixa(caminho+tam-3,".lp"))return pt_erro("Fonte P .lp não encontrado ou inválido.",1);
+        return p_nativo_compilar(caminho,fonte->dados,v[2],substituir)?0:1;
+    }
     if(pt_nome(cmd,"EXECUTAR-APP",0)){
         if(n<2)return pt_erro("Uso: EXECUTAR-APP caminho [args]",2);
         char alvo[CAMINHO_MAX];if(!resolver_execucao(v[1],alvo))return 2;

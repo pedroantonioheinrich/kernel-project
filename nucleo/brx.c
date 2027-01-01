@@ -64,6 +64,22 @@ bool brx_instalar(const char *nome,const void *codigo,size_t tamanho){
     memcpy(pacote,&h,sizeof h);memcpy(pacote+sizeof h,codigo,tamanho);
     return instalar_pacote(nome,pacote,sizeof h+tamanho,0);
 }
+bool brx_publicar_compilado(const char *nome,const void *codigo,size_t tamanho,bool substituir){
+    if(!substituir)return brx_instalar(nome,codigo,tamanho);
+    if(!brx_nome(nome)||!codigo||!tamanho||tamanho>BRX_COD_MAX||
+       tamanho>=ARQ_BYTES-BRX_CABECALHO)return falhar("Nome ou imagem P nativa inválida");
+    char caminho[CAMINHO_MAX];juntar(caminho,BRX_PASTA "/",nome,".brx");
+    const entrada_arquivo *antigo=arquivos_obter(caminho);
+    if(!antigo)return brx_instalar(nome,codigo,tamanho);
+    if(antigo->tipo!=1||!brx_validar(antigo->dados,antigo->tamanho,0,0,0))
+        return falhar("Destino existente não é pacote BRX válido");
+    static uint8_t pacote[BRX_CABECALHO+BRX_COD_MAX];
+    cabecalho_brx h={BRX_MARCA,1,1,(uint32_t)tamanho,0,hash(codigo,tamanho)};
+    memcpy(pacote,&h,sizeof h);memcpy(pacote+sizeof h,codigo,tamanho);
+    if(!brx_validar(pacote,sizeof h+tamanho,0,0,0))return false;
+    if(!arquivos_gravar(caminho,(const char*)pacote,sizeof h+tamanho))return falhar(arquivos_erro());
+    brsh_escrever("Aplicativo recompilado: ");brsh_linha(caminho);return true;
+}
 bool brx_importar(void){
     uint8_t setor[512];static uint8_t pacote[ARQ_BYTES];char nome[BRX_NOME_MAX];
     if(!disco_ler_importacao(0,setor)||setor[0]!='B'||setor[1]!='R'||setor[2]!='I'||setor[3]!='M'||setor[4]!='1'||setor[5])return falhar("Mídia BRIM ausente ou inválida");

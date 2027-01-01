@@ -2843,3 +2843,19 @@ A sintaxe PT-BR e os exemplos existentes são preservados. A estratégia é reim
 A ALU da VM P agora usa instruções x86 montadas de nucleo/p_numerico.S. ADD/SUB/IMUL/IDIV/SETcc, comparação de 64 bits por pares de 32 bits, verificação de overflow e divisão por zero; divisão INT_MIN/-1 não dispara exceção de CPU. Operações retornam status separado e só escrevem o resultado no sucesso. Inteiro assinado de 32 bits, decimal real fixo de 4 casas (escala 10000), intervalo -214748.3648 até 214748.3647, divisão com truncamento em direção a zero; arredondamento de meio afasta de zero. Entrada/saída decimal, conversão, operações, raiz por busca binária, potência inteira -31..31 e arredondamento escritos em Assembly. Não há FPU/SSE, libc ou libgcc no núcleo numérico i386.
 
 A sintaxe da linguagem permanece: real x = 1.25; real y = x * 2; exibir(y);. As mensagens de erro de divisão por zero e overflow continuam controladas pela VM. O compilador de bytecode e as regras de tipos/efeitos/serviços ainda são C; migração integral é gradual. A versão C anterior existe somente como referência de testes fora do kernel. make testar-p-numerico compara operações em AMD64 e i386 freestanding, make testar-p-reais executa programas e diagnósticos reais na VM QEMU, e make testar-manual verifica os exemplos. Não modifica os projetos LinguagemP ou Shell originais.
+
+## 208 | Compilar P para código de máquina dentro do Furya
+
+No editor Furya Code, crie /soma.lp, digite o programa abaixo e salve com Ctrl+S. Pressione F1 para abrir o terminal. Execute COMPILAR-P /soma.lp soma. O compilador dentro do guest cria /apps/soma.brx, com código de máquina i386, entrada e checksum BRX1. Use VER /apps/soma.brx para validar o pacote e EXECUTAR-APP /apps/soma.brx para rodar em ring3. A saída esperada é resultado 42 e retorno 0. Não exige compilação no Nobara. F7 continua executando via VM P, inclusive recursos ainda não portados ao backend nativo.
+
+```p
+inicio(){
+    inteiro a=20;
+    inteiro b=22;
+    exibir("resultado ");
+    exibir(a+b);
+    retorne 0;
+}
+```
+
+Para recompilar um aplicativo existente: COMPILAR-P /soma.lp soma --SUBSTITUIR. A gravação só acontece após frontend e backend validarem a fonte completa; erro de compilação preserva o pacote anterior. O backend suporta inicio() simples, locais inteiros/lógicos/constantes, + - * / %, negação, comparações, controle de fluxo e laços, exibir inteiro ou texto literal e retorne. Erros aritméticos imprimem diagnóstico português e retornam 1. Máximo 4 KiB de código e textos por BRX, 64 células locais e pilha de operandos 128. Textos são enviados em blocos de até 256 bytes conforme ABI; cadeias vazias não geram chamada de saída. Ainda não gera código nativo para reais, funções do usuário, agregados, módulos, objetos dinâmicos e serviços gráficos/rede/IPC. Nestes casos use F7. Este backend produz instruções x86 diretas (sem interpretação) e inclui rotinas de impressão em Assembly; o frontend residente ainda é C enquanto avança a migração. Teste técnico: make testar-p-nativo, em QEMU offline com disco descartável.

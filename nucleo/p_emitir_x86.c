@@ -1,0 +1,180 @@
+/* Backend inicial P -> instruções x86 reais de um BRX, sem compilador
+ * externo. O frontend P já valida sintaxe/tipos; o backend independente
+ * verifica o recorte, limites de código/pilha e todos os destinos. */
+#include "p_emitir_x86.h"
+#include "brx.h"
+#include "paginacao.h"
+
+enum {DEST_OVER=0xfff0,DEST_ZERO,DEST_TEXTO,DEST_IMPRIMIR,DEST_LITERAL,
+      DEST_BASE_TEXTO,DEST_ADDR_ERRO_TEXTO,DEST_MSG_OVER,DEST_MSG_ZERO,DEST_MSG_TEXTO,DEST_FIM};
+#define MAX_PATCH 1024
+typedef struct {uint16_t pos,alvo;bool absoluto;} patch;
+typedef struct {
+    uint8_t bytes[BRX_COD_MAX];unsigned n,cap,patches;
+    uint16_t offsets[P_COD_MAX],fila[P_COD_MAX],especiais[DEST_FIM-DEST_OVER];
+    int16_t alturas[P_COD_MAX];
+    patch rel[MAX_PATCH];
+    bool falhou;
+} gerador;
+static gerador g;
+extern const uint8_t p_modelo_inteiro_inicio[],p_modelo_inteiro_fim[];
+extern const uint8_t p_modelo_texto_inicio[],p_modelo_texto_fim[];
+
+static bool erro_em(p_erro_nativo *e,const p_instrucao *i,const char *s){
+    if(e){e->mensagem=s;e->linha=i?i->linha:0;e->coluna=i?i->coluna:0;}
+    return false;
+}
+static bool efeito(const p_instrucao *i,int *pop,int *push){
+    *pop=*push=0;
+    switch(i->op){
+        case P_VALOR:*push=1;return true;
+        case P_LER:*push=1;return i->arg>=0&&i->arg<P_CELULAS;
+        case P_GUARDAR:*pop=1;return i->arg>=0&&i->arg<P_CELULAS;
+        case P_ZERAR:{
+            uint32_t u=(uint32_t)i->arg,base=u>>8,n=u&255u;
+            return n&&base<P_CELULAS&&n<=P_CELULAS-base;
+        }
+        case P_SOMAR:case P_SUBTRAIR:case P_MULTIPLICAR:case P_DIVIDIR:case P_RESTO:
+        case P_IGUAL:case P_DIFERENTE:case P_MENOR:case P_MAIOR:case P_MENOR_IGUAL:case P_MAIOR_IGUAL:
+            *pop=2;*push=1;return i->arg==0;
+        case P_NEGAR:case P_NAO:case P_BOOL:case P_ABSOLUTO:*pop=*push=1;return i->arg==0;
+        case P_SALTO:return true;
+        case P_SALTO_FALSO:case P_SALTO_VERDADE:
+        case P_EXIBIR:case P_EXIBIR_TEXTO:case P_DESCARTAR:case P_RETORNAR:*pop=1;return true;
+        default:return false;
+    }
+}
+static bool validar(const p_codigo *p,p_erro_nativo *e){
+    if(!p||!p->tamanho||p->tamanho>P_COD_MAX||p->entrada!=0||p->total_funcoes||
+       p->total_globais||p->total_testes||p->total_modelos||p->total_unidades>1||
+       p->texto_usado>P_TEXTOS||p->debug_incompleto||p->total_debug_vars>P_DEBUG_VARS_MAX)
+        return erro_em(e,0,"P nativo: recorte exige inicio() simples, sem funções, globais, testes ou módulos");
+    for(unsigned j=0;j<p->total_debug_vars;j++){
+        const p_debug_var *v=&p->debug_vars[j];
+        if(v->tipo==P_TIPO_REAL||v->flags&(P_DEP_VETOR|P_DEP_REGISTRO|P_DEP_ALIAS)||v->ref)
+            return erro_em(e,0,"P nativo: reais, agregados ou referências ainda não suportados");
+    }
+    if(p->texto_usado&&p->textos[p->texto_usado-1])
+        return erro_em(e,0,"P nativo: tabela de textos inválida");
+    for(unsigned pc=0;pc<p->tamanho;pc++){
+        int a,b;const p_instrucao *i=&p->instrucoes[pc];
+        if(!efeito(i,&a,&b))return erro_em(e,i,"P nativo: instrução fora do recorte x86");
+        if((i->op==P_SALTO||i->op==P_SALTO_FALSO||i->op==P_SALTO_VERDADE)&&
+           (i->arg<0||(unsigned)i->arg>=p->tamanho))return erro_em(e,i,"P nativo: salto fora do código");
+        g.alturas[pc]=-1;
+    }
+    unsigned ini=0,fim=1;g.fila[0]=0;g.alturas[0]=0;bool saiu=false;
+    while(ini<fim){
+        unsigned pc=g.fila[ini++];const p_instrucao *i=&p->instrucoes[pc];
+        int a,b;efeito(i,&a,&b);int h=g.alturas[pc];
+        if(h<a||h-a+b>P_PILHA)return erro_em(e,i,"P nativo: pilha fora do limite");
+        h=h-a+b;
+        if(i->op==P_RETORNAR){if(h)return erro_em(e,i,"P nativo: pilha desequilibrada no retorno");saiu=true;continue;}
+        unsigned alvos[2],n=0;
+        if(i->op==P_SALTO||i->op==P_SALTO_FALSO||i->op==P_SALTO_VERDADE)alvos[n++]=(unsigned)i->arg;
+        if(i->op!=P_SALTO)alvos[n++]=pc+1;
+        for(unsigned j=0;j<n;j++){
+            unsigned k=alvos[j];
+            if(k>=p->tamanho)return erro_em(e,i,"P nativo: caminho sem retorno");
+            if(g.alturas[k]>=0){if(g.alturas[k]!=h)return erro_em(e,i,"P nativo: alturas de pilha divergentes");}
+            else {g.alturas[k]=(int16_t)h;g.fila[fim++]=(uint16_t)k;}
+        }
+    }
+    return saiu||erro_em(e,0,"P nativo: programa sem saída alcançável");
+}
+static void byte(uint8_t x){if(g.n>=g.cap){g.falhou=true;return;}g.bytes[g.n++]=x;}
+static void u32(uint32_t x){for(unsigned j=0;j<4;j++)byte((uint8_t)(x>>(8*j)));}
+static void bloco(const uint8_t *p,unsigned n){for(unsigned j=0;j<n&&!g.falhou;j++)byte(p[j]);}
+#define B(...) bloco((const uint8_t[]){__VA_ARGS__},sizeof((const uint8_t[]){__VA_ARGS__}))
+static void ajustar(unsigned pos,unsigned alvo){
+    if(pos+4>g.n){g.falhou=true;return;}
+    uint32_t v=(uint32_t)alvo-(uint32_t)(pos+4);
+    for(unsigned j=0;j<4;j++)g.bytes[pos+j]=(uint8_t)(v>>(8*j));
+}
+static unsigned curto(uint8_t cond){B(0x0f,cond);unsigned pos=g.n;u32(0);return pos;}
+static unsigned pular(void){byte(0xe9);unsigned pos=g.n;u32(0);return pos;}
+static void reg(unsigned loc,unsigned alvo,bool absoluto){
+    if(g.patches>=MAX_PATCH||loc+4>g.n){g.falhou=true;return;}
+    g.rel[g.patches++]=(patch){(uint16_t)loc,(uint16_t)alvo,absoluto};
+}
+static void jcc(uint8_t op,unsigned alvo){reg(curto(op),alvo,false);}
+static void call(unsigned alvo){byte(0xe8);unsigned pos=g.n;u32(0);reg(pos,alvo,false);}
+static void mov_abs(uint8_t op,unsigned alvo){byte(op);unsigned pos=g.n;u32(0);reg(pos,alvo,true);}
+static void binario(void){B(0x5b,0x58);}
+static void empilhar_eax(void){byte(0x50);}
+static void comparar(uint8_t cond){binario();B(0x39,0xd8,0x0f,cond,0xc0,0x0f,0xb6,0xc0);empilhar_eax();}
+static void erro_stub(unsigned msg,unsigned len){
+    byte(0xb8);u32(1);mov_abs(0xbb,msg);byte(0xb9);u32(len);B(0xcd,0x80,0x31,0xc0,0xbb);u32(1);B(0xcd,0x80,0x0f,0x0b);
+}
+static void instrucao(const p_instrucao *i,unsigned textos){
+    uint32_t u=(uint32_t)i->arg;
+    switch(i->op){
+        case P_VALOR:byte(0x68);u32(u);return;
+        case P_LER:B(0xff,0x35);u32(USUARIO_DADOS+4*u);return;
+        case P_GUARDAR:B(0x58,0xa3);u32(USUARIO_DADOS+4*u);return;
+        case P_ZERAR:byte(0xbf);u32(USUARIO_DADOS+4*(u>>8));byte(0xb9);u32(u&255);B(0x31,0xc0,0xfc,0xf3,0xab);return;
+        case P_SOMAR:binario();B(0x01,0xd8);jcc(0x80,DEST_OVER);empilhar_eax();return;
+        case P_SUBTRAIR:binario();B(0x29,0xd8);jcc(0x80,DEST_OVER);empilhar_eax();return;
+        case P_MULTIPLICAR:binario();B(0x0f,0xaf,0xc3);jcc(0x80,DEST_OVER);empilhar_eax();return;
+        case P_DIVIDIR:{
+            binario();B(0x85,0xdb);jcc(0x84,DEST_ZERO);byte(0x3d);u32(0x80000000u);
+            unsigned sair=curto(0x85);B(0x83,0xfb,0xff);jcc(0x84,DEST_OVER);
+            ajustar(sair,g.n);B(0x99,0xf7,0xfb);empilhar_eax();return;
+        }
+        case P_RESTO:{
+            binario();B(0x85,0xdb);jcc(0x84,DEST_ZERO);B(0x83,0xfb,0xff);
+            unsigned normal=curto(0x85);B(0x31,0xc0);unsigned fim=pular();
+            ajustar(normal,g.n);B(0x99,0xf7,0xfb,0x89,0xd0);ajustar(fim,g.n);empilhar_eax();return;
+        }
+        case P_NEGAR:B(0x58,0xf7,0xd8);jcc(0x80,DEST_OVER);empilhar_eax();return;
+        case P_ABSOLUTO:{
+            B(0x58,0x85,0xc0);unsigned pos=curto(0x89);B(0xf7,0xd8);jcc(0x80,DEST_OVER);ajustar(pos,g.n);empilhar_eax();return;
+        }
+        case P_NAO:case P_BOOL:B(0x58,0x85,0xc0,0x0f,(i->op==P_NAO?0x94:0x95),0xc0,0x0f,0xb6,0xc0,0x50);return;
+        case P_IGUAL:comparar(0x94);return;case P_DIFERENTE:comparar(0x95);return;
+        case P_MENOR:comparar(0x9c);return;case P_MAIOR:comparar(0x9f);return;
+        case P_MENOR_IGUAL:comparar(0x9e);return;case P_MAIOR_IGUAL:comparar(0x9d);return;
+        case P_SALTO:reg(pular(),u,false);return;
+        case P_SALTO_FALSO:case P_SALTO_VERDADE:B(0x58,0x85,0xc0);jcc(i->op==P_SALTO_FALSO?0x84:0x85,u);return;
+        case P_DESCARTAR:B(0x83,0xc4,4);return;
+        case P_EXIBIR:byte(0x58);call(DEST_IMPRIMIR);return;
+        case P_EXIBIR_TEXTO:B(0x58,0xba);u32(textos);mov_abs(0xbe,DEST_BASE_TEXTO);mov_abs(0xbf,DEST_ADDR_ERRO_TEXTO);call(DEST_LITERAL);return;
+        case P_RETORNAR:B(0x5b,0x31,0xc0,0xcd,0x80,0x0f,0x0b);return;
+        default:g.falhou=true;return;
+    }
+}
+static void marca(unsigned alvo){g.especiais[alvo-DEST_OVER]=(uint16_t)g.n;}
+bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned *tamanho,p_erro_nativo *e){
+    if(e)memset(e,0,sizeof *e);
+    if(!saida||!tamanho||!capacidade)return erro_em(e,0,"P nativo: destino inválido");
+    memset(&g,0,sizeof g);g.cap=capacidade<BRX_COD_MAX?capacidade:BRX_COD_MAX;
+    if(!validar(p,e))return false;
+    B(0xfc); // CLD, a VM de hardware começa com pilha limpa e páginas zeradas.
+    for(unsigned pc=0;pc<p->tamanho;pc++){
+        g.offsets[pc]=(uint16_t)g.n;
+        instrucao(&p->instrucoes[pc],p->texto_usado);
+        if(g.falhou)return erro_em(e,&p->instrucoes[pc],"P nativo: limite de 4 KiB excedido");
+    }
+    static const char over[]="P nativo: inteiro fora do limite\n";
+    static const char zero[]="P nativo: divisão por zero\n";
+    static const char texto[]="P nativo: índice de texto inválido\n";
+    marca(DEST_OVER);erro_stub(DEST_MSG_OVER,sizeof over-1);
+    marca(DEST_ZERO);erro_stub(DEST_MSG_ZERO,sizeof zero-1);
+    marca(DEST_TEXTO);marca(DEST_ADDR_ERRO_TEXTO);erro_stub(DEST_MSG_TEXTO,sizeof texto-1);
+    marca(DEST_IMPRIMIR);bloco(p_modelo_inteiro_inicio,(unsigned)((uintptr_t)p_modelo_inteiro_fim-(uintptr_t)p_modelo_inteiro_inicio));
+    marca(DEST_LITERAL);bloco(p_modelo_texto_inicio,(unsigned)((uintptr_t)p_modelo_texto_fim-(uintptr_t)p_modelo_texto_inicio));
+    marca(DEST_BASE_TEXTO);bloco((const uint8_t*)p->textos,p->texto_usado);
+    marca(DEST_MSG_OVER);bloco((const uint8_t*)over,sizeof over-1);
+    marca(DEST_MSG_ZERO);bloco((const uint8_t*)zero,sizeof zero-1);
+    marca(DEST_MSG_TEXTO);bloco((const uint8_t*)texto,sizeof texto-1);
+    if(g.falhou)return erro_em(e,0,"P nativo: limite de 4 KiB incluindo runtime e textos");
+    for(unsigned j=0;j<g.patches;j++){
+        const patch *a=&g.rel[j];unsigned alvo;
+        if(a->alvo<DEST_OVER){if(a->alvo>=p->tamanho)return erro_em(e,0,"P nativo: destino inválido");alvo=g.offsets[a->alvo];}
+        else {if(a->alvo>=DEST_FIM)return erro_em(e,0,"P nativo: relocalização inválida");alvo=g.especiais[a->alvo-DEST_OVER];}
+        if(a->absoluto){uint32_t v=USUARIO_CODIGO+alvo;for(unsigned k=0;k<4;k++)g.bytes[a->pos+k]=(uint8_t)(v>>(8*k));}
+        else ajustar(a->pos,alvo);
+    }
+    if(g.falhou)return erro_em(e,0,"P nativo: relocalização fora da imagem");
+    memcpy(saida,g.bytes,g.n);*tamanho=g.n;return true;
+}

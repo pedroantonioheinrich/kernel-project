@@ -16,6 +16,7 @@ bool brx_nome(const char *nome);
 bool brx_identidade(const char *caminho,char *nome);
 bool brx_validar(const void *pacote,size_t tamanho,const uint8_t **codigo,uint32_t *n,uint32_t *entrada);
 bool brx_instalar(const char *nome,const void *codigo,size_t tamanho);
+bool brx_publicar_compilado(const char *nome,const void *codigo,size_t tamanho,bool substituir);
 bool brx_importar(void);
 bool brx_instalar_externo(const char *nome,const void *pacote,size_t tamanho,unsigned tipo);
 const char *brx_erro(void);
