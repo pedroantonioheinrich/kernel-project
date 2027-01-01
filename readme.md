@@ -298,10 +298,14 @@ Barra de endereço (F6), histórico, voltar/avançar, atualizar (F5), links
 clicáveis e por Tab/Enter, texto e HTML estático (títulos, parágrafos e links).
 O parser valida HTTP, Content-Length, status e tipo de conteúdo, descarta
 scripts e estilos, aceita redirecionamentos locais limitados e não renderiza
-conteúdo binário. O transporte limita cada resposta a 4 KiB. Não há acesso
-externo, HTTPS/TLS, CSS completo, JavaScript, cookies ou formulários.
+conteúdo binário. O transporte limita cada resposta a 32 KiB. Acesso
+público opcional: `make executar REDE=2`, F11, F6 e um endereço como
+`https://example.com/`. O gateway no host valida IP público e certificado HTTPS;
+QEMU continua restrito. Não há TLS/DNS nativos, CSS completo, JavaScript,
+cookies ou formulários. Não use credenciais ou dados privados.
 Sem rede, o navegador informa o problema e o sistema permanece funcional.
-Teste: `make testar-navegador`, capítulo 50 do manual.
+Testes: `make testar-navegador` (isolado) e `make testar-internet` (HTTPS
+público real). Capítulos 50 e 52 do manual.
 
 ## Identidade visual e introdução
 

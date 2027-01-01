@@ -354,6 +354,7 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
         case 15:ctx->eax=(uint32_t)rede_socket_abrir((unsigned)atual);return 0;
         case 16:ctx->eax=(uint32_t)rede_socket_estado((unsigned)atual,ctx->ebx);return 0;
         case 17:{
+            if(!ctx->edx||ctx->edx>128){ctx->eax=(uint32_t)-22;return 0;}
             if(!paginacao_leitura_usuario(ctx->ecx,ctx->edx)){ctx->eax=(uint32_t)-14;return 0;}
             ctx->eax=(uint32_t)rede_socket_enviar((unsigned)atual,ctx->ebx,(const uint8_t*)(uintptr_t)ctx->ecx,ctx->edx);return 0;
         }

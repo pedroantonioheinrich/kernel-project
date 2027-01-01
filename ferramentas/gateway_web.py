@@ -1,0 +1,104 @@
+"""Gateway de leitura pública do Furya Web. Sem proxy genérico, cookies ou credenciais."""
+import http.client
+import ipaddress
+import re
+import socket
+import ssl
+from urllib.parse import urlsplit, urlunsplit, urljoin
+
+MAX_URL = 127
+MAX_CORPO = 28 * 1024
+TIMEOUT = 5
+
+class Bloqueado(ValueError):
+    pass
+
+def validar(url):
+    if not isinstance(url, str) or not 0 < len(url) <= MAX_URL:
+        raise Bloqueado("Endereço muito longo ou vazio.")
+    if any(not 33 <= ord(c) <= 126 for c in url) or "\\" in url:
+        raise Bloqueado("Caracteres inválidos no endereço.")
+    p = urlsplit(url)
+    if p.scheme not in ("http", "https") or not p.hostname or p.username is not None or p.password is not None:
+        raise Bloqueado("Somente endereços HTTP/HTTPS públicos, sem credenciais.")
+    if not re.fullmatch(r"[A-Za-z0-9.-]+", p.hostname) or p.hostname.endswith("."):
+        raise Bloqueado("Nome de servidor inválido.")
+    porta = 443 if p.scheme == "https" else 80
+    if p.port not in (None, porta) or p.netloc.lower() not in (p.hostname, f"{p.hostname}:{porta}"):
+        raise Bloqueado("Somente portas HTTP/HTTPS padrão.")
+    destino = (p.path or "/") + ("?" + p.query if p.query else "")
+    canon = urlunsplit((p.scheme, p.hostname, p.path or "/", p.query, ""))
+    if len(canon) > MAX_URL:
+        raise Bloqueado("Endereço muito longo.")
+    return p.scheme, p.hostname, porta, destino, canon
+
+def ip_publico(ip):
+    a = ipaddress.ip_address(ip)
+    return a.is_global and not (a.is_multicast or a.is_reserved or a.is_unspecified or a.is_loopback or a.is_link_local)
+
+def resolver(host, porta):
+    # Recusar todo conjunto misto, inclusive quando a primeira resposta for pública.
+    ips = list(dict.fromkeys(x[4][0] for x in socket.getaddrinfo(host, porta, socket.AF_INET, socket.SOCK_STREAM)))
+    if not ips or not all(ip_publico(i) for i in ips):
+        raise Bloqueado("Destino privado, reservado ou não público bloqueado.")
+    return ips[0]
+
+class HTTPSFixado(http.client.HTTPConnection):
+    def __init__(self, ip, porta, host):
+        super().__init__(ip, porta, timeout=TIMEOUT)
+        self.host_certificado = host
+    def connect(self):
+        super().connect()
+        try:
+            self.sock = ssl.create_default_context().wrap_socket(self.sock, server_hostname=self.host_certificado)
+        except BaseException:
+            self.close()
+            raise
+
+def obter(url):
+    for _ in range(5):
+        esquema, host, porta, destino, canon = validar(url)
+        ip = resolver(host, porta)
+        conexao = HTTPSFixado(ip, porta, host) if esquema == "https" else http.client.HTTPConnection(ip, porta, timeout=TIMEOUT)
+        try:
+            conexao.request("GET", destino, headers={"Host":host, "User-Agent":"Furya-Web/0.1", "Accept":"text/html, text/plain", "Accept-Encoding":"identity", "Connection":"close"})
+            r = conexao.getresponse()
+            if r.status in (301, 302, 303, 307, 308):
+                local = r.getheader("Location")
+                if not local:
+                    raise Bloqueado("Redirecionamento sem destino.")
+                novo = urljoin(canon, local)
+                if esquema == "https" and validar(novo)[0] != "https":
+                    raise Bloqueado("Redirecionamento HTTPS para HTTP bloqueado.")
+                url = novo
+                continue
+            if not 200 <= r.status <= 599:
+                raise Bloqueado("Resposta desconhecida.")
+            tipo = r.headers.get_content_type()
+            if not r.getheader("Content-Type") or tipo not in ("text/html", "text/plain") or r.getheader("Content-Encoding", "identity").lower() != "identity":
+                raise Bloqueado("O Furya Web aceita apenas HTML e texto sem compressão HTTP.")
+            dados = r.read(MAX_CORPO + 1)
+            truncado = len(dados) > MAX_CORPO
+            charset = r.headers.get_content_charset("utf-8").lower()
+            if charset not in ("utf-8", "utf8", "ascii", "iso-8859-1", "latin-1", "windows-1252", "cp1252"):
+                charset = "utf-8"
+            texto = dados[:MAX_CORPO].decode(charset, errors="replace")
+            texto = "".join(c if ord(c) >= 32 or c in "\r\n\t" else " " for c in texto)
+            corpo = texto.encode("utf-8")
+            if len(corpo) > MAX_CORPO:
+                corpo = corpo[:MAX_CORPO].decode("utf-8", "ignore").encode("utf-8")
+                truncado = True
+            return r.status, tipo, corpo, canon, truncado
+        finally:
+            conexao.close()
+    raise Bloqueado("Limite de redirecionamentos atingido.")
+
+def resposta(url):
+    try:
+        codigo, tipo, corpo, canon, truncado = obter(url)
+        cab = ("X-Furya-URL: " + canon + "\r\nX-Furya-Truncated: " + str(int(truncado)) + "\r\n").encode("ascii")
+        return f"{codigo} Gateway".encode("ascii"), tipo.encode("ascii"), corpo, cab
+    except (Bloqueado, ValueError, UnicodeError):
+        return b"403 Forbidden", b"text/plain", "Endereço ou conteúdo bloqueado pelo gateway de segurança.".encode(), b""
+    except (OSError, http.client.HTTPException):
+        return b"502 Bad Gateway", b"text/plain", "Falha na conexão pública ou na verificação TLS.".encode(), b""

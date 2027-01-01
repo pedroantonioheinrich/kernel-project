@@ -4,7 +4,7 @@ Janela autorizada: 04:36–12:36 (Brasília). Evolução por etapas verificávei
 
 ## Entregas prioritárias
 - [x] Navegador nativo de laboratório: navegação real HTTP, texto/HTML, links, histórico, 404 e redirecionamento.
-- [ ] HTTP externo opt-in, DNS e eventual HTTPS se tecnicamente viável.
+- [x] Leitura web pública opt-in (HTTP/HTTPS pelo gateway do host, DNS IPv4 e TLS verificados no host).
 - [x] Logo original do Furya OS e identidade visual coerente, futurista, minimalista, com legibilidade e hierarquia.
 - [x] Introdução de inicialização sem bloqueio permanente, com diagnóstico e atalho para começar.
 - [ ] Melhorias de estabilidade e usabilidade conforme o tempo restante.
@@ -32,3 +32,11 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Testes aprovados: make -j3 testar-marca testar-navegador testar-desktop testar-grafico testar-explorador-fat.
 - Capturas reais: build/diagnostico/65-furya-introducao.png a 71-furya-manual.png. Manual de 51 capítulos.
 - Próxima prioridade: acesso web público opt-in, com gateway HTTPS validado no host, mantendo QEMU isolado, sem acesso à rede privada e sem fingir TLS nativo. REDE=0 e REDE=1 preservados.
+
+## Etapa 3 — conexão real à web pública
+- Identidade gráfica e introdução publicadas em 8c99169bf520ca7d22d9bf70c493974bf20f19a5 (árvore idêntica).
+- REDE=2 habilita gateway público via guestfwd isolado, sem portas de escuta, apenas GET e texto/HTML. Verificação TLS e DNS no host, IP público fixado, bloqueio de endereços privados, redirecionamentos validados. Não é TLS/DNS nativo. REDE=0/1 preservados.
+- Furya Web aceita endereços públicos, links relativos, histórico e endereço final verificado; transporte ampliado a 32 KiB, documento a 384 linhas, composição por palavras, UTF-8 e entidades em links.
+- Testes aprovados: testar-navegador, testar-rede, testar-tcp, testar-marca e testar-internet (real, HTTPS example.com e www.iana.org/domains/reserved, HTTP 200; destino privado HTTP 403). Segurança do gateway tem testes unitários sem tráfego externo.
+- Capturas reais: 72-web-https-publica.png, 73-web-destino-bloqueado.png, 74-web-iana.png em build/diagnostico. Manual 52 capítulos.
+- Próximas prioridades: favoritos persistentes (salvar somente por ação explícita, sem histórico privado enviado ao Git), melhorar navegação e gerenciamento de arquivos, suporte a imagens locais e recursos de sistema. Continuar com etapas pequenas e testes temporários, preservando compatibilidade e isolamento.

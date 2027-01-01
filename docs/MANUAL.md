@@ -817,7 +817,7 @@ Por padrão, make executar não conecta nenhuma placa de rede. Feche a VM e use 
 make executar REDE=1
 ~~~
 
-O QEMU conecta uma RTL8139 emulada à sua rede virtual em modo restrito (restrict=on). Não há TAP, bridge, redirecionamento de portas do host, acesso à rede física ou roteamento de pacotes para a internet. Não mude as opções de isolamento para este núcleo experimental.
+O QEMU conecta uma RTL8139 emulada à sua rede virtual em modo restrito (restrict=on). Não há TAP, bridge, redirecionamento de portas do host, acesso à rede física ou roteamento de pacotes para a internet. A opção REDE=2 permite apenas leitura de sites públicos no gateway do host (capítulo 52). Não mude as opções de isolamento para este núcleo experimental.
 
 No brsh:
 
@@ -906,7 +906,7 @@ nucleo/tcp_http.c implementa uma conexão de laboratório por vez. ARP resolve o
 4. Um SYN, pedido ou FIN não confirmado é retransmitido após um segundo, no máximo três retransmissões. O limite total da conexão é 15 segundos. Um RST aceitável ou timeout encerra a operação, sem bloquear o desktop.
 5. O FIN do servidor é confirmado e o cliente envia seu FIN. Depois do ACK final, a resposta é analisada; o comando não apresenta sucesso apenas por ter estabelecido TCP.
 
-O parser exige linha de status HTTP/1.0 ou HTTP/1.1, cabeçalhos terminados por CRLF, Content-Length único, nenhum Transfer-Encoding e quantidade exata de bytes. Aceita corpo de texto ASCII de até 2048 bytes, cabeçalhos de até 1024 e buffer total de até 4096; mostra até os primeiros 240 bytes. Não suporta HTML renderizado, compressão, chunked, redirecionamentos, TLS, cookies, HTTP persistente ou acesso à internet; a interface limitada de sockets está no capítulo 33. Não é implementação TCP de produção: não tem controle de congestionamento completo, janela dinâmica de envio, reordenação em buffer, conexões concorrentes ou servidor TCP.
+O parser exige linha de status HTTP/1.0 ou HTTP/1.1, cabeçalhos terminados por CRLF, Content-Length único, nenhum Transfer-Encoding e quantidade exata de bytes. Aceita corpo de texto ASCII de até 2048 bytes, cabeçalhos de até 1024 e buffer total de até 32768; mostra até os primeiros 240 bytes. Não suporta HTML renderizado, compressão, chunked, redirecionamentos, TLS, cookies, HTTP persistente ou acesso à internet; a interface limitada de sockets está no capítulo 33. Não é implementação TCP de produção: não tem controle de congestionamento completo, janela dinâmica de envio, reordenação em buffer, conexões concorrentes ou servidor TCP.
 
 ### Servidor dentro do laboratório
 O QEMU mantém restrict=on e adiciona apenas guestfwd=tcp:10.0.2.100:8080 para executar um script fixo, ferramentas/servidor_http.py. O script recebe o pedido pelo canal da conexão e devolve texto de demonstração; não abre arquivos, não interpreta entrada como comando, não usa a rede física e não escuta portas no computador. Cada conexão tem duração limitada. O endereço .100 é exclusivamente virtual. Nenhum hostfwd, bridge ou TAP é utilizado.
@@ -946,7 +946,7 @@ Em programas C, use sistema_alocar_paginas(n) e sistema_liberar_paginas(endereco
 
 ## 33 | Sockets de aplicativos
 ### Interface de laboratório em anel 3
-O núcleo oferece um descritor TCP de propriedade exclusiva a um processo. Os aplicativos não acessam diretamente a placa RTL8139, o buffer do kernel ou as tabelas PCI; utilizam INT 0x80. A única conexão permitida é 10.0.2.100:8080, dentro da rede QEMU restrita. O descritor 1 pertence ao processo que o abriu; outro processo não consegue consultá-lo, usá-lo ou fechá-lo. O limite atual é uma conexão total, com envio de uma mensagem de até 128 bytes, recebimento até 4096 bytes e leitura em blocos de até 256. Não se trata de sockets POSIX completos nem de acesso à internet.
+O núcleo oferece um descritor TCP de propriedade exclusiva a um processo. Os aplicativos não acessam diretamente a placa RTL8139, o buffer do kernel ou as tabelas PCI; utilizam INT 0x80. A única conexão permitida é 10.0.2.100:8080, dentro da rede QEMU restrita. O descritor 1 pertence ao processo que o abriu; outro processo não consegue consultá-lo, usá-lo ou fechá-lo. O limite atual é uma conexão total, com envio de uma mensagem de até 128 bytes, recebimento até 32768 bytes e leitura em blocos de até 256. Não se trata de sockets POSIX completos nem de roteamento direto à internet; em REDE=2, o servidor virtual oferece gateway público (capítulo 52).
 
 ~~~text
 15 SOCKET_ABRIR     retorna descritor 1, ou erro
@@ -1469,12 +1469,12 @@ Aguarde DHCP e pressione F11 ou use NAVEGADOR. A página inicial é http://10.0.
 ### Controles
 F6 abre a barra de endereço; Enter navega. F5 atualiza. Os botões de voltar, avançar e início mantêm histórico de até 16 páginas. Clique nos links ou use Tab e Enter. Setas, Page Up e Page Down rolam o documento; Esc cancela carregamento ou sai da edição do endereço. Backspace volta quando a barra não está em edição.
 
-Explore as páginas /web, /guia, /sobre, /longo, /erro e /redirecionar. A barra aceita rotas locais ou o endereço HTTP completo do laboratório. Respostas 404 são exibidas, e redirecionamentos são limitados a quatro e ao mesmo servidor.
+Explore as páginas /web, /guia, /sobre, /longo, /erro e /redirecionar. A barra aceita rotas locais e endereços HTTP/HTTPS públicos completos; o acesso externo exige REDE=2 (capítulo 52). Respostas 404 são exibidas, e redirecionamentos locais são limitados a quatro e ao mesmo servidor.
 
 ### Limites e segurança
-HTTP/1.0 e HTTP/1.1 com Content-Length explícito, texto/HTML, até 4 KiB de resposta, 128 linhas de documento, links locais, títulos, parágrafos e entidades básicas. Scripts e estilos são descartados, não executados. Não há HTTPS, CSS completo, JavaScript, cookies, formulários, imagens ou acesso à internet nesta etapa. Nunca use credenciais em HTTP sem TLS. Apenas uma conexão TCP local por vez. A GUI não bloqueia o escalonador durante a carga.
+HTTP/1.0 e HTTP/1.1 com Content-Length explícito, texto/HTML, até 32 KiB de resposta, 384 linhas de documento, links locais e públicos, títulos, parágrafos e entidades básicas. Scripts e estilos são descartados, não executados. Não há TLS/DNS nativos, CSS completo, JavaScript, cookies, formulários ou imagens. O modo REDE=1 não acessa a internet; em REDE=2, HTTPS é validado pelo gateway do host. Não use credenciais ou informações privadas neste navegador experimental. Apenas uma conexão TCP local por vez. A GUI não bloqueia o escalonador durante a carga.
 
-make testar-navegador verifica parser HTTP/HTML no host, requisições reais, links por mouse e teclado, histórico, erro 404, redirecionamento, rejeição de host externo e comportamento sem rede em QEMU temporário.
+make testar-navegador verifica parser HTTP/HTML no host, requisições reais, links por mouse e teclado, histórico, erro 404, redirecionamento, bloqueio de host externo em REDE=1, documento maior que 4 KiB e comportamento sem rede em QEMU temporário.
 
 ## 51 | Identidade e introdução
 ### Primeiro contato
@@ -1485,3 +1485,19 @@ A interface combina fundo escuro, superfícies discretas, texto claro e acento v
 
 ### Verificar
 make testar-marca verifica a inicialização e captura a introdução e as principais telas do sistema em uma VM temporária. A introdução não exige interação para que o sistema continue.
+
+## 52 | Navegar em sites públicos
+### Habilitar
+Feche a VM e execute no Nobara:
+~~~sh
+make executar REDE=2
+~~~
+Depois de DHCP, pressione F11. Pressione F6, digite https://example.com/ e Enter. O navegador faz a solicitação via sua pilha TCP para o gateway de leitura que roda no host, não para uma conexão externa direta. A barra indica quando TLS foi verificado no host. Use REDE=1 para laboratório isolado e REDE=0 (padrão) para nenhuma rede.
+
+### Segurança e compatibilidade
+O host resolve DNS IPv4, bloqueia toda resposta contendo endereços não públicos e conecta ao IP previamente validado. HTTPS valida o certificado e nome do servidor pela biblioteca TLS do host. Somente GET HTTP/HTTPS em portas padrão, sem credenciais, cookies, formulários, scripts, downloads binários ou acesso a endereços privados. Cada redirecionamento é validado novamente, até quatro; HTTPS não pode ser redirecionado para HTTP. O QEMU permanece restrict=on e não abre portas de escuta no host. A resposta normalizada chega ao kernel por conexão virtual isolada, com limite de 28 KiB de conteúdo em UTF-8 e 384 linhas. Conteúdo excedente é sinalizado como parcial.
+
+O Furya Web é um navegador experimental de leitura estática. Não é um navegador moderno completo. Sites que dependem de JavaScript ou autenticação podem não funcionar; não use dados privados, senhas ou transações. HTTP público não é criptografado; em HTTPS, a conexão protegida termina no gateway, sem TLS nativo no Furya OS. Não há DNS nativo ou conexão pública direta.
+
+### Testes
+make testar-navegador valida parser, isolamento, HTTP e segurança do gateway sem tráfego externo. make testar-internet faz requisições reais HTTPS aos domínios públicos example.com e www.iana.org e verifica que endereços privados são bloqueados. Esse teste é opcional e depende de conectividade pública.

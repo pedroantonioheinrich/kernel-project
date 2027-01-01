@@ -5,7 +5,9 @@ LD = ld
 PASTA = build
 REDE ?= 0
 RAM ?= 64
-ifeq ($(REDE),1)
+ifeq ($(REDE),2)
+REDE_QEMU = -netdev "user,id=rede,restrict=on,tftp=programas/rede-lab,guestfwd=tcp:10.0.2.100:8080-cmd:python3 ferramentas/servidor_http.py --internet" -device rtl8139,netdev=rede,id=placa
+else ifeq ($(REDE),1)
 REDE_QEMU = -netdev "user,id=rede,restrict=on,tftp=programas/rede-lab,guestfwd=tcp:10.0.2.100:8080-cmd:python3 ferramentas/servidor_http.py" -device rtl8139,netdev=rede,id=placa
 else
 REDE_QEMU = -nic none
@@ -177,9 +179,13 @@ testar-filhos: iso sdk
 	python3 ferramentas/testar_filhos.py $(PASTA)/kernel.iso
 .PHONY: testar-navegador
 testar-navegador: iso
+	python3 ferramentas/testar_gateway_web.py
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_web.c nucleo/web.c -o $(PASTA)/teste_web
 	$(PASTA)/teste_web
 	python3 ferramentas/testar_navegador.py $(PASTA)/kernel.iso
+.PHONY: testar-internet
+testar-internet: iso
+	python3 ferramentas/testar_navegador.py $(PASTA)/kernel.iso --internet
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso

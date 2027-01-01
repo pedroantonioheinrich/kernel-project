@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Servidor HTTP de laboratório: execução por conexão QEMU guestfwd, sem sockets do host.
-Não interpreta comandos, não abre arquivos, não aceita destinos externos."""
-import os, signal, time
-signal.alarm(6)
+"""Servidor HTTP de laboratório: execução por conexão QEMU guestfwd, sem portas de escuta no host.
+A opção --internet ativa somente leitura pública pelo gateway seguro."""
+import os, signal, time, sys
+from urllib.parse import unquote
+import gateway_web
+internet = sys.argv[1:] == ["--internet"]
+signal.alarm(12 if internet else 6)
 def escrever(dados):
     while dados:
         n=os.write(1,dados)
@@ -17,10 +20,21 @@ try:
     tipo=b"text/plain";extra=b""
     if b"\r\n\r\n" not in dados:
         status=b"400 Bad Request";corpo=b"Pedido incompleto.\n"
+    elif linha.startswith(b"GET /abrir?url=") and linha.endswith(b" HTTP/1.0"):
+        if not internet:
+            status=b"403 Forbidden";corpo="Acesso externo desativado. Inicie o Furya OS com REDE=2.".encode()
+        else:
+            try:
+                endereco=unquote(linha[len(b"GET /abrir?url="):-len(b" HTTP/1.0")].decode("ascii"),errors="strict")
+                status,tipo,corpo,extra=gateway_web.resposta(endereco)
+            except (ValueError,UnicodeError):
+                status=b"400 Bad Request";corpo=b"Endereco invalido."
     elif linha==b"GET / HTTP/1.0":
         status=b"200 OK";corpo=b"Ola! Esta resposta HTTP chegou por TCP ao Furya OS.\n"
     elif linha==b"GET /longo HTTP/1.0":
         status=b"200 OK";corpo=b"Resposta TCP em varios segmentos.\n"+b"0123456789"*140+b"\nFim.\n"
+    elif linha==b"GET /grande HTTP/1.0":
+        status=b"200 OK";tipo=b"text/html";corpo=b"<html><head><title>Documento grande</title></head><body>"+b"<p>Linha de teste da recepcao TCP ampliada.</p>"*200+b"</body></html>"
     elif linha==b"GET /web HTTP/1.0":
         status=b"200 OK";tipo=b"text/html";corpo=b"""<!doctype html><html><head><title>Furya Web</title><style>hidden</style></head><body><h1>Furya Web</h1><p>Uma nova maneira de explorar o Furya OS.</p><p>Esta pagina veio de um servidor HTTP real pela rede virtual.</p><h2>Explore</h2><a href="/guia">Guia de navegacao</a><a href="/sobre">Sobre o sistema</a><a href="/longo">Documento de texto</a><a href="/erro">Pagina de erro</a><a href="/redirecionar">Redirecionamento</a><script>NAO_RENDERIZAR_SCRIPT</script></body></html>"""
     elif linha==b"GET /guia HTTP/1.0":
@@ -35,6 +49,7 @@ try:
     # Fraciona escrita para testar a recepção em vários segmentos.
     escrever(cab[:17]);time.sleep(0.04);escrever(cab[17:])
     for off in range(0,len(corpo),400):
-        time.sleep(0.04);escrever(corpo[off:off+400])
+        if not internet: time.sleep(0.04)
+        escrever(corpo[off:off+400])
 except (BrokenPipeError, ConnectionResetError, OSError):
     pass

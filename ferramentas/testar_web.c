@@ -8,7 +8,12 @@ int main(void){
     char url[WEB_URL_MAX],rota[WEB_ROTA_MAX];
     assert(web_url("http://10.0.2.100:8080/web",0,url,rota)&&!strcmp(rota,"/web"));
     assert(web_url("guia","http://10.0.2.100:8080/dir/web",url,rota)&&!strcmp(rota,"/dir/guia"));
-    assert(!web_url("https://example.org",url,url,rota));
+    assert(web_url("https://example.org",url,url,rota)&&!strcmp(rota,"/abrir?url=https%3A%2F%2Fexample.org"));
+    assert(web_url("/pagina?q=1&x=2","https://example.org/a/b",url,rota)&&!strcmp(url,"https://example.org/pagina?q=1&x=2"));
+    assert(web_url("guia","https://example.org/a/b",url,rota)&&!strcmp(url,"https://example.org/a/guia"));
+    assert(web_url("//example.net/a","https://example.org/a/b",url,rota)&&!strcmp(url,"https://example.net/a"));
+    assert(!web_url("https://user:pass@example.org",0,url,rota));
+    assert(!web_url("javascript:alert(1)","https://example.org",url,rota));
     assert(!web_url("http://10.0.2.100:8080evil",0,url,rota));
     assert(!web_url("//outro.com",0,url,rota));
     assert(!web_url("/a\r\nGET",0,url,rota));
@@ -26,6 +31,13 @@ int main(void){
     assert(!web_http_resposta(duplicate,sizeof duplicate-1,&r));
     const char redirect[]="HTTP/1.0 302 Found\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nLocation: /sobre\r\n\r\n";
     assert(web_http_resposta(redirect,sizeof redirect-1,&r)&&r.codigo==302&&!strcmp(r.localizacao,"/sobre"));
+    const char longo[]="Texto com várias palavras, para que o navegador não corte palavras ao formar uma linha.";
+    web_resposta texto_longo={.corpo=longo,.tamanho=sizeof longo-1,.html=false};
+    assert(web_documento_ler(&d,&texto_longo)&&d.total==2);
+    assert(strstr(d.linhas[1].texto,"palavras")||strstr(d.linhas[0].texto,"palavras"));
+    const char link_externo[]="<a href='https://example.com/?a=1&amp;b=2'>Teste</a>";
+    web_resposta href_r={.corpo=link_externo,.tamanho=sizeof link_externo-1,.html=true};
+    assert(web_documento_ler(&d,&href_r)&&!strcmp(d.linhas[0].href,"https://example.com/?a=1&b=2"));
     puts("OK HTTP/HTML: framing, links locais, entidades, cabeçalhos e conteúdo ativo descartado.");
     return 0;
 }

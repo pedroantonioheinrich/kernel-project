@@ -1,0 +1,35 @@
+"""Teste de segurança determinístico: nenhum tráfego externo."""
+import unittest
+from unittest.mock import patch, Mock
+import socket
+import ssl
+import gateway_web as g
+
+class Gateway(unittest.TestCase):
+    def test_enderecos(self):
+        for url in ("file:///etc/passwd","http://u:p@example.com","http://example.com:8080","http://example.com/\r\nA","http://example.com\\@127.0.0.1","https://[::1]/"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                g.validar(url)
+        self.assertEqual(g.validar("https://example.com/a?q=x#frag")[-1],"https://example.com/a?q=x")
+        for ip in ("0.0.0.0","127.0.0.1","10.0.0.1","192.168.0.1","172.16.0.1","169.254.169.254","100.64.0.1","224.0.0.1","240.0.0.1","192.0.2.1"):
+            self.assertFalse(g.ip_publico(ip),ip)
+    def test_dns_misto(self):
+        with patch("socket.getaddrinfo",return_value=[(socket.AF_INET,0,0,"",("93.184.215.14",443)),(socket.AF_INET,0,0,"",("127.0.0.1",443))]):
+            with self.assertRaises(g.Bloqueado):g.resolver("example.com",443)
+    def test_redirect(self):
+        r=Mock(status=302);r.getheader.return_value="https://127.0.0.1/"
+        c=Mock();c.getresponse.return_value=r
+        with patch.object(g,"resolver",side_effect=["93.184.215.14",g.Bloqueado("privado")]) as resolver, patch.object(g,"HTTPSFixado",return_value=c):
+            self.assertEqual(g.resposta("https://example.com")[0],b"403 Forbidden")
+            self.assertEqual(resolver.call_count,2)
+            c.close.assert_called_once()
+    def test_downgrade(self):
+        r=Mock(status=302);r.getheader.return_value="http://example.com/"
+        c=Mock();c.getresponse.return_value=r
+        with patch.object(g,"resolver",return_value="93.184.215.14"),patch.object(g,"HTTPSFixado",return_value=c):
+            self.assertEqual(g.resposta("https://example.com")[0],b"403 Forbidden")
+    def test_certificado(self):
+        self.assertEqual(ssl.create_default_context().verify_mode,ssl.CERT_REQUIRED)
+        self.assertTrue(ssl.create_default_context().check_hostname)
+
+if __name__=="__main__":unittest.main()

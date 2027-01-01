@@ -7,7 +7,7 @@
 #define PSH 8u
 #define ACK 16u
 #define MSS 536u
-#define CAP 4096u
+#define CAP 32768u
 enum {FECHADO,SYN_ENVIADO,ESTABELECIDO,ULTIMO_ACK};
 static unsigned estado,tentativas,total,pedido_n,lido;
 static bool modo_socket,enviou;
@@ -16,7 +16,7 @@ static uint16_t porta,porta_contador;
 static uint8_t local[4],servidor[4];
 static uint32_t inicial,una,nxt,rcv,prazo,limite,contador;
 static unsigned envios,recebidos,invalidos,retransmissoes,concluidos;
-static char pedido[128],resposta[CAP+1];
+static char pedido[512],resposta[CAP+1];
 static uint16_t ler16(const uint8_t *p){return (uint16_t)(((uint16_t)p[0]<<8)|p[1]);}
 static uint32_t ler32(const uint8_t *p){return ((uint32_t)ler16(p)<<16)|ler16(p+2);}
 static void por16(uint8_t *p,uint16_t x){p[0]=(uint8_t)(x>>8);p[1]=(uint8_t)x;}
@@ -30,8 +30,8 @@ static uint16_t checksum(const uint8_t *p,unsigned n){
 static bool antes(uint32_t a,uint32_t b){return (int32_t)(a-b)<0;}
 static bool depois(uint32_t a,uint32_t b){return antes(b,a);}
 static bool enviar(uint32_t seq,uint8_t flags,const uint8_t *dados,unsigned n){
-    uint8_t p[24+128]={0};unsigned hdr=(flags&SYN)?24:20;
-    if(n>128)return false;
+    uint8_t p[24+512]={0};unsigned hdr=(flags&SYN)?24:20;
+    if(n>sizeof pedido)return false;
     por16(p,porta);por16(p+2,8080);por32(p+4,seq);
     if(flags&ACK)por32(p+8,rcv);
     p[12]=(uint8_t)((hdr/4)<<4);p[13]=flags;

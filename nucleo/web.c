@@ -6,15 +6,15 @@ static bool comeca(const char *p,const char *s){while(*s&&*p==*s){p++;s++;}retur
 static bool igual_n(const char *p,unsigned n,const char *s){if(n!=comprimento(s))return false;for(unsigned i=0;i<n;i++)if(minusculo(p[i])!=s[i])return false;return true;}
 static bool branco(char c){return c==' '||c=='\t'||c=='\r'||c=='\n';}
 static bool rota_valida(const char *p){
-    size_t n=comprimento(p);if(!n||n>=WEB_ROTA_MAX||*p!='/'||p[1]=='/')return false;
+    size_t n=comprimento(p);if(!n||n>=WEB_ROTA_LOCAL_MAX||*p!='/'||p[1]=='/')return false;
     for(unsigned i=0;i<n;i++){
         char c=p[i];if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='/'||c=='_'||c=='-'||c=='.'||c=='?'||c=='='||c=='&'||c=='%'||c=='+'))return false;
     }
     return true;
 }
-bool web_url(const char *entrada,const char *base,char *url,char *rota){
+static bool web_url_local(const char *entrada,const char *base,char *url,char *rota){
     if(!entrada||!*entrada)return false;
-    char caminho[WEB_ROTA_MAX];const char *p=entrada;
+    char caminho[WEB_ROTA_LOCAL_MAX];const char *p=entrada;
     if(comeca(p,host)){p+=sizeof host-1;if(!*p)p="/";if(*p!='/')return false;}
     else if(*p!='/'){
         // Link relativo à pasta da página atual. Outros esquemas/hosts não são permitidos.
@@ -27,6 +27,64 @@ bool web_url(const char *entrada,const char *base,char *url,char *rota){
     if(!rota_valida(p))return false;
     copiar_texto(rota,p,WEB_ROTA_MAX);copiar_texto(url,host,WEB_URL_MAX);
     copiar_texto(url+sizeof host-1,p,WEB_URL_MAX-(sizeof host-1));return true;
+}
+bool web_url_externa(const char *url){return url&&(comeca(url,"https://")||(comeca(url,"http://")&&!comeca(url,host)));}
+static bool caracteres_url(const char *p){
+    unsigned n=0;for(;*p;p++,n++)if((uint8_t)*p<33||(uint8_t)*p>126||*p=='\\'||n>=WEB_URL_MAX-1)return false;
+    return n>0;
+}
+static bool externa_valida(const char *p){
+    if(!caracteres_url(p)||!web_url_externa(p))return false;
+    const char *a=p+(comeca(p,"https://")?8:7),*q=a;
+    while(*q&&*q!='/'&&*q!='?'&&*q!='#'){
+        if(!((*q>='a'&&*q<='z')||(*q>='A'&&*q<='Z')||(*q>='0'&&*q<='9')||*q=='.'||*q=='-'||*q==':'))return false;
+        q++;
+    }
+    return q!=a;
+}
+static bool juntar(char *dest,const char *prefixo,unsigned n,const char *s){
+    if(n+comprimento(s)>=WEB_URL_MAX)return false;
+    memcpy(dest,prefixo,n);copiar_texto(dest+n,s,WEB_URL_MAX-n);return true;
+}
+bool web_url(const char *entrada,const char *base,char *url,char *rota){
+    if(!entrada||!*entrada||!caracteres_url(entrada))return false;
+    char alvo[WEB_URL_MAX];
+    if(comeca(entrada,host))return web_url_local(entrada,base,url,rota);
+    if(web_url_externa(entrada))copiar_texto(alvo,entrada,sizeof alvo);
+    else if(web_url_externa(base)){
+        unsigned inicio=comeca(base,"https://")?8:7,origem=inicio;
+        while(base[origem]&&base[origem]!='/'&&base[origem]!='?'&&base[origem]!='#')origem++;
+        if(comeca(entrada,"//")){if(!juntar(alvo,base,inicio-2,entrada))return false;}
+        else if(*entrada=='/'){if(!juntar(alvo,base,origem,entrada))return false;}
+        else if(*entrada=='?'||*entrada=='#'){
+            unsigned n=origem;while(base[n]&&base[n]!='?'&&base[n]!='#')n++;
+            if(!juntar(alvo,base,n,entrada))return false;
+        }else{
+            // Esquemas não HTTP não são tratados como caminhos.
+            for(const char *p=entrada;*p&&*p!='/';p++)if(*p==':')return false;
+            unsigned n=origem,dir=origem;
+            while(base[n]&&base[n]!='?'&&base[n]!='#'){if(base[n]=='/')dir=n+1;n++;}
+            if(dir==origem){
+                if(origem+1+comprimento(entrada)>=WEB_URL_MAX)return false;
+                memcpy(alvo,base,origem);alvo[origem]='/';copiar_texto(alvo+origem+1,entrada,WEB_URL_MAX-origem-1);
+            }else if(!juntar(alvo,base,dir,entrada))return false;
+        }
+    }else return web_url_local(entrada,base,url,rota);
+    if(!externa_valida(alvo))return false;
+    for(unsigned i=0;alvo[i];i++)if(alvo[i]=='#'){alvo[i]=0;break;}
+    static const char hex[]="0123456789ABCDEF",ini[]="/abrir?url=";
+    unsigned k=sizeof ini-1;memcpy(rota,ini,k);
+    for(unsigned i=0;alvo[i];i++){
+        unsigned c=(uint8_t)alvo[i];
+        if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='.'||c=='-'||c=='_'||c=='~'){
+            if(k+1>=WEB_ROTA_MAX)return false;
+            rota[k++]=(char)c;
+        }else{
+            if(k+3>=WEB_ROTA_MAX)return false;
+            rota[k++]='%';rota[k++]=hex[c>>4];rota[k++]=hex[c&15];
+        }
+    }
+    rota[k]=0;copiar_texto(url,alvo,WEB_URL_MAX);return true;
 }
 static int crlf(const char *d,unsigned p,unsigned n){for(unsigned i=p;i+1<n;i++)if(d[i]=='\r'&&d[i+1]=='\n')return (int)i;return -1;}
 bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
@@ -55,7 +113,14 @@ bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
             else if(!igual_n(d+v,fim-v,"text/plain"))return false;
             tipo=true;
         }else if(igual_n(d+pos,i-pos,"transfer-encoding")||igual_n(d+pos,i-pos,"content-encoding"))return false;
-        else if(igual_n(d+pos,i-pos,"location")){
+        else if(igual_n(d+pos,i-pos,"x-furya-url")){
+            if(r->url_gateway[0]||z-v>=WEB_URL_MAX||v==z)return false;
+            memcpy(r->url_gateway,d+v,z-v);r->url_gateway[z-v]=0;
+            if(!externa_valida(r->url_gateway))return false;
+        }else if(igual_n(d+pos,i-pos,"x-furya-truncated")){
+            if(z-v!=1||(d[v]!='0'&&d[v]!='1'))return false;
+            r->truncado_gateway=d[v]=='1';
+        }else if(igual_n(d+pos,i-pos,"location")){
             if(r->localizacao[0]||z-v>=WEB_URL_MAX||v==z)return false;
             for(unsigned k=v;k<z;k++)if((uint8_t)d[k]<33||(uint8_t)d[k]>126)return false;
             memcpy(r->localizacao,d+v,z-v);r->localizacao[z-v]=0;
@@ -73,13 +138,29 @@ static void linha(editor_web *w){
     web_linha *l=&w->doc->linhas[w->doc->total++];w->atual[w->n]=0;copiar_texto(l->texto,w->atual,sizeof l->texto);
     copiar_texto(l->href,w->href,sizeof l->href);l->estilo=w->estilo;w->n=0;w->espaco=false;
 }
-static void letra(editor_web *w,char c){
-    if(branco(c)){w->espaco=w->n>0;return;}
-    if(w->espaco&&w->n+1>=WEB_COLUNAS)linha(w);
-    if(w->espaco&&w->n)w->atual[w->n++]=' ';
-    w->espaco=false;if(w->n==WEB_COLUNAS)linha(w);
-    w->atual[w->n++]=c;
+static unsigned utf8_n(const char *p,unsigned n){
+    unsigned c=(uint8_t)*p,k=c<128?1:c>=0xc2&&c<=0xdf?2:c>=0xe0&&c<=0xef?3:c>=0xf0&&c<=0xf4?4:1;
+    if(k>n)return 1;
+    for(unsigned i=1;i<k;i++)if(((uint8_t)p[i]&0xc0)!=0x80)return 1;
+    return k;
 }
+static void grafema(editor_web *w,const char *p,unsigned k){
+    if(k==1&&branco(*p)){w->espaco=w->n>0;return;}
+    if(w->espaco&&w->n+1+k>WEB_COLUNAS)linha(w);
+    if(w->espaco&&w->n)w->atual[w->n++]=' ';
+    w->espaco=false;
+    if(w->n+k>WEB_COLUNAS){
+        unsigned pos=w->n;while(pos&&w->atual[pos-1]!=' ')pos--;
+        if(pos){
+            char resto[WEB_COLUNAS+1];unsigned tam=w->n-pos;
+            memcpy(resto,w->atual+pos,tam);w->n=pos-1;linha(w);
+            memcpy(w->atual,resto,tam);w->n=tam;
+        }else linha(w);
+    }
+    if(w->n+k>WEB_COLUNAS)linha(w);
+    memcpy(w->atual+w->n,p,k);w->n+=k;
+}
+static void letra(editor_web *w,char c){grafema(w,&c,1);}
 static void texto(editor_web *w,const char *p,unsigned n){
     for(unsigned i=0;i<n;i++){
         if(p[i]=='&'){
@@ -107,7 +188,13 @@ static void href(const char *p,unsigned n,char *saida){
         if(i==n)break;
         char q=p[i];bool com_aspas=q=='"'||q=='\'';if(com_aspas)i++;
         unsigned inicio=i;while(i<n&&(com_aspas?p[i]!=q:!branco(p[i])))i++;
-        if(chave&&i>inicio&&i-inicio<WEB_URL_MAX){memcpy(saida,p+inicio,i-inicio);saida[i-inicio]=0;return;}
+        if(chave&&i>inicio&&i-inicio<WEB_URL_MAX){
+            unsigned k=0;for(unsigned j=inicio;j<i;j++){
+                if(i-j>=5&&!web_memcmp(p+j,"&amp;",5)){saida[k++]='&';j+=4;}
+                else saida[k++]=p[j];
+            }
+            saida[k]=0;return;
+        }
         if(com_aspas&&i<n)i++;
     }
 }
@@ -115,7 +202,7 @@ bool web_documento_ler(web_documento *doc,const web_resposta *r){
     if(!doc||!r||!r->corpo||r->tamanho>WEB_CAP)return false;
     memset(doc,0,sizeof *doc);editor_web w={.doc=doc};
     if(!r->html){copiar_texto(doc->titulo,"Documento de texto",sizeof doc->titulo);
-        for(unsigned i=0;i<r->tamanho;i++){char c=r->corpo[i];if(c=='\n')linha(&w);else if(c!='\r')letra(&w,c);}linha(&w);return true;}
+        for(unsigned i=0;i<r->tamanho;i++){char c=r->corpo[i];if(c=='\n')linha(&w);else if(c!='\r'){unsigned k=utf8_n(r->corpo+i,r->tamanho-i);grafema(&w,r->corpo+i,k);i+=k-1;}}linha(&w);return true;}
     const char *p=r->corpo;unsigned n=r->tamanho,i=0;
     bool em_titulo=false,em_head=false;unsigned titulo_n=0;char ignorar[8]="";
     while(i<n){
