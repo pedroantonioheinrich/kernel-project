@@ -157,6 +157,31 @@ static const exemplo exemplos[]={
      "    juntar(destino,\" OS\");\n"
      "    exibir(\" | P POSSE: \"); exibir(destino);\n"
      "    retorne 0;\n"
+     "}\n"},
+    {"modelo","/exemplo-modelo.lp",
+     "modelo catraca {\n"
+     "    estado trancada; estado liberada; estado erro;\n"
+     "    inicio trancada;\n"
+     "    transicao trancada -> liberada;\n"
+     "    transicao liberada -> trancada;\n"
+     "    transicao liberada -> erro quando falso;\n"
+     "    invariante estado != erro;\n"
+     "}\n"
+     "verificar catraca;\n"
+     "inicio(){ exibir(\"P MODELO VALIDADO\"); retorne 0; }\n"},
+    {"argumentos","/exemplo-argumentos.lp",
+     "inicio(){ inteiro i=1; exibir(\"Programa: \"); exibir(argumento(0));\n"
+     "  exibir(\"\\nArgumentos: \"); exibir(quantidade_argumentos());\n"
+     "  enquanto(i<=quantidade_argumentos()) { exibir(\"\\n> \"); exibir(argumento(i)); i=i+1; } retorne 0; }\n"},
+    {"regvetor","/exemplo-regvetor.lp",
+     "registro Pessoa { cadeia nome; inteiro idade; }\n"
+     "inicio() {\n"
+     "    Pessoa grupo[2];\n"
+     "    grupo[0].nome=\"Furya\"; grupo[0].idade=19;\n"
+     "    grupo[1].nome=\"OS\"; grupo[1].idade=23;\n"
+     "    exibir(\"P GRUPO: \"+grupo[0].nome+\" \"+grupo[1].nome);\n"
+     "    exibir(\" | soma=\"); exibir(grupo[0].idade+grupo[1].idade);\n"
+     "    retorne 0;\n"
      "}\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){

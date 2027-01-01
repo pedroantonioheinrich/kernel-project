@@ -447,3 +447,9 @@ Blood tests na VM P: provedores de FS/rede/relógio/aleatório simulados, assert
 
 
 Ownership local VM: mover/emprestar escalares, sombra lexical, alias de leitura, proteção da origem e juntar mutável como comando; EXEMPLO posse, `make testar-p-ownership-vm`, capítulo 90.
+
+Modelos finitos e vetores de registros nativos P: EXEMPLO modelo e EXEMPLO regvetor, capítulos 91–92. `make testar-p-modelos-vm testar-p-regvetor`.
+
+BRSH com scripts estruturados SE/SENAO/ENQUANTO, comando TESTAR e CALCULAR; Furya Code com Ctrl+H e substituição literal atômica. `make testar-shell-controle testar-ide-troca`, capítulos 93–94.
+
+Programas P nativos recebem argumentos literais ou expandidos: EXEMPLO argumentos, quantidade_argumentos() e argumento(i), capítulo 95 e `make testar-p-argumentos-vm`.

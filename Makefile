@@ -245,6 +245,19 @@ testar-p-ownership-vm: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_ownership_vm_host.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_real.c nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_ownership_vm
 	$(PASTA)/teste_p_ownership_vm
 	python3 ferramentas/testar_p_ownership_vm.py $(PASTA)/kernel.iso
+.PHONY: testar-p-modelos-vm
+testar-p-modelos-vm: iso
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_modelos_vm_host.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_real.c nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_modelos_vm_host
+	$(PASTA)/testar_p_modelos_vm_host
+	python3 ferramentas/testar_p_modelos_vm.py $(PASTA)/kernel.iso
+.PHONY: testar-p-regvetor
+testar-p-regvetor: iso
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_regvetor.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_real.c nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_regvetor
+	$(PASTA)/testar_p_regvetor
+	python3 ferramentas/testar_p_regvetor_vm.py $(PASTA)/kernel.iso
+.PHONY: testar-p-argumentos-vm
+testar-p-argumentos-vm: iso
+	python3 ferramentas/testar_p_argumentos_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-cadeias
 testar-p-cadeias: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_cadeias.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_real.c nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_cadeias
@@ -343,11 +356,17 @@ testar-ambiente: iso p-host $(PASTA)/sdk/elf_ambiente.elf
 .PHONY: testar-shell-trabalhos
 testar-shell-trabalhos: iso
 	python3 ferramentas/testar_shell_trabalhos.py $(PASTA)/kernel.iso
+.PHONY: testar-shell-controle
+testar-shell-controle: iso
+	python3 ferramentas/testar_shell_controle.py $(PASTA)/kernel.iso
 .PHONY: testar-shell-scripts
 testar-shell-scripts: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_shell_formato.c nucleo/shell_formato.c -o $(PASTA)/teste_shell_formato
 	$(PASTA)/teste_shell_formato
 	python3 ferramentas/testar_shell_scripts.py $(PASTA)/kernel.iso
+.PHONY: testar-ide-troca
+testar-ide-troca: iso
+	python3 ferramentas/testar_ide_troca.py $(PASTA)/kernel.iso
 .PHONY: testar-ide-diagnosticos
 testar-ide-diagnosticos: iso
 	python3 ferramentas/testar_ide_diagnosticos.py $(PASTA)/kernel.iso
@@ -381,7 +400,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-vm-entrada testar-p-matrizes testar-p-registros testar-p-modulos testar-p-arquivos testar-p-reais testar-p-efeitos testar-p-vm-rede testar-p-escolha testar-p-refinamento testar-p-blood-vm testar-p-ownership-vm testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-ambiente testar-ide testar-ide-selecao testar-ide-recuo testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-web-abas testar-web-imagens testar-web-busca testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-vm-entrada testar-p-matrizes testar-p-registros testar-p-modulos testar-p-arquivos testar-p-reais testar-p-efeitos testar-p-vm-rede testar-p-escolha testar-p-refinamento testar-p-blood-vm testar-p-ownership-vm testar-p-modelos-vm testar-p-regvetor testar-p-argumentos-vm testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-shell-trabalhos testar-shell-controle testar-ambiente testar-ide testar-ide-selecao testar-ide-recuo testar-ide-troca testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-web-abas testar-web-imagens testar-web-busca testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:

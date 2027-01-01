@@ -3,6 +3,11 @@
 #include "comum.h"
 #include "ambiente.h"
 #define PROG_MAX 4
+#define P_ARGS_MAX 9u
+#define P_ARG_BYTES 96u
+typedef struct {unsigned n;char itens[P_ARGS_MAX][P_ARG_BYTES];} p_argumentos;
+bool programa_argumentos_linha(const char *linha,p_argumentos *args);
+bool programa_argumentos_vetor(unsigned n,char *const *v,p_argumentos *args);
 typedef enum {PROG_LIVRE,PROG_EXECUTANDO,PROG_FINALIZADO,PROG_FALHOU,PROG_PARADO} estado_programa;
 typedef struct {uint32_t pid,passos;estado_programa estado;int32_t retorno;char nome[64];} info_programa;
 typedef struct {bool verificado,erro;uint16_t linha,coluna;uint32_t pos;char arquivo[64],mensagem[128];} p_diagnostico;
@@ -10,6 +15,7 @@ bool programa_verificar(const char *fonte,p_diagnostico *d);
 bool programa_verificar_arquivo(const char *caminho,const char *fonte,p_diagnostico *d);
 bool programa_iniciar_detalhado(const char *caminho,const char *fonte,p_diagnostico *d);
 bool programa_iniciar_detalhado_ambiente(const char *caminho,const char *fonte,p_diagnostico *d,const ambiente_processo *ambiente);
+bool programa_iniciar_detalhado_args(const char *caminho,const char *fonte,p_diagnostico *d,const ambiente_processo *ambiente,const p_argumentos *args);
 const char *programa_exemplo(const char *nome,const char **caminho);
 bool programa_iniciar(const char *caminho,const char *fonte);
 void programas_atualizar(void);

@@ -2198,3 +2198,58 @@ EXEMPLO posse demonstra empréstimo e transferência na VM. mover e emprestar s�
 O compilador recusa uso após mover, alteração da origem emprestada ou do alias, transferência entre escopos, empréstimo de alias e fuga por atribuição, retorno ou argumento de função do usuário. As regras de fuga são conservadoras; ponteiros e propriedade de objetos compostos ainda não fazem parte da VM. juntar(destino, origem) como comando altera uma cadeia escalar mutável, respeitando a posse; em expressão, juntar(a,b) continua produzindo uma cadeia nova, como nas versões anteriores. Cadeias são imutáveis abaixo da referência e coletadas pela VM.
 
 make testar-p-ownership-vm comprova a fonte de ownership do frontend original executada diretamente no Furya, sombra e quatro diagnósticos; o teste hospedado cobre 12 recusas.
+
+## 91 | Modelos finitos nativos da LinguagemP
+
+EXEMPLO modelo abre a demonstração da catraca. A VM verifica estados, transições com guardas e invariantes por busca em largura antes de iniciar o programa. Em caso de violação, mostra o caminho mínimo até o estado inválido, como trancada -> liberada -> erro. Ctrl+J apresenta diagnósticos MODV001/MODV002. Limites: oito modelos, 64 estados e 256 transições por modelo, nomes de até 23 caracteres e até 32 níveis de expressão. É uma verificação de segurança de grafo finito, não uma prova de qualquer programa. make testar-p-modelos-vm executa a fonte original e exemplos válidos e inválidos.
+
+## 92 | Vetor de registros na LinguagemP
+
+~~~text
+registro Pessoa {
+    cadeia nome;
+    inteiro idade;
+}
+inicio() {
+    Pessoa grupo[2];
+    grupo[0].nome = "Furya";
+    grupo[0].idade = 42;
+    exibir(grupo[0].nome);
+    exibir(grupo[0].idade);
+}
+~~~
+
+EXEMPLO regvetor demonstra vetores de registros planos em uma dimensão. A VM suporta membros escalares, leitura, atribuição simples e ler(grupo[i].campo). O limite é 64 células por vetor achatado; índices e multiplicação são verificados, cadeias coletadas pelo GC. Não há registros aninhados, matrizes de registros, passagem de registro por valor ou atribuição composta indexada. make testar-p-regvetor cobre os casos válidos e limites.
+
+## 93 | Controle de fluxo do BRSH
+
+~~~text
+VARIAVEIS N=0
+ENQUANTO TESTAR $N -LT 3
+    IMPRIMIR $N
+    CALCULAR N + 1
+FIM-ENQUANTO
+SE TESTAR $N -EQ 3
+    IMPRIMIR Concluido
+SENAO
+    IMPRIMIR Inesperado
+FIM-SE
+~~~
+
+SE/SENAO/FIM-SE e ENQUANTO/FIM-ENQUANTO funcionam em scripts. PARE e CONTINUE (ou CONTINUAR) controlam o laço mais próximo. TESTAR suporta -E/-F/-D (caminho), -Z/-N (cadeia), -V (variável), =/!=, -EQ/-NE/-LT/-LE/-GT/-GE (inteiros). CALCULAR VAR +|-|X|/|% inteiro preserva o estado de exportação e recusa estouro/divisão por zero. Condição usa estado zero como verdadeiro e outros como falso, inclusive trabalhos aguardados. O script verifica a estrutura antes de executar, com 16 níveis, 128 linhas e 4096 passos. make testar-shell-controle verifica estrutura, comparações, laços, continuação e limite.
+
+## 94 | Substituição de texto no Furya Code
+
+Ctrl+H abre/fecha o painel de localizar e substituir. Tab alterna os campos. Enter no campo de busca localiza a próxima ocorrência; Enter no campo de substituição troca a ocorrência atual. Ctrl+Enter substitui todas as ocorrências não sobrepostas. Esc fecha o painel. A operação inteira pode ser desfeita/refeita de uma vez; substituição vazia remove o texto. Busca distingue maiúsculas e minúsculas, não é regex. O limite da substituição global é 8192 bytes no trecho resultante, além da capacidade do volume, e 16 KiB no registro de desfazer; uma troca que exceda esses limites é recusada antes de alterar o conteúdo. Ctrl+S salva em BRFS. make testar-ide-troca comprova troca, desfazer/refazer, remoção e persistência.
+
+## 95 | Argumentos dos programas P nativos
+
+EXEMPLO argumentos abre um programa que lista o caminho e os argumentos de sua execução.
+
+~~~text
+EXECUTAR /exemplo-argumentos.lp "texto com espaços" segundo
+VARIAVEIS nome=Pedro
+EXECUTAR-APP /exemplo-argumentos.lp "$nome"
+~~~
+
+quantidade_argumentos() conta argumentos do usuário; argumento(0) é o caminho e argumento(1) até argumento(quantidade_argumentos()) são as cadeias recebidas. A execução do editor não recebe argumentos extras. EXECUTAR preserva o texto literal e interpreta aspas/escapes; EXECUTAR-APP usa os argumentos já expandidos pelo shell. São até nove argumentos de 95 bytes cada, inclusive vazios. Índice inválido interrompe o programa com diagnóstico. Cada processo tem sua cópia, não acessa argumentos de outros processos, e blood tests não recebem dados reais da linha de comando. Essas funções são extensões da VM nativa, não do frontend original hospedado. make testar-p-argumentos-vm verifica os dois modos, limites e recuperação.

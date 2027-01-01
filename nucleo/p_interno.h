@@ -11,6 +11,7 @@ typedef struct {const char *nome,*fonte;} p_unidade;
 #define P_FUNCOES 8
 #define P_REFINAMENTOS 32u
 #define P_TESTES_MAX 8u
+#define P_MODELOS_MAX 8u
 #define P_PARAMS 8
 #define P_QUADROS 12
 #define P_PILHA 128
@@ -25,7 +26,7 @@ typedef enum {
     P_IGUAL,P_DIFERENTE,P_MENOR,P_MAIOR,P_MENOR_IGUAL,P_MAIOR_IGUAL,P_TEXTO_IGUAL,P_TEXTO_DIFERENTE,
     P_SALTO,P_SALTO_FALSO,P_SALTO_VERDADE,P_CHAMAR,P_DESCARTAR,
     P_EXIBIR,P_EXIBIR_TEXTO,P_RETORNAR,
-    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE, P_REAL_CONVERTER, P_REAL_TEXTO, P_EXIBIR_REAL, P_REAL_RAIZ, P_REAL_POTENCIA, P_REAL_ARREDONDAR, P_AGORA, P_ESPERAR, P_ALEATORIO, P_HTTP_GET, P_HTTP_TRECHO, P_GUARDA_REFINAMENTO, P_TESTE_INICIO, P_TESTE_FIM, P_TESTE_RESUMO, P_PROVER, P_AFIRMAR
+    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE, P_REAL_CONVERTER, P_REAL_TEXTO, P_EXIBIR_REAL, P_REAL_RAIZ, P_REAL_POTENCIA, P_REAL_ARREDONDAR, P_AGORA, P_ESPERAR, P_ALEATORIO, P_HTTP_GET, P_HTTP_TRECHO, P_GUARDA_REFINAMENTO, P_TESTE_INICIO, P_TESTE_FIM, P_TESTE_RESUMO, P_PROVER, P_AFIRMAR, P_MODELO_RELATORIO,P_ARG_CONTAR,P_ARG_OBTER
 } p_operacao;
 #define P_REAL_ESQ 1
 #define P_REAL_DIR 2
@@ -43,10 +44,11 @@ typedef struct {
     char unidades[P_UNIDADES_MAX][64];unsigned total_unidades;
     struct {int32_t min,max;} refinamentos[P_REFINAMENTOS];unsigned total_refinamentos;
     struct {char nome[24];unsigned fim;} testes[P_TESTES_MAX];unsigned total_testes;
+    struct {char nome[24];uint8_t alcancaveis,total;} modelos[P_MODELOS_MAX];unsigned total_modelos;
 } p_codigo;
 typedef struct {int32_t locais[P_CELULAS];unsigned retorno,base;} p_quadro;
 typedef struct {
-    info_programa info;p_codigo codigo;ambiente_processo ambiente;
+    info_programa info;p_codigo codigo;ambiente_processo ambiente;p_argumentos argumentos;
     p_quadro quadros[P_QUADROS];unsigned profundidade,pc,sp;
     int32_t pilha[P_PILHA];
     struct {bool usada;char texto[P_CADEIA_BYTES];} cadeias[P_CADEIAS];

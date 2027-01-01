@@ -296,3 +296,15 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - mover/emprestar escalares, empréstimos liberados por identidade lexical, sombra, mutação protegida, fonte movida indisponível e fuga conservadora. juntar como comando altera destino mutável, expressão continua pura.
 - Proposta isolada passou 12 recusas host, testar-manual/testar-p-cadeias e QEMU com fonte original de ownership: Furya | sombra | Furya OS e OWN001/002/004/005. EXEMPLO posse, manual capítulo 90, capturas 140–141.
 - Próximo: modelos e vetores de registros, já aprovados isoladamente.
+
+## Etapas 42–45 — modelos, vetores de registros, scripts estruturados e substituição
+- Verificação de modelos por BFS na VM; executada fonte original, contraexemplo mínimo, diagnósticos e EXEMPLO modelo (91).
+- Vetores de registros planos, campos indexados, validação de índices e coleta de cadeias; EXEMPLO regvetor (92).
+- BRSH: SE/SENAO/ENQUANTO, TESTAR, CALCULAR, PARE/CONTINUE; orçamento de passos (93).
+- Furya Code: Ctrl+H, busca/substituição individual/global literal, desfazer/refazer e persistência (94).
+- Quatro propostas isoladas passaram os testes respectivos; integração conjunta terá regressão completa. Capturas 142–148.
+
+## Etapa 46 — argumentos de linha de comando da VM P
+- EXECUTAR literal e EXECUTAR-APP expandido, argumento(0) caminho e 1..9 argumentos, quantidade_argumentos(), cópia privada e limite de 95 bytes.
+- Proposta isolada QEMU passou execução pelo editor sem argumentos extras, aspas com espaços e vazio, variável expandida, limite e índice inválido. Captura 149, capítulo 95.
+- Testes focados integrados das etapas 42–45 saíram 0 (199 confirmações OK), argumentos e compatibilidade P/BRSH/ELF/PE também (87 confirmações OK), incluindo módulos, matrizes, registros, scripts, trabalhos, seleção e diagnósticos.

@@ -5,7 +5,7 @@ void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid
 static void falha(p_processo *p,const char *s){
     bool teste=p->em_teste&&p->teste_atual<p->codigo.total_testes&&p->info.passos<P_PASSOS_MAX&&p->codigo.testes[p->teste_atual].fim<p->codigo.tamanho;
     console_usuario_liberar(CONSOLE_DONO_P,p->info.pid);p_http_cancelar(p->info.pid);
-    if(!teste){p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);}
+    if(!teste){p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);}
     p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
     if(p->pc&&p->pc<=p->codigo.tamanho){const p_instrucao *i=&p->codigo.instrucoes[p->pc-1];
         brsh_escrever(" (linha ");brsh_numero(i->linha);brsh_escrever(", coluna ");brsh_numero(i->coluna);
@@ -111,7 +111,7 @@ static void retornar(p_processo *p){
         if(salto(p,(int32_t)retorno))empilhar(p,n);
         return;
     }
-    p->info.retorno=n;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);
+    p->info.retorno=n;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);
     char b[12];inteiro_texto(n,b);brsh_linha("");p_prefixo(p);brsh_escrever("Retorno: ");brsh_linha(b);
 }
 static bool entrada_inteiro(const char *s,int32_t *v){
@@ -148,7 +148,7 @@ static void entrada_atualizar(p_processo *p){
     p->entrada_aberta=false;
     if(r==-125){
         p->entrada_pendente=false;p->info.estado=PROG_PARADO;p->info.retorno=130;
-        memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_linha("Entrada cancelada, retorno 130");return;
+        memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);p_prefixo(p);brsh_linha("Entrada cancelada, retorno 130");return;
     }
     if(r<0){falha(p,"Falha na leitura do console");return;}
     int32_t valor=0;bool ok=true;
@@ -179,7 +179,7 @@ static void teste_finalizar(p_processo *p,unsigned i){
 }
 static void teste_resumo(p_processo *p){
     p_prefixo(p);brsh_escrever("Blood tests: ");brsh_numero(p->testes_ok);brsh_escrever(" passaram, ");brsh_numero(p->testes_falhos);brsh_linha(" falharam.");
-    if(p->testes_falhos){p->info.retorno=1;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);p_prefixo(p);brsh_linha("Inicio bloqueado por testes; Retorno: 1");}
+    if(p->testes_falhos){p->info.retorno=1;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);p_prefixo(p);brsh_linha("Inicio bloqueado por testes; Retorno: 1");}
 }
 static void teste_prover(p_processo *p,unsigned bit){
     int32_t v;if(!p->em_teste){falha(p,"Provedor fora de blood test");return;}if(!retirar(p,&v))return;
@@ -209,6 +209,10 @@ void p_passo(p_processo *p){
     int32_t *v=quadro(p)->locais;
     switch(i.op){
         case P_VALOR:empilhar(p,i.arg);return;
+        case P_MODELO_RELATORIO:
+            if(i.arg<0||(unsigned)i.arg>=p->codigo.total_modelos){falha(p,"Relatório de modelo inválido");return;}
+            p_prefixo(p);brsh_escrever("MODELO [VERIFICADO NA COMPILACAO]: ");brsh_escrever(p->codigo.modelos[i.arg].nome);
+            brsh_escrever(" | ");brsh_numero(p->codigo.modelos[i.arg].alcancaveis);brsh_escrever("/");brsh_numero(p->codigo.modelos[i.arg].total);brsh_linha(" estados");return;
         case P_TESTE_INICIO:teste_iniciar(p,(unsigned)i.arg);return;
         case P_TESTE_FIM:teste_finalizar(p,(unsigned)i.arg);return;
         case P_TESTE_RESUMO:teste_resumo(p);return;
@@ -296,6 +300,11 @@ void p_passo(p_processo *p){
         case P_INTEIRO_TEXTO:if(retirar(p,&a)){inteiro_texto(a,buf);criar_cadeia(p,buf);}return;
         case P_ABSOLUTO:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,a<0?-a:a);}return;
         case P_JUNTAR:if(retirar(p,&b)&&retirar(p,&a))juntar(p,a,b);return;
+        case P_ARG_CONTAR:empilhar(p,p->em_teste?0:(int32_t)p->argumentos.n);return;
+        case P_ARG_OBTER:if(retirar(p,&a)){
+            if(a<0||(unsigned)a>(p->em_teste?0:p->argumentos.n)){falha(p,"Índice de argumento inválido");return;}
+            criar_cadeia(p,p->em_teste?"":a==0?p->info.nome:p->argumentos.itens[(unsigned)a-1]);
+        }return;
         case P_AMBIENTE:if(retirar(p,&a)){if(p->em_teste){empilhar(p,0);return;}const char *n=texto(p,a);if(n){const char *v=ambiente_obter(&p->ambiente,n);criar_cadeia(p,v?v:"");}}return;
         default:break;
     }
