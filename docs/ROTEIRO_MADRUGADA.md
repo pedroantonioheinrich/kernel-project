@@ -119,3 +119,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - ABI 73–75: uma sessão exclusiva por slot, sem reter endereço do processo. Campo APP>, edição, Enter/Esc/Ctrl+C, foco restrito ao terminal, descarte no fim do processo. Entrada sem log serial ou histórico.
 - Runtime P lê cadeia 255 bytes, inteiro e real (ponto/vírgula), repete números inválidos, cancela com código 130. Compilador recusa tipos incompatíveis, ponteiros, constantes/refinamentos diretos; ler() numérico. Testes de entrada e P ELF aprovados em QEMU, 8672/8672 quadros livres.
 - Próximos: multi-buffer real e diagnósticos no Furya Code, scripts/curingas no BRSH, demais recursos P.
+
+
+## Etapa 17 — Furya Code com três buffers reais
+- Entrada P publicada em b39a50951494ebd2c8ecfef487bb80049af4ffe1.
+- Três documentos independentes, 64 KiB por buffer alocado sob demanda, 128 edições por aba. Ctrl+Tab, Ctrl+W e x nas abas salvas. Alterações protegidas, cursor e desfazer preservados, caminhos atualizados nas operações BRFS.
+- testar-ide, testar-gerencia, testar-desktop verificam edição, abas alteradas, escrita, proteção contra exclusão e navegação. Manual capítulo 66.
+- Próximo: BRSH scripts e glob, diagnósticos/autocomplete do IDE, refinamentos do frontend P e navegação web.

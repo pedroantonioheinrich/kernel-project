@@ -24,6 +24,11 @@ static bool editor_painel=true,editor_busca;
 typedef struct {unsigned pos;char caractere;bool inseriu;} editor_edicao;
 static editor_edicao edicoes[EDITOR_EDICOES];
 static unsigned edicoes_total,edicoes_pos;
+/* Um buffer de texto e histórico independentes por aba; alocação sob demanda. */
+typedef struct {char *texto;unsigned len,cursor,total,pos;bool alterado;editor_edicao edicoes[EDITOR_EDICOES];} editor_buffer;
+static editor_buffer buffers[EDITOR_ABAS];
+static unsigned aba_ativa;
+
 static char busca_editor[64],abas_editor[EDITOR_ABAS][CAMINHO_MAX],pasta_editor[CAMINHO_MAX]="/";
 static unsigned busca_len,busca_pos=UINT32_MAX,busca_tamanho,editor_rolagem,editor_abas;
 static const entrada_arquivo *editor_arquivos[ARQ_MAX];
@@ -45,40 +50,101 @@ static bool editor_salvar(void){
     serial_linha(arquivos_persistentes()?"EDITOR: documento guardado no disco":"EDITOR: documento guardado na RAM");return true;
 }
 static const char *editor_nome(const char *p){const char *n=p;for(;*p;p++)if(*p=='/')n=p+1;return n;}
+static void editor_cache_salvar(void){
+    if(!editor_abas||!doc)return;
+    editor_buffer *b=&buffers[aba_ativa];b->texto=doc;b->len=doc_len;b->cursor=doc_cursor;
+    b->total=edicoes_total;b->pos=edicoes_pos;b->alterado=doc_alterado;
+    memcpy(b->edicoes,edicoes,sizeof edicoes);
+}
 static void editor_aba(const char *p){
-    for(unsigned i=0;i<editor_abas;i++)if(!strcmp(abas_editor[i],p))return;
-    if(editor_abas==EDITOR_ABAS){memmove(abas_editor,abas_editor+1,(EDITOR_ABAS-1)*CAMINHO_MAX);editor_abas--;}
-    copiar_texto(abas_editor[editor_abas++],p,CAMINHO_MAX);
+    if(editor_abas)return;
+    copiar_texto(abas_editor[0],p,CAMINHO_MAX);aba_ativa=0;editor_abas=1;editor_cache_salvar();
+}
+static void editor_cache_ler(unsigned i){
+    editor_buffer *b=&buffers[i];const entrada_arquivo *e=arquivos_obter(abas_editor[i]);
+    b->len=b->cursor=b->total=b->pos=0;b->alterado=false;
+    if(e&&e->tipo==1&&e->tamanho<EDITOR_MAX){
+        memcpy(b->texto,e->dados,e->tamanho);b->len=b->cursor=e->tamanho;
+    }
+    b->texto[b->len]=0;
+}
+static void editor_cache_ativar(unsigned i){
+    aba_ativa=i;editor_buffer *b=&buffers[i];doc=b->texto;doc_len=b->len;doc_cursor=b->cursor;
+    edicoes_total=b->total;edicoes_pos=b->pos;doc_alterado=b->alterado;memcpy(edicoes,b->edicoes,sizeof edicoes);
+    copiar_texto(caminho_doc,abas_editor[i],sizeof caminho_doc);
+    caminho_resolver(caminho_doc,"..",pasta_editor);editor_rolagem=0;editor_busca=false;busca_pos=UINT32_MAX;
+    estado_editor=doc_alterado?"Documento alterado":arquivos_obter(caminho_doc)?"Documento recuperado":"Novo documento";
+    serial_texto("EDITOR: aba ativa ");serial_linha(caminho_doc);
+    if(arquivos_obter(caminho_doc))serial_linha("EDITOR: documento recuperado");
 }
 bool editor_caminho(const char *p){
-    if(!doc||arquivos_diretorio(p)||app_extensao(p))return false;
+    if(!doc||arquivos_diretorio(p)||app_extensao(p)||imagem_extensao(p))return false;
     char pai[CAMINHO_MAX];if(!caminho_resolver(p,"..",pai)||!arquivos_diretorio(pai))return false;
-    if(doc_alterado){if(!strcmp(p,caminho_doc))return true;estado_editor="Guarde o documento atual antes de abrir outro";return false;}
     const entrada_arquivo *e=arquivos_obter(p);
-    copiar_texto(caminho_doc,p,sizeof caminho_doc);doc_alterado=false;
-    copiar_texto(pasta_editor,pai,sizeof pasta_editor);editor_rolagem=0;editor_aba(p);edicoes_total=edicoes_pos=0;editor_busca=false;busca_pos=UINT32_MAX;
-    if(e&&e->tipo==1){memcpy(doc,e->dados,e->tamanho+1);doc_len=e->tamanho;doc_cursor=doc_len;estado_editor="Documento recuperado";serial_linha("EDITOR: documento recuperado");}
-    else{doc[0]=0;doc_len=doc_cursor=0;estado_editor="Novo documento";}
-    return true;
+    if(e&&e->tamanho>=EDITOR_MAX){estado_editor="Arquivo grande demais";return false;}
+    editor_cache_salvar();
+    for(unsigned i=0;i<editor_abas;i++)if(!strcmp(abas_editor[i],p)){
+        if(i!=aba_ativa)editor_cache_ativar(i);
+        return true;
+    }
+    unsigned i=editor_abas;
+    if(!editor_abas){buffers[0].texto=doc;editor_abas=1;}
+    else if(editor_abas<EDITOR_ABAS){
+        buffers[i].texto=memoria_alocar(EDITOR_MAX);
+        if(!buffers[i].texto){estado_editor="Memória insuficiente; feche uma aba";return false;}
+        editor_abas++;
+    }else{
+        i=EDITOR_ABAS;
+        for(unsigned j=0;j<editor_abas;j++)if(j!=aba_ativa&&!buffers[j].alterado){i=j;break;}
+        if(i==EDITOR_ABAS&&!doc_alterado)i=aba_ativa;
+        if(i==EDITOR_ABAS){estado_editor="Todas as abas alteradas; salve ou feche uma aba";serial_linha("EDITOR: abas alteradas protegidas");return false;}
+    }
+    copiar_texto(abas_editor[i],p,CAMINHO_MAX);editor_cache_ler(i);editor_cache_ativar(i);return true;
 }
-bool editor_arquivo_em_uso(const char *caminho){return doc&&arquivos_subarvore(caminho,caminho_doc);}
+bool editor_arquivo_em_uso(const char *caminho){
+    for(unsigned i=0;i<editor_abas;i++)if(arquivos_subarvore(caminho,abas_editor[i]))return true;
+    return !editor_abas&&doc&&arquivos_subarvore(caminho,caminho_doc);
+}
 bool editor_pode_mover(const char *origem,const char *destino){
-    if(doc_alterado&&arquivos_subarvore(destino,caminho_doc))return false;
-    if(origem&&arquivos_subarvore(origem,caminho_doc)){
-        size_t a=comprimento(origem),b=comprimento(destino);
-        if(b+comprimento(caminho_doc+a)>=CAMINHO_MAX)return false;
+    editor_cache_salvar();
+    for(unsigned i=0;i<editor_abas;i++){
+        const char *p=abas_editor[i];
+        if(buffers[i].alterado&&arquivos_subarvore(destino,p))return false;
+        if(origem&&arquivos_subarvore(origem,p)&&comprimento(destino)+comprimento(p+comprimento(origem))>=CAMINHO_MAX)return false;
     }
     return true;
 }
 void editor_atualizar_mudanca(const char *origem,const char *destino){
-    if(origem&&arquivos_subarvore(origem,caminho_doc)){
-        char novo[CAMINHO_MAX];copiar_texto(novo,destino,sizeof novo);size_t n=comprimento(novo);
-        copiar_texto(novo+n,caminho_doc+comprimento(origem),sizeof novo-n);copiar_texto(caminho_doc,novo,sizeof caminho_doc);
-        estado_editor=doc_alterado?"Caminho alterado; alterações pendentes":"Caminho do documento atualizado";
-        editor_aba(caminho_doc);caminho_resolver(caminho_doc,"..",pasta_editor);
-    }else if(!doc_alterado&&!strcmp(destino,caminho_doc))editor_caminho(caminho_doc);
+    editor_cache_salvar();
+    bool ativo=false;
+    for(unsigned i=0;i<editor_abas;i++){
+        char *p=abas_editor[i];
+        if(origem&&arquivos_subarvore(origem,p)){
+            char novo[CAMINHO_MAX];copiar_texto(novo,destino,sizeof novo);size_t n=comprimento(novo);
+            copiar_texto(novo+n,p+comprimento(origem),sizeof novo-n);copiar_texto(p,novo,CAMINHO_MAX);
+            if(i==aba_ativa)ativo=true;
+        }else if(!buffers[i].alterado&&!strcmp(destino,p)){
+            editor_cache_ler(i);if(i==aba_ativa)ativo=true;
+        }
+    }
+    if(ativo)editor_cache_ativar(aba_ativa);
 }
-static void editor_abrir(void){if(doc_alterado){estado_editor="Guarde as alterações com F5 antes de reabrir";return;}(void)editor_caminho(caminho_doc);}
+static void editor_abrir(void){
+    if(doc_alterado){estado_editor="Guarde as alterações com F5 antes de reabrir";return;}
+    editor_aba(caminho_doc);editor_cache_salvar();editor_cache_ler(aba_ativa);editor_cache_ativar(aba_ativa);
+}
+static void editor_proxima(void){
+    if(editor_abas>1){editor_cache_salvar();editor_cache_ativar((aba_ativa+1)%editor_abas);}
+}
+static void editor_fechar_aba(void){
+    editor_aba(caminho_doc);editor_cache_salvar();
+    if(doc_alterado){estado_editor="Salve as alterações antes de fechar";serial_linha("EDITOR: aba alterada protegida");return;}
+    if(editor_abas==1){estado_editor="Última aba aberta; abra outro documento";return;}
+    memoria_liberar(doc);
+    for(unsigned i=aba_ativa;i+1<editor_abas;i++){buffers[i]=buffers[i+1];copiar_texto(abas_editor[i],abas_editor[i+1],CAMINHO_MAX);}
+    editor_abas--;memset(&buffers[editor_abas],0,sizeof buffers[0]);abas_editor[editor_abas][0]=0;
+    editor_cache_ativar(aba_ativa>=editor_abas?editor_abas-1:aba_ativa);serial_linha("EDITOR: aba fechada");
+}
 static void editor_executar(void){
     if(!editor_salvar())return;
     area_abrir(APP_TERMINAL);programa_iniciar(caminho_doc,doc);
@@ -187,7 +253,7 @@ static void editor_desenhar(int x,int y,int l,int a){
     retangulo(x,y,l,a,fundo);retangulo(x,y,l,45,TEMA_SUPERFICIE);
     botao(x+8,y+7,124,31,"Guardar F5",azul);botao(x+140,y+7,124,31,"Reabrir F6",verde);
     botao(x+272,y+7,120,31,"Executar F7",azul);
-    texto_limitado(x+404,y+13,"FURYA CODE | Ctrl+F",muted,(l-410)/8);
+    texto_limitado(x+404,y+13,"Ctrl+F | Ctrl+Tab",muted,(l-410)/8);
     int lado=editor_painel&&l>=580?174:0;
     editor_lado=lado;editor_texto_x=lado+61;editor_texto_y=84;
     if(lado){
@@ -216,7 +282,8 @@ static void editor_desenhar(int x,int y,int l,int a){
         int xx=x+lado+5+(int)i*largura_aba;bool ativo=!strcmp(abas_editor[i],caminho_doc);
         if(ativo){retangulo(xx,y+45,largura_aba-2,31,TEMA_FUNDO);retangulo(xx,y+45,largura_aba-2,2,verde);}
         texto_limitado(xx+6,y+53,editor_nome(abas_editor[i]),ativo?tinta:muted,(largura_aba-22)/8);
-        if(ativo&&doc_alterado)circulo(xx+largura_aba-10,y+61,3,verde);
+        if(ativo?doc_alterado:buffers[i].alterado)circulo(xx+largura_aba-10,y+61,3,verde);
+        else if(editor_abas>1)texto_grafico(xx+largura_aba-17,y+53,"x",muted);
     }
     int col=(l-lado-76)/8,rows=(a-108-(editor_busca?30:0))/ALTURA_FONTE;if(col<1||rows<1)return;
     editor_colunas=col;
@@ -505,8 +572,8 @@ static void gerencia_confirmar_nome(void){
 static void gerencia_excluir(void){
     if(assinatura_visual(gerencia_alvo)!=gerencia_assinatura){gerencia_aviso("Item alterado. Reabra o painel.");return;}
     if(!gerencia_origem(gerencia_alvo,true))return;
-    if(doc&&arquivos_subarvore(gerencia_alvo,caminho_doc)){
-        gerencia_aviso("Abra outro documento no editor antes de excluir.");return;
+    if(editor_arquivo_em_uso(gerencia_alvo)){
+        gerencia_aviso("Feche a aba do documento antes de excluir.");return;
     }
     if(!arquivos_apagar(gerencia_alvo)){gerencia_aviso(arquivos_erro());return;}
     if(prancheta[0]&&arquivos_subarvore(gerencia_alvo,prancheta))prancheta[0]=0;
@@ -780,6 +847,8 @@ void aplicativo_tecla(enum aplicativo_id id,uint16_t t){
     if(id==APP_EDITOR&&doc){
         if(t==TECLA_CTRL_F){editor_busca=!editor_busca;if(editor_busca){busca_pos=UINT32_MAX;estado_editor="Digite a busca; Enter encontra, Esc fecha";}}
         else if(t==TECLA_CTRL_B||t==TECLA_F12){editor_painel=!editor_painel;}
+        else if(t==TECLA_CTRL_TAB)editor_proxima();
+        else if(t==TECLA_CTRL_W)editor_fechar_aba();
         else if(editor_busca){
             if(t==TECLA_ESC){editor_busca=false;busca_pos=UINT32_MAX;}
             else if(t==10)editor_localizar();
@@ -809,13 +878,17 @@ void aplicativo_clicar(enum aplicativo_id id,int x,int y,int l,int a){
             else if(y>=116&&y<a-62){unsigned i=editor_rolagem+(unsigned)(y-116)/22;if(i<editor_n_arquivos){
                 const entrada_arquivo *e=editor_arquivos[i];
                 if(e->tipo==2){copiar_texto(pasta_editor,e->caminho,sizeof pasta_editor);editor_rolagem=0;}
-                else if(!editor_caminho(e->caminho))estado_editor="Guarde o documento atual antes de abrir outro";
+                else (void)editor_caminho(e->caminho);
             }}else if(y>=a-62&&editor_n_arquivos>editor_visiveis){editor_rolagem+=editor_visiveis;if(editor_rolagem>=editor_n_arquivos)editor_rolagem=0;}
         }
         else if(y>=45&&y<78&&x>=editor_lado+5){
             int w=(l-editor_lado-16)/(int)EDITOR_ABAS;if(w>148)w=148;
             unsigned i=(unsigned)(x-editor_lado-5)/(unsigned)w;
-            if(i<editor_abas&&arquivos_obter(abas_editor[i])){char p[CAMINHO_MAX];copiar_texto(p,abas_editor[i],sizeof p);editor_caminho(p);}
+            if(i<editor_abas){
+                int local=x-editor_lado-5-(int)i*w;
+                bool fechar=local>=w-22&&editor_abas>1&&!(i==aba_ativa?doc_alterado:buffers[i].alterado);
+                editor_cache_salvar();editor_cache_ativar(i);if(fechar)editor_fechar_aba();
+            }
         }
         else if(doc&&x>=editor_texto_x&&y>=editor_texto_y&&y<a-30&&editor_colunas>0){
             int rr=editor_linhas_ocultas+(y-editor_texto_y)/ALTURA_FONTE,cc=(x-editor_texto_x)/8,r=0,c=0;

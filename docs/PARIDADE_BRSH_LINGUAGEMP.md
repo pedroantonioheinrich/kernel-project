@@ -37,7 +37,7 @@ runtime freestanding; não prometer que o compilador hosted roda no guest sem
 portar libc/compilador C. Registrar funcionalidade real no manual.
 
 ## Editor
-**Confirmado:** Explorer, três abas recentes (um buffer protegido), realce P, busca, desfazer/refazer, Ctrl+S/F/B/Z/Y, barra de estado e execução P.
+**Confirmado:** Explorer, três buffers independentes com histórico e alterações protegidas, realce P, busca, desfazer/refazer, Ctrl+S/F/B/Z/Y, barra de estado e execução P.
 
 Evoluir o ambiente de desenvolvimento nativo inspirado no VS Code: painel de
 arquivos, abas, estados salvo/alterado, realce sintático, numeração, barra de
@@ -55,3 +55,5 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 **Blood tests:** parser e runtime ELF integrados, provedores por teste, afirmar com mensagem opcional e erro bloqueando inicio; leitura/escrita FS simulada e retorno 1 comprovados. Ownership/model checking permanecem pendentes.
 
 **Entrada ELF:** ABI 73–75, campo APP> por processo, entrada de cadeia/inteiro/real, erro e cancelamento, foco de outras janelas independente. Testado em QEMU.
+
+**Editor multi-buffer:** Ctrl+Tab, Ctrl+W, fechar aba salva por clique, memória sob demanda, proteção de todas as abas alteradas e sincronização de caminhos.

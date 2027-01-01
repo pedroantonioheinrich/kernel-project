@@ -1589,7 +1589,7 @@ PARA de/ate é crescente e inclusivo; limite avaliado uma vez. PARA estilo C per
 Digite EXEMPLO fluxo, pressione F7 no editor e veja P FLUXO: 20. make testar-p-fluxo verifica compilação e bytecode no host e exemplo real no Furya OS. A integração nativa não equivale ainda à LinguagemP original inteira: consulte a matriz de paridade.
 
 ## 60 | Furya Code
-F2 abre Furya Code, editor nativo inspirado em ambientes de desenvolvimento modernos. O painel Explorer à esquerda mostra pastas e arquivos do BRFS, com navegação por clique. Até três abas de documentos recentes podem ser selecionadas por clique; para trocar de arquivo, salve alterações pendentes. Não há edição simultânea de vários buffers ainda.
+F2 abre Furya Code, editor nativo inspirado em ambientes de desenvolvimento modernos. O painel Explorer à esquerda mostra pastas e arquivos do BRFS, com navegação por clique. Até três abas independentes podem ser selecionadas por clique ou Ctrl+Tab. Cada aba conserva seu texto, cursor, alterações e histórico de edição.
 
 - Ctrl+S ou F5: guardar. F6: reabrir do disco. F7: compilar/executar P e mostrar a saída no terminal.
 - Ctrl+F: buscar texto; digite, Enter localiza a ocorrência seguinte e Esc fecha. O resultado é destacado e o cursor é reposicionado.
@@ -1646,7 +1646,7 @@ preserva a saudação e exibe P CADEIAS: Ola Pedro | Valor: 199.
 make testar-p-cadeias verifica coleta, chamadas futuras, recursão, tipos,
 limites e execução real. make testar-manual também valida os exemplos.
 
-## 63. LinguagemP original e aplicativos ELF32
+## 63 | LinguagemP original e aplicativos ELF32
 
 A LinguagemP tem dois ambientes: execução imediata no Furya Code/VM nativa e a ferramenta de compilação do frontend original no host, que produz aplicativos ELF32 isolados no próprio Furya. A segunda alternativa suporta registros, matrizes, números reais x87, módulos, arquivos privados, coleta de lixo e efeitos de arquivo declarados.
 
@@ -1662,7 +1662,7 @@ Dentro do Furya com BRFS3, execute IMPORTAR e depois EXECUTAR /apps/demonstracao
 Refinamentos de inteiro são verificados na atribuição; efeitos de arquivo devem ser declarados. A biblioteca hosted oferece entrada interativa e ainda não oferece rede real dentro do Furya. Blood tests foram integrados; ownership e modelos ainda não têm paridade comprovada. Consulte linguagem-p/README.md.
 
 
-## 64. Testes automatizados da LinguagemP
+## 64 | Testes automatizados da LinguagemP
 
 O frontend ELF aceita blood test nome { ... }. Dentro do teste, prover fornece valores para fs, rede, relogio ou aleatorio, e afirmar verifica uma condição lógica ou inteira. Uma mensagem literal é opcional.
 
@@ -1678,10 +1678,24 @@ Compile o exemplo programas/p/avancado/blood.lp com make p-elf FONTE=programas/p
 O comando make testar-p-elf verifica testes aprovados e reprovados, diagnóstico de prover fora do teste, ausência de escrita e recuperação da memória em QEMU.
 
 
-## 65. Entrada de aplicativos nativos e da LinguagemP
+## 65 | Entrada de aplicativos nativos e da LinguagemP
 
 O terminal tem um campo APP> quando um aplicativo solicita uma linha de entrada. O PID do solicitante aparece na mensagem. Enter envia, Esc ou Ctrl+C cancela, Ctrl+U limpa o campo. A entrada não é adicionada ao histórico do shell nem ao log serial pelo kernel. Outras janelas continuam utilizáveis; suas teclas não são entregues ao aplicativo. Fechar o terminal cancela a solicitação.
 
 Na LinguagemP ELF, ler(variavel) aceita cadeia, inteiro ou real mutável. Cadeias têm até 255 bytes e os valores numéricos são validados. Para refinamentos, leia um temporário e atribua o resultado à variável refinada. O cancelamento termina o programa com retorno 130. O kernel valida os endereços de usuário e descarta a sessão se o processo for encerrado.
 
 ABI 73 abre uma sessão exclusiva, 74 lê o resultado, 75 libera a sessão; não há ponteiros de usuário retidos durante a espera. ABI antiga permanece intacta. make testar-p-entrada executa o exemplo real em QEMU.
+
+
+## 66 | Abas múltiplas do Furya Code
+
+Até três documentos abertos ao mesmo tempo, com buffers separados de até 64 KiB e histórico de 128 edições por documento. Limite de gravação conforme a versão do BRFS.
+
+- Ctrl+Tab: próxima aba.
+- Clique no título: ativa o documento. Um ponto verde indica alterações pendentes, inclusive nas abas inativas.
+- Ctrl+W ou x na aba salva: fecha. Uma aba alterada não é descartada; salve primeiro.
+- F6: recarrega somente se o documento estiver salvo. F7 executa P da aba atual após salvar.
+- Com três abas ocupadas, a abertura de outro arquivo reutiliza uma aba salva. Se todas estiverem alteradas, o editor recusa a abertura.
+- Renomear/mover arquivo em uso atualiza o caminho da aba. Para excluir um documento aberto, feche a aba. A memória do buffer é liberada ao fechar.
+
+Teste make testar-ide verifica edição e desfazer em documentos diferentes, alternância, proteção contra perda de alterações, busca, execução de P e gravação BRFS. Não é necessário instalar VS Code ou Electron.

@@ -357,9 +357,9 @@ Sintaxe original `cadeia`, `logico`, `constante`, `para (i de 1 ate 5)`,
 `EXEMPLO fluxo` no brsh, F7 para executar. Teste: `make testar-p-fluxo`, capítulo 59.
 
 ### Furya Code
-F2 abre o editor nativo inspirado no VS Code: Explorer, abas recentes,
+F2 abre o editor nativo inspirado no VS Code: Explorer, três buffers independentes,
 linha ativa, realce P e barra de status. Ctrl+S salva, Ctrl+F busca,
-Ctrl+Z/Y desfaz/refaz, Ctrl+B alterna painel e F7 executa P.
+Ctrl+Z/Y desfaz/refaz, Ctrl+B alterna painel, Ctrl+Tab alterna abas, Ctrl+W fecha uma aba salva e F7 executa P.
 Teste: `make testar-ide`, capítulo 60.
 
 ### Fluxos de texto do BRSH

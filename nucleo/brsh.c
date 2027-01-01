@@ -305,7 +305,7 @@ static void executar_legado(char *comando){
         brsh_linha(teclado_abnt()?"Teclado ABNT2 básico.":"Teclado US.");
     }
     else if(iguais_sem_caixa(nome,"EDITOR")){
-        if(*arg){char p[CAMINHO_MAX];if(!resolver(arg,p))return;if(app_extensao(p)){brsh_linha(brx_extensao(p)?"BRX é executável; use EXECUTAR.":"Arquivo executável; use EXECUTAR.");return;}if(!editor_caminho(p)){brsh_linha("Arquivo inválido ou documento atual não guardado. Verifique a pasta.");return;}}
+        if(*arg){char p[CAMINHO_MAX];if(!resolver(arg,p))return;if(app_extensao(p)){brsh_linha(brx_extensao(p)?"BRX é executável; use EXECUTAR.":"Arquivo executável; use EXECUTAR.");return;}if(!editor_caminho(p)){brsh_linha("Arquivo inválido, memória insuficiente ou abas alteradas.");return;}}
         area_abrir(APP_EDITOR);
     }
     else if(iguais_sem_caixa(nome,"CAMINHO"))brsh_linha(pasta_atual);
@@ -363,7 +363,7 @@ static void executar_legado(char *comando){
         if(!fonte){brsh_linha("Exemplos: funcoes, vetores, textos, fluxo, cadeias.");return;}
         if(!arquivos_obter(caminho)){if(!arquivos_gravar(caminho,fonte,comprimento(fonte))){brsh_linha(arquivos_erro());return;}brsh_escrever("Exemplo criado: ");brsh_linha(caminho);}
         else brsh_linha("Exemplo já existe; abrindo a versão guardada.");
-        if(editor_caminho(caminho))area_abrir(APP_EDITOR);else brsh_linha("Guarde o documento atual antes de abrir o exemplo.");
+        if(editor_caminho(caminho))area_abrir(APP_EDITOR);else brsh_linha("Salve uma aba ou verifique o arquivo antes de abrir o exemplo.");
     }
     else if(iguais_sem_caixa(nome,"PROGRAMAS"))listar_programas();
     else if(iguais_sem_caixa(nome,"PROCESSOS"))listar_nativos();

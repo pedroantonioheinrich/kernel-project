@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory(prefix="teste-gerencia-") as tmp:
         acao(q,"delete");q.imagem("81-explorador-confirmacao");q.tecla("n")
         assert "EXPLORADOR: Removido: /copia.txt" not in t.ler_serial()
         acao(q,"delete");q.tecla("s");t.exigir("EXPLORADOR: Removido: /copia.txt")
-        q.tecla("end");acao(q,"delete");q.tecla("s");t.exigir("Abra outro documento no editor antes de excluir.");q.tecla("esc")
+        q.tecla("end");acao(q,"delete");q.tecla("s");t.exigir("Feche a aba do documento antes de excluir.");q.tecla("esc")
         q.tecla("f1");q.comando("ver /nota.txt");t.exigir("conteudo demo")
         q.comando("pasta /apps");t.exigir("Pasta criada.")
         q.tecla("f8");q.tecla("home");q.tecla("down");acao(q,"delete");t.exigir("Operação indisponível para arquivos ou pastas do sistema.");q.tecla("esc")
