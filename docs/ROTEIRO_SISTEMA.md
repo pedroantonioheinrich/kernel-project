@@ -19,9 +19,13 @@ Nomes internos previsíveis, minúsculos, sem espaços ou acentos; o explorador 
 
 O explorador deve apresentar primeiro documentos, programas e volumes, não uma lista de diretórios técnicos. Dentro de cada conta, categorias personalizáveis e busca por nome, tipo, data e origem; favoritos, histórico local e lixeira só depois de regras de propriedade e recuperação bem definidas.
 
+## Implementação inicial (Marco 16)
+
+No laboratório x64 a árvore acima já é navegável por openat/getdents64/stat, com objetos reais do ramfs: biblioteca em /sistema/bibliotecas, documento de prova em /usuarios/sessao/documentos e outros diretórios vazios, aliases de inode para /lib64, /usr/lib64 e caminhos legados. A listagem da raiz nativa não mostra aliases. O namespace é integralmente somente leitura, rejeita escape acima da raiz, travessia de arquivo como diretório e escrita. Não representa contas reais ou montagens persistentes, nem modifica o volume do usuário. O caminho /compat/windows está preparado como diretório virtual vazio, não indica compatibilidade Win64.
+
 ## Compatibilidade e migração
 
-- O BRFS estável atualmente usa /apps, /dados-apps, /dados-elf, /dados-win, /dados-p e configurações /furya-*.txt. **Não mover nem apagar dados existentes.** Primeiro criar uma resolução VFS de aliases, com testes sobre discos temporários e revisão de caminhos reservados. A organização proposta é um objetivo, não está implementada.
+- O BRFS estável atualmente usa /apps, /dados-apps, /dados-elf, /dados-win, /dados-p e configurações /furya-*.txt. **Não mover nem apagar dados existentes.** Primeiro criar uma resolução VFS de aliases, com testes sobre discos temporários e revisão de caminhos reservados. A organização está implementada inicialmente como VFS read-only no laboratório x64 (Marco 16); o BRFS e explorador estáveis ainda não foram migrados.
 - A hierarquia Linux virtual (por exemplo /lib64, /usr/lib64, /etc, /proc, /tmp e /home) deve existir como visão de compatibilidade, não como segunda cópia do armazenamento. A unidade C: e DLLs em Windows devem igualmente ser resolvidas em uma visão por processo.
 - Montagens e aliases precisam prevenir .. fora do escopo, travessia por links, alteração de diretórios protegidos e vazamento entre contas/processos. Definir semântica de nomes, maiúsculas/minúsculas e permissões por VFS; não copiar regras de um sistema para outro de forma implícita.
 - Migração futura: inventário/manifesto, verificação de capacidade, cópias e hashes em volume temporário, operação transacional recuperável, manter aliases compatíveis e só alterar o volume do usuário com autorização explícita. Não modificar dados/disco.img no desenvolvimento.

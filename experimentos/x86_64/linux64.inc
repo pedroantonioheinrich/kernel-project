@@ -137,6 +137,8 @@ linux_syscall:
     je .access
     cmp rax,262
     je .newfstatat
+    cmp rax,217
+    je .getdents64
     cmp rax,7
     je .poll
     cmp rax,293
@@ -200,6 +202,9 @@ linux_syscall:
     jmp .retorno
 .newfstatat:
     call linux_newfstatat
+    jmp .retorno
+.getdents64:
+    call linux_getdents64
     jmp .retorno
 .poll:
     call linux_poll

@@ -112,6 +112,63 @@ static int provar_modulo(void){
     if(sys(1,1,(u64)linha,sizeof linha-1)!=(long)sizeof linha-1)return 80;
     return 0;
 }
+static int vfs_igual(const byte *p,const char *q,unsigned limite){
+    unsigned i=0;
+    while(i<limite&&p[i]&&q[i]&&p[i]==(byte)q[i])++i;
+    return i<limite&&p[i]==0&&q[i]==0;
+}
+static u64 vfs_le(const byte *p,unsigned n){
+    u64 v=0;for(unsigned i=0;i<n;++i)v|=(u64)p[i]<<(i*8);return v;
+}
+static int provar_vfs(void){
+    static const char *const nomes[]={".","..","sistema","programas","usuarios","dados","config","temporarios","volumes","compat"};
+    static const char msg[]="FURYA64: VFS DIRETORIOS ALIASES COOKIES E PROTECAO OK\n";
+    u64 st[18],outro[18],base=(u64)(unsigned)-100;
+    byte buf[64];
+    long raiz=sys(257,base,(u64)"/",0x90000);
+    if(raiz<0)return 100;
+    if(sys(5,raiz,(u64)st,0)||st[1]!=16||(st[3]&0xf000)!=0x4000)return 101;
+    if(sys(217,raiz,(u64)buf,1)!=-22||sys(217,raiz,0x100000,64)!=-14)return 102;
+    unsigned n=0;u64 cookie=0;
+    for(unsigned rodada=0;rodada<20;++rodada){
+        long r=sys(217,raiz,(u64)buf,sizeof buf);
+        if(r<0||r>(long)sizeof buf)return 103;
+        if(!r)break;
+        for(unsigned i=0;i<(unsigned)r;){
+            if((unsigned)r-i<20)return 104;
+            unsigned rec=(unsigned)vfs_le(buf+i+16,2);
+            if(rec<24||rec%8||rec>(unsigned)r-i||n>=sizeof nomes/sizeof nomes[0]||
+               buf[i+18]!=4||!vfs_igual(buf+i+19,nomes[n],rec-19))return 105;
+            u64 prox=vfs_le(buf+i+8,8);
+            if(prox<=cookie)return 106;
+            cookie=prox;++n;i+=rec;
+        }
+    }
+    if(n!=sizeof nomes/sizeof nomes[0])return 107;
+    if(sys(8,raiz,0,0)||sys(217,raiz,(u64)buf,24)!=24||!vfs_igual(buf+19,".",5))return 108;
+    if(sys(0,raiz,(u64)buf,1)!=-21||sys6(17,raiz,(u64)buf,1,0,0,0)!=-21)return 109;
+    if(sys(21,(u64)"/sistema",5,0)||sys(21,(u64)"/sistema",2,0)!=-13)return 110;
+    long sistema=sys(257,raiz,(u64)"sistema",0x10000);
+    if(sistema<0)return 111;
+    long libs=sys(257,sistema,(u64)"bibliotecas",0x10000);
+    if(libs<0||sys(5,libs,(u64)st,0)||st[1]!=18)return 112;
+    long alias=sys(257,999,(u64)"/lib64",0x10000);
+    if(alias<0||sys(5,alias,(u64)outro,0)||outro[1]!=st[1])return 113;
+    if(sys6(262,libs,(u64)"libfurya-demo.so",(u64)st,0,0,0)||
+       sys6(262,base,(u64)"/usr/lib64/libfurya-demo.so",(u64)outro,0,0,0)||
+       st[1]!=2||outro[1]!=st[1]||outro[6]!=st[6])return 114;
+    long f=sys(257,libs,(u64)"./libfurya-demo.so",0);
+    if(f<0||sys(0,f,(u64)buf,4)!=4||buf[0]!=0x7f||buf[1]!='E')return 115;
+    if(sys(257,f,(u64)"inexistente",0)!=-20||sys(257,999,(u64)"sistema",0)!=-9||
+       sys(257,raiz,(u64)"../sistema",0)!=-13||sys(257,sistema,(u64)"../../sistema",0)!=-13||
+       sys(257,raiz,(u64)"ausente/../sistema",0)!=-2||
+       sys(257,libs,(u64)"libfurya-demo.so/",0)!=-20||
+       sys(257,libs,(u64)"libfurya-demo.so",0x10000)!=-20||
+       sys(257,libs,(u64)"libfurya-demo.so",1)!=-30)return 116;
+    if(sys(3,f,0,0)||sys(3,alias,0,0)||sys(3,libs,0,0)||sys(3,sistema,0,0)||sys(3,raiz,0,0))return 117;
+    if(sys(1,1,(u64)msg,sizeof msg-1)!=(long)sizeof msg-1)return 118;
+    return 0;
+}
 __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     u64 erro=0,simd=0;
     unsigned short cw=0;
@@ -169,6 +226,7 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     long tid=sys(186,0,0,0);u64 limites[2]={0,0};
     if(tid!=sys(39,0,0,0)||sys6(302,0,3,0,(u64)limites,0,0)||!limites[0]||limites[0]>limites[1])erro=88;
     if(sys(1,1,0x100000,1)!=-14)erro=89;
+    if(tid==55&&limites[0]==8192&&limites[1]==8192){int v=provar_vfs();if(v)erro=(u64)v;}
     int modulo=provar_modulo();
     if(modulo)erro=(u64)modulo;
     int arquivo=mmap_arquivo();

@@ -48,6 +48,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert texto.count("SSE2 RING3 XMM LIMPO E PRESERVADO INT80 OK")==3
                 assert "FPU SSE2 ESTADO PRESERVADO SYSCALL PIT OK" in texto
                 assert "WRITEV VETORES VALIDADOS OK" in texto
+                assert "VFS DIRETORIOS ALIASES COOKIES E PROTECAO OK" in texto
                 assert "FURYA64: registradores 64 bits OK" in texto
                 assert "C FREESTANDING AMD64 ABI OK" in texto
                 assert "IDT INT3 E UD2 COM RETORNO OK" in texto

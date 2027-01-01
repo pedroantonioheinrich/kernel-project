@@ -1,0 +1,20 @@
+#ifndef FURYA_VFS64_H
+#define FURYA_VFS64_H
+typedef __UINT64_TYPE__ vfs_u64;
+typedef __INT64_TYPE__ vfs_i64;
+#define VFS_ROOT 16
+#define VFS_REG 1
+#define VFS_DIR 4
+#define VFS_MODULO 1
+#define VFS_RESOLVER 0
+#define VFS_LISTAR 1
+#define VFS_TIPO 2
+struct vfs_registro {
+    vfs_u64 inode, proximo;
+    unsigned char tipo, tamanho;
+    char nome[32];
+};
+_Static_assert(sizeof(struct vfs_registro)==56,"ABI VFS");
+vfs_i64 vfs64(unsigned op,vfs_u64 id,const char *caminho,vfs_u64 n,
+              vfs_u64 recursos,struct vfs_registro *saida);
+#endif

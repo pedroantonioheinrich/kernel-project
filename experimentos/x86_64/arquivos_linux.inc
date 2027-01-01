@@ -18,19 +18,32 @@ fd_validar:
     stc
     ret
 
+%define VFS_ROOT 16
+%define VFS_REG 1
+%define VFS_DIR 4
+
 linux_openat:
-    cmp edi,-100 ; argumento C int: AT_FDCWD pode vir com extensão zero
-    jne .ebadf
-    cmp edx,0 ; O_RDONLY
-    je .flags
-    cmp edx,0x80000 ; O_RDONLY | O_CLOEXEC
-    jne mem_einval
-.flags:
-    mov rdi,rsi
-    call ramfs_buscar
+    ; VFS de RAM é integralmente somente leitura.
+    test edx,0x6c3 ; acesso de escrita/criação/truncamento/append
+    jnz .erofs
+    test edx,~0xb8000 ; O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_LARGEFILE
+    jnz mem_einval
+    mov r15d,edx
+    call vfs_resolver_at
     test rax,rax
     js .fim
-    mov r15,rax
+    mov r14,rax ; inode/objeto
+    mov rsi,rax
+    mov edi,2 ; tipo
+    call vfs_chamar
+    cmp eax,VFS_DIR
+    je .tipo
+    cmp eax,VFS_REG
+    jne falha64
+    test r15d,0x10000
+    jnz .enotdir
+.tipo:
+    mov r13,rax
     xor ecx,ecx
 .buscar:
     bt [rel fd_ativos],ecx
@@ -45,102 +58,114 @@ linux_openat:
     lea rbx,[rel fd_pos]
     mov qword [rbx+rcx*8],0
     lea rbx,[rel fd_tipo]
-    mov byte [rbx+rcx],1
+    mov [rbx+rcx],r13b
     lea rbx,[rel fd_objeto]
-    mov [rbx+rcx],r15b
+    mov [rbx+rcx],r14b
     lea eax,[ecx+3]
 .fim:
     ret
-.ebadf:
-    mov rax,-9
+.erofs:
+    mov rax,-30
+    ret
+.enotdir:
+    mov rax,-20
     ret
 
-; RDI nome usuário -> id de objeto regular ou errno negativo.
-ramfs_buscar:
-    mov r12,rdi
+; RDI dirfd, RSI caminho usuário -> id de objeto ou errno negativo.
+; Caminho absoluto ignora dirfd, relativo usa raiz (AT_FDCWD) ou diretório.
+; Captura cópia limitada no supervisor antes de chamar C; execução sequencial.
+vfs_resolver_at:
+    mov r14,rsi
     mov r13,rdi
-    mov r14d,4096
-.validar_nome:
-    mov rdi,r13
+    mov rdi,rsi
     mov esi,1
     mov edx,5
     call linux_validar_buffer
     jc .efault
-    cmp byte [r13],0
-    je .nome_pronto
+    mov r12d,VFS_ROOT
+    cmp byte [r14],'/'
+    je .base
+    cmp r13d,-100
+    je .base
+    mov rdi,r13
+    call fd_validar
+    jc .ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_DIR
+    jne .enotdir
+    lea rbx,[rel fd_objeto]
+    movzx r12d,byte [rbx+r12]
+.base:
+    xor r13d,r13d
+.copiar:
+    lea rdi,[r14+r13]
+    mov esi,1
+    mov edx,5
+    call linux_validar_buffer
+    jc .efault
+    mov al,[rdi]
+    lea rbx,[rel vfs_caminho]
+    mov [rbx+r13],al
+    test al,al
+    jz .resolver
     inc r13
-    dec r14
-    jnz .validar_nome
+    cmp r13,4096
+    jb .copiar
     mov rax,-36 ; ENAMETOOLONG
     ret
-.nome_pronto:
-    mov rdi,r12
-    lea rsi,[rel fixture_nome]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    test eax,eax
-    jnz .fixture
-    mov rdi,r12
-    lea rsi,[rel biblioteca_nome]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    test eax,eax
-    jnz .biblioteca
-%ifdef MODULO_LIBC64
-    cmp qword [rel modulo_tamanho],0
-    je .enoent
-    mov rdi,r12
-    lea rsi,[rel libc_nome]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    test eax,eax
-    jnz .libc
-    mov rdi,r12
-    lea rsi,[rel libc_nome_lib64]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    test eax,eax
-    jnz .libc
-    mov rdi,r12
-    lea rsi,[rel libc_nome_usr]
-    call ramfs_comparar_nome
-    cmp eax,-14
-    je .efault
-    test eax,eax
-    jnz .libc
-%endif
-.enoent:
-    mov rax,-2
-    ret
+.resolver:
+    xor edi,edi
+    mov rsi,r12
+    lea rdx,[rel vfs_caminho]
+    mov rcx,r13
+    xor r9d,r9d
+    jmp vfs_chamar
 .efault:
     mov rax,-14
     ret
-.fixture:
-    mov eax,1
+.ebadf:
+    mov rax,-9
     ret
-.biblioteca:
-    mov eax,2
+.enotdir:
+    mov rax,-20
     ret
+
+; ABI freestanding: RDI op, RSI id, RDX caminho, RCX comprimento/cookie,
+; R8 recursos definidos pelo kernel, R9 saída supervisor.
+vfs_chamar:
+    xor r8d,r8d
 %ifdef MODULO_LIBC64
-.libc:
-    mov eax,3
-    ret
+    cmp qword [rel modulo_tamanho],0
+    setne r8b
 %endif
+    push rbp
+    mov rbp,rsp
+    and rsp,-16
+    call vfs_c
+    mov rsp,rbp
+    pop rbp
+    ret
 
 linux_access:
     cmp esi,7
     ja mem_einval
     mov r15d,esi
-    call ramfs_buscar
+    mov rsi,rdi
+    mov edi,-100
+    call vfs_resolver_at
     test rax,rax
     js .fim
-    ; Todos os objetos são somente leitura (0444).
-    test r15d,3
+    ; W_OK recusado para qualquer objeto; X_OK somente diretórios.
+    test r15d,2
     jnz .negado
+    test r15d,1
+    jz .ok
+    mov rsi,rax
+    mov edi,2
+    call vfs_chamar
+    cmp eax,VFS_DIR
+    jne .negado
+.ok:
     xor eax,eax
 .fim:
     ret
@@ -148,11 +173,92 @@ linux_access:
     mov rax,-13
     ret
 
+; getdents64 Linux: ino64, off64, reclen16, d_type, nome NUL/alinhado.
+; Diretórios do namespace real; aliases ocultos não surgem na raiz.
+linux_getdents64:
+    call fd_validar
+    jc .ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_DIR
+    jne .enotdir
+    test rdx,rdx
+    jz mem_einval
+    mov r15,r12 ; índice FD
+    mov r14,rsi ; buffer usuário
+    mov r13,rdx
+    mov eax,4096
+    cmp r13,rax
+    cmova r13,rax
+    mov rdi,r14
+    mov rsi,r13
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    xor r12d,r12d ; total emitido
+.proximo:
+    lea rbx,[rel fd_objeto]
+    movzx esi,byte [rbx+r15]
+    lea rbx,[rel fd_pos]
+    mov rcx,[rbx+r15*8]
+    mov edi,1
+    xor edx,edx
+    lea r9,[rel vfs_registro]
+    call vfs_chamar
+    test rax,rax
+    js .fim_erro
+    jz .fim
+    movzx eax,byte [rel vfs_registro+17]
+    lea r10,[rax+27] ; 19 header + NUL + 7 alinhamento
+    and r10,-8
+    lea rax,[r12+r10]
+    cmp rax,r13
+    ja .sem_espaco
+    lea rdi,[r14+r12]
+    mov rcx,r10
+    xor eax,eax
+    rep stosb
+    lea rdi,[r14+r12]
+    mov rax,[rel vfs_registro]
+    mov [rdi],rax
+    mov rax,[rel vfs_registro+8]
+    mov [rdi+8],rax
+    mov [rdi+16],r10w
+    mov al,[rel vfs_registro+16]
+    mov [rdi+18],al
+    add rdi,19
+    lea rsi,[rel vfs_registro+18]
+    movzx ecx,byte [rel vfs_registro+17]
+    inc ecx
+    rep movsb
+    mov rax,[rel vfs_registro+8]
+    lea rbx,[rel fd_pos]
+    mov [rbx+r15*8],rax
+    add r12,r10
+    jmp .proximo
+.sem_espaco:
+    test r12,r12
+    jz mem_einval
+.fim:
+    mov rax,r12
+.fim_erro:
+    ret
+.ebadf:
+    mov rax,-9
+    ret
+.enotdir:
+    mov rax,-20
+    ret
+.efault:
+    mov rax,-14
+    ret
+
 ; pread64: cópia de intervalo sem modificar posição de descritor.
 linux_pread64:
     call fd_validar
     jc .ebadf
     lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_DIR
+    je .eisdir
     cmp byte [rbx+r12],1
     jne .espipe
     test r10,r10
@@ -181,6 +287,9 @@ linux_pread64:
 .ebadf:
     mov rax,-9
     ret
+.eisdir:
+    mov rax,-21
+    ret
 .espipe:
     mov rax,-29
     ret
@@ -197,6 +306,8 @@ linux_read:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],2
     je pipe_read
+    cmp byte [rbx+r12],VFS_DIR
+    je .eisdir
     cmp byte [rbx+r12],1
     jne .ebadf
     test rdx,rdx
@@ -225,6 +336,9 @@ linux_read:
 .zero:
     xor eax,eax
     ret
+.eisdir:
+    mov rax,-21
+    ret
 .ebadf:
     mov rax,-9
     ret
@@ -236,6 +350,8 @@ linux_lseek:
     call fd_validar
     jc .ebadf
     lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_DIR
+    je .diretorio
     cmp byte [rbx+r12],1
     jne .espipe
     call ramfs_objeto
@@ -257,6 +373,15 @@ linux_lseek:
     test rax,rax
     js mem_einval
     mov [rbx+r12*8],rax
+    ret
+.diretorio:
+    test rsi,rsi
+    jnz mem_einval
+    test edx,edx
+    jnz mem_einval
+    lea rbx,[rel fd_pos]
+    mov qword [rbx+r12*8],0
+    xor eax,eax
     ret
 .ebadf:
     mov rax,-9
@@ -301,12 +426,20 @@ linux_close:
 linux_fstat:
     call fd_validar
     jc .ebadf
-    lea rbx,[rel fd_tipo]
-    cmp byte [rbx+r12],1
-    jne .ebadf
-    call ramfs_objeto
     lea rbx,[rel fd_objeto]
     movzx r13d,byte [rbx+r12]
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_DIR
+    je .diretorio
+    cmp byte [rbx+r12],VFS_REG
+    jne .ebadf
+    call ramfs_objeto
+    mov r14d,0x8124
+    mov rdi,rsi
+    jmp ramfs_stat_objeto
+.diretorio:
+    xor r11d,r11d
+    mov r14d,0x416d ; S_IFDIR | 0555
     mov rdi,rsi
     jmp ramfs_stat_objeto
 .ebadf:
@@ -314,7 +447,6 @@ linux_fstat:
     ret
 
 linux_newfstatat:
-    ; Subconjunto: AT_FDCWD para nome regular ou AT_EMPTY_PATH para FD.
     test r10d,~0x1100
     jnz mem_einval
     mov r15,rdx
@@ -333,16 +465,27 @@ linux_newfstatat:
     mov rsi,r15
     jmp linux_fstat
 .nome:
-    cmp r14d,-100
-    jne linux_fstat.ebadf
-    mov rdi,r13
-    push r15
-    call ramfs_buscar
-    pop r15
+    mov rdi,r14
+    mov rsi,r13
+    call vfs_resolver_at
     test rax,rax
     js .fim
     mov r13,rax
+    mov rsi,rax
+    mov edi,2
+    call vfs_chamar
+    cmp eax,VFS_DIR
+    je .diretorio
+    cmp eax,VFS_REG
+    jne falha64
+    mov rax,r13
     call ramfs_objeto_id
+    mov r14d,0x8124
+    mov rdi,r15
+    jmp ramfs_stat_objeto
+.diretorio:
+    xor r11d,r11d
+    mov r14d,0x416d
     mov rdi,r15
     jmp ramfs_stat_objeto
 .enoent:
@@ -361,7 +504,11 @@ ramfs_stat_objeto:
     rep stosq
     mov [r12+8],r13 ; ino
     mov qword [r12+16],1 ; nlink
-    mov dword [r12+24],0x8124 ; S_IFREG | 0444
+    mov dword [r12+24],r14d ; tipo e modo da VFS
+    cmp r14d,0x416d
+    jne .modo_ok
+    mov qword [r12+16],2
+.modo_ok:
     mov [r12+48],r11
     mov qword [r12+56],4096
     lea rax,[r11+511]
@@ -401,34 +548,8 @@ arquivos_linux_final:
     call texto64
     ret
 
-; Compara um nome de cada vez sem tocar bytes além do NUL do nome.
-; RDI usuário, RSI nome constante kernel; RAX 1 igual, 0 distinto, -EFAULT.
-ramfs_comparar_nome:
-    mov r13,rdi
-    mov r14,rsi
-.byte:
-    mov rdi,r13
-    mov esi,1
-    mov edx,5
-    call linux_validar_buffer
-    jc .erro
-    mov al,[r13]
-    cmp al,[r14]
-    jne .distinto
-    test al,al
-    jz .igual
-    inc r13
-    inc r14
-    jmp .byte
-.igual:
-    mov eax,1
-    ret
-.distinto:
-    xor eax,eax
-    ret
-.erro:
-    mov rax,-14
-    ret
+align 16
+vfs_c: incbin ARQUIVO_VFS64
 
 ; R12 índice validado de arquivo regular; R10 bytes, R11 comprimento.
 ramfs_objeto:
@@ -460,21 +581,17 @@ ramfs_objeto_id:
     ret
 
 section .rodata
-fixture_nome db "furya-fixture.txt",0
-fixture_nome_fim:
 fixture_dados: incbin ARQUIVO_FIXTURE64
 fixture_dados_fim:
-biblioteca_nome db "libfurya-demo.so",0
 biblioteca_dados: incbin ARQUIVO_LIB64
 biblioteca_dados_fim:
-%ifdef MODULO_LIBC64
-libc_nome db "libc.so.6",0
-libc_nome_lib64 db "/lib64/libc.so.6",0
-libc_nome_usr db "/usr/lib64/libc.so.6",0
-%endif
 msg_fd db "FURYA64: OPENAT READ FSTAT LSEEK CLOSE RAMFS SEM FD VAZADO OK",10,0
 section .data align=8
 fd_pos: times FD_MAX dq 0
 fd_ativos dd 0
 fd_tipo: times FD_MAX db 0
 fd_objeto: times FD_MAX db 0
+
+section .bss align=8
+vfs_caminho: resb 4096
+vfs_registro: resb 56
