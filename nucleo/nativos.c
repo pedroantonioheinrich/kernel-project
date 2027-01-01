@@ -513,6 +513,7 @@ void nativo_excecao(uint32_t vetor,uint32_t erro,uint32_t eip){
     prefixo(p);brsh_escrever("Falha isolada: vetor ");brsh_numero(vetor);brsh_escrever(" código ");brsh_numero(erro);brsh_linha("");
     p->info.estado=NAT_FALHOU;p->info.retorno=-1;
 }
+uint32_t nativo_ultimo_pid(void){return proximo_pid-100?proximo_pid-1:0;}
 uint32_t nativos_ativos(void){uint32_t n=0;for(unsigned i=0;i<NATIVOS_MAX;i++)if(vivo(lista[i].info.estado))n++;return n;}
 const info_nativo *nativo_info(unsigned i){
     if(i>=NATIVOS_MAX||lista[i].info.estado==NAT_LIVRE)return 0;

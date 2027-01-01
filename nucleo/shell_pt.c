@@ -42,7 +42,7 @@ static bool por_texto(shell_palavras *p,const char *s){
 }
 static bool expandir(const char **atual,shell_palavras *p,shell_variavel obter,void *ctx){
     const char *s=*atual+1;char nome[32];unsigned n=0;
-    if(*s=='?'||*s=='$'||*s=='#'){nome[n++]=*s++;}
+    if(*s=='?'||*s=='$'||*s=='#'||*s=='!'){nome[n++]=*s++;}
     else if(*s=='{'){
         s++;while(nome_char(*s)&&n+1<sizeof nome)nome[n++]=*s++;
         if(!n||*s!='}')return false;

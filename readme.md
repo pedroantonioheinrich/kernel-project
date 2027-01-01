@@ -393,3 +393,5 @@ LinguagemP ELF `requisitar(url)`: HTTP laboratório e HTTPS público opt-in por 
 Ownership local P ELF: mover/emprestar, aliases de leitura e diagnósticos OWN001–OWN006; subconjunto de escalares locais, não ownership geral de ponteiros. `make testar-p-ownership`, capítulo 70.
 
 Modelos finitos P ELF: BFS, invariantes e contraexemplo mínimo na compilação; relatório no Furya. `make testar-p-modelos`, capítulo 71.
+
+BRSH: `AGUARDAR $!` espera trabalhos e devolve status real a $?/&&/||; `TRABALHOS`, `EXECUTAR-APP` e retomada de LER. `make testar-shell-trabalhos`, capítulo 72.

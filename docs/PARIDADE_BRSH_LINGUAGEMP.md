@@ -17,8 +17,9 @@ gramática para a ABI/BRFS próprios, testando cada comando.
 - Scripts cooperativos com argumentos e status, curingas no último componente
   e IMPRIMIR --FORMATO S/D/U/O/X/F/E/G. Limites de 8192 B/128 linhas,
   20 argumentos/512 B na expansão, saída 511 B.
-- Próximas etapas: integração de ambiente e status de processos (não fingir
-  POSIX). Permissões/proprietários exigem evolução real do BRFS e segurança.
+- Status de processos: AGUARDAR, $!, TRABALHOS, EXECUTAR-APP e retomada
+  de sequências LER/AGUARDAR com status real.
+- Próximas etapas: integração de ambiente de processos (não fingir POSIX). Permissões/proprietários exigem evolução real do BRFS e segurança.
 - Sem acesso ao sistema de arquivos do Nobara ou execução de comandos do host.
 
 ## LinguagemP

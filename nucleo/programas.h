@@ -13,4 +13,5 @@ void programas_atualizar(void);
 const info_programa *programa_info(unsigned i);
 bool programa_parar(uint32_t pid);
 uint32_t programas_ativos(void);
+uint32_t programa_ultimo_pid(void);
 #endif

@@ -20,6 +20,7 @@ bool nativo_iniciar_arquivo_args(const char *caminho,const char *argumentos);
 void nativos_executar(void);
 void nativos_ipc_status(void);
 uint32_t nativos_ativos(void);
+uint32_t nativo_ultimo_pid(void);
 const info_nativo *nativo_info(unsigned i);
 bool nativo_encerrar(uint32_t pid);
 void nativo_relogio(contexto_usuario *ctx);

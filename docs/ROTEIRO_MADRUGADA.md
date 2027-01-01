@@ -163,3 +163,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Frontend incorporado aceita modelo/estado/inicio/transicao/quando/invariante/verificar. BFS verifica todos os estados alcançáveis do grafo explícito e gera contraexemplo mínimo; condições lógicas, guardas e limite de 64 estados/256 transições. O compilador recusa modelo inválido; ELF imprime resultado verificado na compilação.
 - testar-p-modelos aprovado: 2/3 estados seguros, 2/64 no limite, contraexemplo trancada -> liberada -> erro em dois saltos, MODV001/MODV002, certificado no QEMU e 8672/8672 quadros. testar-p-ownership e testar-p-elf aprovados novamente. Manual capítulo 71, captura 104.
 - Próximo: recursos da VM e toolchain dentro do Furya, ambiente exportado e espera de processos no BRSH.
+
+
+## Etapa 23 — BRSH espera de trabalhos e status real
+- Modelos P publicados em e605f00d4cd94bc3d7665000e4ec3ecc8461c34e.
+- EXECUTAR/NATIVO e EXECUTAR-APP registram $! (P:pid/N:pid); AGUARDAR espera sem bloquear kernel e retoma condições com retorno real, TRABALHOS lista processos. LER/AGUARDAR guardam continuação de sequência e scripts. Entrada APP> permanece utilizável, Esc/Ctrl+C cancela apenas a espera.
+- testar-shell-trabalhos, testar-shell-scripts e testar-argumentos aprovados: P retorna 7, sucesso/falha nativos, sequência, entrada, script, foco e processo continua ativo após cancelar espera. Manual capítulo 72, captura 105.
+- Próximo: variáveis EXPORTAR herdadas por processos e biblioteca P; entrada/recursos adicionais da VM nativa, integração toolchain.

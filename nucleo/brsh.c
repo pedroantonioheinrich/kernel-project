@@ -50,6 +50,11 @@ static struct {
     char nome[CAMINHO_MAX],args[SCRIPT_ARGS_MAX][VAR_VALOR],texto[SCRIPT_MAX+1];
 } script;
 static void executar(char *comando);
+/* Espera cooperativa e continuação de uma sequência suspensa. */
+static char ultimo_trabalho[16],espera_tipo;
+static uint32_t espera_pid;
+static struct {bool ativo;unsigned proximo;shell_sequencia seq;char comando[TAM_LINHA];} continuacao;
+
 
 #define FLUXO_MAX 4096u
 typedef struct {char texto[FLUXO_MAX+1];unsigned n;bool excedeu;} fluxo_texto;
@@ -191,6 +196,7 @@ static const char *var_obter(const char *n,void *ctx){
     if(!strcmp(n,"HOME"))return "/";
     if(!strcmp(n,"$")||!strcmp(n,"PID"))return "1";
     if(!strcmp(n,"?")){numero_texto(status_shell,status_texto);return status_texto;}
+    if(!strcmp(n,"!"))return ultimo_trabalho;
     if(script.ativo){
         if(!strcmp(n,"#")){numero_texto(script.argc,status_texto);return status_texto;}
         if(n[0]>='0'&&n[0]<='9'&&!n[1]){
@@ -299,6 +305,58 @@ static int pt_transferir(const char *nome,char **v,unsigned n){
     if(!ok)return pt_erro(arquivos_erro(),1);
     editor_atualizar_mudanca(mover?a:0,b);brsh_escrever(mover?"Movido: ":copiar?"Copiado: ":"Gravado: ");brsh_linha(b);return 0;
 }
+static void trabalho_registrar(char tipo,uint32_t pid){
+    ultimo_trabalho[0]=tipo;ultimo_trabalho[1]=':';numero_texto(pid,ultimo_trabalho+2);
+}
+static int lancar_shell(const char *alvo,const char *args){
+    char p[CAMINHO_MAX];if(!resolver(alvo,p))return 2;
+    if(app_extensao(p)){
+        if(!nativo_iniciar_arquivo_args(p,args))return 1;
+        trabalho_registrar('N',nativo_ultimo_pid());return 0;
+    }
+    if(*args)return pt_erro("Argumentos disponíveis apenas para aplicativos BRX/ELF32/PE32.",2);
+    const entrada_arquivo *e=arquivos_obter(p);if(!e||e->tipo!=1)return pt_erro("Arquivo não encontrado.",1);
+    if(!programa_iniciar(p,e->dados))return 1;
+    trabalho_registrar('P',programa_ultimo_pid());return 0;
+}
+static int trabalho_status(char tipo,uint32_t pid,unsigned *codigo){
+    if(tipo=='N'){
+        for(unsigned i=0;i<NATIVOS_MAX;i++){
+            const info_nativo *p=nativo_info(i);if(!p||p->pid!=pid)continue;
+            if(p->estado==NAT_PRONTO||p->estado==NAT_EXECUTANDO||p->estado==NAT_DORMINDO)return 1;
+            *codigo=p->estado==NAT_PARADO?130u:p->estado==NAT_FINALIZADO&&p->retorno>=0&&p->retorno<=255?(unsigned)p->retorno:1u;return 0;
+        }
+    }else if(tipo=='P'){
+        for(unsigned i=0;i<PROG_MAX;i++){
+            const info_programa *p=programa_info(i);if(!p||p->pid!=pid)continue;
+            if(p->estado==PROG_EXECUTANDO)return 1;
+            *codigo=p->estado==PROG_PARADO?130u:p->estado==PROG_FINALIZADO&&p->retorno>=0&&p->retorno<=255?(unsigned)p->retorno:1u;return 0;
+        }
+    }return -1;
+}
+static void trabalho_imprimir(char tipo,uint32_t pid,unsigned status){
+    char tag[3]={tipo,':',0};brsh_escrever("BRSH: trabalho ");brsh_escrever(tag);brsh_numero(pid);
+    brsh_escrever(" finalizado, status ");brsh_numero(status);brsh_linha(".");
+}
+static int trabalho_aguardar(const char *arg){
+    if(!arg||!*arg)arg=ultimo_trabalho;
+    if(!*arg)return pt_erro("Nenhum trabalho recente.",2);
+    char tipo=0;uint32_t pid;unsigned codigo=0;
+    if((arg[0]=='N'||arg[0]=='n'||arg[0]=='P'||arg[0]=='p')&&arg[1]==':'){
+        tipo=arg[0]=='N'||arg[0]=='n'?'N':'P';arg+=2;
+    }
+    if(!pid_ler(arg,&pid)||!pid)return pt_erro("Uso: AGUARDAR [N:pid|P:pid|pid]",2);
+    if(!tipo){
+        unsigned x;int n=trabalho_status('N',pid,&x),p=trabalho_status('P',pid,&x);
+        if(n>=0&&p>=0)return pt_erro("PID ambíguo; use N:pid ou P:pid.",2);
+        tipo=n>=0?'N':p>=0?'P':0;
+    }
+    int estado=trabalho_status(tipo,pid,&codigo);
+    if(estado<0)return pt_erro("Trabalho não encontrado ou registro reutilizado.",1);
+    if(!estado){trabalho_imprimir(tipo,pid,codigo);return (int)codigo;}
+    espera_tipo=tipo;espera_pid=pid;
+    brsh_escrever("BRSH: aguardando trabalho ");brsh_numero(pid);brsh_linha(" (Ctrl+C cancela a espera).");return 0;
+}
 static void executar_legado(char *comando){
     char *nome=pular_espacos(comando);if(!*nome)return;
     char *arg=nome;while(*arg&&*arg!=' '&&*arg!='\t')arg++;
@@ -373,11 +431,7 @@ static void executar_legado(char *comando){
         char p[CAMINHO_MAX],*args=arg;while(*args&&*args!=' '&&*args!='\t')args++;
         if(*args)*args++=0;
         args=pular_espacos(args);
-        if(resolver(arg,p)){
-            if(app_extensao(p))nativo_iniciar_arquivo_args(p,args);
-            else if(*args)brsh_linha("Argumentos disponíveis apenas para aplicativos BRX/ELF32/PE32.");
-            else{const entrada_arquivo *e=arquivos_obter(p);if(e&&e->tipo==1)programa_iniciar(p,e->dados);else brsh_linha("Arquivo não encontrado.");}
-        }
+        (void)p;status_legado=(unsigned)lancar_shell(arg,args);
     }
     else if(iguais_sem_caixa(nome,"INSTALAR")){if(!*arg)brsh_linha("Uso: INSTALAR <nome> do catálogo NATIVO");else nativo_instalar(arg);}
     else if(iguais_sem_caixa(nome,"IMPORTAR")){if(!brx_importar())brsh_linha(brx_erro());}
@@ -401,11 +455,13 @@ static void executar_legado(char *comando){
     else if(iguais_sem_caixa(nome,"PAGINAS")){brsh_escrever("Quadros livres: ");brsh_numero(paginacao_quadros_livres());brsh_escrever(" / ");brsh_numero(paginacao_quadros_total());brsh_linha(" (4 KiB por quadro)");}
     else if(iguais_sem_caixa(nome,"PROTECAO")){brsh_linha("Paginação x86 e modo usuário ativos.");brsh_linha("Núcleo supervisor; código RO, dados e pilha privados; página de guarda.");}
     else if(iguais_sem_caixa(nome,"NATIVO")){
+        uint32_t antes=nativo_ultimo_pid();
         if(iguais_sem_caixa(arg,"DUPLA")){nativo_iniciar("isolamento");nativo_iniciar("isolamento");}
         else if(iguais_sem_caixa(arg,"MEMDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("RAM: libere dois slots.");else if(nativo_iniciar("memgrande"))nativo_iniciar("memgrande");}
         else if(iguais_sem_caixa(arg,"FPUDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("FPU: libere dois slots.");else if(nativo_iniciar("fpu_contexto"))nativo_iniciar("fpu_contexto");}
         else if(iguais_sem_caixa(arg,"IPCDUPLA")){if(nativos_ativos()>NATIVOS_MAX-2)brsh_linha("IPC: libere dois slots para a demonstração.");else if(nativo_iniciar("ipcreceptor"))nativo_iniciar("ipcemissor");}
         else if(!*arg||!nativo_iniciar(arg))brsh_linha("NATIVO: ola, calculo, cobra, isolamento, dupla, falha, privilegio, ponteiro, guarda, codigo, teste_grafico");
+        if(nativo_ultimo_pid()!=antes)trabalho_registrar('N',nativo_ultimo_pid());else status_legado=1;
     }
     else if(iguais_sem_caixa(nome,"ENCERRAR")){uint32_t pid;if(pid_ler(arg,&pid)&&nativo_encerrar(pid))brsh_linha("Processo encerrado.");else brsh_linha("Processo ativo não encontrado.");}
     else if(iguais_sem_caixa(nome,"PARAR")){uint32_t pid;if(pid_ler(arg,&pid)&&programa_parar(pid))brsh_linha("Programa parado.");else brsh_linha("Programa ativo não encontrado.");}
@@ -431,6 +487,9 @@ static const ajuda_pt lista_pt[]={
     {"REMOVER-VARIAVEL","REMOVER-VARIAVEL NOME ..."},{"LER","LER [NOME] - lê a próxima linha"},
     {"IMPRIMIR","IMPRIMIR [-N] [-E] [--ERRO] [--FORMATO MODELO] [--SEPARADOR TEXTO] texto"},
     {"RODAR-SCRIPT","RODAR-SCRIPT [--CONTINUAR] arquivo.brsh [args]"},
+    {"AGUARDAR","AGUARDAR [N:pid|P:pid|pid] - espera cooperativa"},
+    {"EXECUTAR-APP","EXECUTAR-APP caminho [args] - usa argumentos expandidos"},
+    {"TRABALHOS","TRABALHOS - processos nativos e P"},
     {"CONTAR","CONTAR [LINHAS|BYTES] - lê fluxo de texto"},
     {"BUSCAR","BUSCAR <texto> - filtra linhas do fluxo"},
     {"ORDENAR","ORDENAR - ordena linhas do fluxo"},
@@ -520,7 +579,7 @@ static int script_iniciar(char **v,unsigned n){
     brsh_escrever("BRSH: iniciando script ");brsh_linha(script.nome);return 0;
 }
 static void script_terminar(unsigned codigo){
-    status_shell=codigo;leitura_pendente=false;
+    status_shell=codigo;leitura_pendente=false;espera_pid=0;continuacao.ativo=false;
     brsh_escrever("BRSH: script finalizado, status ");brsh_numero(codigo);brsh_linha(".");
     memset(&script,0,sizeof script);area_sujar();
 }
@@ -535,6 +594,21 @@ static int executar_pt(shell_palavras *p){
         ajuda();brsh_linha("BRSH PT-BR | comandos adicionais:");
         for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)brsh_linha(lista_pt[i].uso);
         brsh_linha("Gramática: aspas, variáveis, ; && || | < > >> 2> 2>> 2>&1 (texto síncrono).");return 0;
+    }
+    if(pt_nome(cmd,"AGUARDAR",0))return n<=2?trabalho_aguardar(n==2?v[1]:0):pt_erro("Uso: AGUARDAR [pid]",2);
+    if(pt_nome(cmd,"TRABALHOS",0)){if(n!=1)return 2;listar_programas();listar_nativos();return 0;}
+    if(pt_nome(cmd,"EXECUTAR-APP",0)){
+        if(n<2)return pt_erro("Uso: EXECUTAR-APP caminho [args]",2);
+        char args[128];unsigned pos=0;
+        for(unsigned j=2;j<n;j++){
+            bool aspas=!v[j][0];for(const char *k=v[j];*k;k++){if(*k==' '||*k=='\t')aspas=true;if(*k=='"'||*k=='\\')return pt_erro("Use EXECUTAR para linha nativa literal com aspas/escapes.",2);}
+            if(j>2){if(pos+1>=sizeof args)return 2;args[pos++]=' ';}
+            if(aspas){if(pos+1>=sizeof args)return 2;args[pos++]='"';}
+            unsigned tam=(unsigned)comprimento(v[j]);if(tam+1>sizeof args-pos)return 2;
+            memcpy(args+pos,v[j],tam);pos+=tam;
+            if(aspas){if(pos+1>=sizeof args)return 2;args[pos++]='"';}
+        }
+        args[pos]=0;return lancar_shell(v[1],args);
     }
     if(pt_nome(cmd,"RODAR-SCRIPT","FONTE")||pt_nome(cmd,"SCRIPT",0))return script_iniciar(v,n);
     if(pt_nome(cmd,"IMPRIMIR",0))return pt_imprimir(v,n);
@@ -755,11 +829,9 @@ static unsigned executar_fluxo(const char *comando,const shell_sequencia *seq,un
     }
     return resultado;
 }
-static void executar(char *comando){
+static void executar_partes(char *comando,shell_sequencia seq,unsigned inicio){
     bool estava_script=script.ativo;
-    shell_sequencia seq;
-    if(!shell_separar(comando,&seq)){status_shell=2;brsh_linha("Erro de sintaxe: aspas, operadores ou limite de comandos.");return;}
-    for(unsigned i=0;i<seq.total;){
+    for(unsigned i=inicio;i<seq.total;){
         shell_segmento seg=seq.itens[i];unsigned fim=i;
         while(fim+1<seq.total&&seq.itens[fim+1].condicao==SHELL_PIPE)fim++;
         if((seg.condicao==SHELL_SUCESSO&&status_shell)||(seg.condicao==SHELL_FALHA&&!status_shell)){i=fim+1;continue;}
@@ -773,11 +845,31 @@ static void executar(char *comando){
         }
         i=fim+1;
         if(script.encerrar||(!estava_script&&script.ativo)){if(i<seq.total)brsh_linha("Script programado; restante da sequência não executado.");break;}
-        if(leitura_pendente&&i<seq.total){brsh_linha("LER suspende a sequência; digite a resposta.");break;}
+        if(leitura_pendente||espera_pid){
+            if(i<seq.total){continuacao.ativo=true;continuacao.proximo=i;continuacao.seq=seq;copiar_texto(continuacao.comando,comando,sizeof continuacao.comando);}
+            break;
+        }
     }
 }
+static void executar(char *comando){
+    shell_sequencia seq;
+    if(!shell_separar(comando,&seq)){status_shell=2;brsh_linha("Erro de sintaxe: aspas, operadores ou limite de comandos.");return;}
+    executar_partes(comando,seq,0);
+}
 void brsh_atualizar(void){
-    if(!script.ativo||leitura_pendente)return;
+    if(nativo_console_edicao())return;
+    if(espera_pid){
+        unsigned codigo=0;int s=trabalho_status(espera_tipo,espera_pid,&codigo);
+        if(s>0)return;
+        status_shell=s<0?1:codigo;trabalho_imprimir(espera_tipo,espera_pid,status_shell);espera_pid=0;
+    }
+    if(leitura_pendente)return;
+    if(continuacao.ativo){
+        char raw[TAM_LINHA];copiar_texto(raw,continuacao.comando,sizeof raw);
+        shell_sequencia seq=continuacao.seq;unsigned i=continuacao.proximo;continuacao.ativo=false;
+        executar_partes(raw,seq,i);return;
+    }
+    if(!script.ativo)return;
     if(script.encerrar||(script.checar&&status_shell&&!script.continuar)){script_terminar(status_shell);return;}
     script.checar=false;
     /* Uma linha por rodada do sistema: outras janelas e tarefas continuam. */
@@ -795,11 +887,15 @@ static void restaurar_historico(int pos){
     if(pos<0||pos>=(int)num_historico)return;
     copiar_texto(entrada,historico[pos],TAM_LINHA);tamanho=comprimento(entrada);cursor=tamanho;
 }
-bool brsh_console_disponivel(void){return !tamanho&&!leitura_pendente&&!fluxo_capturando&&!script.ativo;}
+bool brsh_console_disponivel(void){return !tamanho&&!leitura_pendente&&!fluxo_capturando;}
 void brsh_tecla(uint16_t tecla){
     if(nativo_console_tecla(tecla))return;
     if(script.ativo&&(tecla==TECLA_ESC||tecla==TECLA_CTRL_C)){
         tamanho=cursor=0;entrada[0]=0;brsh_linha("^C");script_terminar(130);return;
+    }
+    if(espera_pid){
+        if(tecla==TECLA_ESC||tecla==TECLA_CTRL_C){espera_pid=0;continuacao.ativo=false;status_shell=130;brsh_linha("BRSH: espera cancelada; processo não encerrado.");area_sujar();}
+        return;
     }
     if(script.ativo&&!leitura_pendente)return;
     if(tecla==10){
@@ -817,7 +913,7 @@ void brsh_tecla(uint16_t tecla){
     }
     if(tecla==TECLA_CTRL_C||tecla==TECLA_CTRL_U){
         tamanho=cursor=0;entrada[0]=0;pos_historico=-1;
-        if(tecla==TECLA_CTRL_C){leitura_pendente=false;status_shell=130;brsh_linha("^C");}
+        if(tecla==TECLA_CTRL_C){leitura_pendente=false;continuacao.ativo=false;status_shell=130;brsh_linha("^C");}
     }
     else if(tecla==TECLA_HOME||tecla==TECLA_CTRL_A)cursor=0;
     else if(tecla==TECLA_END||tecla==TECLA_PGDN||tecla==TECLA_CTRL_E)cursor=tamanho;
@@ -837,7 +933,7 @@ void brsh_desenhar(int x,int y,int l,int a,bool ativo){
     int yy=y+8;for(unsigned r=(unsigned)inicio_l;r<=linha;r++){for(int i=0;i<col&&i<(int)COLUNAS&&saida[r][i];i++)caractere_grafico(x+8+i*LARGURA_FONTE,yy,saida[r][i],texto);yy+=ALTURA_FONTE;}
     const char *app=nativo_console_edicao(),*edicao=app?app:entrada;
     size_t tam=app?comprimento(app):tamanho,pos=app?tam:cursor;
-    int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,app?" APP> ":leitura_pendente?"ler > ":script.ativo?"script":"brsh> ",verde);
+    int base=y+a-ALTURA_FONTE-7;retangulo(x,base-4,l,ALTURA_FONTE+8,TEMA_SUPERFICIE);texto_grafico(x+8,base,app?" APP> ":leitura_pendente?"ler > ":espera_pid?"espera":script.ativo?"script":"brsh> ",verde);
     int max=col-6;size_t off=pos>(size_t)(max-1)?pos-(size_t)(max-1):0;
     for(int i=0;i<max&&off+(size_t)i<tam;i++)caractere_grafico(x+8+(i+6)*LARGURA_FONTE,base,(uint8_t)edicao[off+i],texto);
     if(ativo&&(relogio_pulsos()/50)%2==0)retangulo(x+8+(6+(int)(pos-off))*LARGURA_FONTE,base+15,LARGURA_FONTE,2,verde);

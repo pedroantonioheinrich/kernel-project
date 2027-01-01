@@ -1565,7 +1565,7 @@ Arquivos: CRIAR-ARQUIVO, REMOVER-ARQUIVO, COPIAR-ARQUIVO, MOVER-ARQUIVO, RENOMEA
 
 Gramática: aspas simples/duplas, escapes, $NOME, ${NOME}, $?, $$, ~, ;, && e || (até oito comandos por linha). Aspas simples impedem expansão. VARIAVEIS NOME="valor"; REMOVER-VARIAVEL NOME; LER NOME lê a próxima linha. EXPORTAR marca variável, mas ainda não a herda nos processos. IMPRIMIR aceita -N, -E (\N, \T, \R, \\), --SEPARADOR, -- e --AJUDA. HISTORICO guarda 500 linhas na sessão. Ctrl+A/E, Ctrl+U/C, Home/End e setas editam a linha. SAIR [código] recolhe o terminal sem desligar o sistema; F1 retorna.
 
-O status $? representa sucesso, falha ou erro de sintaxe dos novos comandos síncronos (0, 1, 2; desconhecido 127; cancelado 130). As operações nativas assíncronas antigas não fornecem o status final do processo à sequência. Pipelines e redirecionamentos de texto síncrono estão descritos no capítulo 61. Scripts, formatação avançada e curingas são descritos no capítulo 67; permissões e proprietários POSIX ainda não estão implementados; consulte docs/PARIDADE_BRSH_LINGUAGEMP.md. O brsh não executa comandos no host.
+O status $? representa sucesso, falha ou erro de sintaxe dos novos comandos síncronos (0, 1, 2; desconhecido 127; cancelado 130). Executar inicia processos de forma assíncrona; AGUARDAR recebe o status final e permite continuar sequências e scripts (capítulo 72). Pipelines e redirecionamentos de texto síncrono estão descritos no capítulo 61. Scripts, formatação avançada e curingas são descritos no capítulo 67; permissões e proprietários POSIX ainda não estão implementados; consulte docs/PARIDADE_BRSH_LINGUAGEMP.md. O brsh não executa comandos no host.
 
 make testar-shell-pt valida o lexer no host e a gramática, operações de arquivos/pastas, variáveis e atalhos reais em QEMU.
 
@@ -1718,7 +1718,7 @@ RODAR-SCRIPT /mensagem.brsh Pedro
 RODAR-SCRIPT --CONTINUAR /mensagem.brsh Pedro
 ~~~
 
-$0 é o caminho do script, $1 a $9 são argumentos, $# é a quantidade, $? é o status anterior. O script usa as variáveis e pasta atual do BRSH. Por padrão para ao final da linha se o status é diferente de zero; --CONTINUAR ignora essa interrupção. SAIR encerra o script sem ocultar o terminal. LER pode pedir uma linha; Ctrl+C/Esc cancela o script com status 130. Chamadas nativas assíncronas não são aguardadas e scripts aninhados não são permitidos.
+$0 é o caminho do script, $1 a $9 são argumentos, $# é a quantidade, $? é o status anterior. O script usa as variáveis e pasta atual do BRSH. Por padrão para ao final da linha se o status é diferente de zero; --CONTINUAR ignora essa interrupção. SAIR encerra o script sem ocultar o terminal. LER pode pedir uma linha; Ctrl+C/Esc cancela o script com status 130. Chamadas assíncronas usam AGUARDAR quando se deseja esperar pelo resultado do processo. Scripts aninhados não são permitidos.
 
 Curingas * (zero ou mais caracteres) e ? (um caractere) expandem o último componente de um caminho em comandos PT-BR de arquivos, IMPRIMIR e RODAR-SCRIPT. A ordem é lexicográfica, arquivos ocultos exigem ponto inicial, aspas/escapes protegem curingas, não há expansão de curingas vindos de variáveis. Sem correspondência ou excesso de 20 argumentos/512 bytes gera erro. Redirecionamentos não aceitam curingas. Comandos legados como HTTP recebem a linha original. Remover, mover e copiar continuam exigindo os argumentos especificados; nenhuma remoção em lote implícita.
 
@@ -1817,3 +1817,21 @@ A propriedade é avaliada em todos os estados alcançáveis a partir do inicial.
 Se um estado alcançável viola uma invariante, o compilador recusa o executável (MODV001) e mostra o caminho mais curto até o problema, por exemplo trancada -> liberada -> erro. Estruturas incorretas produzem MODV002. A execução ELF mostra o relatório da verificação feita na compilação. Não prova que um programa arbitrário implementa o modelo, nem verifica propriedades de vivacidade ou concorrência.
 
 make testar-p-modelos valida invariantes, guardas, contraexemplo mínimo, limites e relatório no Furya. O exemplo modelo.lp pode ser compilado com make p-elf FONTE=programas/p/avancado/modelo.lp NOME=modelo.
+
+
+## 72 | Trabalhos, espera de processos e status BRSH
+
+EXECUTAR conserva a linha de argumentos de aplicativos nativos. EXECUTAR-APP usa os argumentos do lexer, com expansão de variáveis, e inicia arquivo P, BRX, ELF ou PE. Ambos atualizam $! com o identificador do último trabalho iniciado: P:pid para a VM P, N:pid para aplicativos nativos. NATIVO também atualiza o último trabalho iniciado. A execução de programas é assíncrona.
+
+~~~sh
+NATIVO ola; AGUARDAR $! && IMPRIMIR concluido
+EXECUTAR-APP /teste.lp; AGUARDAR $! || IMPRIMIR erro-$?
+AGUARDAR N:100
+TRABALHOS
+~~~
+
+AGUARDAR sem argumento usa o último trabalho do shell. Também aceita PID numérico se não houver ambiguidade entre os dois espaços de PID. A espera é cooperativa: outras janelas, drivers, rede e processos continuam. Se a aplicação solicita entrada, o campo APP> permanece disponível. Ctrl+C ou Esc cancela só a espera com status 130, sem matar o processo (se APP> estiver ativo, o cancelamento de entrada tem prioridade). Use ENCERRAR para processos nativos e PARAR para a VM P quando desejar encerrá-los.
+
+O retorno do processo é refletido em $? (0 a 255; falha externa ou fora dessa faixa = 1; processo parado = 130). O registro do processo precisa ainda existir; slots antigos podem ser reutilizados. Uma sequência com AGUARDAR ou LER suspende o restante da linha e retoma após a espera ou entrada, com &&/|| avaliados sobre o status efetivo. Scripts também respeitam a espera. Não há ainda pipelines de processos assíncronos ou herança de variáveis EXPORTAR para nativos.
+
+make testar-shell-trabalhos valida retorno P=7, nativo=0, falha nativa, condicionais, LER, scripts, troca de janelas e cancelamento sem matar o processo.
