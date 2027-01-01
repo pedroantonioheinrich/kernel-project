@@ -438,3 +438,6 @@ VM P agora faz requisições cooperativas GET: requisitar(url) para texto comple
 
 
 VM P: escolha/caso/padrao com seletor inteiro/lógico, até 32 casos, saída implícita, escopo e reconhecimento de pare/continue. EXEMPLO escolha, `make testar-p-escolha`, capítulo 87.
+
+
+Refinamentos escalares na VM: inteiro{1..12}, real{0.0..10.0}, checagem de literal e guarda dinâmica em inicialização/atribuição simples. EXEMPLO refinamento, `make testar-p-refinamento`, capítulo 88.

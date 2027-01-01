@@ -127,6 +127,15 @@ static const exemplo exemplos[]={
      "    }\n"
      "    exibir(\"P ESCOLHA: \"); exibir(resultado);\n"
      "    retorne 0;\n"
+     "}\n"},
+    {"refinamento","/exemplo-refinamento.lp",
+     "funcao inteiro obter() { retorne 7; }\n"
+     "inicio() {\n"
+     "    inteiro{1..12} mes=obter();\n"
+     "    real{0.0..10.0} nota=8.5;\n"
+     "    exibir(\"P REFINAMENTO: mes=\"); exibir(mes);\n"
+     "    exibir(\" | nota=\"); exibir(nota);\n"
+     "    retorne 0;\n"
      "}\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){

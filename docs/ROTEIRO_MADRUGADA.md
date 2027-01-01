@@ -275,3 +275,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Escolha avalia o seletor inteiro uma vez; casos literais (32), padrão final, escopo e saída implícita. Pare respeita construção mais próxima, continue busca laço externo. Diagnóstico de duplicatas e tipos.
 - Proposta isolada passou host, testar-p-fluxo/testar-manual e QEMU com EXEMPLO escolha, 42 e erro de caso repetido. Manual capítulo 87, capturas 134–135.
 - Próximo: refinamentos escalares com guarda.
+
+
+## Etapa 39 — refinamentos escalares nativos
+- Escolha publicada em 90b54341c6d2b70d109607a7d884cf38f543fe8f. Testes integrados testar-p-escolha, testar-p-fluxo e testar-manual passaram.
+- Tipos inteiro{min..max} e real{min..max} de variável local escalar com inicialização; literais conhecidos rejeitados estaticamente e guarda para valores dinâmicos antes de atribuição. Não permite ler direto, composta, incremento ou vetor refinado.
+- Proposta isolada passou host/manual/QEMU: exemplo mês 7/nota 8.5, literal 13 recusado, valor de função fora da faixa isoladamente bloqueado. Manual capítulo 88, capturas 136–137.
+- Próximo: Blood tests nativos com provedores isolados.

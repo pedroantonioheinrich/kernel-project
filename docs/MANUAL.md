@@ -2133,3 +2133,24 @@ inicio() {
 EXEMPLO escolha abre o exemplo nativo no Furya Code; Ctrl+J verifica e F7 executa. O seletor inteiro ou lógico é avaliado uma vez. Cada caso é um literal inteiro assinado ou lógico, sem duplicatas; padrao é opcional e deve ficar por último. Até 32 casos por escolha. O ramo selecionado executa seus comandos e sai implicitamente da escolha, sem passagem automática para o próximo ramo. Variáveis locais de um caso não vazam aos demais. pare termina a construção mais interna (escolha ou laço), enquanto continue procura o laço externo mais próximo e não continua a escolha.
 
 make testar-p-escolha comprova casos, padrão, negação, aninhamento, escopos, pare, continue externo, erros de duplicidade e execução nativa. Expressões constantes não literais em caso ainda não são aceitas pela VM.
+
+
+## 88 | Refinamentos de intervalo na VM P
+
+~~~text
+funcao inteiro obter() {
+    retorne 7;
+}
+inicio() {
+    inteiro{1..12} mes = obter();
+    real{0.0..10.0} nota = 8.5;
+    exibir(mes);
+    exibir(nota);
+}
+~~~
+
+Os limites são inclusivos e literais do tipo numérico. O refinamento inteiro/real exige inicializador e variável escalar local, podendo ser constante. O compilador rejeita intervalos invertidos, literais que comprovadamente violam a faixa e usos inválidos; toda inicialização e atribuição simples é guardada em execução, inclusive resultados de funções. Uma violação dinâmica encerra apenas o programa com REF001 e localização, antes de gravar o valor inválido. A VM admite até 32 refinamentos por programa.
+
+Use um temporário sem refinamento para ler do console e depois atribua ao destino refinado. Atribuições compostas, incremento direto, contador de para refinado e matrizes de refinamento são recusados para não contornar a guarda. Assinaturas refinadas, campos de registro refinados, análise estática geral de intervalos e refinamentos de ponteiro ainda não estão disponíveis na VM; o frontend original ELF possui recursos diferentes.
+
+EXEMPLO refinamento abre a demonstração. make testar-p-refinamento comprova literais, tipos, guardas de valor dinâmico, diagnóstico e recuperação.

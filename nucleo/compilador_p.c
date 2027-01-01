@@ -7,7 +7,7 @@ typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO,REAL=
 #define P_CAMPOS_MAX 16u
 typedef struct {char nome[24];tipo_p tipo;bool logico;} campo_p;
 typedef struct {char nome[24];unsigned n;campo_p campos[P_CAMPOS_MAX];} registro_p;
-typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro;bool vetor,constante,logico;} simbolo_p;
+typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro,refinamento;bool vetor,constante,logico;} simbolo_p;
 typedef struct {unsigned inicio,primeiro_pare;} laco_p;
 typedef struct {
     p_codigo *codigo;const char *p,*inicio,*pos_erro,*erro,*esperado;unsigned unidade;
@@ -66,7 +66,7 @@ static simbolo_p *declarar(compilador *c,const char *nome,tipo_p tipo,unsigned n
     if(procurar(c,nome)){erro(c,"Variável repetida");return 0;}
     if(!n||n>P_CELULAS-c->celulas||c->total_vars>=P_VARS){erro(c,"Limite de variáveis locais excedido");return 0;}
     simbolo_p *s=&c->vars[c->total_vars++];copiar_texto(s->nome,nome,sizeof s->nome);
-    s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->colunas=0;s->registro=-1;s->vetor=vetor;s->constante=s->logico=false;c->celulas+=n;return s;
+    s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->colunas=0;s->registro=-1;s->refinamento=-1;s->vetor=vetor;s->constante=s->logico=false;c->celulas+=n;return s;
 }
 static uint32_t emitir(compilador *c,p_operacao op,int32_t a){
     if(c->erro)return 0;
@@ -112,7 +112,7 @@ static bool campo_ler(compilador *c,const simbolo_p *s,simbolo_p *out){
     const registro_p *r=&c->registros[s->registro];
     for(unsigned i=0;i<r->n;i++)if(!strcmp(r->campos[i].nome,nome)){
         memset(out,0,sizeof *out);copiar_texto(out->nome,nome,sizeof out->nome);
-        out->base=s->base+i;out->comprimento=1;out->registro=-1;
+        out->base=s->base+i;out->comprimento=1;out->registro=-1;out->refinamento=-1;
         out->tipo=r->campos[i].tipo;out->logico=r->campos[i].logico;out->constante=s->constante;return !c->erro;
     }
     erro(c,"Campo não declarado no registro");return false;
@@ -261,7 +261,52 @@ static tipo_p expressao(compilador *c){
 }
 static void bloco(compilador *c);
 static void comando(compilador *c);
+/* Intervalos escalares numéricos da gramática P original. Limites são
+ * literais representados na mesma escala do bytecode. */
+static bool limite_refinamento(compilador *c,tipo_p tipo,int32_t *valor){
+    bool negativo=simbolo(c,"-");espaco(c);
+    if(!digito(*c->p)){erro(c,"REF001: limite numérico literal esperado");return false;}
+    char b[32];unsigned n=0;if(negativo)b[n++]='-';
+    while(digito(*c->p)){if(n+1>=sizeof b){erro(c,"REF001: limite longo demais");return false;}b[n++]=*c->p++;}
+    if(*c->p=='.'&&digito(c->p[1])){
+        if(tipo!=REAL){erro(c,"REF001: limites inteiros esperados");return false;}
+        if(n+1>=sizeof b){erro(c,"REF001: limite longo demais");return false;}b[n++]=*c->p++;
+        while(digito(*c->p)){if(n+1>=sizeof b){erro(c,"REF001: limite longo demais");return false;}b[n++]=*c->p++;}
+    }
+    b[n]=0;
+    if(tipo==REAL){if(!p_real_ler(b,valor)){erro(c,"REF001: limite real inválido");return false;}return true;}
+    uint32_t v=0,lim=negativo?2147483648u:2147483647u;
+    for(unsigned i=negativo?1u:0u;i<n;i++){unsigned d=(unsigned)(b[i]-'0');if(v>(lim-d)/10u){erro(c,"REF001: limite inteiro inválido");return false;}v=v*10u+d;}
+    *valor=negativo?(int32_t)(0u-v):(int32_t)v;return true;
+}
+static int refinamento_ler(compilador *c,tipo_p tipo,bool logico){
+    if(!simbolo(c,"{"))return -1;
+    if((tipo!=INTEIRO&&tipo!=REAL)||logico){erro(c,"REF001: intervalo exige inteiro ou real escalar");return -1;}
+    int32_t min,max;
+    if(!limite_refinamento(c,tipo,&min))return -1;
+    exigir(c,"..");if(c->erro||!limite_refinamento(c,tipo,&max))return -1;
+    exigir(c,"}");if(c->erro)return -1;
+    if(min>max||c->codigo->total_refinamentos>=P_REFINAMENTOS){erro(c,"REF001: intervalo vazio ou limite de refinamentos");return -1;}
+    unsigned i=c->codigo->total_refinamentos++;
+    c->codigo->refinamentos[i].min=min;c->codigo->refinamentos[i].max=max;
+    return (int)i;
+}
+static void guardar_refinamento(compilador *c,const simbolo_p *s,unsigned inicio){
+    if(c->erro||s->refinamento<0)return;
+    unsigned i=(unsigned)s->refinamento;
+    int32_t min=c->codigo->refinamentos[i].min,max=c->codigo->refinamentos[i].max,valor=0;
+    unsigned n=c->codigo->tamanho-inicio;bool conhecido=false;
+    if(n==1&&c->codigo->instrucoes[inicio].op==P_VALOR){valor=c->codigo->instrucoes[inicio].arg;conhecido=true;}
+    else if(n==2&&c->codigo->instrucoes[inicio].op==P_VALOR){
+        p_instrucao a=c->codigo->instrucoes[inicio],b=c->codigo->instrucoes[inicio+1];
+        if(b.op==P_NEGAR&&a.arg!=INT32_MIN){valor=-a.arg;conhecido=true;}
+        else if(b.op==P_REAL_CONVERTER)conhecido=p_real_de_inteiro(a.arg,&valor);
+    }
+    if(conhecido&&(valor<min||valor>max)){erro(c,"REF001: valor literal fora do intervalo");return;}
+    emitir(c,P_GUARDA_REFINAMENTO,(int32_t)i);
+}
 static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logico){
+    int ref=refinamento_ler(c,tipo,logico);if(c->erro)return;
     char nome[24];if(!nome_ler(c,nome))return;
     bool vetor=simbolo(c,"[");unsigned n=1,colunas=0;
     if(vetor){
@@ -274,19 +319,22 @@ static void declarar_comando(compilador *c,tipo_p tipo,bool constante,bool logic
         }
     }
     simbolo_p *s=declarar(c,nome,tipo,n,vetor);if(!s||c->erro)return;
-    s->constante=constante;s->logico=logico;s->colunas=colunas;
+    s->constante=constante;s->logico=logico;s->colunas=colunas;s->refinamento=ref;
+    if(ref>=0&&vetor){erro(c,"REF001: refinamento exige valor escalar");return;}
     if(constante&&vetor){erro(c,"Constante vetorial ainda não suportada");return;}
     if(vetor){
         emitir(c,P_ZERAR,vetor_arg(s));
         if(simbolo(c,"=")){erro(c,"Inicialize o vetor por índices");return;}
     }else{
         if(simbolo(c,"=")){
+            unsigned inicio=c->codigo->tamanho;
             // O próprio nome ainda não está disponível no inicializador.
             c->total_vars--;
             tipo_p recebido=expressao(c);
             c->total_vars++;
-            exigir_tipo(c,recebido,tipo);
-        }else if(constante){erro(c,"Constante exige inicialização");return;}else emitir(c,P_VALOR,0);
+            exigir_tipo(c,recebido,tipo);guardar_refinamento(c,s,inicio);
+        }else if(ref>=0){erro(c,"REF001: refinamento exige inicialização");return;}
+        else if(constante){erro(c,"Constante exige inicialização");return;}else emitir(c,P_VALOR,0);
         if(logico)emitir(c,P_BOOL,0);
         emitir(c,P_GUARDAR,(int32_t)s->base);
     }
@@ -342,12 +390,15 @@ static void atribuicao(compilador *c,simbolo_p *s){
     else if(simbolo(c,"%="))op=P_RESTO;
     else exigir(c,"=");
     if(op!=P_VALOR){
+        if(s->refinamento>=0){erro(c,"REF001: use atribuição simples para alterar valor refinado");return;}
         if(s->tipo==TEXTO&&op==P_SOMAR&&!uni)op=P_JUNTAR;
         else if(s->tipo==REAL){if(op==P_RESTO)erro(c,"Resto exige inteiros");}
         else exigir_tipo(c,s->tipo,INTEIRO);
         emitir(c,P_LER,(int32_t)s->base);
     }
+    unsigned inicio=c->codigo->tamanho;
     if(uni)emitir(c,P_VALOR,s->tipo==REAL?P_REAL_ESCALA:1);else exigir_tipo(c,expressao(c),s->tipo);
+    guardar_refinamento(c,s,inicio);
     if(op!=P_VALOR)emitir(c,op,s->tipo==REAL?P_REAL_ESQ|P_REAL_DIR:0);
     if(s->logico)emitir(c,P_BOOL,0);
     emitir(c,P_GUARDAR,(int32_t)s->base);
@@ -358,7 +409,7 @@ static void para(compilador *c){
     exigir(c,"(");bool nova=palavra(c,"inteiro");char nome[24];
     if(!nome_ler(c,nome))return;
     simbolo_p *v=nova?declarar(c,nome,INTEIRO,1,false):procurar(c,nome);
-    if(!v||v->constante||v->vetor||v->logico||v->tipo!=INTEIRO){erro(c,"PARA exige variável inteira mutável");return;}
+    if(!v||v->constante||v->vetor||v->logico||v->refinamento>=0||v->tipo!=INTEIRO){erro(c,"PARA exige variável inteira mutável");return;}
     unsigned inicio,teste,corpo,incremento;
     if(palavra(c,"de")||palavra(c,"DE")){
         exigir_tipo(c,expressao(c),INTEIRO);emitir(c,P_GUARDAR,(int32_t)v->base);
@@ -457,6 +508,7 @@ static void comando(compilador *c){
         simbolo_p *s=procurar(c,nome),campo;
         if(!s||s->constante){erro(c,"ler exige variável mutável");return;}
         if(s->registro>=0){if(!campo_ler(c,s,&campo))return;s=&campo;}
+        if(s->refinamento>=0){erro(c,"REF001: ler exige temporário sem refinamento");return;}
         if(s->vetor)indices(c,s);
         exigir(c,")");exigir(c,";");
         unsigned tipo=s->tipo==TEXTO?1u:s->logico?2u:s->tipo==REAL?3u:0u;

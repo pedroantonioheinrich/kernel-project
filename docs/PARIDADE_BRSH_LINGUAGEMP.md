@@ -98,3 +98,6 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Escolha VM:** escolha/caso/padrao com seletor inteiro ou lógico avaliado uma vez, casos literais distintos, padrão final, escopo por ramo, saída implícita e pare; continue busca laço externo.
+
+
+**Refinamento VM:** intervalo inclusivo literal de inteiro ou real decimal em escalar local, inicialização obrigatória, checagem de literal e guarda de toda atribuição simples. Mutação composta/ler direto/array de tipo refinado recusados. Sem análise de refinamento geral ou assinaturas refinadas nesta variante.

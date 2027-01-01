@@ -163,6 +163,13 @@ void p_passo(p_processo *p){
     int32_t *v=quadro(p)->locais;
     switch(i.op){
         case P_VALOR:empilhar(p,i.arg);return;
+        case P_GUARDA_REFINAMENTO:
+            if(retirar(p,&a)){
+                if(i.arg<0||(unsigned)i.arg>=p->codigo.total_refinamentos){falha(p,"Refinamento inválido");return;}
+                if(a<p->codigo.refinamentos[i.arg].min||a>p->codigo.refinamentos[i.arg].max){falha(p,"REF001: valor fora do intervalo refinado");return;}
+                empilhar(p,a);
+            }
+            return;
         case P_LER:if(local(p,i.arg))empilhar(p,v[i.arg]);return;
         case P_LER_CONSOLE:entrada_iniciar(p,(uint32_t)i.arg&255u,(uint32_t)i.arg>>8);return;
         case P_LER_CONSOLE_VETOR:if(retirar(p,&a)&&vetor(p,i.arg&0xffff,a,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>16);return;
