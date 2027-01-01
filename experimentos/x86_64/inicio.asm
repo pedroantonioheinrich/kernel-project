@@ -189,6 +189,10 @@ modo64:
 %endif
     mov qword [rel amplo_passo],19
     call amplo_testar
+    mov qword [rel amplo_passo],21
+    call amplo_testar
+    mov qword [rel amplo_passo],22
+    call amplo_testar
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64

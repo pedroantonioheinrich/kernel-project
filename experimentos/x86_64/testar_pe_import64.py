@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""PE32+ com imports reais; mutações não publicam plano nem IAT parcial."""
+import ctypes as C
+import pathlib,struct,sys
+f=bytearray(pathlib.Path(sys.argv[2]).read_bytes())
+fn=C.CDLL(sys.argv[1]).pe_plano64
+fn.argtypes=[C.c_void_p,C.c_uint64,C.c_uint64,C.c_void_p,C.c_void_p];fn.restype=C.c_int
+def le(off,fmt="I"):return struct.unpack_from("<"+fmt,f,off)[0]
+pe=le(60);opt=pe+24;sections=opt+le(pe+20,"H")
+tab={bytes(f[i:i+8]).rstrip(b"\0").decode():i for i in range(sections,sections+40*le(pe+6,"H"),40)}
+def off(rva):
+    for sec in tab.values():
+        va=le(sec+12);raw=le(sec+16)
+        if va<=rva<va+raw:return le(sec+20)+rva-va
+    raise AssertionError(rva)
+d=le(opt+112+8);a=le(opt+112+12*8);h=off(d)
+ilt=le(h);dll=le(h+12);iat=le(h+16)
+npid=le(off(ilt));nexit=le(off(ilt)+8)
+base=0x440000
+def call(data,valid=False,base=base):
+    p=C.create_string_buffer(b"\xa5"*3352,3352);r=C.create_string_buffer(b"\x5a"*2072,2072)
+    b=C.create_string_buffer(bytes(data));rc=fn(b,len(data),base,p,r)
+    if valid:
+        assert rc==0,rc
+        return p.raw,r.raw
+    assert rc<0 and p.raw==b"\xa5"*3352 and r.raw==b"\x5a"*2072,rc
+def mut(label,changes):
+    b=f[:]
+    for o,t,v in changes:struct.pack_into("<"+t,b,o,v)
+    call(b);print("OK import PE rejeitado:",label)
+p,r=call(f,True)
+q=lambda b,o:struct.unpack_from("<Q",b,o)[0]
+assert q(r,0)==3 and q(r,8)==q(r,16)==0
+assert q(r,40)==base+iat and q(r,48)==0x4a0000
+assert q(r,56)==base+iat+8 and q(r,64)==0x4a0010
+perms=p[776:776+2560]
+assert perms[(0x4a0000-0x400000)//4096]==5
+assert perms[(base+iat-0x400000)//4096]==4
+assert q(p,32)==base+le(opt+56)
+print("OK PE real: DIR64 + dois imports Kernel32, IAT RO/NX e módulo RX")
+mut("DLL desconhecida",[(off(dll),"B",ord("X"))])
+mut("API desconhecida",[(off(npid)+2,"B",ord("X"))])
+mut("ordinal",[(off(ilt),"Q",0x8000000000000001),(off(iat),"Q",0x8000000000000001)])
+mut("timestamp bound",[(h+4,"I",1)])
+mut("forwarder",[(h+8,"I",1)])
+mut("segundo descritor",[(h+20,"I",1)])
+mut("ILT sobre IAT",[(h,"I",iat)])
+mut("IAT fora diretorio",[(h+16,"I",0xfffffff0)])
+mut("IAT dir divergente",[(opt+112+12*8,"I",a+8)])
+mut("IAT tamanho divergente",[(opt+116+12*8,"I",16)])
+mut("IAT dir ausente",[(opt+112+12*8,"I",0),(opt+116+12*8,"I",0)])
+mut("IAT pre-resolvida",[(off(iat),"Q",0x140001000)])
+mut("ILT sem terminador",[(off(ilt)+16,"Q",npid)])
+mut("IAT sem terminador",[(off(iat)+16,"Q",npid)])
+mut("API duplicada",[(off(ilt)+8,"Q",npid),(off(iat)+8,"Q",npid)])
+mut("ILT desalinhada",[(h,"I",ilt+1)])
+mut("nome invade IAT",[(off(ilt),"Q",iat),(off(iat),"Q",iat)])
+mut("nome desalinhado",[(off(ilt),"Q",npid+1),(off(iat),"Q",npid+1)])
+mut("nome fora diretorio",[(off(ilt),"Q",0x1000),(off(iat),"Q",0x1000)])
+mut("diretorio truncado",[(opt+116+8,"I",40)])
+mut("IAT gravavel (perfil exige RO)",[(tab[".idata"]+36,"I",le(tab[".idata"]+36)|0x80000000)])
+mut("IAT sem terminador DLL",[(off(dll)+12,"B",ord("X"))])
+call(f,base=0x4a0000)
+print("OK PE import rejeita colisão do módulo RX")

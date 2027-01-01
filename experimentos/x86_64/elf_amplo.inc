@@ -12,16 +12,31 @@
 %define GRANDE_STACK_INF 0xffe000
 %define GRANDE_STACK_SUP 0x1000000
 %define GRANDE_MMAP 0xb00000
+%define PE_SHIM64 0x4a0000
 
 section .text
 bits 64
 amplo_testar:
     cmp qword [rel amplo_passo],19
+    je .pe
+    cmp qword [rel amplo_passo],21
+    je .pe
+    cmp qword [rel amplo_passo],22
     jne .elf
+.pe:
     ; Rejeicao transacional sem tocar as tabelas do processo.
     mov qword [rel amplo_plano],0x12345678
     mov qword [rel amplo_reloc],0x12345678
     lea rdi,[rel amplo_pe]
+    cmp qword [rel amplo_passo],21
+    jne .pe_curta_pf
+    lea rdi,[rel amplo_pe_import]
+    jmp .pe_fonte_curta
+.pe_curta_pf:
+    cmp qword [rel amplo_passo],22
+    jne .pe_fonte_curta
+    lea rdi,[rel amplo_pe_iat_pf]
+.pe_fonte_curta:
     mov esi,63
     mov edx,0x440000
     lea rcx,[rel amplo_plano]
@@ -40,6 +55,17 @@ amplo_testar:
     jne falha64
     lea rdi,[rel amplo_pe]
     mov esi,amplo_pe_fim-amplo_pe
+    cmp qword [rel amplo_passo],21
+    jne .pe_fonte_pf
+    lea rdi,[rel amplo_pe_import]
+    mov esi,amplo_pe_import_fim-amplo_pe_import
+    jmp .pe_fonte
+.pe_fonte_pf:
+    cmp qword [rel amplo_passo],22
+    jne .pe_fonte
+    lea rdi,[rel amplo_pe_iat_pf]
+    mov esi,amplo_pe_iat_pf_fim-amplo_pe_iat_pf
+.pe_fonte:
     mov edx,0x440000
     mov [rel amplo_origem],rdi
     mov [rel amplo_tamanho],rsi
@@ -54,6 +80,14 @@ amplo_testar:
     pop rbp
     test eax,eax
     jnz falha64
+    cmp qword [rel amplo_passo],19
+    je .pe_sem_import
+    cmp qword [rel amplo_reloc],3
+    jne falha64
+    cmp byte [rel amplo_plano+AMPLA_PERMS+(PE_SHIM64-U_CODIGO)/4096],5
+    jne falha64
+    jmp .raiz
+.pe_sem_import:
     cmp qword [rel amplo_reloc],1
     jne falha64
     jmp .raiz
@@ -262,6 +296,22 @@ amplo_testar:
     lea rdi,[rel amplo_plano]
     mov rsi,[rel amplo_origem]
     call amplo_mapear_imagem
+    cmp qword [rel amplo_passo],21
+    je .instalar_win_shim
+    cmp qword [rel amplo_passo],22
+    jne .sem_win_shim
+.instalar_win_shim:
+    ; Página RX exclusiva já alocada pelo plano. Só o kernel escreve
+    ; o código do módulo próprio, por alias físico supervisor.
+    lea rbx,[rel amplo_frames]
+    mov rdi,[rbx+((PE_SHIM64-U_CODIGO)/4096)*8]
+    test rdi,rdi
+    jz falha64
+    lea rsi,[rel amplo_win_shim]
+    mov ecx,amplo_win_shim_fim-amplo_win_shim
+    cld
+    rep movsb
+.sem_win_shim:
     mov rax,[rel amplo_plano]
     mov [rel amplo_exec_entry],rax
     mov rax,[rel amplo_plano+32]
@@ -337,6 +387,10 @@ amplo_testar:
     jb .pilha
 
 .executar:
+    cmp qword [rel amplo_passo],22
+    je .aplicar_pe
+    cmp qword [rel amplo_passo],21
+    je .aplicar_pe
     cmp qword [rel amplo_passo],19
     je .aplicar_pe
     cmp qword [rel amplo_passo],5
@@ -446,8 +500,13 @@ amplo_testar:
     mov r8,[rel amplo_plano+16]
     mov r9,[rel amplo_plano+24]
     call linux_pilha_inicial
+    cmp qword [rel amplo_passo],22
+    je .pilha_pe
+    cmp qword [rel amplo_passo],21
+    je .pilha_pe
     cmp qword [rel amplo_passo],19
     jne .pilha_pronta
+.pilha_pe:
     mov rax,[rel amplo_pilha_sup]
     sub rax,16
 .pilha_pronta:
@@ -522,6 +581,10 @@ amplo_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
+    cmp qword [rel amplo_passo],22
+    je .pe_retorno
+    cmp qword [rel amplo_passo],21
+    je .pe_retorno
     cmp qword [rel amplo_passo],19
     je .pe_retorno
 %ifdef ARQUIVO_GLIBC64
@@ -698,12 +761,60 @@ amplo_retorno:
     jmp .liberar_raiz
 %endif
 .pe_retorno:
-    cmp qword [rel linux_exit_status],0
-    jne falha64
+    cmp qword [rel amplo_passo],22
+    je .pe_iat_falta
     cmp qword [rel linux_falta_vetor],0
+    jne falha64
+    cmp qword [rel amplo_passo],21
+    jne .pe_uma
+    cmp qword [rel linux_exit_status],37
+    jne falha64
+    cmp qword [rel chamadas_linux],3
+    jne falha64
+    jmp .pe_checar_iat
+.pe_iat_falta:
+    cmp qword [rel linux_exit_status],0
     jne falha64
     cmp qword [rel chamadas_linux],1
     jne falha64
+    cmp qword [rel linux_falta_vetor],14
+    jne falha64
+    cmp qword [rel linux_falta_erro],7
+    jne falha64
+    mov rax,[rel amplo_reloc+24+16]
+    cmp rax,[rel linux_falta_endereco]
+    jne falha64
+.pe_checar_iat:
+    ; Os dois slots IAT preenchidos devem conter os endereços do módulo
+    ; próprio; a mesma verificação de PTE abaixo confirma IAT RO/NX.
+    mov r14d,1
+.pe_iat:
+    mov rax,r14
+    shl rax,4
+    lea rbx,[rel amplo_reloc+24]
+    add rbx,rax
+    mov rdx,[rbx]
+    mov rax,rdx
+    sub rax,U_CODIGO
+    shr rax,12
+    lea rdi,[rel amplo_frames]
+    mov rdi,[rdi+rax*8]
+    test rdi,rdi
+    jz falha64
+    and edx,4095
+    mov rax,[rbx+8]
+    cmp qword [rdi+rdx],rax
+    jne falha64
+    inc r14
+    cmp r14,3
+    jb .pe_iat
+    jmp .pe_verificar
+.pe_uma:
+    cmp qword [rel linux_exit_status],0
+    jne falha64
+    cmp qword [rel chamadas_linux],1
+    jne falha64
+.pe_verificar:
     ; Verifica PTEs reais de todas as paginas PE mapeadas, inclusive header R/NX.
     xor r14d,r14d
 .pe_pagina:
@@ -999,6 +1110,18 @@ amplo_retorno:
     call quadros_chamar
     cmp rax,4096
     jne falha64
+    cmp qword [rel amplo_passo],22
+    jne .nao_pe_pf
+    lea rsi,[rel msg_pe_iat_pf]
+    call texto64
+    ret
+.nao_pe_pf:
+    cmp qword [rel amplo_passo],21
+    jne .nao_pe_import
+    lea rsi,[rel msg_pe_import]
+    call texto64
+    ret
+.nao_pe_import:
     cmp qword [rel amplo_passo],19
     jne .nao_pe
     lea rsi,[rel msg_pe]
@@ -2001,6 +2124,27 @@ align 16
 amplo_pe: incbin ARQUIVO_PE64
 amplo_pe_fim:
 msg_pe db "FURYA64: PE32+ DIR64 BSS ABI MS X64 PTE E 4096 QUADROS LIVRES OK",10,0
+align 16
+amplo_pe_import: incbin ARQUIVO_PE_IMPORT64
+amplo_pe_import_fim:
+msg_pe_import db "FURYA64: PE32+ KERNEL32 IAT GETCURRENTPROCESSID EXITPROCESS STATUS37 RO NX RX E 4096 QUADROS LIVRES OK",10,0
+align 16
+amplo_pe_iat_pf: incbin ARQUIVO_PE_IAT_PF64
+amplo_pe_iat_pf_fim:
+msg_pe_iat_pf db "FURYA64: PE32+ IAT RO PF ESCRITA RING3 IMPORTS INTACTOS E 4096 QUADROS LIVRES OK",10,0
+align 16
+amplo_win_shim:
+    ; GetCurrentProcessId: DWORD em EAX; nenhuma trava ou DLL externa.
+    mov eax,39
+    syscall
+    ret
+    times 16-($-amplo_win_shim) db 0xcc
+    ; ExitProcess: DWORD no ECX (Microsoft ABI), não retorna.
+    mov edi,ecx
+    mov eax,60
+    syscall
+    ud2
+amplo_win_shim_fim:
 %ifdef BRFS_LOCAL64
 align 16
 amplo_brfs_pf: incbin ARQUIVO_BRFS_PF64

@@ -409,6 +409,8 @@ linux_syscall:
     jz .exit_ok
     cmp qword [rel modo_amplo],1
     jne falha64
+    cmp qword [rel amplo_passo],21
+    je .exit_ok ; ExitProcess testa DWORD 37 no PE Win64
 %ifdef ARQUIVO_GLIBC64
     cmp qword [rel amplo_passo],16
     je .exit_ok

@@ -208,3 +208,11 @@ A VFS expõe a montagem em /volumes/brfs somente quando validada, preservando no
 - [Chromium: Linux sandbox](https://chromium.googlesource.com/chromium/src/+/main/sandbox/linux)
 
 A árvore estável do Furya continua sendo a referência para regressões. Trata-se de um objetivo de engenharia de sistema operacional, não da instalação imediata do Chrome. O suporte à Web atual não equivale a um motor moderno.
+
+## Marco 20: imports Win64 próprios e proteção da IAT (01/01/2027)
+
+O parser PE32+ passa a reconhecer um descritor de importação com terminador, uma ILT/IAT limitada com terminadores e exatamente dois imports nomeados de KERNEL32.dll (comparação do nome da DLL sem distinção de caixa): GetCurrentProcessId e ExitProcess. Rejeita ordinais, nomes desconhecidos, duplicatas, tabelas sobrepostas, offsets fora do arquivo ou desalinhados, diretórios não suportados, IAT pré-resolvida e colisões com a página do módulo próprio. Só publica plano e relocação após a validação completa. A IAT reside em páginas RO/NX; endereços são preenchidos pelo supervisor antes de ring 3. A página de funções próprias fica RX em 0x4a0000. Não carrega nenhuma DLL externa.
+
+A prova PE32+ produzida por NASM win64 e GNU ld i386pep chama GetCurrentProcessId duas vezes e ExitProcess(37), verifica PID e preservação de RBX/RDI; três syscalls reais por intermédio do módulo. A variante negativa tenta gravar a IAT, causa #PF 14 erro 7 no endereço esperado e preserva a tabela. As PTEs e valores importados/realocados são conferidos antes da recuperação; 4096 quadros devolvidos em ambos os casos. O perfil sem imports do Marco 17 mantém sua prova.
+
+Testes host UBSan com 22 mutações e colisão de módulo, além das regressões antigas. Builds novos: 134 confirmações padrão, 137 loader, 149 glibc/módulo, 139 BRFS, todos exit0. Não é implementação geral de Win32, PEB/TEB, TLS, DLL ou suporte a aplicativos arbitrários. Referências: [GetCurrentProcessId](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentprocessid), [ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess). Próximo: unificar o perfil Linux com VFS persistente protegida, depois ampliar APIs próprias.

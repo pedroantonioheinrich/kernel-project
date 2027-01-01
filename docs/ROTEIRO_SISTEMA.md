@@ -51,3 +51,7 @@ Cursor independente do quadro composto no x86-32, restauração parcial do frame
 5. **Assistente nativo Furya AI:** depois do núcleo e segurança, avaliar login oficial com ChatGPT para projetos open-source ou API, sem chaves expostas no guest. Não é prioridade atual.
 
 Cada etapa exige provas de execução, regressões, limites claros e checkpoint no GitHub. Não confundir compatibilidade de um fixture com suporte completo a um sistema operacional.
+
+## Windows x64: primeira resolução real de imports (Marco 20)
+
+PE32+ ligado por GNU ld com import de KERNEL32.dll: GetCurrentProcessId e ExitProcess. O kernel resolve somente esses nomes para funções próprias RX, valida integralmente ILT/IAT e grava endereços no carregamento, deixando a IAT RO/NX. O aplicativo chama as duas APIs pela ABI Microsoft x64, verifica identidade e preservação de registradores, finaliza com código 37. A prova negativa tenta escrever na IAT e recebe #PF real, sem modificar o conteúdo; 4096 quadros devolvidos em ambos os casos. Não há DLL Windows instalada, exceções Win32, PEB/TEB ou execução genérica. Próximo: integrar RAM de módulo libc e volume BRFS, então ampliar operações de arquivo/compatibilidade de forma testada.
