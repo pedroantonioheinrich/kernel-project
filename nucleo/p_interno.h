@@ -2,6 +2,7 @@
 #define P_INTERNO_H
 #include "programas.h"
 #include "console_usuario.h"
+#include "p_real.h"
 #define P_COD_MAX 512
 #define P_UNIDADES_MAX 8u
 typedef struct {const char *nome,*fonte;} p_unidade;
@@ -22,10 +23,12 @@ typedef enum {
     P_IGUAL,P_DIFERENTE,P_MENOR,P_MAIOR,P_MENOR_IGUAL,P_MAIOR_IGUAL,P_TEXTO_IGUAL,P_TEXTO_DIFERENTE,
     P_SALTO,P_SALTO_FALSO,P_SALTO_VERDADE,P_CHAMAR,P_DESCARTAR,
     P_EXIBIR,P_EXIBIR_TEXTO,P_RETORNAR,
-    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE
+    P_JUNTAR,P_TAMANHO_TEXTO,P_INTEIRO_TEXTO,P_ABSOLUTO,P_AMBIENTE,P_LER_CONSOLE,P_LER_MATRIZ,P_GUARDAR_MATRIZ,P_LER_CONSOLE_VETOR,P_LER_CONSOLE_MATRIZ, P_FS_LER, P_FS_ESCREVER, P_FS_EXISTE, P_REAL_CONVERTER, P_REAL_TEXTO, P_EXIBIR_REAL, P_REAL_RAIZ, P_REAL_POTENCIA, P_REAL_ARREDONDAR
 } p_operacao;
+#define P_REAL_ESQ 1
+#define P_REAL_DIR 2
 typedef struct {p_operacao op;int32_t arg;uint16_t linha,coluna;uint8_t unidade;} p_instrucao;
-typedef enum {P_TIPO_INTEIRO,P_TIPO_TEXTO,P_TIPO_VAZIO} p_tipo;
+typedef enum {P_TIPO_INTEIRO,P_TIPO_TEXTO,P_TIPO_VAZIO,P_TIPO_REAL} p_tipo;
 typedef struct {
     char nome[24];uint16_t entrada,parametros;
     uint8_t retorno,tipos[P_PARAMS],logicos;bool retorno_logico;

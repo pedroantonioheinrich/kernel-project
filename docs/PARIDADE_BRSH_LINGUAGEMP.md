@@ -80,3 +80,6 @@ gramática/testes e entrada de console; manter a VM nativa como alternativa.
 
 
 **Arquivos VM:** ler_arquivo, escrever_arquivo e arquivo_existe em área BRFS por caminho canônico do programa principal, inclusive chamadas por módulos. Nomes simples, até 511 bytes de texto, proteção contra travessia e executáveis/fontes, persistência ao reiniciar. Sem arquivo do host; terminal administrativo ainda pode acessar o BRFS.
+
+
+**Reais VM:** tipo real decimal fixo de quatro casas, limite -214748.3648..214748.3647, promoção inteira, aritmética e comparação mistas, ler/campos/matrizes/funções, raiz/potencia/arredondar/real_para_cadeia. Não executa FPU no kernel; o ELF original tem reais x87 de faixa diferente.

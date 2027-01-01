@@ -422,7 +422,7 @@ A VM usa a pilha de operandos: coloca os números, retira dois operandos, calcul
 
 A VM não permite ponteiros, acesso arbitrário ao hardware ou chamadas ao sistema. Cada programa tem estado separado, mas o próprio interpretador executa no núcleo; isso não equivale a isolamento por hardware.
 
-O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Na VM nativa, funções tipadas, cadeias dinâmicas, lógicos, vetores/matrizes tipados, registros escalares locais, comparações, condições, leitura interativa e ambiente são suportados. Módulos BRFS com funções e registros também funcionam na VM nativa; serviços privados de arquivo estão disponíveis na VM e no ELF; reais x87 estão disponíveis na variante ELF compilada pelo frontend original no host. Consulte os capítulos 63–78 para a evolução e os limites precisos.
+O compilador rejeita sintaxe desconhecida e apresenta linha e coluna. Na VM nativa, funções tipadas, cadeias dinâmicas, lógicos, vetores/matrizes tipados, registros escalares locais, comparações, condições, leitura interativa e ambiente são suportados. Módulos BRFS com funções e registros também funcionam na VM nativa; serviços privados de arquivo estão disponíveis na VM e no ELF; reais decimais de quatro casas funcionam na VM, enquanto a variante ELF compilada pelo frontend original no host usa reais x87. Consulte os capítulos 63–79 para a evolução e os limites precisos.
 
 ## 17 | Funções P
 ### Parâmetros e retorno
@@ -1996,3 +1996,25 @@ Na primeira execução, F7 grava a nota. Na próxima, mesmo após reiniciar a VM
 O nome de dados deve ser simples, até 31 caracteres de letras ASCII, números, hífen, sublinhado ou ponto interno não consecutivo. O caminho total no BRFS deve caber em 63 bytes. A VM armazena até 511 bytes de texto por arquivo. Caminhos absolutos, travessias, fontes P, executáveis e conteúdo binário são recusados. O BRFS confirma gravações e conserva o conteúdo anterior se a gravação falhar. ler_arquivo exige um arquivo existente; arquivo_existe consulta antes de ler. A falha de acesso encerra o programa com diagnóstico, sem afetar o sistema.
 
 As funções são nativas da VM e não requerem GCC. make testar-p-arquivos demonstra a persistência após reiniciar, separação de programas, módulo, sobrescrita e tentativas inválidas no QEMU.
+
+
+## 79 | Reais decimais e matemática na VM P
+
+A VM oferece o tipo real decimal de quatro casas, com intervalo de -214748.3648 a 214748.3647. O valor é armazenado como inteiro escalado; o kernel não executa ponto flutuante do usuário. A variante ELF do frontend original usa reais x87 e tem outra faixa e precisão.
+
+~~~text
+funcao real total(real preco, inteiro qtd) {
+    retorne preco * qtd;
+}
+inicio() {
+    real preco = 7.25;
+    real resultado = total(preco, 6);
+    exibir(resultado);
+    exibir(raiz(2.25));
+    exibir(arredondar(resultado));
+}
+~~~
+
+EXEMPLO reais abre o exemplo no Furya Code; F7 imprime total 43.5, raiz 1.5 e arredondamento 44. Reais funcionam em campos de registro, variáveis, constantes, vetores, matrizes, parâmetros e retorno. Atribuição e chamada aceitam promoção de inteiro para real dentro dos limites. Operações +, -, *, /, comparações mistas e compostas escalares são suportadas; o resto % exige inteiros. Multiplicação e divisão truncam excedentes de precisão para zero; arredondar() arredonda para o inteiro mais próximo, afastando empates de zero. raiz() aceita não negativos, potencia() aceita expoente inteiro de -31 a 31 e real_para_cadeia() produz texto decimal conciso. Excesso de faixa, divisão por zero, raiz negativa e literal com mais de quatro casas são rejeitados.
+
+ler(x) aceita real com ponto ou vírgula no console APP>, com nova tentativa se o valor for inválido. Em código use ponto decimal. make testar-p-reais valida 10000 pares de operações com referência inteira, tipos e execução real no QEMU, incluindo entrada, limites e recuperação.

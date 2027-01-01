@@ -409,3 +409,6 @@ Módulos na VM P: `usar "biblioteca.lp";` resolve funções e registros de arqui
 
 
 Serviços de dados privados da VM P: ler_arquivo, escrever_arquivo e arquivo_existe com BRFS por fonte principal, persistência e limites, sem acessar o host. `make testar-p-arquivos`, capítulo 78.
+
+
+Reais decimais VM: quatro casas, funções, matrizes, registros, entrada e biblioteca matemática; EXEMPLO reais, `make testar-p-reais`, capítulo 79. A variante ELF continua usando reais x87.

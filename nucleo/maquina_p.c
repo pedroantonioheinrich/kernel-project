@@ -130,13 +130,14 @@ static void entrada_atualizar(p_processo *p){
     int32_t valor=0;bool ok=true;
     if(p->entrada_tipo==1){if(!criar_cadeia(p,b)||!retirar(p,&valor))return;}
     else if(p->entrada_tipo==2)ok=entrada_logica(b,&valor);
+    else if(p->entrada_tipo==3)ok=p_real_ler(b,&valor);
     else ok=entrada_inteiro(b,&valor);
     if(!ok){p_prefixo(p);brsh_linha("Valor inválido. Digite novamente.");return;}
     if(!local(p,(int32_t)p->entrada_base))return;
     quadro(p)->locais[p->entrada_base]=valor;p->entrada_pendente=false;
 }
 static void entrada_iniciar(p_processo *p,unsigned base,unsigned tipo){
-    if(tipo>2){falha(p,"Entrada inválida");return;}
+    if(tipo>3){falha(p,"Entrada inválida");return;}
     if(!local(p,(int32_t)base))return;
     p->entrada_base=base;p->entrada_tipo=tipo;p->entrada_pendente=true;p->entrada_aberta=false;
 }
@@ -177,7 +178,7 @@ void p_passo(p_processo *p){
             else empilhar(p,0);
             return;
         }
-        case P_NEGAR:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,"Inteiro fora do limite");else empilhar(p,-a);}return;
+        case P_NEGAR:if(retirar(p,&a)){if(a==INT32_MIN)falha(p,i.arg?"Real fora do limite":"Inteiro fora do limite");else empilhar(p,-a);}return;
         case P_NAO:if(retirar(p,&a))empilhar(p,!a);return;
         case P_BOOL:if(retirar(p,&a))empilhar(p,!!a);return;
         case P_SALTO:salto(p,i.arg);return;
@@ -185,6 +186,11 @@ void p_passo(p_processo *p){
         case P_SALTO_VERDADE:if(retirar(p,&a)&&a)salto(p,i.arg);return;
         case P_CHAMAR:chamar(p,i.arg);return;
         case P_DESCARTAR:retirar(p,&a);return;
+        case P_REAL_CONVERTER:if(retirar(p,&a)){if(!p_real_de_inteiro(a,&b))falha(p,"Real fora do limite");else empilhar(p,b);}return;
+        case P_REAL_TEXTO:case P_EXIBIR_REAL:if(retirar(p,&a)){char t[20];p_real_texto(a,t);if(i.op==P_REAL_TEXTO)criar_cadeia(p,t);else brsh_escrever(t);}return;
+        case P_REAL_RAIZ:if(retirar(p,&a)){if(!p_real_raiz(a,&b))falha(p,"Raiz real inválida");else empilhar(p,b);}return;
+        case P_REAL_POTENCIA:{int32_t res;if(retirar(p,&b)&&retirar(p,&a)){if(!p_real_potencia(a,b,&res))falha(p,"Potência real inválida ou fora do limite");else empilhar(p,res);}return;}
+        case P_REAL_ARREDONDAR:if(retirar(p,&a))empilhar(p,p_real_arredondar(a));return;
         case P_EXIBIR:if(retirar(p,&a)){inteiro_texto(a,buf);brsh_escrever(buf);}return;
         case P_EXIBIR_TEXTO:if(retirar(p,&a)){const char *s=texto(p,a);if(s)brsh_escrever(s);}return;
         case P_RETORNAR:retornar(p);return;
@@ -196,6 +202,19 @@ void p_passo(p_processo *p){
         default:break;
     }
     if(!retirar(p,&b)||!retirar(p,&a))return;
+    if(i.arg&&(i.op>=P_SOMAR&&i.op<=P_RESTO)){
+        int32_t res;
+        if((!(i.arg&P_REAL_ESQ)&&!p_real_de_inteiro(a,&a))||(!(i.arg&P_REAL_DIR)&&!p_real_de_inteiro(b,&b))){falha(p,"Real fora do limite");return;}
+        char op=i.op==P_SOMAR?'+':i.op==P_SUBTRAIR?'-':i.op==P_MULTIPLICAR?'*':i.op==P_DIVIDIR?'/':'%';
+        if(!p_real_calcular(op,a,b,&res))falha(p,b==0&&op=='/'?"Divisão por zero":"Real fora do limite ou operação inválida");
+        else empilhar(p,res);
+        return;
+    }
+    if(i.arg&&i.op>=P_IGUAL&&i.op<=P_MAIOR_IGUAL){
+        int64_t x=i.arg&P_REAL_ESQ?a:(int64_t)a*P_REAL_ESCALA,y=i.arg&P_REAL_DIR?b:(int64_t)b*P_REAL_ESCALA;
+        bool res=i.op==P_IGUAL?x==y:i.op==P_DIFERENTE?x!=y:i.op==P_MENOR?x<y:i.op==P_MAIOR?x>y:i.op==P_MENOR_IGUAL?x<=y:x>=y;
+        empilhar(p,res);return;
+    }
     switch(i.op){
         case P_SOMAR:r=(int64_t)a+b;break;
         case P_SUBTRAIR:r=(int64_t)a-b;break;

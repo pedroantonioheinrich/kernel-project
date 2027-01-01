@@ -104,6 +104,18 @@ static const exemplo exemplos[]={
      "    exibir(\" | ativo=\"); exibir(p.ativo);\n"
      "    exibir(\" | outra=\"+outra.nome);\n"
      "    retorne 0;\n"
+     "}\n"},
+    {"reais","/exemplo-reais.lp",
+     "# Reais da VM: quatro casas decimais, sem FPU do nucleo\n"
+     "funcao real total(real preco, inteiro qtd) {\n"
+     "    retorne preco*qtd;\n"
+     "}\n"
+     "inicio() {\n"
+     "    real preco=7.25; real resultado=total(preco,6);\n"
+     "    exibir(\"P REAL: total=\"); exibir(resultado);\n"
+     "    exibir(\" | raiz=\"); exibir(raiz(2.25));\n"
+     "    exibir(\" | arredondado=\"); exibir(arredondar(resultado));\n"
+     "    retorne 0;\n"
      "}\n"}
 };
 const char *programa_exemplo(const char *nome,const char **caminho){

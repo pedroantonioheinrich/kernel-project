@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="manual-p-") as tmp:
     pasta = pathlib.Path(tmp)
     (pasta / "ponte.c").write_text(ponte)
     binario = pasta / "testar"
-    subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-I", str(raiz / "nucleo"), str(raiz / "nucleo/programas.c"), str(raiz / "nucleo/compilador_p.c"), str(raiz / "nucleo/maquina_p.c"), str(raiz / "ferramentas/console_p_stub.c"), str(raiz / "ferramentas/p_modulos_stub.c"), str(raiz / "ferramentas/p_arquivos_stub.c"), str(pasta / "ponte.c"), "-o", str(binario)], check=True)
+    subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-I", str(raiz / "nucleo"), str(raiz / "nucleo/programas.c"), str(raiz / "nucleo/compilador_p.c"), str(raiz / "nucleo/maquina_p.c"), str(raiz / "nucleo/p_real.c"), str(raiz / "ferramentas/console_p_stub.c"), str(raiz / "ferramentas/p_modulos_stub.c"), str(raiz / "ferramentas/p_arquivos_stub.c"), str(pasta / "ponte.c"), "-o", str(binario)], check=True)
     casos = [
         ("funcao inteiro soma(inteiro a, inteiro b){retorne a+b;} inicio(){exibir(2+soma(19,21));retorne 0;}", "42"),
         ("funcao inteiro f(inteiro x){retorne g(x)+1;} funcao inteiro g(inteiro x){retorne x*2;} inicio(){exibir(f(20));}", "41"),

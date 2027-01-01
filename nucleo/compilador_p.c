@@ -2,7 +2,7 @@
 #include "brsh.h"
 
 // Compilador de descida recursiva: pré-declara assinaturas e produz bytecode.
-typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO} tipo_p;
+typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO,REAL=P_TIPO_REAL} tipo_p;
 #define P_REGISTROS_MAX 8u
 #define P_CAMPOS_MAX 16u
 typedef struct {char nome[24];tipo_p tipo;bool logico;} campo_p;
@@ -43,7 +43,7 @@ static bool palavra(compilador *c,const char *s){
 }
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
-    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
+    const char *palavras[]={"inicio","usar","registro","funcao","inteiro","real","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","pare","continue","verdadeiro","falso","e","ou","nao"};
     for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
     return false;
 }
@@ -79,7 +79,29 @@ static uint32_t numero(compilador *c){
     while(digito(*c->p)){uint32_t d=(uint32_t)(*c->p++-'0');if(n>(2147483647u-d)/10){erro(c,"Inteiro fora do limite");break;}n=n*10+d;}return n;
 }
 static void exigir_tipo(compilador *c,tipo_p recebido,tipo_p esperado){
-    if(recebido!=esperado)erro(c,esperado==INTEIRO?"Expressão inteira esperada":esperado==TEXTO?"Expressão de texto esperada":"Retorno vazio esperado");
+    if(recebido==INTEIRO&&esperado==REAL){emitir(c,P_REAL_CONVERTER,0);return;}
+    if(recebido!=esperado)erro(c,esperado==REAL?"Expressão real esperada":esperado==INTEIRO?"Expressão inteira esperada":esperado==TEXTO?"Expressão de texto esperada":"Retorno vazio esperado");
+}
+static bool decimal_a_frente(const char *p){
+    while(digito(*p))p++;
+    return *p=='.'&&digito(p[1]);
+}
+static void decimal_literal(compilador *c,bool negativo){
+    char buf[32];unsigned n=0;if(negativo)buf[n++]='-';
+    while(digito(*c->p)){if(n+1>=sizeof buf){erro(c,"Literal real longo");return;}buf[n++]=*c->p++;}
+    if(*c->p=='.')buf[n++]=*c->p++;
+    while(digito(*c->p)){if(n+1>=sizeof buf){erro(c,"Literal real longo");return;}buf[n++]=*c->p++;}
+    buf[n]=0;int32_t v=0;
+    if(!p_real_ler(buf,&v)){erro(c,"Real fora do limite ou mais de quatro casas");return;}
+    emitir(c,P_VALOR,v);
+}
+static bool numerico(tipo_p t){return t==INTEIRO||t==REAL;}
+static int32_t reais(tipo_p a,tipo_p b){return (a==REAL?P_REAL_ESQ:0)|(b==REAL?P_REAL_DIR:0);}
+static tipo_p binario(compilador *c,tipo_p a,tipo_p b,p_operacao op){
+    if(!numerico(a)||!numerico(b)){erro(c,"Expressões numéricas esperadas");return INTEIRO;}
+    int32_t modo=reais(a,b);
+    if(modo&&op==P_RESTO){erro(c,"Resto exige inteiros");return INTEIRO;}
+    emitir(c,op,modo);return modo?REAL:INTEIRO;
 }
 static int32_t vetor_arg(const simbolo_p *s){return (int32_t)((s->base<<8)|s->comprimento);}
 static tipo_p expressao(compilador *c);
@@ -127,7 +149,11 @@ static const nativa_p nativas[]={
     {"ambiente",TEXTO,1,{TEXTO},P_AMBIENTE},
     {"ler_arquivo",TEXTO,1,{TEXTO},P_FS_LER},
     {"escrever_arquivo",VAZIO,2,{TEXTO,TEXTO},P_FS_ESCREVER},
-    {"arquivo_existe",INTEIRO,1,{TEXTO},P_FS_EXISTE}
+    {"arquivo_existe",INTEIRO,1,{TEXTO},P_FS_EXISTE},
+    {"real_para_cadeia",TEXTO,1,{REAL},P_REAL_TEXTO},
+    {"arredondar",INTEIRO,1,{REAL},P_REAL_ARREDONDAR},
+    {"raiz",REAL,1,{REAL},P_REAL_RAIZ},
+    {"potencia",REAL,2,{REAL,INTEIRO},P_REAL_POTENCIA}
 };
 static const nativa_p *nativa_procurar(const char *nome){
     for(unsigned i=0;i<sizeof nativas/sizeof *nativas;i++)if(!strcmp(nome,nativas[i].nome))return &nativas[i];
@@ -156,11 +182,14 @@ static tipo_p fator(compilador *c){
     if(c->erro)return INTEIRO;
     if(++c->prof>16){erro(c,"Expressão profunda demais");c->prof--;return INTEIRO;}
     tipo_p t=INTEIRO;espaco(c);
-    if(simbolo(c,"-")){exigir_tipo(c,fator(c),INTEIRO);emitir(c,P_NEGAR,0);}
+    if(simbolo(c,"-")){espaco(c);
+        if(decimal_a_frente(c->p)){decimal_literal(c,true);t=REAL;}
+        else{t=fator(c);if(!numerico(t))erro(c,"Expressão numérica esperada");emitir(c,P_NEGAR,t==REAL?P_REAL_ESQ:0);}
+    }
     else if(simbolo(c,"!")||palavra(c,"nao")||palavra(c,"NAO")){exigir_tipo(c,fator(c),INTEIRO);emitir(c,P_NAO,0);}
     else if(simbolo(c,"(")){t=expressao(c);exigir(c,")");}
     else if(simbolo(c,"\"")){unsigned i=literal_texto(c);emitir(c,P_VALOR,(int32_t)i);t=TEXTO;}
-    else if(digito(*c->p))emitir(c,P_VALOR,(int32_t)numero(c));
+    else if(digito(*c->p)){if(decimal_a_frente(c->p)){decimal_literal(c,false);t=REAL;}else emitir(c,P_VALOR,(int32_t)numero(c));}
     else if(palavra(c,"verdadeiro"))emitir(c,P_VALOR,1);
     else if(palavra(c,"falso"))emitir(c,P_VALOR,0);
     else{
@@ -186,7 +215,7 @@ static tipo_p termo(compilador *c){
     while(!c->erro){
         p_operacao op;
         if(simbolo(c,"*"))op=P_MULTIPLICAR;else if(simbolo(c,"/"))op=P_DIVIDIR;else if(simbolo(c,"%"))op=P_RESTO;else break;
-        exigir_tipo(c,t,INTEIRO);exigir_tipo(c,fator(c),INTEIRO);emitir(c,op,0);t=INTEIRO;
+        t=binario(c,t,fator(c),op);
     }return t;
 }
 static tipo_p soma(compilador *c){
@@ -195,7 +224,7 @@ static tipo_p soma(compilador *c){
         p_operacao op;if(simbolo(c,"+"))op=P_SOMAR;else if(simbolo(c,"-"))op=P_SUBTRAIR;else break;
         tipo_p b=termo(c);
         if(t==TEXTO&&op==P_SOMAR){exigir_tipo(c,b,TEXTO);emitir(c,P_JUNTAR,0);}
-        else{exigir_tipo(c,t,INTEIRO);exigir_tipo(c,b,INTEIRO);emitir(c,op,0);t=INTEIRO;}
+        else t=binario(c,t,b,op);
     }return t;
 }
 static tipo_p comparacao(compilador *c){
@@ -203,8 +232,8 @@ static tipo_p comparacao(compilador *c){
     if(simbolo(c,"=="))op=P_IGUAL;else if(simbolo(c,"!="))op=P_DIFERENTE;else if(simbolo(c,"<="))op=P_MENOR_IGUAL;else if(simbolo(c,">="))op=P_MAIOR_IGUAL;else if(simbolo(c,"<"))op=P_MENOR;else if(simbolo(c,">"))op=P_MAIOR;else return t;
     tipo_p b=soma(c);
     if(t==TEXTO&&(op==P_IGUAL||op==P_DIFERENTE)){exigir_tipo(c,b,TEXTO);op=op==P_IGUAL?P_TEXTO_IGUAL:P_TEXTO_DIFERENTE;}
-    else{exigir_tipo(c,t,INTEIRO);exigir_tipo(c,b,INTEIRO);}
-    emitir(c,op,0);return INTEIRO;
+    else if(!numerico(t)||!numerico(b))erro(c,"Expressões comparáveis esperadas");
+    emitir(c,op,reais(t,b));return INTEIRO;
 }
 static tipo_p logico_e(compilador *c){
     tipo_p t=comparacao(c);
@@ -307,11 +336,12 @@ static void atribuicao(compilador *c,simbolo_p *s){
     else exigir(c,"=");
     if(op!=P_VALOR){
         if(s->tipo==TEXTO&&op==P_SOMAR&&!uni)op=P_JUNTAR;
+        else if(s->tipo==REAL){if(op==P_RESTO)erro(c,"Resto exige inteiros");}
         else exigir_tipo(c,s->tipo,INTEIRO);
         emitir(c,P_LER,(int32_t)s->base);
     }
-    if(uni)emitir(c,P_VALOR,1);else exigir_tipo(c,expressao(c),s->tipo);
-    if(op!=P_VALOR)emitir(c,op,0);
+    if(uni)emitir(c,P_VALOR,s->tipo==REAL?P_REAL_ESCALA:1);else exigir_tipo(c,expressao(c),s->tipo);
+    if(op!=P_VALOR)emitir(c,op,s->tipo==REAL?P_REAL_ESQ|P_REAL_DIR:0);
     if(s->logico)emitir(c,P_BOOL,0);
     emitir(c,P_GUARDAR,(int32_t)s->base);
 }
@@ -355,15 +385,17 @@ static void para(compilador *c){
 static void comando(compilador *c){
     if(palavra(c,"constante")){
         if(palavra(c,"inteiro"))declarar_comando(c,INTEIRO,true,false);
+        else if(palavra(c,"real"))declarar_comando(c,REAL,true,false);
         else if(palavra(c,"logico"))declarar_comando(c,INTEIRO,true,true);
         else if(palavra(c,"texto")||palavra(c,"cadeia"))declarar_comando(c,TEXTO,true,false);
         else erro(c,"Tipo de constante não suportado");
     }
     else if(palavra(c,"inteiro"))declarar_comando(c,INTEIRO,false,false);
+    else if(palavra(c,"real"))declarar_comando(c,REAL,false,false);
     else if(palavra(c,"logico"))declarar_comando(c,INTEIRO,false,true);
     else if(palavra(c,"texto")||palavra(c,"cadeia"))declarar_comando(c,TEXTO,false,false);
     else if(palavra(c,"exibir")){
-        exigir(c,"(");tipo_p t=expressao(c);if(t==VAZIO)erro(c,"Função vazia não produz valor");emitir(c,t==TEXTO?P_EXIBIR_TEXTO:P_EXIBIR,0);exigir(c,")");exigir(c,";");
+        exigir(c,"(");tipo_p t=expressao(c);if(t==VAZIO)erro(c,"Função vazia não produz valor");emitir(c,t==TEXTO?P_EXIBIR_TEXTO:t==REAL?P_EXIBIR_REAL:P_EXIBIR,0);exigir(c,")");exigir(c,";");
     }else if(palavra(c,"ler")){
         char nome[24];exigir(c,"(");if(!nome_ler(c,nome))return;
         simbolo_p *s=procurar(c,nome),campo;
@@ -371,7 +403,7 @@ static void comando(compilador *c){
         if(s->registro>=0){if(!campo_ler(c,s,&campo))return;s=&campo;}
         if(s->vetor)indices(c,s);
         exigir(c,")");exigir(c,";");
-        unsigned tipo=s->tipo==TEXTO?1u:s->logico?2u:0u;
+        unsigned tipo=s->tipo==TEXTO?1u:s->logico?2u:s->tipo==REAL?3u:0u;
         if(s->colunas)emitir(c,P_LER_CONSOLE_MATRIZ,matriz_arg(s)|(int32_t)(tipo<<24));
         else if(s->vetor)emitir(c,P_LER_CONSOLE_VETOR,vetor_arg(s)|(int32_t)(tipo<<16));
         else emitir(c,P_LER_CONSOLE,(int32_t)(s->base|(tipo<<8)));
@@ -408,6 +440,7 @@ static void bloco(compilador *c){
 static bool ler_tipo(compilador *c,tipo_p *tipo,bool *logico,bool aceita_vazio){
     *logico=false;
     if(palavra(c,"inteiro"))*tipo=INTEIRO;
+    else if(palavra(c,"real"))*tipo=REAL;
     else if(palavra(c,"logico")){*tipo=INTEIRO;*logico=true;}
     else if(palavra(c,"cadeia")||palavra(c,"texto"))*tipo=TEXTO;
     else if(aceita_vazio&&palavra(c,"vazio"))*tipo=VAZIO;

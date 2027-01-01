@@ -212,3 +212,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - ler_arquivo, escrever_arquivo e arquivo_existe usam área /dados-p por fonte principal; bibliotecas compartilham identidade do principal. Texto de até 511 bytes, caminhos/nome limitados e sem travessias/executáveis/fontes. Gravação BRFS confirmada, erros explícitos.
 - Proposta isolada passou testar-p-arquivos e testar-manual, inclusive persistência após reiniciar, isolamento, módulo, recusa e sobrescrita. Manual capítulo 78, captura 113.
 - Próximo: reais decimais na VM, já em validação separada.
+
+
+## Etapa 30 — reais decimais e matemática na VM P
+- Arquivos P publicados em 95816e5174a3a613a112604f2c2d1b33178b8688. Testes do checkout integrado testar-p-arquivos e testar-manual passaram.
+- Tipo real de quatro casas (decimal fixo no kernel sem FPU), promoção de inteiros, operações, funções, campos/matrizes, entrada e raiz/potencia/arredondar/real_para_cadeia. Limites e precisão documentados; ELF usa reais x87.
+- Proposta isolada passou testar-p-reais (10 mil pares de referência, VM e QEMU), testar-manual e testar-p-cadeias, sem advertências. EXEMPLO reais, manual capítulo 79, capturas 114–115.
+- Próximo: navegador com abas e ergonomia Furya Code.
