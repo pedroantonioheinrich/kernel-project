@@ -62,3 +62,23 @@ mut("IAT gravavel (perfil exige RO)",[(tab[".idata"]+36,"I",le(tab[".idata"]+36)
 mut("IAT sem terminador DLL",[(off(dll)+12,"B",ord("X"))])
 call(f,base=0x4a0000)
 print("OK PE import rejeita colisão do módulo RX")
+
+# Novo perfil com quatro imports; o par anterior continua independente.
+if len(sys.argv)>3:
+    f=bytearray(pathlib.Path(sys.argv[3]).read_bytes())
+    pe=le(60);opt=pe+24;sections=opt+le(pe+20,"H")
+    tab={bytes(f[i:i+8]).rstrip(b"\0").decode():i for i in range(sections,sections+40*le(pe+6,"H"),40)}
+    d=le(opt+112+8);a=le(opt+112+12*8);h=off(d)
+    ilt=le(h);iat=le(h+16)
+    nomes=[le(off(ilt)+8*i) for i in range(4)]
+    p,r=call(f,True)
+    assert q(r,0)==5
+    for i,v in enumerate((0x4a0000,0x4a0010,0x4a0020,0x4a0050)):
+        assert q(r,40+16*i)==base+iat+8*i and q(r,48+16*i)==v
+    assert p[776+(base+iat-0x400000)//4096]==4
+    print("OK quatro imports reais: PID, saída, handle e WriteFile")
+    mut("WriteFile desconhecida",[(off(nomes[3])+2,"B",ord("X"))])
+    mut("quatro imports duplicados",[(off(ilt)+24,"Q",nomes[2]),(off(iat)+24,"Q",nomes[2])])
+    mut("quatro imports sem terminador",[(off(ilt)+32,"Q",nomes[3])])
+    mut("quatro IAT sem terminador",[(off(iat)+32,"Q",nomes[3])])
+    mut("tamanho IAT incompleto",[(opt+116+12*8,"I",32)])

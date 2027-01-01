@@ -80,7 +80,11 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 print("OK PE32+ importa duas APIs Win64 próprias, ExitProcess 37, IAT RO/NX e módulo RX")
                 assert "PE32+ IAT RO PF ESCRITA RING3 IMPORTS INTACTOS E 4096 QUADROS LIVRES OK" in texto
                 print("OK PE32+ escrita IAT causa page fault real e não altera imports")
-                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==20+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")
+                assert texto.count("WIN64 STDOUT WRITEFILE REAL")==1 and texto.count("WIN64 STDERR WRITEFILE REAL")==1
+                assert "ESCRITA WIN64 INDEVIDA" not in texto
+                assert "WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QUADROS LIVRES OK" in texto
+                print("OK PE32+ WriteFile real stdout/stderr, erros e IAT protegida")
+                assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==21+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")
                 if modulo is not None:
                     assert f"MODULO LIBC RAMFS RO NX FNV {hash_mod}" in texto
                     assert esperado_mod in texto

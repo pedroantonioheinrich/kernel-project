@@ -121,6 +121,8 @@ linux_syscall:
     inc qword [rel linux_trace_n]
 %endif
 .despachar:
+    cmp rax,0x46590001
+    je .win_write
     cmp rax,0
     je .read
     cmp rax,1
@@ -288,6 +290,74 @@ linux_syscall:
 .gid:
     mov eax,AUX_GID
     jmp .retorno
+.win_write:
+    ; Operação privada Win64 apenas no perfil autorizado. Antes de qualquer
+    ; saída, validar o ponteiro de contagem e toda a região de entrada.
+    cmp qword [rel modo_amplo],1
+    jne .win_nao_suportado
+    cmp qword [rel amplo_passo],23
+    jne .win_nao_suportado
+    mov r12,rdi ; handle
+    mov r13,rsi ; dados
+    mov r14d,edx ; DWORD tamanho
+    mov r15,r10 ; LPDWORD
+    mov r9,r8 ; overlapped
+    mov rdi,r15
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .win_falha
+    test r9,r9
+    jnz .win_zero
+    cmp r12,0x100
+    je .win_handle
+    cmp r12,0x104
+    jne .win_zero
+.win_handle:
+    cmp r14,4096
+    ja .win_zero
+    mov rdi,r13
+    mov rsi,r14
+    mov edx,5
+    call linux_validar_buffer
+    jc .win_zero
+    ; Saída e contador não podem se sobrepor. Zero não lê a fonte.
+    test r14,r14
+    jz .win_sucesso
+    lea rax,[r13+r14]
+    cmp r15,rax
+    jae .win_emitir
+    lea rax,[r15+4]
+    cmp r13,rax
+    jb .win_falha
+.win_emitir:
+    mov rbx,r13
+    lea r9,[r13+r14]
+.win_byte:
+    mov cl,[rbx]
+.win_espera:
+    mov dx,0x3fd
+    in al,dx
+    test al,0x20
+    jz .win_espera
+    mov al,cl
+    mov dx,0x3f8
+    out dx,al
+    inc rbx
+    cmp rbx,r9
+    jb .win_byte
+.win_sucesso:
+    mov [r15],r14d
+    mov eax,1
+    jmp .retorno
+.win_zero:
+    mov dword [r15],0
+.win_falha:
+    xor eax,eax
+    jmp .retorno
+.win_nao_suportado:
+    mov rax,-38
+    jmp .retorno
 .writev:
     ; iovec AMD64: base/len de 64 bits. Somente stdout/stderr.
     cmp rdi,1
@@ -409,6 +479,8 @@ linux_syscall:
     jz .exit_ok
     cmp qword [rel modo_amplo],1
     jne falha64
+    cmp qword [rel amplo_passo],23
+    je .exit_ok
     cmp qword [rel amplo_passo],21
     je .exit_ok ; ExitProcess testa DWORD 37 no PE Win64
 %ifdef ARQUIVO_GLIBC64

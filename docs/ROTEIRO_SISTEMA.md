@@ -59,3 +59,7 @@ PE32+ ligado por GNU ld com import de KERNEL32.dll: GetCurrentProcessId e ExitPr
 ## Linux e armazenamento na mesma sessão (Marco 21)
 
 O perfil combinado preserva a libc em 32–40 MiB e monta BRFS3 em 40–48 MiB, com reservas e testes de isolamento independentes. Um ELF ligado à glibc genuína já abre, consulta, lê e lista diretórios persistentes pela VFS nativa /volumes/brfs, incluindo dados escritos pela edição de 32 bits em disco virtual descartável. A ausência de volume ou RAM para montagem não impede o runtime Linux. O volume continua somente leitura; não há migração de dados reais. Próxima etapa: aprofundar a compatibilidade Linux com ABI de sincronização/threads ou VFS transacional, e ampliar APIs Win64 próprias sem pôr em risco a edição estável.
+
+## Windows x64: saída de console (Marco 22)
+
+Além de identidade e finalização de processo, um PE64 real usa GetStdHandle e WriteFile para saída serial de laboratório. O kernel valida os buffers e contagem de escrita antes de emitir bytes, recusa handles inválidos, escrita excessiva, ponteiros supervisor/RO/nulos, sobreposição e I/O assíncrono. IAT RO/NX e módulo RX; os oito casos de erro e operação vazia não emitem bytes indevidos. Ainda não há DLL externa, acesso a arquivos Windows, interface gráfica Win32 ou GetLastError. Próximo: compatibilidade Linux com utilitário genuíno, depois operações de arquivos e sincronização.

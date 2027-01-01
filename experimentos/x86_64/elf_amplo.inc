@@ -22,6 +22,8 @@ amplo_testar:
     cmp qword [rel amplo_passo],21
     je .pe
     cmp qword [rel amplo_passo],22
+    je .pe
+    cmp qword [rel amplo_passo],23
     jne .elf
 .pe:
     ; Rejeicao transacional sem tocar as tabelas do processo.
@@ -37,6 +39,10 @@ amplo_testar:
     jne .pe_fonte_curta
     lea rdi,[rel amplo_pe_iat_pf]
 .pe_fonte_curta:
+    cmp qword [rel amplo_passo],23
+    jne .pe_curta_pronta
+    lea rdi,[rel amplo_pe_console]
+.pe_curta_pronta:
     mov esi,63
     mov edx,0x440000
     lea rcx,[rel amplo_plano]
@@ -66,6 +72,11 @@ amplo_testar:
     lea rdi,[rel amplo_pe_iat_pf]
     mov esi,amplo_pe_iat_pf_fim-amplo_pe_iat_pf
 .pe_fonte:
+    cmp qword [rel amplo_passo],23
+    jne .pe_fonte_pronta
+    lea rdi,[rel amplo_pe_console]
+    mov esi,amplo_pe_console_fim-amplo_pe_console
+.pe_fonte_pronta:
     mov edx,0x440000
     mov [rel amplo_origem],rdi
     mov [rel amplo_tamanho],rsi
@@ -82,7 +93,12 @@ amplo_testar:
     jnz falha64
     cmp qword [rel amplo_passo],19
     je .pe_sem_import
-    cmp qword [rel amplo_reloc],3
+    mov eax,3
+    cmp qword [rel amplo_passo],23
+    jne .pe_contagem
+    mov eax,5
+.pe_contagem:
+    cmp [rel amplo_reloc],rax
     jne falha64
     cmp byte [rel amplo_plano+AMPLA_PERMS+(PE_SHIM64-U_CODIGO)/4096],5
     jne falha64
@@ -299,6 +315,8 @@ amplo_testar:
     cmp qword [rel amplo_passo],21
     je .instalar_win_shim
     cmp qword [rel amplo_passo],22
+    je .instalar_win_shim
+    cmp qword [rel amplo_passo],23
     jne .sem_win_shim
 .instalar_win_shim:
     ; Página RX exclusiva já alocada pelo plano. Só o kernel escreve
@@ -387,6 +405,8 @@ amplo_testar:
     jb .pilha
 
 .executar:
+    cmp qword [rel amplo_passo],23
+    je .aplicar_pe
     cmp qword [rel amplo_passo],22
     je .aplicar_pe
     cmp qword [rel amplo_passo],21
@@ -500,6 +520,8 @@ amplo_testar:
     mov r8,[rel amplo_plano+16]
     mov r9,[rel amplo_plano+24]
     call linux_pilha_inicial
+    cmp qword [rel amplo_passo],23
+    je .pilha_pe
     cmp qword [rel amplo_passo],22
     je .pilha_pe
     cmp qword [rel amplo_passo],21
@@ -581,6 +603,8 @@ amplo_retorno:
     mov ss,ax
     lea rax,[rel pml4]
     mov cr3,rax
+    cmp qword [rel amplo_passo],23
+    je .pe_retorno
     cmp qword [rel amplo_passo],22
     je .pe_retorno
     cmp qword [rel amplo_passo],21
@@ -765,6 +789,14 @@ amplo_retorno:
     je .pe_iat_falta
     cmp qword [rel linux_falta_vetor],0
     jne falha64
+    cmp qword [rel amplo_passo],23
+    jne .pe_21
+    cmp qword [rel linux_exit_status],42
+    jne falha64
+    cmp qword [rel chamadas_linux],12
+    jne falha64
+    jmp .pe_checar_iat
+.pe_21:
     cmp qword [rel amplo_passo],21
     jne .pe_uma
     cmp qword [rel linux_exit_status],37
@@ -806,7 +838,7 @@ amplo_retorno:
     cmp qword [rdi+rdx],rax
     jne falha64
     inc r14
-    cmp r14,3
+    cmp r14,[rel amplo_reloc]
     jb .pe_iat
     jmp .pe_verificar
 .pe_uma:
@@ -1110,6 +1142,12 @@ amplo_retorno:
     call quadros_chamar
     cmp rax,4096
     jne falha64
+    cmp qword [rel amplo_passo],23
+    jne .nao_pe_console
+    lea rsi,[rel msg_pe_console]
+    call texto64
+    ret
+.nao_pe_console:
     cmp qword [rel amplo_passo],22
     jne .nao_pe_pf
     lea rsi,[rel msg_pe_iat_pf]
@@ -2133,6 +2171,10 @@ amplo_pe_iat_pf: incbin ARQUIVO_PE_IAT_PF64
 amplo_pe_iat_pf_fim:
 msg_pe_iat_pf db "FURYA64: PE32+ IAT RO PF ESCRITA RING3 IMPORTS INTACTOS E 4096 QUADROS LIVRES OK",10,0
 align 16
+amplo_pe_console: incbin ARQUIVO_PE_CONSOLE64
+amplo_pe_console_fim:
+msg_pe_console db "FURYA64: WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QUADROS LIVRES OK",10,0
+align 16
 amplo_win_shim:
     ; GetCurrentProcessId: DWORD em EAX; nenhuma trava ou DLL externa.
     mov eax,39
@@ -2144,6 +2186,35 @@ amplo_win_shim:
     mov eax,60
     syscall
     ud2
+    times 32-($-amplo_win_shim) db 0xcc
+    ; GetStdHandle: tabela limitada, handles opacos, sem stdin.
+    mov eax,0x100
+    cmp ecx,-11
+    je .std_fim
+    mov eax,0x104
+    cmp ecx,-12
+    je .std_fim
+    xor eax,eax
+    cmp ecx,-10
+    je .std_fim
+    mov rax,-1
+.std_fim:
+    ret
+    times 80-($-amplo_win_shim) db 0xcc
+    ; WriteFile: ABI MS x64 -> syscall privada do perfil; RSI/RDI não voláteis.
+    mov rax,[rsp+40] ; quinto argumento lpOverlapped
+    push rdi
+    push rsi
+    mov rdi,rcx
+    mov rsi,rdx
+    mov edx,r8d
+    mov r10,r9
+    mov r8,rax
+    mov eax,0x46590001
+    syscall
+    pop rsi
+    pop rdi
+    ret
 amplo_win_shim_fim:
 %ifdef BRFS_LOCAL64
 align 16
