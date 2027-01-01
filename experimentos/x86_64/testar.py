@@ -23,6 +23,11 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert texto.count("RING3 TSS SYSCALL E 3 FALTAS U/S R/W NX E I/O NEGADO OK") == 3
                 assert "2 ESPACOS CR3 A-B-A DADOS PRIVADOS OK" in texto
                 assert "ELF64 REAL PT_LOAD BSS E EXECUCAO C RING3 OK" in texto
+                assert "ELF64 COM SYSCALL LINUX ESCREVEU OK" in texto
+                assert "ABI LINUX SYSCALL WRITE GETPID EXIT E ERROS OK" in texto
+                assert "MMAP MPROTECT MUNMAP SEM PAGINAS VAZADAS OK" in texto
+                assert "BRK LIBERADO E ARCH_PRCTL TLS FS REAL OK" in texto
+                assert "PILHA ELF ARGC ARGV ENVP AUXV OK" in texto
                 assert "EXCECAO INESPERADA" not in texto
                 assert "falha na validacao" not in texto
             else:

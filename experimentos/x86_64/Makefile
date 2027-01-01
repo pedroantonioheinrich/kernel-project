@@ -22,8 +22,14 @@ $(PASTA)/aplicativo64.o: aplicativo64.c | $(PASTA)
 	gcc $(CFLAGS64) -fno-pie -c $< -o $@
 $(PASTA)/aplicativo64.elf: $(PASTA)/aplicativo64.o aplicativo64.ld
 	ld -m elf_x86_64 -T aplicativo64.ld -o $@ $<
-$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc processos.inc elf64.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/aplicativo64.elf | $(PASTA)
-	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
+$(PASTA)/aplicativo_linux64.o: aplicativo_linux64.c | $(PASTA)
+	gcc $(CFLAGS64) -fno-pie -c $< -o $@
+$(PASTA)/inicio_linux64.o: inicio_linux64.S | $(PASTA)
+	gcc -m64 -c $< -o $@
+$(PASTA)/aplicativo_linux64.elf: $(PASTA)/aplicativo_linux64.o $(PASTA)/inicio_linux64.o aplicativo_linux64.ld
+	ld -m elf_x86_64 -T aplicativo_linux64.ld -o $@ $(PASTA)/inicio_linux64.o $(PASTA)/aplicativo_linux64.o
+$(PASTA)/inicio.o: inicio.asm interrupcoes.inc usuario.inc processos.inc elf64.inc linux64.inc memoria_linux.inc runtime_linux.inc $(PASTA)/carga64.bin $(PASTA)/carregador64.bin $(PASTA)/aplicativo64.elf $(PASTA)/aplicativo_linux64.elf | $(PASTA)
+	nasm -f elf32 -D'ARQUIVO_CARGA64="$(PASTA)/carga64.bin"' -D'ARQUIVO_CARREGADOR64="$(PASTA)/carregador64.bin"' -D'ARQUIVO_LINUX64="$(PASTA)/aplicativo_linux64.elf"' -D'ARQUIVO_APLICATIVO64="$(PASTA)/aplicativo64.elf"' $< -o $@
 $(PASTA)/furya64.bin: $(PASTA)/inicio.o ligacao.ld
 	ld -m elf_i386 -T ligacao.ld -o $@ $<
 	grub2-file --is-x86-multiboot $@
@@ -34,4 +40,5 @@ $(PASTA)/carregador-host.so: carregador64.c | $(PASTA)
 testar-carregador: $(PASTA)/carregador-host.so $(PASTA)/aplicativo64.elf
 	python3 testar_carregador.py "$(PASTA)/carregador-host.so" "$(PASTA)/aplicativo64.elf"
 testar: testar-carregador $(PASTA)/furya64.iso
+	"$(PASTA)/aplicativo_linux64.elf"
 	python3 testar.py "$(PASTA)/furya64.iso"

@@ -140,6 +140,7 @@ modo64:
     call usuario_iniciar
     call processos_testar
     call elf_testar
+    call linux_testar
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64
@@ -229,4 +230,7 @@ pilha_topo:
 %include "usuario.inc"
 %include "processos.inc"
 %include "elf64.inc"
+%include "linux64.inc"
+%include "memoria_linux.inc"
+%include "runtime_linux.inc"
 section .note.GNU-stack noalloc noexec nowrite progbits

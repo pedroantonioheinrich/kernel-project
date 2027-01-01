@@ -1,0 +1,252 @@
+; Subconjunto inicial da ABI Linux AMD64 no laboratório. Sem libc/glibc.
+; SYSCALL troca CS/SS mas não RSP: a primeira ação salva RSP e usa pilha kernel.
+section .text
+bits 64
+linux_iniciar:
+    mov ecx,0x80000001
+    mov eax,ecx
+    cpuid
+    test edx,1<<11
+    jz falha64
+    mov ecx,0xc0000080 ; EFER.SCE
+    rdmsr
+    or eax,1
+    wrmsr
+    mov ecx,0xc0000081 ; STAR: kernel CS 08h, base de usuário 10h
+    xor eax,eax
+    mov edx,0x00100008
+    wrmsr
+    mov ecx,0xc0000082 ; LSTAR
+    lea rax,[rel linux_syscall]
+    mov rdx,rax
+    shr rdx,32
+    wrmsr
+    mov ecx,0xc0000084 ; FMASK: TF/IF/DF/AC
+    mov eax,0x00040700
+    xor edx,edx
+    wrmsr
+    ret
+
+linux_testar:
+    call linux_iniciar
+    push rbp
+    mov rbp,rsp
+    and rsp,-16
+    lea rdi,[rel aplicativo_linux]
+    mov rsi,aplicativo_linux_fim-aplicativo_linux
+    lea rdx,[rel elf_codigo]
+    lea rcx,[rel elf_dados]
+    lea r8,[rel elf_entrada]
+    call carregador_elf
+    mov rsp,rbp
+    pop rbp
+    test eax,eax
+    jnz falha64
+    cmp qword [rel elf_entrada],U_CODIGO
+    jb falha64
+    cmp qword [rel elf_entrada],U_CODIGO+4096
+    jae falha64
+    cmp qword [rel elf_dados],0x1234
+    jne falha64
+    ; Inicializa pilha ELF, argc=1, argv[0], envp vazio e auxv mínimo real.
+    lea rdi,[rel elf_pilha]
+    xor eax,eax
+    mov ecx,512
+    rep stosq
+    lea rdi,[rel elf_pilha+4096-32]
+    lea rsi,[rel linux_argv0]
+    mov ecx,linux_argv0_fim-linux_argv0
+    rep movsb
+    lea rdi,[rel elf_pilha+4096-256]
+    mov qword [rdi],1
+    mov qword [rdi+8],U_PILHA+4096-32
+    mov qword [rdi+16],0
+    mov qword [rdi+24],0
+    mov qword [rdi+32],3
+    mov qword [rdi+40],U_CODIGO+64
+    mov qword [rdi+48],4
+    mov qword [rdi+56],56
+    mov qword [rdi+64],5
+    mov qword [rdi+72],2
+    mov qword [rdi+80],6
+    mov qword [rdi+88],4096
+    mov qword [rdi+96],9
+    mov rax,[rel elf_entrada]
+    mov [rdi+104],rax
+    mov qword [rdi+112],0
+    mov qword [rdi+120],0
+    lea rax,[rel pml4_b]
+    mov cr3,rax
+    mov qword [rel chamadas_linux],0
+    mov [rel pilha_kernel_salva],rsp
+    push qword U_SS
+    push qword U_PILHA+4096-256
+    push qword 2
+    push qword U_CS
+    push qword [rel elf_entrada]
+    iretq
+
+linux_syscall:
+    mov [rel linux_rsp],rsp
+    lea rsp,[rel pilha_irq_topo]
+    ; Todos os GPRs exceto RAX, RCX, R11 devem manter valor do chamador.
+    push rcx
+    push r11
+    push rdi
+    push rsi
+    push rdx
+    push r8
+    push r9
+    push r10
+    push rbx
+    inc qword [rel chamadas_linux]
+    cmp rax,1
+    je .write
+    cmp rax,9
+    je .mmap
+    cmp rax,10
+    je .mprotect
+    cmp rax,11
+    je .munmap
+    cmp rax,12
+    je .brk
+    cmp rax,158
+    je .arch_prctl
+    cmp rax,39
+    je .getpid
+    cmp rax,60
+    je .exit
+    cmp rax,231
+    je .exit
+    mov rax,-38
+    jmp .retorno
+.mmap:
+    call linux_mmap
+    jmp .retorno
+.mprotect:
+    call linux_mprotect
+    jmp .retorno
+.munmap:
+    call linux_munmap
+    jmp .retorno
+.brk:
+    call linux_brk
+    jmp .retorno
+.arch_prctl:
+    call linux_arch_prctl
+    jmp .retorno
+.getpid:
+    mov eax,42
+    jmp .retorno
+.write:
+    cmp rdi,1
+    je .fd_valido
+    cmp rdi,2
+    jne .ebadf
+.fd_valido:
+    test rdx,rdx
+    jz .zero
+    cmp rdx,4096
+    ja .einval
+    ; Leitura validada em PTEs, inclusive páginas mmap/brk ativas.
+    mov rdi,rsi
+    mov rsi,rdx
+    mov edx,5
+    call linux_validar_buffer
+    jc .efault
+    mov r8,rsi
+    mov rbx,rdi
+    lea r9,[rdi+rsi]
+.loop:
+    mov cl,[rbx]
+.espera:
+    mov dx,0x3fd
+    in al,dx
+    test al,0x20
+    jz .espera
+    mov al,cl
+    mov dx,0x3f8
+    out dx,al
+    inc rbx
+    cmp rbx,r9
+    jb .loop
+    mov rax,r8
+    jmp .retorno
+.zero:
+    xor eax,eax
+    jmp .retorno
+.ebadf:
+    mov rax,-9
+    jmp .retorno
+.efault:
+    mov rax,-14
+    jmp .retorno
+.einval:
+    mov rax,-22
+    jmp .retorno
+.exit:
+    test rdi,rdi
+    jnz falha64
+    jmp linux_retorno
+.retorno:
+    pop rbx
+    pop r10
+    pop r9
+    pop r8
+    pop rdx
+    pop rsi
+    pop rdi
+    pop r11
+    pop rcx
+    ; Evita SYSRET com endereço não canônico e restringe ao perfil.
+    cmp rcx,U_CODIGO
+    jb falha64
+    cmp rcx,U_CODIGO+4096
+    jae falha64
+    cmp qword [rel linux_rsp],U_PILHA
+    jb falha64
+    cmp qword [rel linux_rsp],U_PILHA+4096
+    ja falha64
+    and r11,0xcd5 ; flags aritméticas e DF, sem IOPL/IF/TF/AC
+    or r11,2
+    push qword U_SS
+    push qword [rel linux_rsp]
+    push r11
+    push qword U_CS
+    push rcx
+    iretq
+
+linux_retorno:
+    mov rsp,[rel pilha_kernel_salva]
+    mov ax,0x10
+    mov ds,ax
+    mov es,ax
+    mov ss,ax
+    lea rax,[rel pml4]
+    mov cr3,rax
+    cmp qword [rel chamadas_linux],24
+    jne falha64
+    cmp qword [rel elf_dados],42
+    jne falha64
+    call memoria_linux_final
+    call runtime_linux_final
+    lea rsi,[rel msg_auxv]
+    call texto64
+    lea rsi,[rel msg_linux]
+    call texto64
+    ret
+
+align 16
+aplicativo_linux:
+    incbin ARQUIVO_LINUX64
+aplicativo_linux_fim:
+
+section .rodata
+msg_linux db "FURYA64: ABI LINUX SYSCALL WRITE GETPID EXIT E ERROS OK",10,0
+msg_auxv db "FURYA64: PILHA ELF ARGC ARGV ENVP AUXV OK",10,0
+linux_argv0 db "furya-linux-demo",0
+linux_argv0_fim:
+
+section .data align=8
+linux_rsp dq 0
+chamadas_linux dq 0

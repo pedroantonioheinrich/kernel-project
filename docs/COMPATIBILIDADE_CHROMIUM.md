@@ -38,6 +38,14 @@ Um carregador C freestanding valida ELF64 little-endian ET_EXEC/AMD64 com dois P
 
 **Testes:** 24 confirmações do parser no host com UBSan por trap, incluindo 10 truncamentos e 1000 mutações determinísticas; 3 perfis QEMU aprovados (qemu64, qemu32, qemu64,-nx).
 
+## Marco 3: primeiras chamadas Linux AMD64 (01/01/2027)
+
+O mesmo ELF64 estático freestanding roda diretamente no Linux Nobara e no Furya de laboratório com a instrução SYSCALL (não INT 80h Furya). EFER.SCE, STAR, LSTAR e FMASK configurados; a entrada muda para pilha kernel antes de acessar dados, valida endereços/flags de retorno e usa IRETQ. Chamadas reconhecidas: write, getpid, exit/exit_group, mmap, mprotect, munmap, brk e arch_prctl (FS). Erros EBADF, EFAULT e ENOSYS são comprovados na própria aplicação.
+
+A memória anônima tem reserva limitada de 16 páginas; brk possui oito páginas. Os testes verificam mapeamentos, mudança de proteção, PROT_NONE, limpeza após liberar, zero ao realocar, TLS via FS_BASE e rejeição de buffers não presentes ou somente leitura. Não há permissões W+X, MAP_FIXED, arquivos mapeados ou memória física geral. O entrypoint recebe pilha argc/argv/envp e auxv AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ e AT_ENTRY reais; os cabeçalhos ELF estão mapeados RX. Não é ainda o ABI Linux completo (sem libc, dynamic loader, threads, sinais, drivers de rede/gráficos x64).
+
+**Teste:** o mesmo arquivo ELF64 passa no host e no QEMU; 24 chamadas são verificadas no guest, além das 24 confirmações do parser e 3 perfis QEMU. O código base 32 bits permanece separado.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.
