@@ -20,7 +20,9 @@ Objetivo de longo prazo: executar um navegador moderno nativamente, com isolamen
 
 A ISO experimental independente entra em modo protegido de 32 bits pelo GRUB, verifica PAE e long mode, monta PML4/PDPT/PD com identidade supervisor do primeiro GiB e páginas de 2 MiB, ativa PAE, EFER.LME e paginação, carrega GDT e salta para código de 64 bits. Confirma EFER.LMA, CR0.PG, CR4.PAE e uma operação de registradores acima de 4 GiB (não é um teste de memória acima de 4 GiB).
 
-Testes QEMU TCG: qemu64 deve confirmar modo longo e registradores; qemu32 deve recusar e parar com segurança. Sem disco, sem rede e sem afetar a ISO padrão. A prova não implementa ainda um kernel x64 completo, IDT, memória privada de aplicações ou drivers x64.
+Além do Assembly, uma carga C freestanding é compilada para ELF64 (AMD64), ligada sem libc e embutida como código plano na ISO de prova. Após alinhar a pilha, o boot passa dois valores de 64 bits em RDI/RSI pela ABI System V AMD64 e verifica o retorno em RAX; a função usa sua própria pilha e confirma ponteiros de 64 bits em compilação. Isso não é ainda um carregador ELF64 de aplicativos.
+
+Testes QEMU TCG: qemu64 deve confirmar modo longo, registradores e função C; qemu32 deve recusar e parar com segurança. Sem disco, sem rede e sem afetar a ISO padrão. A prova não implementa ainda um kernel x64 completo, IDT, memória privada de aplicações ou drivers x64.
 
 ## Ordem de execução e critérios de aceite
 

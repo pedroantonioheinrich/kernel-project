@@ -503,3 +503,5 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral final no checkout principal: 2177 confirmações OK, exit 0 às 12:28 BRT; os três testes P agora aguardam explicitamente cada novo prompt APP>, sem alterar o kernel.
 - Primeiro marco para Chromium: prova x86-64 independente em QEMU, 2 confirmações OK; modo longo / registradores de 64 bits em qemu64 e rejeição segura em qemu32. Ver docs/COMPATIBILIDADE_CHROMIUM.md. O kernel principal continua x86-32.
 - Captura real do desktop Full HD incorporada ao README. Nenhum disco pessoal ou ambiente externo de produção foi alterado.
+
+- Marco Chromium complementar: carga C freestanding compilada como ELF64, sem relocações e sem libc, invocada pela ABI System V AMD64; build limpo separado e 2 testes QEMU OK às 12:29 BRT (qemu64 executa C, qemu32 recusa).

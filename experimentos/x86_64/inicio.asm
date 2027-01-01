@@ -116,6 +116,18 @@ modo64:
     jne falha64
     lea rsi,[rel msg_reg]
     call texto64
+
+    ; ABI System V AMD64: RDI/RSI são os primeiros argumentos,
+    ; RAX é o retorno, RSP alinhada a 16 bytes antes de CALL.
+    and rsp,-16
+    mov rdi,0x100000000
+    mov rsi,0x20000002a
+    call carga64
+    mov rbx,0x30000002a
+    cmp rax,rbx
+    jne falha64
+    lea rsi,[rel msg_c64]
+    call texto64
     jmp parar64
 falha64:
     lea rsi,[rel msg_falha]
@@ -141,11 +153,16 @@ texto64:
 .fim:
     ret
 
+align 16
+carga64:
+    incbin ARQUIVO_CARGA64
+
 section .rodata align=8
 msg32 db "FURYA64: entrada protegida 32 bits",10,0
 msg_sem64 db "FURYA64: CPU sem PAE/long mode; parada segura",10,0
 msg64 db "FURYA64: LONG MODE ATIVO (LMA/PG/PAE)",10,0
 msg_reg db "FURYA64: registradores 64 bits OK",10,0
+msg_c64 db "FURYA64: C FREESTANDING AMD64 ABI OK",10,0
 msg_falha db "FURYA64: falha na validacao",10,0
 align 8
 gdt:
