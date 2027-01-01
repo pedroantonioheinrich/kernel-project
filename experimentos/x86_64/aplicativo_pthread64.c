@@ -5,6 +5,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <sys/syscall.h>
+#include <stdatomic.h>
+#include <errno.h>
 static _Thread_local int local=17;
 static volatile int compartilhado;
 static pid_t pai,filho;
@@ -16,7 +18,24 @@ static void *executar(void *arg){
     compartilhado=local+(int)(uintptr_t)arg;
     return arg;
 }
-int main(void){
+static pthread_barrier_t barreira;
+static _Atomic unsigned chegaram,serial_barreira;
+static pid_t simultaneos[3];
+static void *concorrente(void *arg){
+    unsigned i=(unsigned)(uintptr_t)arg;
+    if(i>=3||local!=17||getpid()!=pai)return (void*)(uintptr_t)1;
+    simultaneos[i]=(pid_t)syscall(SYS_gettid);
+    local=70+(int)i;
+    atomic_fetch_add(&chegaram,1);
+    int r=pthread_barrier_wait(&barreira);
+    if(r==PTHREAD_BARRIER_SERIAL_THREAD)atomic_fetch_add(&serial_barreira,1);
+    if((r!=0&&r!=PTHREAD_BARRIER_SERIAL_THREAD)||atomic_load(&chegaram)!=3||local!=70+(int)i)
+        return (void*)(uintptr_t)2;
+    return (void*)(uintptr_t)(200+i);
+}
+int main(int argc,char **argv){
+    int host=argc==2&&!strcmp(argv[1],"--host");
+    if(argc!=1&&!host)return 84;
     pthread_attr_t attr;
     pthread_t t;
     void *retorno=NULL;
@@ -37,8 +56,27 @@ int main(void){
         for(unsigned j=0;j<i;j++)if(filho==anteriores[j])return 78;
         anteriores[i]=filho;
     }
-    if(pthread_attr_destroy(&attr))return 74;
-    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\n";
+    pthread_t ts[3];
+    if(pthread_barrier_init(&barreira,NULL,3))return 79;
+    for(unsigned i=0;i<3;i++){
+        int r=pthread_create(&ts[i],&attr,concorrente,(void*)(uintptr_t)i);
+        if(r)return 100+r;
+    }
+    pthread_t excesso;
+    if(!host&&pthread_create(&excesso,&attr,concorrente,(void*)(uintptr_t)3)!=EAGAIN)return 83;
+    for(unsigned i=0;i<3;i++){
+        retorno=NULL;
+        if(pthread_join(ts[i],&retorno)||retorno!=(void*)(uintptr_t)(200+i)||
+           local!=41||simultaneos[i]<=0||simultaneos[i]==pai)return 80;
+        for(unsigned j=0;j<3;j++)if(simultaneos[i]==anteriores[j])return 81;
+        for(unsigned j=0;j<i;j++)if(simultaneos[i]==simultaneos[j])return 82;
+    }
+    if(atomic_load(&serial_barreira)!=1||pthread_barrier_destroy(&barreira)||pthread_attr_destroy(&attr))return 74;
+    static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\n";
     if(write(1,msg,sizeof msg-1)!=(ssize_t)(sizeof msg-1))return 77;
+    if(!host){
+        static const char limite[]="FURYA64: PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK\n";
+        if(write(1,limite,sizeof limite-1)!=(ssize_t)(sizeof limite-1))return 85;
+    }
     return 0;
 }

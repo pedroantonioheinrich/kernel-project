@@ -289,8 +289,8 @@ linux_syscall:
 .exit_thread:
     cmp byte [rel thread_modo],0
     je .exit
-    cmp byte [rel thread_atual],1
-    jne .exit
+    cmp byte [rel thread_atual],0
+    je .exit
     jmp thread_sair
 .set_tid:
     test rdi,rdi

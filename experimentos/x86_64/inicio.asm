@@ -182,6 +182,7 @@ modo64:
 %ifdef ARQUIVO_PTHREAD64
     call thread_iniciar
     mov byte [rel thread_modo],2
+    mov byte [rel thread_limite],3
     mov byte [rel amplo_pthread],1
     call amplo_testar
     mov byte [rel amplo_pthread],0

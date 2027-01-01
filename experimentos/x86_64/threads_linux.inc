@@ -14,40 +14,99 @@
 %define CLONE_BASE64 0x10f00 ; VM, FS, FILES, SIGHAND, THREAD
 %define CLONE_TLS64 0x80000
 %define THREAD_STACK64 8192
+%define THREAD_MAX 4
 
 section .text
 bits 64
 thread_iniciar:
     mov byte [rel thread_modo],0
+    mov byte [rel thread_limite],1
     mov byte [rel thread_atual],0
     mov byte [rel thread_ativo],0
     mov byte [rel thread_concluiu],0
+    mov byte [rel thread_novo_slot],0
+    mov byte [rel thread_destino],0
     mov qword [rel thread_trocas],0
     mov qword [rel thread_status],0
     mov qword [rel thread_criados],0
-    mov qword [rel thread_tid_filho],0
-    mov qword [rel thread_wait_addr],0
-    mov qword [rel thread_wait_addr+8],0
-    mov qword [rel thread_wait_flags],0
     mov qword [rel thread_waits],0
     mov qword [rel thread_wakes],0
     mov qword [rel thread_auto_wakes],0
-    mov qword [rel thread_guard_inf],0
-    mov qword [rel thread_guard_sup],0
     lea rdi,[rel thread_ctx]
     xor eax,eax
-    mov ecx,T_SIZE*2/8
+    mov ecx,T_SIZE*THREAD_MAX/8
     cld
     rep stosq
+    lea rdi,[rel thread_tids]
+    mov ecx,(thread_slots_fim-thread_tids)/8
+    rep stosq
+    mov byte [rel thread_slots],1 ; thread principal
     ret
 
 thread_tid:
     mov rax,[rel linux_pid]
     cmp byte [rel thread_modo],0
     je .fim
-    cmp byte [rel thread_atual],1
-    jne .fim
-    mov rax,[rel thread_tid_filho]
+    movzx ecx,byte [rel thread_atual]
+    test ecx,ecx
+    jz .fim
+    lea rbx,[rel thread_tids]
+    mov rax,[rbx+rcx*8]
+.fim:
+    ret
+
+; Reserva lógica de índice sem publicar contexto; validação ainda pode falhar.
+thread_reservar_slot:
+    mov al,[rel thread_ativo]
+    cmp al,[rel thread_limite]
+    jae .sem
+    cmp qword [rel thread_criados],64
+    jae .sem
+    lea rbx,[rel thread_slots]
+    mov eax,1
+.buscar:
+    cmp byte [rbx+rax],0
+    je .encontrou
+    inc eax
+    cmp eax,THREAD_MAX
+    jb .buscar
+.sem:
+    xor eax,eax
+    ret
+.encontrou:
+    mov [rel thread_novo_slot],al
+    ret
+
+thread_publicar:
+    movzx ecx,byte [rel thread_novo_slot]
+    lea rdx,[rel thread_slots]
+    mov byte [rdx+rcx],1
+    inc byte [rel thread_ativo]
+    mov rax,[rel linux_pid]
+    add rax,0x100
+    add rax,[rel thread_criados]
+    lea rdx,[rel thread_tids]
+    mov [rdx+rcx*8],rax
+    inc qword [rel thread_criados]
+    ret
+
+; Round-robin: escolhe próximo slot ativo sem futex bloqueado.
+; Retorna índice em EAX ou -1; não modifica parâmetros em R12..R15.
+thread_buscar_runnable:
+    movzx eax,byte [rel thread_atual]
+    mov ecx,THREAD_MAX-1
+.loop:
+    inc eax
+    and eax,THREAD_MAX-1
+    lea rbx,[rel thread_slots]
+    cmp byte [rbx+rax],1
+    jne .proximo
+    lea rbx,[rel thread_wait_addr]
+    cmp qword [rbx+rax*8],0
+    je .fim
+.proximo:
+    loop .loop
+    mov eax,-1
 .fim:
     ret
 
@@ -61,14 +120,9 @@ thread_clone:
     jne .nao_suportado
     cmp byte [rel thread_atual],0
     jne .ocupado
-    cmp byte [rel thread_ativo],0
-    jne .ocupado
-    cmp qword [rel thread_criados],64
-    jae .ocupado
-    cmp qword [rel thread_wait_addr],0
-    jne .ocupado
-    cmp qword [rel thread_wait_addr+8],0
-    jne .ocupado
+    call thread_reservar_slot
+    test eax,eax
+    jz .ocupado
     cmp rdi,CLONE_BASE64|CLONE_TLS64
     jne .invalido
     test rdx,rdx
@@ -103,12 +157,15 @@ thread_clone:
     call linux_validar_buffer
     jc .efault
     ; Publica o contexto somente após todos os parâmetros validados.
-    lea rdi,[rel thread_ctx+T_SIZE]
+    movzx eax,byte [rel thread_novo_slot]
+    imul rax,T_SIZE
+    lea rbx,[rel thread_ctx]
+    add rbx,rax
+    mov rdi,rbx
     lea rsi,[rsp+8] ; frame de syscall, depois do endereço de retorno
     mov ecx,13
     cld
     rep movsq
-    lea rbx,[rel thread_ctx+T_SIZE]
     mov [rbx+T_RSP],r12
     mov [rbx+T_RBP],rbp
     mov qword [rbx+T_RET],0
@@ -119,12 +176,7 @@ thread_clone:
     mov qword [rbx+T_CTID],0
     fxsave64 [rbx+T_FX]
     mov qword [rbx+T_TRACE],-1 ; filho não sobrescreve retorno do clone pai
-    mov byte [rel thread_ativo],1
-    mov rax,[rel linux_pid]
-    add rax,0x100
-    add rax,[rel thread_criados]
-    mov [rel thread_tid_filho],rax
-    inc qword [rel thread_criados]
+    call thread_publicar
     ret
 .nao_suportado:
     mov rax,-38
@@ -147,14 +199,9 @@ thread_clone3:
     jne .nao_suportado
     cmp byte [rel thread_atual],0
     jne .ocupado
-    cmp byte [rel thread_ativo],0
-    jne .ocupado
-    cmp qword [rel thread_criados],64
-    jae .ocupado
-    cmp qword [rel thread_wait_addr],0
-    jne .ocupado
-    cmp qword [rel thread_wait_addr+8],0
-    jne .ocupado
+    call thread_reservar_slot
+    test eax,eax
+    jz .ocupado
     cmp rsi,64
     je .tamanho
     cmp rsi,80
@@ -284,12 +331,20 @@ thread_clone3:
     call thread_ptr_protegido
     jc .efault
     ; Tudo validado: contexto, área em uso e parent_tid publicados.
-    lea rdi,[rel thread_ctx+T_SIZE]
+    lea rdi,[r14-4096]
+    mov rsi,r10
+    sub rsi,rdi
+    call thread_mem_proteger
+    jc .ocupado
+    movzx eax,byte [rel thread_novo_slot]
+    imul rax,T_SIZE
+    lea rbx,[rel thread_ctx]
+    add rbx,rax
+    mov rdi,rbx
     lea rsi,[rsp+8]
     mov ecx,13
     cld
     rep movsq
-    lea rbx,[rel thread_ctx+T_SIZE]
     mov [rbx+T_RSP],r12
     mov [rbx+T_RBP],rbp
     mov qword [rbx+T_RET],0
@@ -299,16 +354,14 @@ thread_clone3:
     mov [rbx+T_CTID],r9
     fxsave64 [rbx+T_FX]
     mov qword [rbx+T_TRACE],-1
+    movzx ecx,byte [rel thread_novo_slot]
     lea rax,[r14-4096]
-    mov [rel thread_guard_inf],rax
-    mov [rel thread_guard_sup],r10
-    mov rax,[rel linux_pid]
-    add rax,0x100
-    add rax,[rel thread_criados]
-    mov [rel thread_tid_filho],rax
-    inc qword [rel thread_criados]
+    lea rbx,[rel thread_guard_inf]
+    mov [rbx+rcx*8],rax
+    lea rbx,[rel thread_guard_sup]
+    mov [rbx+rcx*8],r10
+    call thread_publicar
     mov [r15],eax
-    mov byte [rel thread_ativo],1
     ret
 .nao_suportado:
     mov rax,-38
@@ -346,27 +399,41 @@ thread_ptr_protegido:
 ; RDI endereço, RSI tamanho originais; CF=1 sobrepõe área de thread viva.
 ; Não modifica argumentos; aritmética inválida será recusada pelo chamador.
 thread_mem_proteger:
-    cmp byte [rel thread_ativo],1
-    jne .livre
-    cmp qword [rel thread_guard_inf],0
+    cmp byte [rel thread_ativo],0
     je .livre
     test rsi,rsi
     jz .livre
     push rax
+    push rbx
+    push rcx
     mov rax,rsi
     add rax,4095
     jc .pop_livre
     and rax,-4096
     add rax,rdi
     jc .pop_livre
-    cmp rax,[rel thread_guard_inf]
-    jbe .pop_livre
-    cmp rdi,[rel thread_guard_sup]
-    jae .pop_livre
+    mov ecx,1
+.varrer:
+    lea rbx,[rel thread_guard_inf]
+    cmp qword [rbx+rcx*8],0
+    je .proximo
+    cmp rax,[rbx+rcx*8]
+    jbe .proximo
+    lea rbx,[rel thread_guard_sup]
+    cmp rdi,[rbx+rcx*8]
+    jae .proximo
+    pop rcx
+    pop rbx
     pop rax
     stc
     ret
+.proximo:
+    inc ecx
+    cmp ecx,THREAD_MAX
+    jb .varrer
 .pop_livre:
+    pop rcx
+    pop rbx
     pop rax
 .livre:
     clc
@@ -377,24 +444,20 @@ thread_mem_proteger:
 thread_yield:
     cmp byte [rel thread_modo],0
     je .sem_troca
-    cmp byte [rel thread_ativo],1
-    jne .sem_troca
-    movzx eax,byte [rel thread_atual]
-    xor eax,1
-    lea rbx,[rel thread_wait_addr]
-    cmp qword [rbx+rax*8],0
-    jne .sem_troca
+    call thread_buscar_runnable
+    test eax,eax
+    js .sem_troca
+    mov [rel thread_destino],al
     jmp thread_salvar
 .sem_troca:
     xor eax,eax
     jmp linux_syscall.retorno
 
 thread_salvar:
+    movzx eax,byte [rel thread_atual]
+    imul rax,T_SIZE
     lea rbx,[rel thread_ctx]
-    cmp byte [rel thread_atual],0
-    je .salvar
-    add rbx,T_SIZE
-.salvar:
+    add rbx,rax
     mov rdi,rbx
     mov rsi,rsp
     mov ecx,13
@@ -420,7 +483,8 @@ thread_salvar:
     mov rax,[rel linux_trace_atual]
     mov [rbx+T_TRACE],rax
 %endif
-    xor byte [rel thread_atual],1
+    mov al,[rel thread_destino]
+    mov [rel thread_atual],al
     jmp thread_restaurar
 
 ; FUTEX_WAIT=0, FUTEX_WAKE=1, PRIVATE_FLAG=128.
@@ -459,16 +523,23 @@ thread_futex:
     jb .efault
     cmp rax,[rel linux_brk_base]
     jbe .futex_ptr
-    cmp byte [rel thread_ativo],1
-    jne .efault
-    mov rdx,[rel thread_guard_inf]
+    mov ecx,1
+.varrer_guard:
+    lea rbx,[rel thread_guard_inf]
+    mov rdx,[rbx+rcx*8]
     test rdx,rdx
-    jz .efault
+    jz .guard_proximo
     add rdx,4096
     cmp r12,rdx
-    jb .efault
-    cmp rax,[rel thread_guard_sup]
-    ja .efault
+    jb .guard_proximo
+    lea rbx,[rel thread_guard_sup]
+    cmp rax,[rbx+rcx*8]
+    jbe .futex_ptr
+.guard_proximo:
+    inc ecx
+    cmp ecx,THREAD_MAX
+    jb .varrer_guard
+    jmp .efault
 .futex_ptr:
     mov rdi,r12
     mov esi,4
@@ -481,14 +552,12 @@ thread_futex:
     jnz .nao_suportado
     cmp [r12],r14d
     jne .novamente
-    cmp byte [rel thread_ativo],1
-    jne .sem_outro
+    call thread_buscar_runnable
+    test eax,eax
+    js .sem_outro
+    mov [rel thread_destino],al
     movzx eax,byte [rel thread_atual]
-    mov edx,eax
-    xor edx,1
     lea rbx,[rel thread_wait_addr]
-    cmp qword [rbx+rdx*8],0
-    jne .sem_outro
     cmp qword [rbx+rax*8],0
     jne falha64
     mov [rbx+rax*8],r12
@@ -501,21 +570,27 @@ thread_futex:
     test r14d,r14d
     js .invalido
     jz .zero
-    cmp byte [rel thread_ativo],1
-    jne .zero
-    movzx eax,byte [rel thread_atual]
-    xor eax,1
-    lea rbx,[rel thread_wait_addr]
-    cmp [rbx+rax*8],r12
-    jne .zero
-    lea rdx,[rel thread_wait_flags]
     and r13d,128
-    cmp [rdx+rax*4],r13d
-    jne .zero
-    mov qword [rbx+rax*8],0
-    mov dword [rdx+rax*4],0
-    inc qword [rel thread_wakes]
-    mov eax,1
+    xor eax,eax
+    xor ecx,ecx
+.wake_loop:
+    lea rbx,[rel thread_wait_addr]
+    cmp [rbx+rcx*8],r12
+    jne .wake_proximo
+    lea rdx,[rel thread_wait_flags]
+    cmp [rdx+rcx*4],r13d
+    jne .wake_proximo
+    mov qword [rbx+rcx*8],0
+    mov dword [rdx+rcx*4],0
+    inc eax
+    cmp eax,r14d
+    jae .wake_fim
+.wake_proximo:
+    inc ecx
+    cmp ecx,THREAD_MAX
+    jb .wake_loop
+.wake_fim:
+    add [rel thread_wakes],rax
     jmp linux_syscall.retorno
 .zero:
     xor eax,eax
@@ -542,47 +617,83 @@ thread_sair:
     mov edi,edi
     or [rel thread_status],rdi
     mov r12,[rel linux_child_tid]
+    movzx r13d,byte [rel thread_atual]
     call linux_tid_limpar
-    cmp qword [rel thread_wait_addr],0
-    je .pai_pronto
-    cmp [rel thread_wait_addr],r12
-    jne .pai_sem_despertador
-    cmp dword [rel thread_wait_flags],0
-    jne .pai_sem_despertador
-    ; clear_child_tid zera a palavra e desperta um waiter compartilhado.
+    test r12,r12
+    jz .encerrar
+    xor ecx,ecx
+.wake_child_tid:
+    lea rbx,[rel thread_wait_addr]
+    cmp [rbx+rcx*8],r12
+    jne .wake_proximo
+    lea rdx,[rel thread_wait_flags]
+    cmp dword [rdx+rcx*4],0
+    jne .wake_proximo
+    ; Desperta um waiter compartilhado, como clear_child_tid real.
     cmp dword [r12],0
     jne falha64
-    mov qword [rel thread_wait_addr],0
-    mov dword [rel thread_wait_flags],0
+    mov qword [rbx+rcx*8],0
+    mov dword [rdx+rcx*4],0
     inc qword [rel thread_auto_wakes]
-    jmp .pai_pronto
-.pai_sem_despertador:
-    ; Não inventa um wake bem-sucedido quando o único par terminou.
-    mov qword [rel thread_wait_addr],0
-    mov dword [rel thread_wait_flags],0
-    mov qword [rel thread_ctx+T_RET],-35
-.pai_pronto:
-    mov byte [rel thread_ativo],0
-    mov byte [rel thread_atual],0
+    jmp .encerrar
+.wake_proximo:
+    inc ecx
+    cmp ecx,THREAD_MAX
+    jb .wake_child_tid
+.encerrar:
+    lea rbx,[rel thread_slots]
+    mov byte [rbx+r13],0
+    dec byte [rel thread_ativo]
     inc byte [rel thread_concluiu]
-    mov qword [rel thread_guard_inf],0
-    mov qword [rel thread_guard_sup],0
-    mov qword [rel thread_tid_filho],0
-    ; Apaga frame, TLS e imagem FPU da filha encerrada antes de reutilizar.
-    lea rdi,[rel thread_ctx+T_SIZE]
+    lea rbx,[rel thread_guard_inf]
+    mov qword [rbx+r13*8],0
+    lea rbx,[rel thread_guard_sup]
+    mov qword [rbx+r13*8],0
+    lea rbx,[rel thread_tids]
+    mov qword [rbx+r13*8],0
+    lea rbx,[rel thread_wait_addr]
+    mov qword [rbx+r13*8],0
+    lea rbx,[rel thread_wait_flags]
+    mov dword [rbx+r13*4],0
+    imul rax,r13,T_SIZE
+    lea rdi,[rel thread_ctx]
+    add rdi,rax
     xor eax,eax
     mov ecx,T_SIZE/8
     cld
     rep stosq
+    call thread_buscar_runnable
+    test eax,eax
+    jns .destino
+    ; Não inventa despertar bem-sucedido quando todos os pares bloquearam.
+    xor eax,eax
+.resgatar:
+    lea rbx,[rel thread_slots]
+    cmp byte [rbx+rax],1
+    jne .resgate_proximo
+    lea rbx,[rel thread_wait_addr]
+    mov qword [rbx+rax*8],0
+    lea rbx,[rel thread_wait_flags]
+    mov dword [rbx+rax*4],0
+    imul rdx,rax,T_SIZE
+    lea rbx,[rel thread_ctx]
+    mov qword [rbx+rdx+T_RET],-35
+    jmp .destino
+.resgate_proximo:
+    inc eax
+    cmp eax,THREAD_MAX
+    jb .resgatar
+    jmp falha64
+.destino:
+    mov [rel thread_atual],al
     jmp thread_restaurar
 
 thread_restaurar:
     inc qword [rel thread_trocas]
+    movzx eax,byte [rel thread_atual]
+    imul rax,T_SIZE
     lea rbx,[rel thread_ctx]
-    cmp byte [rel thread_atual],0
-    je .restaurar
-    add rbx,T_SIZE
-.restaurar:
+    add rbx,rax
     mov rsi,rbx
     mov rdi,rsp
     mov ecx,13
@@ -612,20 +723,26 @@ thread_restaurar:
 
 section .bss align=16
 alignb 16
-thread_ctx: resb T_SIZE*2
+thread_ctx: resb T_SIZE*THREAD_MAX
 thread_modo: resb 1
+thread_limite: resb 1
 thread_atual: resb 1
 thread_ativo: resb 1
 thread_concluiu: resb 1
+thread_novo_slot: resb 1
+thread_destino: resb 1
 alignb 8
 thread_trocas: resq 1
 thread_status: resq 1
 thread_criados: resq 1
-thread_tid_filho: resq 1
-thread_wait_addr: resq 2
-thread_wait_flags: resd 2
 thread_waits: resq 1
 thread_wakes: resq 1
 thread_auto_wakes: resq 1
-thread_guard_inf: resq 1
-thread_guard_sup: resq 1
+thread_tids: resq THREAD_MAX
+thread_wait_addr: resq THREAD_MAX
+thread_wait_flags: resd THREAD_MAX
+thread_guard_inf: resq THREAD_MAX
+thread_guard_sup: resq THREAD_MAX
+thread_slots: resb THREAD_MAX
+alignb 8
+thread_slots_fim:

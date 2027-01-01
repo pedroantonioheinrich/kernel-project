@@ -1386,19 +1386,46 @@ amplo_retorno:
     jne falha64
     cmp qword [rel linux_falta_vetor],0
     jne falha64
-    cmp byte [rel thread_concluiu],3
+    cmp byte [rel thread_concluiu],6
     jne falha64
-    cmp qword [rel thread_criados],3
+    cmp qword [rel thread_criados],6
     jne falha64
     cmp byte [rel thread_ativo],0
     jne falha64
     cmp qword [rel thread_status],0
     jne falha64
-    cmp qword [rel thread_auto_wakes],3
+    cmp qword [rel thread_auto_wakes],4
     jne falha64
-    cmp qword [rel thread_waits],3
+    cmp qword [rel thread_waits],6
     jne falha64
-    cmp qword [rel thread_trocas],6
+    cmp qword [rel thread_wakes],2
+    jne falha64
+    cmp qword [rel thread_trocas],12
+    jne falha64
+    cmp dword [rel thread_slots],1
+    jne falha64
+    xor ecx,ecx
+.pthread_sem_vazamento:
+    lea rbx,[rel thread_wait_addr]
+    cmp qword [rbx+rcx*8],0
+    jne falha64
+    lea rbx,[rel thread_guard_inf]
+    cmp qword [rbx+rcx*8],0
+    jne falha64
+    lea rbx,[rel thread_guard_sup]
+    cmp qword [rbx+rcx*8],0
+    jne falha64
+    lea rbx,[rel thread_tids]
+    cmp qword [rbx+rcx*8],0
+    jne falha64
+    inc ecx
+    cmp ecx,THREAD_MAX
+    jb .pthread_sem_vazamento
+    lea rdi,[rel thread_ctx+T_SIZE]
+    mov ecx,T_SIZE*(THREAD_MAX-1)/8
+    xor eax,eax
+    cld
+    repe scasq
     jne falha64
     call thread_iniciar
     lea rsi,[rel msg_pthread_fim]

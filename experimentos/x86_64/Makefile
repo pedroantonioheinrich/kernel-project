@@ -187,7 +187,7 @@ $(PASTA)/libc.so.6: $(LIBC_LOCAL) | $(PASTA)
 endif
 $(PASTA)/aplicativo_pthread64.elf: aplicativo_pthread64.c | $(PASTA)
 	gcc -m64 -O2 -Wall -Wextra -Werror -fPIE -pie -pthread -Wl,-z,now,-z,relro -Wl,--dynamic-linker,/lib64/ld-linux-x86-64.so.2 -o "$@" "$<"
-	"$@"
+	"$@" --host
 	readelf -l -d "$@" | grep -E 'interpreter:|NEEDED'
 $(PASTA)/aplicativo_glibc64.elf: aplicativo_glibc64.c | $(PASTA)
 	gcc -m64 -O2 -Wall -Wextra -Werror $(BRFS_COM_LIBC) -fPIE -pie -fno-builtin -Wl,-z,now,-z,relro -Wl,--dynamic-linker,/lib64/ld-linux-x86-64.so.2 -o "$@" "$<"
