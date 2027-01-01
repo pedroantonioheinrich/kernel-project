@@ -24,6 +24,8 @@ thread_iniciar:
     mov byte [rel thread_concluiu],0
     mov qword [rel thread_trocas],0
     mov qword [rel thread_status],0
+    mov qword [rel thread_criados],0
+    mov qword [rel thread_tid_filho],0
     mov qword [rel thread_wait_addr],0
     mov qword [rel thread_wait_addr+8],0
     mov qword [rel thread_wait_flags],0
@@ -45,7 +47,7 @@ thread_tid:
     je .fim
     cmp byte [rel thread_atual],1
     jne .fim
-    add rax,0x100
+    mov rax,[rel thread_tid_filho]
 .fim:
     ret
 
@@ -61,7 +63,11 @@ thread_clone:
     jne .ocupado
     cmp byte [rel thread_ativo],0
     jne .ocupado
-    cmp byte [rel thread_concluiu],0
+    cmp qword [rel thread_criados],64
+    jae .ocupado
+    cmp qword [rel thread_wait_addr],0
+    jne .ocupado
+    cmp qword [rel thread_wait_addr+8],0
     jne .ocupado
     cmp rdi,CLONE_BASE64|CLONE_TLS64
     jne .invalido
@@ -116,6 +122,9 @@ thread_clone:
     mov byte [rel thread_ativo],1
     mov rax,[rel linux_pid]
     add rax,0x100
+    add rax,[rel thread_criados]
+    mov [rel thread_tid_filho],rax
+    inc qword [rel thread_criados]
     ret
 .nao_suportado:
     mov rax,-38
@@ -140,7 +149,11 @@ thread_clone3:
     jne .ocupado
     cmp byte [rel thread_ativo],0
     jne .ocupado
-    cmp byte [rel thread_concluiu],0
+    cmp qword [rel thread_criados],64
+    jae .ocupado
+    cmp qword [rel thread_wait_addr],0
+    jne .ocupado
+    cmp qword [rel thread_wait_addr+8],0
     jne .ocupado
     cmp rsi,64
     je .tamanho
@@ -291,6 +304,9 @@ thread_clone3:
     mov [rel thread_guard_sup],r10
     mov rax,[rel linux_pid]
     add rax,0x100
+    add rax,[rel thread_criados]
+    mov [rel thread_tid_filho],rax
+    inc qword [rel thread_criados]
     mov [r15],eax
     mov byte [rel thread_ativo],1
     ret
@@ -524,7 +540,7 @@ thread_futex:
 ; Somente exit(60) da thread filha. A saída de grupo encerra o processo.
 thread_sair:
     mov edi,edi
-    mov [rel thread_status],rdi
+    or [rel thread_status],rdi
     mov r12,[rel linux_child_tid]
     call linux_tid_limpar
     cmp qword [rel thread_wait_addr],0
@@ -548,7 +564,16 @@ thread_sair:
 .pai_pronto:
     mov byte [rel thread_ativo],0
     mov byte [rel thread_atual],0
-    mov byte [rel thread_concluiu],1
+    inc byte [rel thread_concluiu]
+    mov qword [rel thread_guard_inf],0
+    mov qword [rel thread_guard_sup],0
+    mov qword [rel thread_tid_filho],0
+    ; Apaga frame, TLS e imagem FPU da filha encerrada antes de reutilizar.
+    lea rdi,[rel thread_ctx+T_SIZE]
+    xor eax,eax
+    mov ecx,T_SIZE/8
+    cld
+    rep stosq
     jmp thread_restaurar
 
 thread_restaurar:
@@ -595,6 +620,8 @@ thread_concluiu: resb 1
 alignb 8
 thread_trocas: resq 1
 thread_status: resq 1
+thread_criados: resq 1
+thread_tid_filho: resq 1
 thread_wait_addr: resq 2
 thread_wait_flags: resd 2
 thread_waits: resq 1

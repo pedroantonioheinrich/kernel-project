@@ -1340,13 +1340,19 @@ amplo_retorno:
     jne falha64
     cmp qword [rel linux_falta_vetor],0
     jne falha64
-    cmp byte [rel thread_concluiu],1
+    cmp byte [rel thread_concluiu],3
+    jne falha64
+    cmp qword [rel thread_criados],3
     jne falha64
     cmp byte [rel thread_ativo],0
     jne falha64
     cmp qword [rel thread_status],0
     jne falha64
-    cmp qword [rel thread_auto_wakes],1
+    cmp qword [rel thread_auto_wakes],3
+    jne falha64
+    cmp qword [rel thread_waits],3
+    jne falha64
+    cmp qword [rel thread_trocas],6
     jne falha64
     call thread_iniciar
     lea rsi,[rel msg_pthread_fim]

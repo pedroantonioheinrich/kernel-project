@@ -83,3 +83,7 @@ Clone3 no perfil x64 com estrutura Linux real, stack dinâmica de 8 KiB e guard 
 ## Primeira prova pthread Linux genuína (Marco 27)
 
 A glibc real já cria e junta uma thread pelo kernel Furya x64, com stack de 64 KiB, TLS C independente, retorno da rotina e memória compartilhada. As alocações mmap são identificadas, permitindo proteger stack/guard/TLS vivos sem bloquear alocações adjacentes. Reuso, robust list, sinais/cancelamento e preempção ainda precisam de implementação. É compatibilidade demonstrada por esse programa específico, não suporte a qualquer programa Linux.
+
+## Reuso de threads (Marco 28)
+
+Três criações e joins genuínos sequenciais no mesmo processo, TIDs diferentes, TLS reinicializado, contexto da filha apagado no exit e região liberada após o join. Máximo de duas simultâneas, 64 criações por perfil de prova. Próximo: leitura Win64 pela VFS protegida e evolução de sinais/preempção.

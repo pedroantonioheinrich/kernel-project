@@ -282,3 +282,11 @@ Limites explícitos: escalonamento cooperativo de duas threads e um filho por pr
 Regressões finais: 149 padrão, 152 loader, 164 glibc, 154 BRFS, 169 combinado, 171 cat, 170 pthread e 172 no perfil completo cat+pthread+BRFS, todos exit0 e sem avisos. Reproduzir perfil completo com `make -C experimentos/x86_64 GLIBC_LOCAL=1 MODULO_LIBC=1 BRFS_LOCAL=1 CAT_LOCAL=1 PTHREAD_LOCAL=1 testar`.
 
 Ponte persistente do perfil completo: oito confirmações, cat original leu o arquivo gravado pelo Furya 32 bits e pthread também executou/juntou; imagem descartável com SHA256 inalterado.
+
+## Marco 28: reuso sequencial de threads genuínas (01/01/2027)
+
+O perfil pthread opt-in amplia a prova para três chamadas reais de pthread_create e pthread_join no mesmo processo. O slot da filha pode ser reutilizado apenas após exit, sem outra thread ativa ou futex pendente; cada clone bem-sucedido recebe novo TID sequencial no processo (limite de 64 criações deste laboratório, no máximo duas threads simultâneas). O kernel limpa o frame, FS, pilha registrada, FPU salvo e área protegida da filha ao encerramento, acumula o status e mantém contadores de criação/exit, espera/despertar e troca. O pai preserva seu contexto. A glibc pode reutilizar sua própria stack cache; o identificador mmap continua válido enquanto a região existe. A prova confere três TIDs distintos, três retornos diferentes, TLS reinicializado em cada filha, memória compartilhada e TLS do pai preservado, três waits e despertares por clear_child_tid e seis trocas reais. Não há preempção, sinais/cancelamento ou pthread completo. Próximo: alternar com leitura de arquivos Win64 pela VFS, preservando segurança e a edição estável.
+
+O ELF genuíno registra 66 syscalls reais, exatamente três clone3, três futex e três exit de filhas, seguidos da saída de grupo. O perfil completo cat+pthread+BRFS já passou com 172 confirmações, incluindo as três criações.
+
+Regressões completas em oito perfis: 149 padrão, 152 loader, 164 glibc, 154 BRFS, 169 combinado, 171 cat, 170 pthread, 172 tudo; todos exit0 e sem avisos.
