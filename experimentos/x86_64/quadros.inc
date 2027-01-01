@@ -42,6 +42,21 @@ quadros_iniciar:
 %ifdef MODULO_LIBC64
     call modulo_iniciar
 %endif
+%ifdef BRFS_LOCAL64
+    mov eax,[rel multiboot_ptr]
+    mov ecx,[rax+44]
+    mov edx,[rax+48]
+    mov edi,5
+    call quadros_chamar
+    test rax,rax
+    jz .brfs_sem_ram
+    call brfs_iniciar
+    jmp .brfs_pronto
+.brfs_sem_ram:
+    lea rsi,[rel msg_brfs_ram]
+    call texto64
+.brfs_pronto:
+%endif
     lea rsi,[rel msg_quadros_mapa]
     call texto64
     ret

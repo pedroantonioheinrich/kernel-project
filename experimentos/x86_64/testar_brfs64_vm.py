@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""ATA PIO verdadeiro e VFS BRFS3 somente leitura em QEMU com discos descartáveis."""
+import hashlib,pathlib,subprocess,sys,tempfile,time
+from brfs64_fixture import *
+
+def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None):
+    with tempfile.TemporaryDirectory(prefix="furya64-brfs-") as tmp:
+        p=pathlib.Path(tmp);img=imagem_existente or p/"volume.img"
+        if imagem_existente is None:img.write_bytes(d)
+        else:assert img.read_bytes()==d
+        digest=hashlib.sha256(d).hexdigest();log=p/"serial.txt"
+        vm=subprocess.Popen(["qemu-system-x86_64","-cpu","qemu64,+rdrand","-m",ram,"-accel","tcg",
+            "-drive",f"file={img},format=raw,if=ide,index=0,snapshot=on",
+            "-boot","d","-cdrom",str(iso),"-nic","none","-display","none","-serial","file:"+str(log),
+            "-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        try:
+            ate=time.monotonic()+30
+            while time.monotonic()<ate:
+                txt=log.read_text(errors="replace") if log.exists() else ""
+                if "FURYA64: LABORATORIO CONCLUIDO OK" in txt:break
+                if "falha na validacao" in txt or vm.poll() is not None:raise AssertionError(txt)
+                time.sleep(.1)
+            else:raise AssertionError("tempo: "+txt)
+            if ger is None:
+                assert "NAO MONTADO" in txt and "BRFS VFS " not in txt,txt
+            else:
+                assert f"BRFS3 ATA LEITURA VALIDADO GERACAO {ger}\n" in txt,txt
+                assert f"BRFS3 BANCO {banco_i}\n" in txt,txt
+                assert f"BRFS VFS {tag} LEITURA GETDENTS STAT MMAP PRIVADO OK" in txt,txt
+                assert "BRFS3 SUPERVISOR RO NX PF RING3 E 4096 QUADROS LIVRES OK" in txt,txt
+            assert "PE32+ DIR64 BSS ABI MS X64 PTE E 4096 QUADROS LIVRES OK" in txt
+        finally:
+            if vm.poll() is None:vm.terminate()
+            vm.communicate(timeout=5)
+        assert hashlib.sha256(img.read_bytes()).hexdigest()==digest
+        print(f"OK QEMU BRFS3 {tag}: geração {ger}, RAM {ram}, imagem preservada")
+
+if __name__=="__main__":
+    iso=pathlib.Path(sys.argv[1]).resolve()
+    d=duplo();executar(iso,d,"64M",8,1,"ATUAL")
+    d[BASES[1]*512+8]^=1;executar(iso,d,"64M",7,0,"ANTIGO")
+    d[BASES[0]*512+8]^=1;executar(iso,d,"64M",None,None,"CORROMPIDO")
+    executar(iso,duplo(),"36M",None,None,"SEM RESERVA RAM")
+    pequeno=bytearray(1048576);pequeno[:6]=b"BRFS1\0"
+    executar(iso,pequeno,"64M",None,None,"CAPACIDADE INCOMPATIVEL")

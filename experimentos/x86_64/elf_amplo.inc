@@ -58,6 +58,15 @@ amplo_testar:
     jne falha64
     jmp .raiz
 .elf:
+%ifdef BRFS_LOCAL64
+    cmp qword [rel amplo_passo],17
+    jne .elf_normal
+    lea rdi,[rel amplo_brfs_pf]
+    mov esi,amplo_brfs_pf_fim-amplo_brfs_pf
+    xor edx,edx
+    jmp .origem
+.elf_normal:
+%endif
     lea rdi,[rel amplo_elf]
     mov rsi,amplo_elf_fim-amplo_elf
     xor edx,edx
@@ -755,6 +764,16 @@ amplo_retorno:
     jne falha64
     cmp qword [rel linux_falta_vetor],14
     jne falha64
+%ifdef BRFS_LOCAL64
+    cmp qword [rel amplo_passo],17
+    jne .nao_brfs_pf
+    cmp qword [rel linux_falta_endereco],0x2000000
+    jne falha64
+    cmp qword [rel linux_falta_erro],5
+    jne falha64
+    jmp .grande_verificar
+.nao_brfs_pf:
+%endif
 %ifdef MODULO_LIBC64
     cmp qword [rel amplo_passo],17
     jne .nao_modulo_pf
@@ -796,6 +815,29 @@ amplo_retorno:
     and eax,0x85
     cmp eax,0x81
     jne falha64
+%ifdef BRFS_LOCAL64
+    cmp byte [rel brfs_montado],1
+    jne .sem_brfs_protecao
+    mov r12d,16
+    mov r13d,0x2000000
+.brfs_protecao:
+    mov rax,[rbx+r12*8]
+    bt rax,63
+    jnc falha64
+    btr rax,63
+    mov edx,eax
+    and edx,0x87
+    cmp edx,0x81
+    jne falha64
+    and rax,-4096
+    cmp rax,r13
+    jne falha64
+    inc r12
+    add r13,0x200000
+    cmp r12,20
+    jb .brfs_protecao
+.sem_brfs_protecao:
+%endif
 %ifdef MODULO_LIBC64
     mov rax,[rbx+16*8]
     test rax,rax
@@ -1002,6 +1044,13 @@ amplo_retorno:
     call texto64
     ret
 .grande_pf:
+%ifdef BRFS_LOCAL64
+    cmp qword [rel amplo_passo],17
+    jne .grande_pf_sem_brfs
+    lea rsi,[rel msg_brfs_pf]
+    jmp .grande_mostrar
+.grande_pf_sem_brfs:
+%endif
 %ifdef MODULO_LIBC64
     cmp qword [rel amplo_passo],17
     jne .grande_pf_antiga
@@ -1952,6 +2001,12 @@ align 16
 amplo_pe: incbin ARQUIVO_PE64
 amplo_pe_fim:
 msg_pe db "FURYA64: PE32+ DIR64 BSS ABI MS X64 PTE E 4096 QUADROS LIVRES OK",10,0
+%ifdef BRFS_LOCAL64
+align 16
+amplo_brfs_pf: incbin ARQUIVO_BRFS_PF64
+amplo_brfs_pf_fim:
+msg_brfs_pf db "FURYA64: BRFS3 SUPERVISOR RO NX PF RING3 E 4096 QUADROS LIVRES OK",10,0
+%endif
 align 16
 amplo_planejar: incbin ARQUIVO_PLANO64
 align 16

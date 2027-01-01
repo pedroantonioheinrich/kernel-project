@@ -169,6 +169,58 @@ static int provar_vfs(void){
     if(sys(1,1,(u64)msg,sizeof msg-1)!=(long)sizeof msg-1)return 118;
     return 0;
 }
+#ifdef BRFS_PROVA
+/* Montagem opcional real: não se confunde com os objetos fixos do ramfs. */
+static int provar_brfs(void){
+    const char pasta[]="/volumes/brfs/usuarios/sessao/documentos";
+    const char nome[]="relatorio-de-testes-do-kernel.txt";
+    const char atual[]="FURYA-BRFS3-ATUAL\n",antigo[]="FURYA-BRFS3-ANTIGO\n";
+    u64 base=(u64)(unsigned)-100,st[18],outra[18];
+    byte buf[128];
+    long raiz=sys(257,base,(u64)"/volumes/brfs",0x10000);
+    if(raiz==-2)return 0; /* disco ausente ou recusado mantém VFS nativa */
+    if(raiz<0||sys(5,raiz,(u64)st,0)||st[1]!=31||st[3]!=0x416d)return 130;
+    long d=sys(257,raiz,(u64)"usuarios/sessao/documentos",0x10000);
+    if(d<0||sys(5,d,(u64)st,0)||st[3]!=0x416d)return 131;
+    long n=sys(217,d,(u64)buf,sizeof buf),inode=0;
+    if(n<0||n>(long)sizeof buf)return 132;
+    unsigned achados=0;
+    for(unsigned i=0;i<(unsigned)n;){
+        if((unsigned)n-i<20)return 133;
+        unsigned rec=(unsigned)vfs_le(buf+i+16,2);
+        if(rec<24||rec%8||rec>(unsigned)n-i)return 133;
+        if(buf[i+18]==8&&vfs_igual(buf+i+19,nome,rec-19)){
+            inode=(long)vfs_le(buf+i,8);achados++;
+        }
+        i+=rec;
+    }
+    if(achados!=1||inode<32||sys(217,d,(u64)buf,sizeof buf)!=0)return 134;
+    if(sys(8,d,0,0))return 135;
+    if(sys6(262,d,(u64)nome,(u64)st,0,0,0)||st[1]!=(u64)inode||st[3]!=0x8124)return 136;
+    if(sys6(262,base,(u64)pasta,(u64)outra,0,0,0)||outra[3]!=0x416d)return 137;
+    if(sys(257,d,(u64)nome,1)!=-30)return 138;
+    long f=sys(257,d,(u64)nome,0);
+    if(f<0||sys(5,f,(u64)outra,0)||outra[1]!=st[1]||outra[6]!=st[6])return 139;
+    if(st[6]!=sizeof atual-1&&st[6]!=sizeof antigo-1)return 140;
+    if(sys6(17,f,(u64)buf,5,0,0,0)!=5||sys(8,f,0,1)!=0)return 141;
+    if(sys(0,f,(u64)buf,st[6])!=(long)st[6])return 142;
+    buf[st[6]]=0;
+    int eh_atual=vfs_igual(buf,atual,sizeof buf),eh_antigo=vfs_igual(buf,antigo,sizeof buf);
+    if(!eh_atual&&!eh_antigo)return 143;
+    long mapa=sys6(9,0,4096,3,2,f,0);
+    if(mapa<0)return 144;
+    volatile byte *m=(volatile byte*)mapa;
+    for(u64 i=0;i<st[6];++i)if(m[i]!=buf[i])return 145;
+    for(u64 i=st[6];i<4096;++i)if(m[i])return 146;
+    m[0]='X'; /* MAP_PRIVATE: altera só a cópia, o volume permanece íntegro. */
+    if(sys6(17,f,(u64)buf,1,0,0,0)!=1||buf[0]!='F')return 147;
+    if(sys(11,mapa,4096,0)||sys(3,f,0,0)||sys(3,d,0,0)||sys(3,raiz,0,0))return 148;
+    static const char a[]="FURYA64: BRFS VFS ATUAL LEITURA GETDENTS STAT MMAP PRIVADO OK\n";
+    static const char b[]="FURYA64: BRFS VFS ANTIGO LEITURA GETDENTS STAT MMAP PRIVADO OK\n";
+    if(sys(1,1,(u64)(eh_atual?a:b),eh_atual?sizeof a-1:sizeof b-1)<0)return 149;
+    return 0;
+}
+#endif
 __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     u64 erro=0,simd=0;
     unsigned short cw=0;
@@ -226,7 +278,12 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     long tid=sys(186,0,0,0);u64 limites[2]={0,0};
     if(tid!=sys(39,0,0,0)||sys6(302,0,3,0,(u64)limites,0,0)||!limites[0]||limites[0]>limites[1])erro=88;
     if(sys(1,1,0x100000,1)!=-14)erro=89;
-    if(tid==55&&limites[0]==8192&&limites[1]==8192){int v=provar_vfs();if(v)erro=(u64)v;}
+    if(tid==55&&limites[0]==8192&&limites[1]==8192){
+        int v=provar_vfs();if(v)erro=(u64)v;
+#ifdef BRFS_PROVA
+        int b=provar_brfs();if(b)erro=(u64)b;
+#endif
+    }
     int modulo=provar_modulo();
     if(modulo)erro=(u64)modulo;
     int arquivo=mmap_arquivo();

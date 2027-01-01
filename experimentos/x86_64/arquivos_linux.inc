@@ -131,7 +131,7 @@ vfs_resolver_at:
     ret
 
 ; ABI freestanding: RDI op, RSI id, RDX caminho, RCX comprimento/cookie,
-; R8 recursos definidos pelo kernel, R9 saída supervisor.
+; R8 recursos, R9 saída supervisor, sétimo argumento plano BRFS supervisor.
 vfs_chamar:
     xor r8d,r8d
 %ifdef MODULO_LIBC64
@@ -141,6 +141,16 @@ vfs_chamar:
     push rbp
     mov rbp,rsp
     and rsp,-16
+    sub rsp,16
+    mov qword [rsp],0
+%ifdef BRFS_LOCAL64
+    cmp byte [rel brfs_montado],1
+    jne .sem_brfs
+    or r8d,2
+    lea rax,[rel brfs_plano]
+    mov [rsp],rax
+.sem_brfs:
+%endif
     call vfs_c
     mov rsp,rbp
     pop rbp
@@ -556,6 +566,29 @@ ramfs_objeto:
     lea rbx,[rel fd_objeto]
     movzx eax,byte [rbx+r12]
 ramfs_objeto_id:
+%ifdef BRFS_LOCAL64
+    cmp eax,32
+    jb .ramfs
+    cmp byte [rel brfs_montado],1
+    jne falha64
+    sub eax,32
+    cmp eax,[rel brfs_plano+12]
+    jae falha64
+    imul rax,80
+    lea rbx,[rel brfs_plano+24]
+    add rbx,rax
+    cmp dword [rbx],1
+    jne falha64
+    mov r11d,[rbx+4]
+    mov r10d,[rbx+8]
+    lea rax,[r10+r11]
+    mov ebx,[rel brfs_plano+8]
+    cmp rax,rbx
+    ja falha64
+    add r10,0x2000000
+    ret
+.ramfs:
+%endif
     cmp eax,1
     jne .biblioteca
     lea r10,[rel fixture_dados]
@@ -594,4 +627,4 @@ fd_objeto: times FD_MAX db 0
 
 section .bss align=8
 vfs_caminho: resb 4096
-vfs_registro: resb 56
+vfs_registro: resb 88

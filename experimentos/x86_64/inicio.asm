@@ -180,6 +180,13 @@ modo64:
     call texto64
 .app_fim:
 %endif
+%ifdef BRFS_LOCAL64
+    cmp byte [rel brfs_montado],1
+    jne .brfs_pf_fim
+    mov qword [rel amplo_passo],17
+    call amplo_testar
+.brfs_pf_fim:
+%endif
     mov qword [rel amplo_passo],19
     call amplo_testar
     lea rsi,[rel msg_final]
@@ -313,6 +320,9 @@ pilha_topo:
 %include "runtime_linux.inc"
 %include "vm_linux.inc"
 %include "quadros.inc"
+%ifdef BRFS_LOCAL64
+%include "ata_brfs64.inc"
+%endif
 %include "tempo_linux.inc"
 %include "aleatorio_linux.inc"
 %include "arquivos_linux.inc"

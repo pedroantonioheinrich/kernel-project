@@ -34,6 +34,10 @@ O parser PE32+ AMD64 e DIR64 do laboratório já mapeia e executa um EXE própri
 - Montagens e aliases precisam prevenir .. fora do escopo, travessia por links, alteração de diretórios protegidos e vazamento entre contas/processos. Definir semântica de nomes, maiúsculas/minúsculas e permissões por VFS; não copiar regras de um sistema para outro de forma implícita.
 - Migração futura: inventário/manifesto, verificação de capacidade, cópias e hashes em volume temporário, operação transacional recuperável, manter aliases compatíveis e só alterar o volume do usuário com autorização explícita. Não modificar dados/disco.img no desenvolvimento.
 
+## Primeiro volume persistente no kernel x64 (Marco 19)
+
+BRFS3 já é lido por ATA PIO, validado banco a banco e montado em /volumes/brfs no perfil opt-in, com nomes de até 63 bytes, diretórios, inodes e descritores Linux somente leitura. Após escrever e sincronizar uma imagem temporária pelo Furya x86-32, o x64 leu o mesmo volume, pela organização /volumes/brfs/usuarios/sessao/documentos, comprovando hash do disco inalterado. Leitura de banco anterior quando o novo falha, proteção supervisor RO/NX e #PF de usuário testados. Não houve alteração no disco pessoal, nem migração automática, nem suporte de gravação no x64. Próximo: imports Win64 e, em seguida, transações BRFS/VFS em volume temporário antes de qualquer migração de dados reais.
+
 ## Usabilidade do sistema estável (01/01/2027)
 
 Cursor independente do quadro composto no x86-32, restauração parcial do framebuffer, regiões de realce registradas e coleta atômica de bordas PS/2. Ver [medição e testes do mouse](FLUIDEZ_MOUSE.md). O BRSH já tem catálogo único de 124 comandos internos em 12 categorias, com índice, filtro por grupo, sintaxe, aliases e colunas compatíveis com janela de 420 px. Marco 18 já comprova malloc/calloc/realloc/free com glibc genuína e expansão brk de até 1 MiB, incluindo rollback real e proteção RW/NX. Próximos: VFS com armazenamento persistente testado em volume temporário e compatibilidade Win64 incremental.
