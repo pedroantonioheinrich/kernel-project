@@ -135,3 +135,7 @@ Renomear e excluir nomes preserva o inode enquanto houver FD aberto; substituiç
 ## I/O vetorial e posicional (Marco 40)
 
 pwrite64 respeita acesso e preserva posição do descritor; readv em arquivos regulares e writev em temporários usam até 16 vetores/4096 bytes por chamada. Captura tabela supervisor e valida todos os buffers antes de copiar, inclusive quando a leitura sobrescreve a própria tabela de iovec. Preserva posição e dados em erro, append e escrita parcial; BRFS continua somente leitura. Próximo: descritores duplicados e descrição aberta compartilhada, depois processos independentes.
+
+## Descrições abertas compartilhadas (Marco 41)
+
+FDs de laboratório 3–10 mapeiam descrições abertas independentes, que guardam inode/posição/status e referências. dup/dup2/dup3 e fcntl F_DUPFD compartilham posição/status, CLOEXEC é por FD, último close libera inode desvinculado ou endpoint de pipe. Console 0–2 ainda tem representação própria sem duplicação; exec ainda pendente. Próximo: processos independentes e IPC.

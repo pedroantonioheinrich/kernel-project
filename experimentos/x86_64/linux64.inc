@@ -4,6 +4,9 @@
 %define AUX_GID 1000
 section .text
 bits 64
+%define TRACE_MAX64 384
+%define TRACE_BASE64 0x209000
+%define TRACE_RET_BASE64 (TRACE_BASE64+TRACE_MAX64*8)
 linux_iniciar:
     mov ecx,0x80000001
     mov eax,ecx
@@ -110,12 +113,12 @@ linux_syscall:
 %endif
 .registrar:
     mov rbx,[rel linux_trace_n]
-    cmp rbx,256
+    cmp rbx,TRACE_MAX64
     jae .despachar
-    lea r12,[rel linux_trace]
+    mov r12d,TRACE_BASE64
     mov [r12+rbx*8],rax
     mov [rel linux_trace_atual],rbx
-    lea r12,[rel linux_trace_ret]
+    mov r12d,TRACE_RET_BASE64
     mov qword [r12+rbx*8],0
     bts qword [r12+rbx*8],63
     inc qword [rel linux_trace_n]
@@ -143,6 +146,12 @@ linux_syscall:
     je .fstat
     cmp rax,72
     je .fcntl
+    cmp rax,32
+    je .dup
+    cmp rax,33
+    je .dup2
+    cmp rax,292
+    je .dup3
     cmp rax,221
     je .fadvise
     cmp rax,17
@@ -264,6 +273,15 @@ linux_syscall:
     jmp .retorno
 .fcntl:
     call linux_fcntl
+    jmp .retorno
+.dup:
+    call linux_dup
+    jmp .retorno
+.dup2:
+    call linux_dup2
+    jmp .retorno
+.dup3:
+    call linux_dup3
     jmp .retorno
 .fadvise:
     call linux_fadvise64
@@ -659,9 +677,9 @@ linux_syscall:
     call sinais_entregar
 %ifdef ARQUIVO_GLIBC64
     mov rbx,[rel linux_trace_atual]
-    cmp rbx,256
+    cmp rbx,TRACE_MAX64
     jae .sem_trace_ret
-    lea r12,[rel linux_trace_ret]
+    mov r12d,TRACE_RET_BASE64
     mov [r12+rbx*8],rax
 .sem_trace_ret:
 %endif
@@ -775,7 +793,7 @@ linux_trace_exibir:
 .trace_nome:
 %endif
     call texto64
-    lea rbx,[rel linux_trace]
+    mov ebx,TRACE_BASE64
     mov rax,[rbx+r12*8]
     call tempo_decimal
 %ifdef MODULO_LIBC64
@@ -783,7 +801,7 @@ linux_trace_exibir:
     jne .proximo
     lea rsi,[rel msg_app_ret_trace]
     call texto64
-    lea rbx,[rel linux_trace_ret]
+    mov ebx,TRACE_RET_BASE64
     mov rax,[rbx+r12*8]
     mov rdx,0x8000000000000000
     cmp rax,rdx
@@ -850,7 +868,5 @@ linux_mmap_base dq 0x403000
 %ifdef ARQUIVO_GLIBC64
 section .bss align=8
 linux_trace_n: resq 1
-linux_trace: resq 256
 linux_trace_atual: resq 1
-linux_trace_ret: resq 256
 %endif

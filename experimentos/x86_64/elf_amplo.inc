@@ -2324,6 +2324,8 @@ amplo_rollback_grande:
     cmp dword [rel fd_ativos],0
     jne falha64
     mov dword [rel fd_ativos],1
+    mov byte [rel fd_mapa],0
+    mov byte [rel fd_desc_refs],1
     mov byte [rel fd_tipo],1
     mov byte [rel fd_objeto],2
     mov qword [rel fd_pos],7

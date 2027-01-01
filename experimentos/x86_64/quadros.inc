@@ -42,7 +42,7 @@ quadros_iniciar:
     mov eax,[rel multiboot_ptr]
     mov ecx,[rax+44]
     mov edx,[rax+48]
-    mov edi,8 ; reserva de nove páginas RAM tipo 1 para temporários
+    mov edi,8 ; reserva de onze páginas RAM tipo 1 para temporários e trace
     call quadros_chamar
     test rax,rax
     jz .sem_mapa

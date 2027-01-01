@@ -87,4 +87,6 @@ print("OK reserva scratch transacional de 48–60 MiB, RAM insuficiente/ocupada 
 assert reserva(8,valido)==1
 assert reserva(8,valido+entrada(0x205000,4096,2))==0
 assert reserva(8,entrada(0x200000,0x8000,1))==0
-print("OK reserva temporária supervisor 2 MiB, nove páginas RAM tipo 1")
+assert reserva(8,entrada(0x200000,0x9000,1))==0
+assert reserva(8,valido+entrada(0x209000,4096,2))==0
+print("OK reserva temporária e trace supervisor 2 MiB, onze páginas RAM tipo 1")

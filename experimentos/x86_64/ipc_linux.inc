@@ -8,6 +8,7 @@ linux_pipe2:
     cmp rsi,0x80800 ; O_NONBLOCK|O_CLOEXEC
     jne mem_einval
 .flags:
+    mov r10,rsi
     cmp byte [rel pipe_leitor],0
     jne .emfile
     cmp byte [rel pipe_escritor],0
@@ -18,37 +19,53 @@ linux_pipe2:
     jc .efault
     mov r15,rdi
     xor ecx,ecx
-    mov r12d,-1
-    mov r13d,-1
+    xor edx,edx
 .buscar:
     bt [rel fd_ativos],ecx
     jc .proximo
-    cmp r12d,-1
-    jne .segundo
-    mov r12d,ecx
-    jmp .proximo
-.segundo:
-    mov r13d,ecx
-    jmp .abrir
+    inc edx
+    cmp edx,2
+    je .abrir
 .proximo:
     inc ecx
     cmp ecx,FD_MAX
     jb .buscar
     jmp .emfile
 .abrir:
-    bts [rel fd_ativos],r12d
-    bts [rel fd_ativos],r13d
-    lea rbx,[rel fd_tipo]
-    mov byte [rbx+r12],2
-    mov byte [rbx+r13],3
+    xor r14d,r14d
+    mov eax,2
+    call fd_abrir_objeto
+    test rax,rax
+    js falha64
+    push rax
+    xor r14d,r14d
+    mov eax,3
+    call fd_abrir_objeto
+    test rax,rax
+    js falha64
+    mov r13d,eax
+    pop r12
+    mov edx,r10d
+    shr edx,19
+    and edx,1
+    lea ecx,[r12d-3]
+    lea rbx,[rel fd_cloexec]
+    mov [rbx+rcx],dl
+    lea rbx,[rel fd_mapa]
+    movzx ecx,byte [rbx+rcx]
+    lea rbx,[rel fd_flags]
+    mov dword [rbx+rcx*4],0x800 ; reader NONBLOCK
+    lea ecx,[r13d-3]
+    lea rbx,[rel fd_cloexec]
+    mov [rbx+rcx],dl
+    lea rbx,[rel fd_mapa]
+    movzx ecx,byte [rbx+rcx]
+    lea rbx,[rel fd_flags]
+    mov dword [rbx+rcx*4],0x801 ; writer NONBLOCK|WRONLY
     mov byte [rel pipe_leitor],1
     mov byte [rel pipe_escritor],1
-    mov qword [rel pipe_inicio],0
-    mov qword [rel pipe_tamanho],0
-    lea eax,[r12d+3]
-    mov [r15],eax
-    lea eax,[r13d+3]
-    mov [r15+4],eax
+    mov [r15],r12d
+    mov [r15+4],r13d
     xor eax,eax
     ret
 .emfile:

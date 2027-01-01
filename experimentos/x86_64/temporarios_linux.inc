@@ -37,6 +37,13 @@ temporarios_reset:
     cld
     rep stosq
     call iov_reset
+%ifdef ARQUIVO_GLIBC64
+    mov edi,TRACE_BASE64
+    mov ecx,TRACE_MAX64*2
+    xor eax,eax
+    cld
+    rep stosq
+%endif
     pop rdi
     pop rcx
     pop rax

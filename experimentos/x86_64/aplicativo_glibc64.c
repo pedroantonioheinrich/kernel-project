@@ -8,6 +8,7 @@
 #include "prova_temporarios64.h"
 #include "prova_temporarios_ops64.h"
 #include "prova_vetores64.h"
+#include "prova_dup64.h"
 #include <sys/utsname.h>
 #ifdef BRFS_COM_LIBC
 #include <fcntl.h>
@@ -103,7 +104,7 @@ int main(int argc,char **argv){
     errno=0;
     void *invalido=calloc(enorme,2);
     if(invalido||errno!=ENOMEM){free(invalido);return 92;}
-    if(argc==1){int t=provar_temporarios();if(t)return t;t=provar_temporarios_ops();if(t)return t;t=provar_vetores();if(t)return t;}
+    if(argc==1){int t=provar_temporarios();if(t)return t;t=provar_temporarios_ops();if(t)return t;t=provar_vetores();if(t)return t;t=provar_dup();if(t)return t;}
     const char *mensagem="FURYA64: APLICATIVO LINUX GLIBC WRITE STRLEN OK\n"
                          "FURYA64: GLIBC MALLOC CALLOC REALLOC FREE HEAP MMAP OK\n";
     size_t n=strlen(mensagem);

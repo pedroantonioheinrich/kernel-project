@@ -371,6 +371,7 @@ pilha_topo:
 %include "arquivos_linux.inc"
 %include "temporarios_ops_linux.inc"
 %include "io_vetores64.inc"
+%include "descritores_dup64.inc"
 %include "arquivos_win64.inc"
 %include "ipc_linux.inc"
 %include "elf_amplo.inc"

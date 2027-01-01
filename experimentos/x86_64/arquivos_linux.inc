@@ -12,6 +12,13 @@ fd_validar:
     lea r12,[rdi-3]
     bt [rel fd_ativos],r12d
     jnc .erro
+    lea rbx,[rel fd_mapa]
+    movzx r12d,byte [rbx+r12]
+    cmp r12d,FD_MAX
+    jae falha64
+    lea rbx,[rel fd_desc_refs]
+    cmp byte [rbx+r12],0
+    je falha64
     clc
     ret
 .erro:
@@ -69,8 +76,17 @@ linux_openat:
     test rax,rax
     js .fim
     lea rcx,[rax-3]
+    lea rbx,[rel fd_cloexec]
+    mov edx,r15d
+    shr edx,19
+    and edx,1
+    mov [rbx+rcx],dl
+    lea rbx,[rel fd_mapa]
+    movzx ecx,byte [rbx+rcx]
     lea rbx,[rel fd_flags]
-    mov [rbx+rcx*4],r15d
+    mov edx,r15d
+    and edx,~0x80000
+    mov [rbx+rcx*4],edx
 .fim:
     ret
 .enotdir:
@@ -93,16 +109,32 @@ fd_abrir_objeto:
     mov rax,-24 ; EMFILE
     ret
 .abrir:
+    xor edx,edx
+.desc:
+    lea rbx,[rel fd_desc_refs]
+    cmp byte [rbx+rdx],0
+    je .desc_pronta
+    inc edx
+    cmp edx,FD_MAX
+    jb .desc
+    jmp falha64 ; FD livre implica descrição livre
+.desc_pronta:
     call temporario_ref_abrir
+    lea rbx,[rel fd_desc_refs]
+    mov byte [rbx+rdx],1
+    lea rbx,[rel fd_mapa]
+    mov [rbx+rcx],dl
+    lea rbx,[rel fd_cloexec]
+    mov byte [rbx+rcx],0
     bts [rel fd_ativos],ecx
     lea rbx,[rel fd_pos]
-    mov qword [rbx+rcx*8],0
+    mov qword [rbx+rdx*8],0
     lea rbx,[rel fd_tipo]
-    mov [rbx+rcx],r13b
+    mov [rbx+rdx],r13b
     lea rbx,[rel fd_objeto]
-    mov [rbx+rcx],r14b
+    mov [rbx+rdx],r14b
     lea rbx,[rel fd_flags]
-    mov dword [rbx+rcx*4],0
+    mov dword [rbx+rdx*4],0
     lea eax,[ecx+3]
     ret
 
@@ -488,8 +520,16 @@ linux_close:
 .arquivo:
     call fd_validar
     jc .ebadf
+    lea ecx,[edi-3]
+    btr [rel fd_ativos],ecx
+    lea rbx,[rel fd_mapa]
+    mov byte [rbx+rcx],0
+    lea rbx,[rel fd_cloexec]
+    mov byte [rbx+rcx],0
+    lea rbx,[rel fd_desc_refs]
+    dec byte [rbx+r12]
+    jnz .alias_fechado ; outra referência mantém posição/inode/pipe
     call temporario_ref_fechar
-    btr [rel fd_ativos],r12d
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],2
     jne .ver_escritor
@@ -514,6 +554,7 @@ linux_close:
     mov qword [rbx+r12*8],0
     lea rbx,[rel fd_flags]
     mov dword [rbx+r12*4],0
+.alias_fechado:
     xor eax,eax
     ret
 .ebadf:
@@ -631,34 +672,75 @@ linux_fcntl:
     jae .nao_std
     bt dword [rel std_ativos],edi
     jnc .ebadf
-    cmp esi,1 ; F_GETFD, nenhuma flag close-on-exec nos std iniciais
+    cmp esi,1
     je .zero
-    cmp esi,3 ; F_GETFL
+    cmp esi,3
     jne mem_einval
     xor eax,eax
     test edi,edi
-    setnz al ; O_RDONLY stdin, O_WRONLY stdout/stderr
+    setnz al
     ret
 .nao_std:
     call fd_validar
     jc .ebadf
-    lea rbx,[rel fd_objeto]
-    movzx eax,byte [rbx+r12]
-    cmp eax,TMP_ID
-    jb .nao_suportado
-    cmp eax,TMP_END
-    jae .nao_suportado
+    cmp esi,0 ; F_DUPFD
+    je .dup
+    cmp esi,1030 ; F_DUPFD_CLOEXEC
+    je .dup_cloexec
+    cmp esi,1 ; F_GETFD
+    je .getfd
+    cmp esi,2 ; F_SETFD
+    je .setfd
+    cmp esi,3 ; F_GETFL
+    je .getfl
+    cmp esi,4 ; F_SETFL
+    je .setfl
+    jmp .nao_suportado
+.dup:
+    mov esi,edx
+    xor edx,edx
+    jmp fd_duplicar_desde
+.dup_cloexec:
+    mov esi,edx
+    mov edx,1
+    jmp fd_duplicar_desde
+.getfd:
+    lea ecx,[edi-3]
+    lea rbx,[rel fd_cloexec]
+    movzx eax,byte [rbx+rcx]
+    ret
+.setfd:
+    test edx,~1
+    jnz mem_einval
+    lea ecx,[edi-3]
+    lea rbx,[rel fd_cloexec]
+    mov [rbx+rcx],dl
+    xor eax,eax
+    ret
+.getfl:
     lea rbx,[rel fd_flags]
     mov eax,[rbx+r12*4]
-    cmp esi,1 ; F_GETFD
-    je .cloexec
-    cmp esi,3 ; F_GETFL
-    jne .nao_suportado
-    and eax,0x8c03 ; modo, append/nonblock/largefile
+    and eax,0x8c03 ; modo/status, exclui flags transitórias de open
     ret
-.cloexec:
-    shr eax,19
-    and eax,1
+.setfl:
+    test edx,~0x8c03
+    jnz mem_einval
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],2
+    je .pipe
+    cmp byte [rbx+r12],3
+    jne .mudar_status
+.pipe:
+    test edx,0x800 ; pipe só não bloqueante por enquanto
+    jz .nao_suportado
+.mudar_status:
+    lea rbx,[rel fd_flags]
+    mov eax,[rbx+r12*4]
+    and eax,~0xc00
+    and edx,0xc00
+    or eax,edx
+    mov [rbx+r12*4],eax
+    xor eax,eax
     ret
 .nao_suportado:
     mov rax,-38
@@ -745,6 +827,15 @@ arquivos_linux_final:
     lea rdx,[rel fd_flags]
     cmp dword [rdx+rcx*4],0
     jne falha64
+    lea rdx,[rel fd_desc_refs]
+    cmp byte [rdx+rcx],0
+    jne falha64
+    lea rdx,[rel fd_mapa]
+    cmp byte [rdx+rcx],0
+    jne falha64
+    lea rdx,[rel fd_cloexec]
+    cmp byte [rdx+rcx],0
+    jne falha64
     inc ecx
     cmp ecx,FD_MAX
     jb .loop
@@ -829,6 +920,9 @@ fd_tipo: times FD_MAX db 0
 fd_objeto: times FD_MAX db 0
 align 4
 fd_flags: times FD_MAX dd 0
+fd_desc_refs: times FD_MAX db 0
+fd_mapa: times FD_MAX db 0
+fd_cloexec: times FD_MAX db 0
 
 section .bss align=8
 vfs_caminho: resb 4096
