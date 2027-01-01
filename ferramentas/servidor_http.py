@@ -14,15 +14,24 @@ try:
         if not bloco: break
         dados+=bloco
     linha=dados.split(b"\r\n",1)[0]
+    tipo=b"text/plain";extra=b""
     if b"\r\n\r\n" not in dados:
         status=b"400 Bad Request";corpo=b"Pedido incompleto.\n"
     elif linha==b"GET / HTTP/1.0":
         status=b"200 OK";corpo=b"Ola! Esta resposta HTTP chegou por TCP ao Furya OS.\n"
     elif linha==b"GET /longo HTTP/1.0":
         status=b"200 OK";corpo=b"Resposta TCP em varios segmentos.\n"+b"0123456789"*140+b"\nFim.\n"
+    elif linha==b"GET /web HTTP/1.0":
+        status=b"200 OK";tipo=b"text/html";corpo=b"""<!doctype html><html><head><title>Furya Web</title><style>hidden</style></head><body><h1>Furya Web</h1><p>Uma nova maneira de explorar o Furya OS.</p><p>Esta pagina veio de um servidor HTTP real pela rede virtual.</p><h2>Explore</h2><a href="/guia">Guia de navegacao</a><a href="/sobre">Sobre o sistema</a><a href="/longo">Documento de texto</a><a href="/erro">Pagina de erro</a><a href="/redirecionar">Redirecionamento</a><script>NAO_RENDERIZAR_SCRIPT</script></body></html>"""
+    elif linha==b"GET /guia HTTP/1.0":
+        status=b"200 OK";tipo=b"text/html";corpo=b"""<html><head><title>Guia Furya</title></head><body><h1>Guia Furya</h1><p>Navegue com o mouse ou Tab e Enter.</p><p>F6 abre o campo de endereco, F5 atualiza. Backspace volta.</p><a href="/web">Inicio</a><a href="/sobre">Conheca o sistema</a></body></html>"""
+    elif linha==b"GET /sobre HTTP/1.0":
+        status=b"200 OK";tipo=b"text/html";corpo=b"""<html><head><title>Sobre o Furya OS</title></head><body><h1>Sobre o Furya OS</h1><p>Sistema independente em C e Assembly x86, com interface em portugues &amp; aplicativos nativos.</p><a href="/web">Voltar ao inicio</a></body></html>"""
+    elif linha==b"GET /redirecionar HTTP/1.0":
+        status=b"302 Found";corpo=b"Redirecionando.";extra=b"Location: /sobre\r\n"
     else:
         status=b"404 Not Found";corpo=b"Pagina de laboratorio inexistente.\n"
-    cab=b"HTTP/1.0 "+status+b"\r\nContent-Type: text/plain\r\nContent-Length: "+str(len(corpo)).encode("ascii")+b"\r\nConnection: close\r\n\r\n"
+    cab=b"HTTP/1.0 "+status+b"\r\nContent-Type: "+tipo+b"\r\n"+extra+b"Content-Length: "+str(len(corpo)).encode("ascii")+b"\r\nConnection: close\r\n\r\n"
     # Fraciona escrita para testar a recepção em vários segmentos.
     escrever(cab[:17]);time.sleep(0.04);escrever(cab[17:])
     for off in range(0,len(corpo),400):

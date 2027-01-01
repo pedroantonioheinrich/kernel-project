@@ -16,6 +16,7 @@
 #include "rede.h"
 #include "driver.h"
 #include "fpu.h"
+#include "navegador.h"
 static void tarefa_monitor(void){for(;;){monitor_atualizar();ceder();}}
 static volatile uint32_t pulsos_auxiliares;
 static void tarefa_auxiliar(void){uint32_t ultimo=0;for(;;){uint32_t t=relogio_pulsos();if(t!=ultimo){pulsos_auxiliares++;ultimo=t;}ceder();}}
@@ -38,6 +39,6 @@ void nucleo_principal(uint32_t magia,uint32_t endereco){
     interrupcoes_ativar();serial_linha("SISTEMA: pronto");
     for(;;){
         uint16_t t;while((t=teclado_ler())!=0)area_tecla(t);
-        drivers_atualizar();rede_atualizar();programas_atualizar();nativos_executar();ceder();area_atualizar();__asm__ volatile("hlt":::"memory");
+        drivers_atualizar();rede_atualizar();navegador_atualizar();programas_atualizar();nativos_executar();ceder();area_atualizar();__asm__ volatile("hlt":::"memory");
     }
 }

@@ -1453,3 +1453,25 @@ executáveis instalados (/apps/ola.elf e /apps/ola.exe).
 make testar-filhos verifica filhos BRX/ELF/PE, espera com timeout, preservação
 dos resultados, acesso negado a filhos alheios, encerramento externo,
 órfãos e devolução dos quadros físicos. Use somente aplicativos confiáveis.
+
+
+## 50 | Furya Web
+### Navegador nativo
+O Furya Web é um aplicativo gráfico do Furya OS que utiliza o driver RTL8139, DHCP, ARP, IPv4 e TCP do próprio sistema. Não é uma imagem do navegador do host. Recebe respostas HTTP reais e renderiza um subconjunto estático de HTML e texto.
+
+### Iniciar
+Com QEMU fechado, no Nobara:
+~~~sh
+make executar REDE=1
+~~~
+Aguarde DHCP e pressione F11 ou use NAVEGADOR. A página inicial é http://10.0.2.100:8080/web, servida pelo servidor virtual de laboratório. A rede padrão fica desativada e REDE=1 usa restrict=on (isolada).
+
+### Controles
+F6 abre a barra de endereço; Enter navega. F5 atualiza. Os botões de voltar, avançar e início mantêm histórico de até 16 páginas. Clique nos links ou use Tab e Enter. Setas, Page Up e Page Down rolam o documento; Esc cancela carregamento ou sai da edição do endereço. Backspace volta quando a barra não está em edição.
+
+Explore as páginas /web, /guia, /sobre, /longo, /erro e /redirecionar. A barra aceita rotas locais ou o endereço HTTP completo do laboratório. Respostas 404 são exibidas, e redirecionamentos são limitados a quatro e ao mesmo servidor.
+
+### Limites e segurança
+HTTP/1.0 e HTTP/1.1 com Content-Length explícito, texto/HTML, até 4 KiB de resposta, 128 linhas de documento, links locais, títulos, parágrafos e entidades básicas. Scripts e estilos são descartados, não executados. Não há HTTPS, CSS completo, JavaScript, cookies, formulários, imagens ou acesso à internet nesta etapa. Nunca use credenciais em HTTP sem TLS. Apenas uma conexão TCP local por vez. A GUI não bloqueia o escalonador durante a carga.
+
+make testar-navegador verifica parser HTTP/HTML no host, requisições reais, links por mouse e teclado, histórico, erro 404, redirecionamento, rejeição de host externo e comportamento sem rede em QEMU temporário.

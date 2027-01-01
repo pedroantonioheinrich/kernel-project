@@ -85,7 +85,7 @@ static void ajuda(void){
     brsh_linha("PAGINAS / NATIVO MEMGRANDE / NATIVO MEMDUPLA");
     brsh_linha("PCI / DRIVERS / DRIVER <nome>  Laboratório de drivers");
     brsh_linha("PROTECAO               Estado da paginação e anel 3");
-    brsh_linha("F1-F4: aplicativos. F8: arquivos. F9: manual. F10: gráficos.");
+    brsh_linha("F1-F4: aplicativos. F8: arquivos. F9: manual. F10: gráficos. F11: navegador.");
 }
 static bool resolver(const char *arg,char *p){
     if(!*arg||!caminho_resolver(pasta_atual,arg,p)){brsh_linha("Informe um caminho válido.");return false;}return true;
@@ -242,6 +242,7 @@ static void executar(char *comando){
     else if(iguais_sem_caixa(nome,"CALCULADORA"))area_abrir(APP_CALCULADORA);
     else if(iguais_sem_caixa(nome,"MONITOR"))area_abrir(APP_MONITOR);
     else if(iguais_sem_caixa(nome,"ARQUIVOS"))area_abrir(APP_ARQUIVOS);
+    else if(iguais_sem_caixa(nome,"NAVEGADOR"))area_abrir(APP_NAVEGADOR);
     else if(iguais_sem_caixa(nome,"P")){brsh_linha("Executando exemplo pré-compilado da LinguagemP...");int r=lp_programa();brsh_escrever("\nP: retorno=");brsh_numero((uint32_t)r);brsh_linha("");}
     else {brsh_escrever("Comando desconhecido: ");brsh_linha(nome);}
 }

@@ -27,7 +27,7 @@ static void tecla(uint8_t c){
     bool soltou=(c&0x80)!=0;c&=0x7f;
     if(extendido){extendido=false;if(!soltou){if(c==0x48)enfileirar(TECLA_CIMA);else if(c==0x50)enfileirar(TECLA_BAIXO);else if(c==0x4b)enfileirar(TECLA_ESQUERDA);else if(c==0x4d)enfileirar(TECLA_DIREITA);else if(c==0x53)enfileirar(TECLA_DELETE);else if(c==0x49)enfileirar(TECLA_PGUP);else if(c==0x51)enfileirar(TECLA_PGDN);else if(c==0x47)enfileirar(TECLA_HOME);else if(c==0x4f)enfileirar(TECLA_END);else if(c==0x1c)enfileirar(10);}return;}
     if(c==42){shift_e=!soltou;return;}if(c==54){shift_d=!soltou;return;}if(soltou)return;
-    if(c==1){enfileirar(TECLA_ESC);return;}if(c==58){caps=!caps;return;}if(c>=59&&c<=68){enfileirar(TECLA_F1+c-59);return;}
+    if(c==1){enfileirar(TECLA_ESC);return;}if(c==58){caps=!caps;return;}if(c>=59&&c<=68){enfileirar(TECLA_F1+c-59);return;}if(c==87||c==88){enfileirar(c==87?TECLA_F11:TECLA_F12);return;}
     bool shift=shift_e||shift_d;uint8_t k=normal[c];
     if(k>='a'&&k<='z'){if(shift^caps)k-=32;}
     else if(shift&&shifted[c])k=shifted[c];

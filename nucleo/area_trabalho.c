@@ -10,6 +10,7 @@
 #include "nativos.h"
 #include "arquivos.h"
 #include "paginacao.h"
+#include "navegador.h"
 typedef struct {int x,y,l,a;bool aberta;const char *titulo;} janela;
 static janela janelas[TOTAL_APPS],salvas[TOTAL_APPS];
 static bool minimizadas[TOTAL_APPS],maximizadas[TOTAL_APPS];
@@ -19,8 +20,8 @@ static bool suja=true,ultimo_botao,menu_aberto;
 static uint32_t ultima_versao,ultimo_quadro=UINT32_MAX;
 static const uint32_t painel=RGB(22,29,49);
 static const uint32_t claro=RGB(241,246,254),menta=RGB(111,231,190),muted=RGB(164,181,211);
-static const char *nomes[TOTAL_APPS]={"Terminal","Editor","Calculadora","Monitor","Arquivos","Manual","Gráficos"};
-static const uint32_t cores[TOTAL_APPS]={RGB(55,119,152),RGB(65,139,115),RGB(124,95,179),RGB(64,126,183),RGB(197,149,63),RGB(57,145,130),RGB(122,89,181)};
+static const char *nomes[TOTAL_APPS]={"Terminal","Editor","Calculadora","Monitor","Arquivos","Manual","Gráficos","Navegador"};
+static const uint32_t cores[TOTAL_APPS]={RGB(55,119,152),RGB(65,139,115),RGB(124,95,179),RGB(64,126,183),RGB(197,149,63),RGB(57,145,130),RGB(122,89,181),RGB(22,132,150)};
 static int limitar(int v,int lo,int hi){if(hi<lo)return lo;return v<lo?lo:v>hi?hi:v;}
 static int minimo(int a,int b){return a<b?a:b;}
 static int passo_barra(void){return (video_largura()-80)/TOTAL_APPS;}
@@ -32,13 +33,14 @@ void area_abrir(enum aplicativo_id app){
     menu_aberto=false;janelas[app].aberta=true;minimizadas[app]=false;
     unsigned pos=0;while(pos<TOTAL_APPS&&ordem[pos]!=app)pos++;
     if(pos<TOTAL_APPS){for(unsigned i=pos;i+1<TOTAL_APPS;i++)ordem[i]=ordem[i+1];ordem[TOTAL_APPS-1]=app;}
-    foco=app;area_sujar();serial_texto("JANELA: ");serial_linha(nomes[app]);
+    foco=app;if(app==APP_NAVEGADOR)navegador_abrir();area_sujar();serial_texto("JANELA: ");serial_linha(nomes[app]);
 }
 static void restaurar_geometria(int id){
     if(maximizadas[id]){janelas[id]=salvas[id];maximizadas[id]=false;}
 }
 static void fechar(int id){
     if(id==APP_GRAFICO)grafico_fechar();
+    if(id==APP_NAVEGADOR)navegador_fechar();
     restaurar_geometria(id);janelas[id].aberta=false;minimizadas[id]=false;foco_proximo();area_sujar();
 }
 static void minimizar(int id){
@@ -58,6 +60,7 @@ void area_iniciar(void){
     janelas[4]=(janela){(l-minimo(l-64,680))/2,71,minimo(l-64,680),minimo(a-124,455),false,"Explorador de arquivos"};
     janelas[5]=(janela){18,54,l-36,a-108,false,"Manual do " SISTEMA_NOME " | referência integrada"};
     janelas[6]=(janela){(l-minimo(l-40,680))/2,55,minimo(l-40,680),minimo(a-104,470),false,"Aplicativo nativo | superfície protegida"};
+    janelas[7]=(janela){18,54,l-36,a-108,false,"Furya Web | Navegador"};
     for(unsigned i=0;i<TOTAL_APPS;i++){ordem[i]=(enum aplicativo_id)i;minimizadas[i]=maximizadas[i]=false;}
     area_abrir(APP_TERMINAL);
 }
@@ -66,8 +69,9 @@ void area_tecla(uint16_t t){
     if(t==TECLA_F8){area_abrir(APP_ARQUIVOS);return;}
     if(t==TECLA_F9){area_abrir(APP_MANUAL);return;}
     if(t==TECLA_F10){area_abrir(APP_GRAFICO);return;}
+    if(t==TECLA_F11){area_abrir(APP_NAVEGADOR);return;}
     if(menu_aberto&&t==TECLA_ESC){menu_aberto=false;area_sujar();return;}
-    if(foco==APP_TERMINAL)brsh_tecla(t);else if(foco==APP_MANUAL)manual_tecla(t);else if(foco==APP_GRAFICO)grafico_tecla(t);else if(foco>=0)aplicativo_tecla((enum aplicativo_id)foco,t);
+    if(foco==APP_TERMINAL)brsh_tecla(t);else if(foco==APP_MANUAL)manual_tecla(t);else if(foco==APP_GRAFICO)grafico_tecla(t);else if(foco==APP_NAVEGADOR)navegador_tecla(t);else if(foco>=0)aplicativo_tecla((enum aplicativo_id)foco,t);
 }
 typedef struct{const char *nome,*detalhe;enum aplicativo_id app;} entrada_menu;
 static const entrada_menu menu[]={
@@ -78,7 +82,8 @@ static const entrada_menu menu[]={
     {"Arquivos","F8 | BRFS",APP_ARQUIVOS},
     {"Manual","F9 | aprender",APP_MANUAL},
     {"Gráficos","F10 | apps nativos",APP_GRAFICO},
-    {"Jogar cobrinha","C | modo usuário",TOTAL_APPS}
+    {"Jogar cobrinha","C | modo usuário",TOTAL_APPS},
+    {"Furya Web","F11 | navegador",APP_NAVEGADOR}
 };
 #define MENU_N ((int)(sizeof menu/sizeof menu[0]))
 static void menu_selecionar(int i){if(i<0||i>=MENU_N)return;if(menu[i].app==TOTAL_APPS){if(arquivos_obter("/apps/cobra.brx"))nativo_iniciar_arquivo("/apps/cobra.brx");else nativo_iniciar("cobra");}else area_abrir(menu[i].app);}
@@ -108,6 +113,7 @@ static void evento_mouse(estado_mouse m){
                 if(y<j->y+30){if(!maximizadas[id]){arrastando=id;desloc_x=x-j->x;desloc_y=y-j->y;}}
                 else if(id==APP_MANUAL)manual_clicar(x-j->x,y-j->y-30,j->l,j->a-30);
                 else if(id==APP_GRAFICO)grafico_clicar(x-j->x,y-j->y-30,j->l,j->a-30);
+                else if(id==APP_NAVEGADOR)navegador_clicar(x-j->x,y-j->y-30,j->l,j->a-30);
                 else if(id!=APP_TERMINAL)aplicativo_clicar((enum aplicativo_id)id,x-j->x,y-j->y-30,j->l,j->a-30);
                 break;
             }
@@ -140,6 +146,8 @@ static void icone(int x,int y,int i){
         for(int j=0;j<3;j++){retangulo(x+8,y+10+j*4,5,1,cor);retangulo(x+19,y+10+j*4,5,1,cor);}break;
     case APP_GRAFICO:
         retangulo_arredondado(x+4,y+5,24,21,3,claro);retangulo(x+6,y+7,20,4,cor);retangulo(x+7,y+14,8,9,RGB(189,212,247));retangulo(x+17,y+14,8,3,cor);retangulo(x+17,y+19,8,4,menta);break;
+    case APP_NAVEGADOR:
+        circulo(x+16,y+16,12,claro);circulo(x+16,y+16,10,cor);retangulo(x+6,y+15,20,2,claro);retangulo(x+15,y+6,2,20,claro);break;
     default:
         retangulo(x+6,y+8,18,5,claro);retangulo(x+19,y+13,5,12,claro);retangulo(x+10,y+20,9,5,claro);retangulo(x+8,y+9,2,2,cor);break;
     }
@@ -163,6 +171,7 @@ static void desenhar_janela(int id,estado_mouse m){
     if(id==APP_TERMINAL)brsh_desenhar(j->x,j->y+30,j->l,j->a-30,foco==id);
     else if(id==APP_MANUAL)manual_desenhar(j->x,j->y+30,j->l,j->a-30);
     else if(id==APP_GRAFICO)grafico_desenhar(j->x,j->y+30,j->l,j->a-30);
+    else if(id==APP_NAVEGADOR)navegador_desenhar(j->x,j->y+30,j->l,j->a-30);
     else aplicativo_desenhar((enum aplicativo_id)id,j->x,j->y+30,j->l,j->a-30);
     moldura(j->x,j->y+30,j->l,j->a-30,foco==id?RGB(88,151,168):RGB(62,78,106));
 }
@@ -176,7 +185,7 @@ static void desenhar_menu(estado_mouse m){
         int yy=82+i*36;
         bool hover=m.x>=x&&m.x<x+l&&m.y>=yy&&m.y<yy+36;
         retangulo_arredondado(x+5,yy,l-10,34,6,hover?RGB(48,79,116):RGB(31,42,64));
-        icone(x+10,yy+1,i);
+        icone(x+10,yy+1,menu[i].app);
         texto_grafico(x+50,yy+1,menu[i].nome,claro);texto_grafico(x+50,yy+17,menu[i].detalhe,muted);
     }
 }
@@ -217,7 +226,7 @@ static void desktop(estado_mouse m){
     for(int i=0;i<TOTAL_APPS;i++){
         int x=10+i*passo_barra(),w=passo_barra()-7;
         retangulo_arredondado(x,a-35,w,29,7,foco==i?RGB(57,106,139):minimizadas[i]?RGB(51,57,80):RGB(29,43,65));
-        const char *rotulos[]={"F1 Term.","F2 Editor","F3 Calc.","F4 Mon.","F8 Arqs","F9 Manual","F10 Apps"};
+        const char *rotulos[]={"F1 Term.","F2 Editor","F3 Calc.","F4 Mon.","F8 Arqs","F9 Manual","F10 Apps","F11 Web"};
         texto_limitado(x+5,a-30,rotulos[i],claro,(w-10)/8);
         if(janelas[i].aberta)retangulo_arredondado(x+6,a-8,w-12,3,1,minimizadas[i]?muted:menta);
     }

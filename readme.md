@@ -288,3 +288,17 @@ O SDK inclui elf_lancador.elf, que demonstra lançar um ELF e um PE instalados.
 F4 mostra PPID e `processos` exibe o pai quando houver. Não é fork/exec POSIX
 nem CreateProcess Win32; não há argumentos de linha de comando ou herança
 automática de recursos. `make testar-filhos` valida o fluxo. Manual: capítulo 49.
+
+## Furya Web — navegador nativo
+
+Inicie com `make executar REDE=1` (rede virtual isolada) e pressione **F11**
+ou digite `NAVEGADOR`. O Furya Web usa a pilha TCP do próprio sistema para
+receber documentos do servidor de laboratório em http://10.0.2.100:8080/web.
+Barra de endereço (F6), histórico, voltar/avançar, atualizar (F5), links
+clicáveis e por Tab/Enter, texto e HTML estático (títulos, parágrafos e links).
+O parser valida HTTP, Content-Length, status e tipo de conteúdo, descarta
+scripts e estilos, aceita redirecionamentos locais limitados e não renderiza
+conteúdo binário. O transporte limita cada resposta a 4 KiB. Não há acesso
+externo, HTTPS/TLS, CSS completo, JavaScript, cookies ou formulários.
+Sem rede, o navegador informa o problema e o sistema permanece funcional.
+Teste: `make testar-navegador`, capítulo 50 do manual.
