@@ -343,3 +343,10 @@ Teste: `make testar-fd`, capítulo 56.
 127 bytes, preservada no contexto privado. ABI 71/72 para recuperar
 argumentos e criar filhos com argumentos; PE32 GetCommandLineA também
 inclui a linha. Teste: `make testar-argumentos`, capítulo 57.
+
+### BRSH PT-BR
+Comandos longos inspirados no Shell-Portugues-BR: `IR-PARA`, `CRIAR-PASTA`,
+`CRIAR-ARQUIVO`, `COPIAR-PASTA`, `LER-ARQUIVO`, `VARIAVEIS`, `LER`,
+`IMPRIMIR` e outros. Aspas, expansão e sequências `; && ||`, histórico de
+500 linhas e ajuda por comando. Teste: `make testar-shell-pt`, capítulo 58.
+Paridade e limites: [roteiro BRSH e P](docs/PARIDADE_BRSH_LINGUAGEMP.md).

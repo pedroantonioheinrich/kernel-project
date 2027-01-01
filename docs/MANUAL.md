@@ -1555,3 +1555,16 @@ O núcleo copia a linha de argumentos ASCII de até 127 bytes para o contexto pr
 A chamada 71 (sistema_argumentos em abi.h) consulta ou copia a linha privada: EBX=buffer, ECX=capacidade. Capacidade 0 retorna comprimento sem NUL; capacidade suficiente (até 128) copia C-string terminada em NUL. Erros -34 buffer pequeno, -14 ponteiro inválido, -22 capacidade inválida. A chamada 72 cria filho com argumentos; EBX aponta para quatro uint32_t: endereço do caminho, comprimento do caminho, endereço dos argumentos, comprimento dos argumentos. Ponteiros e limites são validados antes de iniciar o filho; os dados são copiados, não compartilhados. A chamada 29 continua criando filho sem argumentos.
 
 GetCommandLineA no PE32 inclui argumentos após o caminho virtual C:\apps\<nome>.exe; GetModuleFileNameA permanece apenas o caminho. O SDK contém elf_argumentos.elf e win_argumentos.exe. make testar-argumentos testa argumentos do terminal, filhos com texto, limites, ausência, ponteiros inválidos e caminho PE32; testar-filhos e testar-reloc preservam compatibilidade.
+
+## 58 | BRSH em português brasileiro
+O terminal do Furya OS incorpora os comandos e estilo do projeto Shell-Portugues-BR de Pedro, adaptados ao BRFS. Os comandos antigos continuam funcionando. Use AJUDA <COMANDO> ou AJUDA.
+
+Navegação: IR-PARA [pasta|-], VOLTAR-DIR, SALTAR-PARA, MOSTRAR-DIR, PRINTAR-DIR. HOME é /, PWD é a pasta atual e OLDPWD a anterior.
+Pastas: CRIAR-PASTA, REMOVER-PASTA (vazia), LISTAR-PASTA, COPIAR-PASTA (recursiva, commit atômico BRFS), MOVER-PASTA, RENOMEAR-PASTA.
+Arquivos: CRIAR-ARQUIVO, REMOVER-ARQUIVO, COPIAR-ARQUIVO, MOVER-ARQUIVO, RENOMEAR-ARQUIVO, LER-ARQUIVO, SOBRESCREVER-ARQUIVO e ADICIONAR-NO-ARQUIVO. Origem e destino são informados explicitamente; cópia/movimento não sobrescrevem; sobrescrever/adicionar são comandos específicos. Arquivos/pastas do sistema, documento aberto e pasta atual são protegidos nos novos comandos.
+
+Gramática: aspas simples/duplas, escapes, $NOME, ${NOME}, $?, $$, ~, ;, && e || (até oito comandos por linha). Aspas simples impedem expansão. VARIAVEIS NOME="valor"; REMOVER-VARIAVEL NOME; LER NOME lê a próxima linha. EXPORTAR marca variável, mas ainda não a herda nos processos. IMPRIMIR aceita -N, -E (\N, \T, \R, \\), --SEPARADOR, -- e --AJUDA. HISTORICO guarda 500 linhas na sessão. Ctrl+A/E, Ctrl+U/C, Home/End e setas editam a linha. SAIR [código] recolhe o terminal sem desligar o sistema; F1 retorna.
+
+O status $? representa sucesso, falha ou erro de sintaxe dos novos comandos síncronos (0, 1, 2; desconhecido 127; cancelado 130). As operações nativas assíncronas antigas não fornecem o status final do processo à sequência. Pipelines, redirecionamentos, formatação avançada, curingas, permissões e proprietários POSIX ainda não estão implementados; consulte docs/PARIDADE_BRSH_LINGUAGEMP.md. O brsh não executa comandos no host.
+
+make testar-shell-pt valida o lexer no host e a gramática, operações de arquivos/pastas, variáveis e atalhos reais em QEMU.

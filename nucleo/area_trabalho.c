@@ -47,6 +47,7 @@ static void fechar(int id){
 static void minimizar(int id){
     minimizadas[id]=true;foco_proximo();area_sujar();serial_texto("JANELA: minimizada ");serial_linha(nomes[id]);
 }
+void area_recolher(enum aplicativo_id app){if(app<TOTAL_APPS&&visivel(app))minimizar(app);}
 static void maximizar(int id){
     if(maximizadas[id]){restaurar_geometria(id);serial_texto("JANELA: restaurada ");serial_linha(nomes[id]);}
     else{salvas[id]=janelas[id];maximizadas[id]=true;janela *j=&janelas[id];j->x=8;j->y=53;j->l=video_largura()-16;j->a=video_altura()-101;serial_texto("JANELA: maximizada ");serial_linha(nomes[id]);}

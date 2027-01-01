@@ -1,0 +1,42 @@
+# BRSH, LinguagemP e editor do Furya OS
+
+Pedido de 01/01/2027 às 05:18: integrar a experiência dos projetos originais do Pedro,
+sem modificá-los. Referências auditadas somente para leitura:
+Shell-Portugues-BR (eb3de1b) e LinguagemP (ea31e0e).
+
+## Shell PT-BR
+O shell original é Linux/hosted: usa processos e APIs POSIX, ambiente, PATH,
+pipes, redirecionamento, permissões e usuários. O Furya OS é freestanding e
+não pode copiar chamadas POSIX diretamente. Portar os comportamentos e a
+gramática para a ABI/BRFS próprios, testando cada comando.
+
+- Implementação nativa: terminal gráfico, comandos em português, histórico,
+  edição de linha, diretórios/arquivos BRFS, execução BRX/ELF/PE/P, variáveis,
+  sequências e condição com status.
+- Próximas etapas: pipelines de comandos síncronos, redirecionamento
+  transacional de texto, filtros, expansão de curingas, scripts, formatação
+  de IMPRIMIR, integração de ambiente e status de processos (não fingir
+  POSIX). Permissões/proprietários exigem evolução real do BRFS e segurança.
+- Sem acesso ao sistema de arquivos do Nobara ou execução de comandos do host.
+
+## LinguagemP
+O projeto original possui compilador hosted P -> C -> executável usando GCC,
+biblioteca padrão, GC, serviços, análise de ownership, efeitos, refinamentos,
+blood tests, módulos e verificação de modelos. O Furya tem compilador P -> bytecode
+e VM nativa de execução cooperativa. A compatibilidade não é total.
+
+Evoluir a VM com sintaxe real da especificação original, sem anunciar recursos
+inexistentes: cadeia/logico/constante, fluxos (para/sempre/escolha), operações de
+texto, funções/tipos, matrizes, módulos, serviços de arquivo/rede/tempo da ABI
+do Furya, diagnósticos, testes e limites de segurança. Preservar exemplos
+existentes. Para a versão completa do frontend original, integrar uma ferramenta
+de compilação hospedada explicitamente separada, gerando ELF para Furya com
+runtime freestanding; não prometer que o compilador hosted roda no guest sem
+portar libc/compilador C. Registrar funcionalidade real no manual.
+
+## Editor
+Criar um ambiente de desenvolvimento nativo inspirado no VS Code: painel de
+arquivos, abas, estados salvo/alterado, realce sintático, numeração, barra de
+status, busca, desfazer/refazer, atalhos, diagnósticos e execução real de P.
+Não depender de Electron ou de navegador do host. Manter atalhos antigos
+(F5/F6/F7), proteger documento não salvo, e testar em QEMU temporário.

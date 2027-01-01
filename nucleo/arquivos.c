@@ -229,6 +229,30 @@ bool arquivos_copiar(const char *origem,const char *destino){
     if(arquivos_obter(destino)||!strcmp(destino,"/"))return falhar("Destino já existe; cópia não sobrescreve");
     return arquivos_gravar(destino,e->dados,e->tamanho);
 }
+bool arquivos_copiar_pasta(const char *origem,const char *destino){
+    const entrada_arquivo *e=arquivos_obter(origem);
+    if(!e||e->tipo!=2||!strcmp(origem,"/"))return falhar("Origem deve ser uma pasta");
+    if(!destino_valido(destino))return false;
+    if(arquivos_obter(destino)||arquivos_subarvore(origem,destino))return falhar("Destino existente ou dentro da origem");
+    unsigned qtd=0,limite=arquivos_entradas_limite();size_t a=comprimento(origem),b=comprimento(destino);
+    for(unsigned i=0;i<ARQ_MAX;i++){
+        const entrada_arquivo *r=&dados.entradas[i];if(!r->tipo||!arquivos_subarvore(origem,r->caminho))continue;
+        if(b+comprimento(r->caminho+a)>=CAMINHO_MAX)return falhar("Novo caminho excede o limite");
+        qtd++;
+    }
+    if(qtd>limite-arquivos_entradas_usadas())return falhar("Volume sem entradas suficientes");
+    backup=dados;unsigned livre=0;
+    for(unsigned i=0;i<ARQ_MAX;i++){
+        const entrada_arquivo *r=&backup.entradas[i];if(!r->tipo||!arquivos_subarvore(origem,r->caminho))continue;
+        while(livre<limite&&dados.entradas[livre].tipo)livre++;
+        if(livre==limite){dados=backup;return falhar("Volume sem entradas suficientes");}
+        entrada_arquivo *novo=&dados.entradas[livre++];*novo=*r;
+        memset(novo->caminho,0,CAMINHO_MAX);memcpy(novo->caminho,destino,b);
+        copiar_texto(novo->caminho+b,r->caminho+a,CAMINHO_MAX-b);
+    }
+    if(!validar(&dados)){dados=backup;return falhar("Copia produziria um volume inválido");}
+    if(!salvar()){dados=backup;return false;}return true;
+}
 bool arquivos_mover(const char *origem,const char *destino){
     const entrada_arquivo *e=arquivos_obter(origem);if(!e)return falhar("Origem não encontrada");
     if(!destino_valido(destino))return false;

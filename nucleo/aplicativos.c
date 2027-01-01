@@ -44,6 +44,7 @@ bool editor_caminho(const char *p){
     else{doc[0]=0;doc_len=doc_cursor=0;estado_editor="Novo documento";}
     return true;
 }
+bool editor_arquivo_em_uso(const char *caminho){return doc&&arquivos_subarvore(caminho,caminho_doc);}
 bool editor_pode_mover(const char *origem,const char *destino){
     if(doc_alterado&&arquivos_subarvore(destino,caminho_doc))return false;
     if(origem&&arquivos_subarvore(origem,caminho_doc)){

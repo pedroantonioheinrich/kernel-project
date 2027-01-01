@@ -31,6 +31,7 @@ bool arquivos_criar_pasta(const char *caminho);
 bool arquivos_gravar(const char *caminho,const char *dados,size_t n);
 bool arquivos_apagar(const char *caminho);
 bool arquivos_copiar(const char *origem,const char *destino);
+bool arquivos_copiar_pasta(const char *origem,const char *destino);
 bool arquivos_mover(const char *origem,const char *destino);
 const char *arquivos_erro(void);
 #endif

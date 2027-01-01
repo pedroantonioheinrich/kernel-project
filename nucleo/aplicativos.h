@@ -4,6 +4,7 @@
 #include "area_trabalho.h"
 void aplicativos_iniciar(void);
 bool editor_caminho(const char *caminho);
+bool editor_arquivo_em_uso(const char *caminho);
 bool editor_pode_mover(const char *origem,const char *destino);
 void editor_atualizar_mudanca(const char *origem,const char *destino);
 void aplicativo_tecla(enum aplicativo_id id,uint16_t tecla);

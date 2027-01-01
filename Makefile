@@ -183,6 +183,11 @@ testar-navegador: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_web.c nucleo/web.c -o $(PASTA)/teste_web
 	$(PASTA)/teste_web
 	python3 ferramentas/testar_navegador.py $(PASTA)/kernel.iso
+.PHONY: testar-shell-pt
+testar-shell-pt: iso
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_shell_pt.c nucleo/shell_pt.c -o $(PASTA)/teste_shell_pt
+	$(PASTA)/teste_shell_pt
+	python3 ferramentas/testar_shell_pt_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-argumentos
 testar-argumentos: iso sdk
 	python3 ferramentas/testar_argumentos.py $(PASTA)/kernel.iso
@@ -208,7 +213,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:

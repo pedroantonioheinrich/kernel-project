@@ -70,3 +70,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - EXECUTAR aceita argumentos ASCII até 127 bytes, ABI 71/72 para recuperá-los e criar filhos com argumentos, GetCommandLineA atualizado; ABI antiga preservada. SDK ELF e PE de demonstração.
 - testar-argumentos, testar-filhos e testar-reloc aprovados, todos os quadros recuperados. Manual 57 capítulos.
 - Pedido adicional do Pedro às 05:18: priorizar shell PT-BR completo inspirado no Shell-Portugues-BR, integração/evolução da LinguagemP e editor de código inspirado no VS Code. Projetos originais apenas para leitura, todas as alterações neste repositório. Auditar paridade e desenvolver recursos reais e testáveis.
+
+## Etapa 9 — shell PT-BR, início da paridade
+- Argumentos publicados em a0e64a498ef43ecb801ddf1c13384164b837c779.
+- BRSH inspirado no projeto original: comandos longos, PWD/OLDPWD, criação, cópia recursiva BRFS, movimentos, leituras/sobrescritas/anexos explícitos, variáveis, entrada LER, imprimir opções, aspas, expansão, ; && ||, 500 linhas de histórico, atalhos Ctrl, recolher terminal. Manual 58 capítulos.
+- testar-shell-pt aprovado (lexer e QEMU); testar-argumentos/testar-gerencia aprovados. Original Shell-Portugues-BR e LinguagemP não alterados. Mapa de paridade em docs/PARIDADE_BRSH_LINGUAGEMP.md.
+- Ainda faltam pipelines, redirecionamentos, curingas, formatação avançada, scripts, herança de ambiente e revisão do status legado. Continuar em etapas. Próxima prioridade imediata: sintaxe original da LinguagemP (cadeia, lógico, constante, para/sempre e operadores), depois IDE gráfica.
