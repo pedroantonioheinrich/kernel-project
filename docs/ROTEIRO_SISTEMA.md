@@ -159,3 +159,7 @@ Scratch de testes movido para 32 KiB de RAM tipo 1 validada, supervisor RW/NX, a
 ## Notificação Linux por eventfd2 (Marco 45)
 
 Contadores de 64 bits privados por descrição aberta com NONBLOCK, CLOEXEC e SEMAPHORE; read/write, poll, fstat, dup e último close mantêm estado coerente. Prova glibc real cobre saturação, ponteiros inválidos, EMFILE/reuso e limpeza no exit. Próximo: epoll de prontidão e depois integração com espera/escalonamento.
+
+## Multiplexação epoll Linux (Marco 46)
+
+Epoll de nível com tempo zero para pipes/eventfd, ADD/MOD/DEL, máscara e dados 64 bits, cursor circular, aliases/fechamento e reuso seguro de FD. Prova glibc valida EPOLLIN/OUT/ERR/HUP e negativas. Próximo: VirtualAlloc/VirtualFree Win64 e espera Linux temporizada/IPC progressiva.

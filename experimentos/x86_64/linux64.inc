@@ -4,7 +4,7 @@
 %define AUX_GID 1000
 section .text
 bits 64
-%define TRACE_MAX64 384
+%define TRACE_MAX64 512
 %define TRACE_BASE64 0x209000
 %define TRACE_RET_BASE64 (TRACE_BASE64+TRACE_MAX64*8)
 linux_iniciar:
@@ -174,6 +174,12 @@ linux_syscall:
     je .pipe2
     cmp rax,290
     je .eventfd2
+    cmp rax,291
+    je .epoll_create1
+    cmp rax,233
+    je .epoll_ctl
+    cmp rax,232
+    je .epoll_wait
     cmp rax,8
     je .lseek
     cmp rax,2
@@ -319,6 +325,15 @@ linux_syscall:
     jmp .retorno
 .eventfd2:
     call linux_eventfd2
+    jmp .retorno
+.epoll_create1:
+    call linux_epoll_create1
+    jmp .retorno
+.epoll_ctl:
+    call linux_epoll_ctl
+    jmp .retorno
+.epoll_wait:
+    call linux_epoll_wait
     jmp .retorno
 .lseek:
     call linux_lseek

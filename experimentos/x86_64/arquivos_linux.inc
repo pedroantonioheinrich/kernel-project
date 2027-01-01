@@ -532,6 +532,7 @@ linux_close:
     dec byte [rbx+r12]
     jnz .alias_fechado ; outra referência mantém posição/inode/pipe
     call temporario_ref_fechar
+    call epoll_fechar_ref
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],2
     jne .ver_escritor
@@ -593,6 +594,8 @@ linux_fstat:
     cmp byte [rbx+r12],VFS_DIR
     je .diretorio
     cmp byte [rbx+r12],FD_EVENT64
+    je .evento
+    cmp byte [rbx+r12],FD_EPOLL64
     je .evento
     cmp byte [rbx+r12],VFS_REG
     jne .ebadf

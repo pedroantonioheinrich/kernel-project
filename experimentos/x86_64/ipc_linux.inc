@@ -254,6 +254,7 @@ linux_poll:
 
 ipc_final:
     call eventfd_final
+    call epoll_final
     cmp byte [rel pipe_leitor],0
     jne falha64
     cmp byte [rel pipe_escritor],0
