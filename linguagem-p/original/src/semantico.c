@@ -666,6 +666,7 @@ void semantico_instalar_nativas(void) {
         {"grafico_linha", semantico_tipo_inteiro(), 5, {semantico_tipo_inteiro(), semantico_tipo_inteiro(), semantico_tipo_inteiro(), semantico_tipo_inteiro(), semantico_tipo_inteiro()}, EFX_IO},
         {"grafico_circulo", semantico_tipo_inteiro(), 4, {semantico_tipo_inteiro(), semantico_tipo_inteiro(), semantico_tipo_inteiro(), semantico_tipo_inteiro()}, EFX_IO},
         {"grafico_clique", semantico_tipo_inteiro(), 0, {}, EFX_IO},
+        {"grafico_ponteiro", semantico_tipo_inteiro(), 0, {}, EFX_IO},
         {"aleatorio",      semantico_tipo_inteiro(),              0, {}, EFX_ALEATORIO},
     };
     for (size_t i = 0; i < sizeof(nativas) / sizeof(nativas[0]); i++) {

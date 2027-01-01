@@ -58,8 +58,8 @@ static void fechar(const char *resp,bool testar_duplicados){
         assert(ultimo[13]==16&&u32(ultimo+8)==seq_remoto);
     }
     seg(seq_remoto,seq_local,24,resp,metade,false);
-    uint32_t prox=seq_remoto+metade;assert(u32(ultimo+8)==prox);
-    if(testar_duplicados){seg(seq_remoto,seq_local,24,resp,metade,false);assert(u32(ultimo+8)==prox);}
+    uint32_t prox=seq_remoto+metade;uint32_t esperado=testar_duplicados?seq_remoto+n:prox;assert(u32(ultimo+8)==esperado);
+    if(testar_duplicados){seg(seq_remoto,seq_local,24,resp,metade,false);assert(u32(ultimo+8)==esperado);}
     seg(prox,seq_local,25,resp+metade,n-metade,false);
     assert(ultimo[13]==17&&u32(ultimo+8)==seq_remoto+n+1);
     if(testar_duplicados){
@@ -75,8 +75,31 @@ int main(void){
     assert(strstr(log_saida,"HTTP: resposta inválida")&&!strstr(log_saida,"HTTP: status 200"));
     log_saida[0]=0;conectar(false);fechar("HTTP/1.0 200 OK\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\nabc",false);
     assert(strstr(log_saida,"HTTP: resposta inválida"));
+    /* FIN futuro antes da primeira parte + sobreposição conflitante rejeitada. */
+    log_saida[0]=0;conectar(false);
+    const char *r="HTTP/1.0 200 OK\r\nContent-Length: 3\r\n\r\nxyz";
+    unsigned n=(unsigned)strlen(r),m=n/2;
+    seg(seq_remoto+m,seq_local,25,r+m,n-m,false);
+    assert(ultimo[13]==16&&u32(ultimo+8)==seq_remoto);
+    seg(seq_remoto+m,seq_local,24,"Z",1,false);
+    assert(u32(ultimo+8)==seq_remoto);
+    seg(seq_remoto+50000,seq_local,24,"z",1,false);
+    assert(u32(ultimo+8)==seq_remoto);
+    seg(seq_remoto,seq_local,24,r,m,false);
+    assert(ultimo[13]==17&&u32(ultimo+8)==seq_remoto+n+1);
+    seg(seq_remoto+n+1,seq_local+1,16,0,0,false);
+    assert(!tcp_http_ativo()&&strstr(log_saida,"xyz"));
+    /* A interface socket só entrega o prefixo em ordem, mesmo após FIN futuro. */
+    log_saida[0]=0;assert(tcp_socket_iniciar(ip,servidor));porta=u16(ultimo);uint32_t syn=u32(ultimo+4);
+    seg(999,syn+1,18,0,0,false);assert(tcp_socket_estado()==1);
+    assert(tcp_socket_enviar((const uint8_t*)"GET",3)==3);seq_local=syn+4;
+    seg(1003,seq_local,25,"def",3,false);
+    uint8_t buf[8];assert(tcp_socket_ler(buf,sizeof buf)==-11&&u32(ultimo+8)==1000);
+    seg(1000,seq_local,24,"abc",3,false);assert(tcp_socket_ler(buf,sizeof buf)==6&&!memcmp(buf,"abcdef",6));
+    assert(tcp_socket_ler(buf,sizeof buf)==-11);
+    seg(1007,seq_local+1,16,0,0,false);assert(tcp_socket_ler(buf,sizeof buf)==0&&!tcp_http_ativo());
     log_saida[0]=0;assert(tcp_http_iniciar(ip,servidor,0));
     for(unsigned i=0;i<4;i++){tempo+=100;tcp_http_atualizar();}
     assert(!tcp_http_ativo()&&strstr(log_saida,"tempo limite"));
-    puts("OK TCP: SYN e GET retransmitidos, checksum inválido, sequência fora de ordem, duplicata, FIN retransmitido, HTTP truncado/ambíguo recusado e timeout.");
+    puts("OK TCP: SYN e GET retransmitidos, checksum inválido, reordenação e FIN antecipado sem expor lacunas, duplicata, FIN retransmitido, HTTP truncado/ambíguo recusado e timeout.");
 }

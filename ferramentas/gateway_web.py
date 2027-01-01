@@ -1,5 +1,6 @@
 """Gateway de leitura pública do Furya Web. Sem proxy genérico, cookies ou credenciais."""
 import io
+import math
 import codecs
 import http.client
 import ipaddress
@@ -88,6 +89,33 @@ def imagem_ppm(dados):
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
         raise Bloqueado("Imagem pública inválida ou não suportada.") from exc
 
+def imagem_publica(dados):
+    """PPM pequeno ou BMP indexado de até 26.880 pixels, sem metadados."""
+    if not dados or len(dados)>MAX_IMAGEM_ORIG:raise Bloqueado("Imagem acima do limite de transferência.")
+    try:from PIL import Image
+    except ImportError as exc:raise Bloqueado("Decodificador de imagens indisponível no host.") from exc
+    try:
+        with Image.open(io.BytesIO(dados),formats=["PNG","JPEG","WEBP","GIF","BMP"]) as im:
+            w,h=im.size
+            if not 0<w<=2048 or not 0<h<=2048 or w*h>4_000_000:raise Bloqueado("Imagem acima do limite de pixels.")
+            if w<=112 and h<=80:
+                return "image/x-portable-pixmap",imagem_ppm(dados)
+            rgba=im.convert("RGBA");rgba.thumbnail((224,224))
+            w,h=rgba.size
+            escala=min(1,math.sqrt(26500/(w*h)))
+            if escala<1:rgba=rgba.resize((max(1,int(w*escala)),max(1,int(h*escala))),Image.Resampling.LANCZOS)
+            w,h=rgba.size
+            while 1078+((w+3)&~3)*h>MAX_CORPO:
+                h=max(1,h-1);w=max(1,round(rgba.width*h/rgba.height))
+            if (w,h)!=rgba.size:rgba=rgba.resize((w,h),Image.Resampling.LANCZOS)
+            fundo=Image.new("RGB",rgba.size,"white");fundo.paste(rgba,mask=rgba.getchannel("A"))
+            indexada=fundo.quantize(colors=256,method=Image.Quantize.MEDIANCUT,dither=Image.Dither.FLOYDSTEINBERG)
+            b=io.BytesIO();indexada.save(b,format="BMP");corpo=b.getvalue()
+            if len(corpo)>MAX_CORPO or w*h>26880:raise Bloqueado("Imagem indexada acima do limite.")
+            return "image/bmp",corpo
+    except (OSError,ValueError,Image.DecompressionBombError) as exc:
+        raise Bloqueado("Imagem pública inválida ou não suportada.") from exc
+
 def obter(url,info=None,forcar_leitura=False):
     for _ in range(5):
         esquema, host, porta, destino, canon = validar(url)
@@ -113,7 +141,8 @@ def obter(url,info=None,forcar_leitura=False):
             if tipo in TIPOS_IMAGEM:
                 if not 200<=r.status<300:raise Bloqueado("Imagem HTTP indisponível.")
                 dados=r.read(MAX_IMAGEM_ORIG+1)
-                return r.status, "image/x-portable-pixmap", imagem_ppm(dados), canon, False
+                mime,corpo=imagem_publica(dados)
+                return r.status, mime, corpo, canon, False
             if tipo not in ("text/html", "text/plain") + TIPOS_JSON:
                 raise Bloqueado("O Furya Web aceita HTML, texto, JSON e imagens raster limitadas.")
             limite = MAX_HTML_ORIG if tipo == "text/html" else MAX_CORPO

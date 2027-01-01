@@ -25,7 +25,13 @@ int main(void){
     bmp[30]=1;assert(!imagem_decodificar(bmp,sizeof bmp,px,6,&i));bmp[30]=0;
     por32(bmp+10,0xffffffff);assert(!imagem_decodificar(bmp,sizeof bmp,px,6,&i));por32(bmp+10,54);
     assert(!imagem_decodificar(bmp,sizeof bmp,px,3,&i));
+    uint8_t pal[66]={0};pal[0]='B';pal[1]='M';por32(pal+2,sizeof pal);por32(pal+10,62);
+    por32(pal+14,40);por32(pal+18,2);por32(pal+22,1);pal[26]=1;pal[28]=8;por32(pal+34,4);por32(pal+46,2);
+    pal[56]=255;pal[59]=255;pal[62]=0;pal[63]=1;
+    assert(imagem_decodificar(pal,sizeof pal,px,6,&i)&&i.tipo==IMAGEM_BMP&&i.bits==8&&px[0]==0xff0000&&px[1]==0x00ff00);
+    pal[63]=2;assert(!imagem_decodificar(pal,sizeof pal,px,6,&i));pal[63]=1;
+    por32(pal+46,3);assert(!imagem_decodificar(pal,sizeof pal,px,6,&i));
     assert(imagem_extensao("ABCD.BMP")&&imagem_extensao("/docs/demo.ppm")&&!imagem_extensao("demo.png"));
-    puts("OK imagens: BMP 24/32-bit, orientação, padding, PPM binário, limites e entradas malformadas.");
+    puts("OK imagens: BMP 8/24/32-bit, orientação, padding, PPM binário, limites e entradas malformadas.");
     return 0;
 }

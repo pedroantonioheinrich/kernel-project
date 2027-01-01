@@ -53,6 +53,14 @@ try:
                 marca=(20<=x<29 and 14<=y<51) or (20<=x<74 and 14<=y<23) or (20<=x<59 and 30<=y<38)
                 pixels.extend((95,241,190) if marca else (10+x//4,20+y//3,31+x//5))
         status=b"200 OK";tipo=b"image/x-portable-pixmap";corpo=b"P6\n96 64\n255\n"+pixels
+    elif linha==b"GET /paleta.bmp HTTP/1.0":
+        import struct
+        w,h=160,120
+        pal=b"".join(bytes((i,(i*2)%256,255-i,0)) for i in range(256))
+        pixels=bytes((x+y)%256 for y in range(h) for x in range(w))
+        off=54+len(pal);tam=off+len(pixels)
+        corpo=struct.pack("<2sIHHI",b"BM",tam,0,0,off)+struct.pack("<IiiHHIIiiII",40,w,h,1,8,0,len(pixels),0,0,256,256)+pal+pixels
+        status=b"200 OK";tipo=b"image/bmp"
     elif linha==b"GET /imagem-ruim HTTP/1.0":
         status=b"200 OK";tipo=b"image/x-portable-pixmap";corpo=b"P6\n9999 9999\n255\n\x00"
     elif linha==b"GET /json HTTP/1.0":

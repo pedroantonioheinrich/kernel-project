@@ -17,7 +17,9 @@ static int32_t resultado_socket;
 static uint16_t porta,porta_contador,porta_remota,janela_remota;
 static uint8_t local[4],servidor[4];
 static uint32_t inicial,una,nxt,rcv,prazo,limite,contador;
-static unsigned envios,recebidos,invalidos,retransmissoes,concluidos;
+static unsigned envios,recebidos,invalidos,retransmissoes,concluidos,reordenados;
+static uint8_t recebido_bits[CAP/8u];
+static bool fin_pendente;static unsigned fin_pos;
 static char pedido[PEDIDO_MAX],resposta[CAP+1];
 static uint16_t ler16(const uint8_t *p){return (uint16_t)(((uint16_t)p[0]<<8)|p[1]);}
 static uint32_t ler32(const uint8_t *p){return ((uint32_t)ler16(p)<<16)|ler16(p+2);}
@@ -128,6 +130,7 @@ static bool iniciar(const uint8_t *ip,const uint8_t *dest,unsigned rota,bool soc
     if(estado!=FECHADO||rota>2||(remoto!=8080&&remoto!=80))return false;
     porta_remota=remoto;
     memcpy(local,ip,4);memcpy(servidor,dest,4);janela_remota=0;total=lido=0;modo_socket=socket;enviou=false;resultado_socket=0;
+    memset(recebido_bits,0,sizeof recebido_bits);fin_pendente=false;fin_pos=0;
     static const char *pedidos[]={
         "GET / HTTP/1.0\r\nHost: laboratorio\r\nConnection: close\r\n\r\n",
         "GET /longo HTTP/1.0\r\nHost: laboratorio\r\nConnection: close\r\n\r\n",
@@ -188,22 +191,54 @@ void tcp_http_receber(const uint8_t *p,unsigned n){
         }else if(f&FIN)reenvio();else invalidos++;
         return;
     }
-    // Só consumir ACK de um segmento aceitável na janela. Dados futuros não são armazenados.
-    if(depois(seq,rcv)||antes(seq+(uint32_t)bytes+((f&FIN)?1u:0u),rcv)){invalidos++;ack_vazio();return;}
+    /* Aceitar dados futuros somente dentro da janela de 32 KiB. O bitmap
+       conserva bytes recebidos, mas TCP/HTTP só expõe o prefixo contíguo. */
+    bool futuro=depois(seq,rcv);
+    uint32_t distancia=futuro?seq-rcv:0;
+    if((futuro&&(distancia>CAP-total||bytes>CAP-total-distancia))||
+       (!futuro&&antes(seq+(uint32_t)bytes+((f&FIN)?1u:0u),rcv))){
+        invalidos++;ack_vazio();return;
+    }
+    unsigned repetidos=futuro?0u:(unsigned)(rcv-seq);
+    if(repetidos>bytes){if(bytes||f&FIN)ack_vazio();return;}
+    unsigned pos=total+(unsigned)distancia,novos=bytes-repetidos;
+    if(novos>CAP-pos){
+        if(futuro){invalidos++;ack_vazio();return;}
+        enviar(nxt,RST|ACK,0,0);falhar("HTTP: resposta maior que o limite.");return;
+    }
+    unsigned fim=pos+novos;
+    if((fin_pendente&&fim>fin_pos)||(f&FIN&&fin_pendente&&fim!=fin_pos)){invalidos++;ack_vazio();return;}
+    /* Uma retransmissão sobreposta não pode mudar bytes já recebidos. */
+    for(unsigned i=0;i<novos;i++){
+        unsigned k=pos+i;
+        if((recebido_bits[k/8]&(1u<<(k%8)))&&(uint8_t)resposta[k]!=p[h+repetidos+i]){
+            invalidos++;ack_vazio();return;
+        }
+    }
     if(depois(a,una)){una=a;agendar();}
     janela_remota=ler16(p+14);
     if(!enviar_pendente()){falhar("TCP: falha ao enviar segmento pendente.");return;}
-    unsigned repetidos=(unsigned)(rcv-seq);
-    if(repetidos>bytes){if(bytes||f&FIN)ack_vazio();return;}
-    unsigned novos=bytes-repetidos;
-    if(novos>CAP-total){enviar(nxt,RST|ACK,0,0);falhar("HTTP: resposta maior que o limite.");return;}
-    if(novos){memcpy(resposta+total,p+h+repetidos,novos);total+=novos;rcv+=novos;}
     if(f&FIN){
-        if(seq+bytes!=rcv||una!=nxt||(enviou&&(unsigned)(nxt-(inicial+1))!=pedido_n)){invalidos++;ack_vazio();return;}
+        if(una!=nxt||(enviou&&(unsigned)(nxt-(inicial+1))!=pedido_n)){
+            invalidos++;ack_vazio();return;
+        }
+        /* Nunca aceitar um FIN anterior a dados futuros já válidos. */
+        for(unsigned k=fim;k<CAP;k++)if(recebido_bits[k/8]&(1u<<(k%8))){invalidos++;ack_vazio();return;}
+        fin_pendente=true;fin_pos=fim;
+    }
+    if(futuro&&novos)reordenados++;
+    for(unsigned i=0;i<novos;i++){
+        unsigned k=pos+i;resposta[k]=(char)p[h+repetidos+i];recebido_bits[k/8]|=(uint8_t)(1u<<(k%8));
+    }
+    unsigned anterior=total;
+    while(total<CAP&&(recebido_bits[total/8]&(1u<<(total%8))))total++;
+    rcv+=total-anterior;
+    if(fin_pendente&&total==fin_pos){
         rcv++;if(!ack_vazio()){falhar("TCP: falha no ACK do FIN.");return;}
         estado=ULTIMO_ACK;nxt++;agendar();
         if(!reenvio())falhar("TCP: falha no FIN.");
-    }else if(bytes){if(!ack_vazio())falhar("TCP: falha no ACK dos dados.");}
+    }else if(bytes||f&FIN||futuro){if(!ack_vazio())falhar("TCP: falha no ACK dos dados.");}
+
 }
 void tcp_http_atualizar(void){
     if(!estado)return;
@@ -217,5 +252,5 @@ void tcp_http_atualizar(void){
 }
 void tcp_http_status(void){
     brsh_escrever("TCP: TX ");brsh_numero(envios);brsh_escrever(" | RX ");brsh_numero(recebidos);brsh_escrever(" | inválidos ");brsh_numero(invalidos);brsh_linha("");
-    brsh_escrever("Retransmissões: ");brsh_numero(retransmissoes);brsh_escrever(" | HTTP concluídos: ");brsh_numero(concluidos);brsh_linha("");
+    brsh_escrever("Retransmissões: ");brsh_numero(retransmissoes);brsh_escrever(" | segmentos reordenados: ");brsh_numero(reordenados);brsh_escrever(" | HTTP concluídos: ");brsh_numero(concluidos);brsh_linha("");
 }

@@ -42,7 +42,10 @@ class Gateway(unittest.TestCase):
         c=Mock();c.getresponse.return_value=r
         with patch.object(g,"resolver",return_value="93.184.215.14"),patch.object(g,"HTTPSFixado",return_value=c):
             status,tipo,dados,extra=g.resposta("https://example.com/logo.png")
-            self.assertEqual(status,b"200 Gateway");self.assertEqual(tipo,b"image/x-portable-pixmap");self.assertEqual(dados,corpo)
+            self.assertEqual(status,b"200 Gateway");self.assertEqual(tipo,b"image/bmp")
+            with Image.open(io.BytesIO(dados)) as bmp:
+                self.assertEqual(bmp.mode,"P");self.assertEqual(bmp.size,(224,112))
+            self.assertLessEqual(len(dados),g.MAX_CORPO)
         buf=io.BytesIO();Image.new("RGB",(2049,1)).save(buf,format="PNG")
         for invalido in (b"nao imagem",buf.getvalue(),b"x"*(g.MAX_IMAGEM_ORIG+1)):
             with self.assertRaises(g.Bloqueado):g.imagem_ppm(invalido)

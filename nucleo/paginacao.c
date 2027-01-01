@@ -16,6 +16,7 @@ static tabela tabelas_usuario[NATIVOS_MAX] __attribute__((aligned(PAGINA)));
 static uint8_t reserva[QUADROS_RESERVA][PAGINA] __attribute__((aligned(PAGINA)));
 static uint8_t estados[RAM_QUADROS];
 static uint32_t quadros_total,quadros_livres,cursor_quadro;
+static uint32_t video_base,video_bytes;
 static bool processo_ativo[NATIVOS_MAX];
 static uint16_t grupos[NATIVOS_MAX][USUARIO_HEAP_PAGINAS];
 static uint16_t grupos_grandes[NATIVOS_MAX][USUARIO_GRANDE_PAGINAS];
@@ -69,6 +70,30 @@ bool paginacao_mmio(uint32_t e){
     (*t)[i]|=0x18u; // PWT e PCD: memória de dispositivo não cacheável.
     __asm__ volatile("invlpg (%0)"::"r"(e):"memory");return true;
 }
+/* Reserva contígua do back-buffer de alta resolução antes de ativar
+ * paginação, usando somente RAM validada pelo mapa Multiboot. Não pertence
+ * ao pool de páginas dos processos. Framebuffer de hardware é excluído. */
+void *paginacao_reservar_video(const informacao_multiboot *mb,uint32_t bytes){
+    if(!mb||!bytes||bytes>1920u*1080u*4u||video_base||!(mb->flags&(1u<<6))||
+       ((mb->flags&(1u<<3))&&mb->mods_count)||mb->mmap_addr<PAGINA||mb->mmap_addr>=RAM_PISO||
+       mb->mmap_length>RAM_PISO-mb->mmap_addr)return 0;
+    memset(estados,0,sizeof estados);
+    if(!ram_mapa_ler((const void*)(uintptr_t)mb->mmap_addr,mb->mmap_length,estados))return 0;
+    uint64_t fb_bytes=(uint64_t)mb->framebuffer_pitch*mb->framebuffer_height;
+    ram_mapa_reservar(estados,mb->framebuffer_addr,fb_bytes);
+    ram_mapa_reservar(estados,(uintptr_t)mb,sizeof *mb);
+    unsigned n=(bytes+PAGINA-1)/PAGINA,seq=0;
+    for(unsigned i=RAM_PISO/PAGINA;i<RAM_QUADROS;i++){
+        if(estados[i]==RAM_LIVRE){
+            if(++seq==n){
+                video_base=(i+1-n)*PAGINA;video_bytes=n*PAGINA;
+                memset((void*)(uintptr_t)video_base,0,video_bytes);
+                return (void*)(uintptr_t)video_base;
+            }
+        }else seq=0;
+    }
+    return 0;
+}
 bool paginacao_iniciar(const informacao_multiboot *mb){
     if(!mb||(uintptr_t)fim_nucleo>=LIMITE_IDENTIDADE||!(mb->flags&1)||mb->mem_upper<31*1024)return false;
     memset(diretorio_nucleo,0,PAGINA);memset(estados,0,sizeof estados);tabelas_usadas=0;
@@ -82,6 +107,14 @@ bool paginacao_iniciar(const informacao_multiboot *mb){
         mb->mmap_addr>=PAGINA&&mb->mmap_addr<RAM_PISO&&mb->mmap_length<=RAM_PISO-mb->mmap_addr&&
         ram_mapa_ler((const void*)(uintptr_t)mb->mmap_addr,mb->mmap_length,estados);
     if(!mapa_ok)memset(estados+RAM_PISO/PAGINA,0,RAM_QUADROS-RAM_PISO/PAGINA);
+    if(video_base){
+        if(!mapa_ok||video_base<RAM_PISO||video_bytes>RAM_TETO-video_base||
+           ((uint64_t)video_base<fim&&mb->framebuffer_addr<(uint64_t)video_base+video_bytes))return false;
+        for(unsigned p=video_base/PAGINA;p<(video_base+video_bytes)/PAGINA;p++)if(estados[p]!=RAM_LIVRE)return false;
+        ram_mapa_reservar(estados,video_base,video_bytes);
+        for(uint32_t p=video_base;p<video_base+video_bytes;p+=PAGINA)if(!identidade(p))return false;
+        serial_texto("VÍDEO: back-buffer reservado ");serial_numero(video_bytes);serial_linha(" bytes.");
+    }
     ram_mapa_reservar(estados,mb->framebuffer_addr,fb_bytes);
     ram_mapa_reservar(estados,(uintptr_t)mb,sizeof *mb);
     for(uint32_t i=RAM_PISO/PAGINA;i<RAM_QUADROS;i++)if(estados[i]==RAM_LIVRE&&!identidade(i*PAGINA))return false;

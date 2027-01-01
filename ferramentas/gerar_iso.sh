@@ -5,10 +5,12 @@ binario="$1"
 saida="$2"
 resolucao="${3:-800x600x32}"
 case "$resolucao" in
-    800x600x32|1024x768x32) ;;
+    800x600x32|1024x768x32|1920x1080x32) ;;
     *) printf '%s\n' 'Resolução inválida' >&2; exit 1 ;;
 esac
-if [ "$resolucao" = 1024x768x32 ]; then
+if [ "$resolucao" = 1920x1080x32 ]; then
+    pasta="$(dirname "$saida")/iso-fhd"
+elif [ "$resolucao" = 1024x768x32 ]; then
     pasta="$(dirname "$saida")/iso-hd"
 else
     pasta="$(dirname "$saida")/iso"

@@ -679,6 +679,7 @@ void p_passo(p_processo *p){
         case P_GRAF_TECLA:empilhar(p,p->em_teste?-13:p_grafico_tecla(p->info.pid));return;
         case P_GRAF_FECHAR:empilhar(p,p->em_teste?-13:p_grafico_fechar(p->info.pid));return;
         case P_GRAF_CLIQUE:empilhar(p,p->em_teste?-13:p_grafico_clique(p->info.pid));return;
+        case P_GRAF_PONTEIRO:empilhar(p,p->em_teste?-13:p_grafico_ponteiro(p->info.pid));return;
         case P_GRAF_LIMPAR:
             if(retirar(p,&a))empilhar(p,p->em_teste?-13:p_grafico_retangulo(p->info.pid,0,0,320,200,a));
             return;

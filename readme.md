@@ -519,3 +519,16 @@ Além da VM residente, o frontend P hospedado gera ELF32 com gráficos privados,
 - `make testar-internet-publica`: opcional, usa serviços públicos e discos temporários. O modo padrão continua offline e a regressão padrão não acessa a internet.
 
 O cartão Rede no desktop abre `furya:rede`, diagnóstico local sem requisição automática.
+
+### Full HD, imagens e personalização
+
+- `make executar-fhd REDE=0`: desktop 1920×1080; `make internet-fhd`: gateway público; `make internet-fhd-direta`: HTTP público nativo quando ativado.
+- `PAPEL aurora`, `PAPEL grade`, `PAPEL minimal`: papéis de parede persistentes. Também há botão no painel Configurações (tecla 7).
+- Furya Web: BMP indexado e imagens públicas estáticas via gateway, Ctrl+D favoritos, Ctrl+B painel, Ctrl+Shift+T última aba e sugestões locais. Em Full HD há painel de ações e prévia de link.
+- Testes: `make testar-video-fhd testar-papel testar-web-paleta testar-web-sugestoes testar-web-painel-fhd`; foto pública opcional `make testar-web-foto-publica`.
+
+Furya Draw é um novo aplicativo escrito em P, no menu Iniciar ou `EXEMPLO desenho` + F7. Demonstra desenho por arrastar, paleta e limpeza; o SDK ABI 89 e a VM P expõem ponteiro restrito à superfície. Consulte capítulo 188 e `make testar-desenho`. O painel Rede mostra a última resposta pública bem identificada, sem sondagem automática (capítulo 189).
+
+HTTP direto reaproveita DNS público em cache de sessão com TTL e remontagem TCP limitada de segmentos fora de ordem; veja capítulo 190. `make testar-dns-cache-publico` e `make testar-web-status-publico` são testes online opcionais.
+
+O dock central Full HD e o encaixe de janelas (Ctrl+Alt+setas ou arrastar título à borda) permitem usar terminal, editor e navegador lado a lado. Veja capítulo 191 e `make testar-dock-fhd`.

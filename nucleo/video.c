@@ -1,9 +1,12 @@
 #include "video.h"
+#include "paginacao.h"
 #include "fonte.inc"
 #include "fonte_ui.inc"
-#define MAX_L 1024
-#define MAX_A 768
-static uint32_t quadro[MAX_L*MAX_A];
+#define MAX_L 1920
+#define MAX_A 1080
+#define PIXELS_PADRAO (1024u*768u)
+static uint32_t quadro_padrao[PIXELS_PADRAO];
+static uint32_t *quadro=quadro_padrao;
 static volatile uint32_t *fb;
 static uint32_t pitch;
 static int largura,altura;
@@ -22,6 +25,11 @@ bool video_iniciar(const informacao_multiboot *mb){
     const uint8_t *cores=mb->cor_rgb;
     /* O GRUB pode fornecer o formato RGB após dois bytes de alinhamento. */
     if(!formato_rgb_valido(cores)){cores+=2;if(!formato_rgb_valido(cores))return false;}
+    uint32_t pixels=mb->framebuffer_width*mb->framebuffer_height;
+    if(pixels>PIXELS_PADRAO){
+        quadro=paginacao_reservar_video(mb,pixels*4u);
+        if(!quadro)return false;
+    }else quadro=quadro_padrao;
     fb=(volatile uint32_t*)(uintptr_t)mb->framebuffer_addr;pitch=mb->framebuffer_pitch/4;
     largura=(int)mb->framebuffer_width;altura=(int)mb->framebuffer_height;rp=cores[0];gp=cores[2];bp=cores[4];
     return true;
@@ -31,7 +39,12 @@ int video_altura(void){return altura;}
 void pixel(int x,int y,uint32_t c){if(x>=0&&y>=0&&x<largura&&y<altura)quadro[y*largura+x]=c;}
 void retangulo(int x,int y,int l,int a,uint32_t c){
     int x2=x+l,y2=y+a;if(x<0)x=0;if(y<0)y=0;if(x2>largura)x2=largura;if(y2>altura)y2=altura;
-    for(int linha=y;linha<y2;linha++)for(int i=x;i<x2;i++)quadro[linha*largura+i]=c;
+    if(x>=x2||y>=y2)return;
+    for(int linha=y;linha<y2;linha++){
+        uint32_t *dest=quadro+linha*largura+x;unsigned n=(unsigned)(x2-x);
+        if(n<16){for(unsigned i=0;i<n;i++)dest[i]=c;}
+        else __asm__ volatile("cld; rep stosl":"+D"(dest),"+c"(n):"a"(c):"memory","cc");
+    }
 }
 void moldura(int x,int y,int l,int a,uint32_t c){retangulo(x,y,l,1,c);retangulo(x,y+a-1,l,1,c);retangulo(x,y,1,a,c);retangulo(x+l-1,y,1,a,c);}
 uint8_t ler_grafema(const char **s){
@@ -48,20 +61,41 @@ void texto_grafico(int x,int y,const char *s,uint32_t cor){while(*s){caractere_g
 void texto_limitado(int x,int y,const char *s,uint32_t cor,int colunas){while(*s&&colunas-->0){caractere_grafico(x,y,ler_grafema(&s),cor);x+=LARGURA_FONTE;}}
 uint8_t video_fonte_bits(uint8_t c,unsigned linha){if(c<32)c='?';return linha<ALTURA_FONTE?fonte_bitmap[c-32][linha]:0;}
 void video_imagem_rgb(int x,int y,int l,int a,const uint32_t *dados,unsigned escala){
-    if(!dados||l<=0||a<=0||(escala!=1&&escala!=2))return;
+    if(!dados||l<=0||a<=0||escala<1||escala>4)return;
+    /* Caso completamente visível: expande uma linha e replica as outras
+       diretamente na memória; evita uma chamada/limite por pixel. */
+    if(x>=0&&y>=0&&l<=(largura-x)/(int)escala&&a<=(altura-y)/(int)escala){
+        for(int j=0;j<a;j++){
+            uint32_t *linha=quadro+(y+j*(int)escala)*largura+x;
+            const uint32_t *src=dados+j*l;
+            if(escala==1){uint32_t *dest=linha;unsigned n=(unsigned)l;__asm__ volatile("cld; rep movsl":"+S"(src),"+D"(dest),"+c"(n)::"memory","cc");}
+            else{
+                for(int i=0;i<l;i++)for(unsigned dx=0;dx<escala;dx++)linha[i*escala+dx]=src[i];
+                for(unsigned dy=1;dy<escala;dy++){const uint32_t *orig=linha;uint32_t *dest=linha+dy*largura;unsigned n=(unsigned)l*escala;__asm__ volatile("cld; rep movsl":"+S"(orig),"+D"(dest),"+c"(n)::"memory","cc");}
+            }
+        }
+        return;
+    }
     for(int j=0;j<a;j++)for(unsigned dy=0;dy<escala;dy++){
         int yy=y+j*(int)escala+(int)dy;if(yy<0||yy>=altura)continue;
         uint32_t *dest=quadro+yy*largura;
         for(int i=0;i<l;i++){
             uint32_t cor=dados[j*l+i];int xx=x+i*(int)escala;
-            if(xx>=0&&xx<largura)dest[xx]=cor;
-            if(escala==2&&xx+1>=0&&xx+1<largura)dest[xx+1]=cor;
+            for(unsigned dx=0;dx<escala;dx++)if(xx+(int)dx>=0&&xx+(int)dx<largura)dest[xx+dx]=cor;
         }
     }
 }
 void video_apresentar(void){
     if(!fb)return;
-    if(rp==16&&gp==8&&bp==0){for(int y=0;y<altura;y++)for(int x=0;x<largura;x++)fb[y*pitch+x]=quadro[y*largura+x];}
+    if(rp==16&&gp==8&&bp==0){
+        if(pitch==(uint32_t)largura){
+            const uint32_t *src=quadro;volatile uint32_t *dst=fb;unsigned n=(unsigned)largura*(unsigned)altura;
+            __asm__ volatile("cld; rep movsl":"+S"(src),"+D"(dst),"+c"(n)::"memory","cc");
+        }else for(int y=0;y<altura;y++){
+            const uint32_t *src=quadro+y*largura;volatile uint32_t *dst=fb+y*pitch;unsigned n=(unsigned)largura;
+            __asm__ volatile("cld; rep movsl":"+S"(src),"+D"(dst),"+c"(n)::"memory","cc");
+        }
+    }
     else for(int y=0;y<altura;y++)for(int x=0;x<largura;x++){uint32_t c=quadro[y*largura+x];fb[y*pitch+x]=((c>>16)&255u)<<rp|((c>>8)&255u)<<gp|(c&255u)<<bp;}
 }
 void retangulo_arredondado(int x,int y,int l,int a,int r,uint32_t cor){

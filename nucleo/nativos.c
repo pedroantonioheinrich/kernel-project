@@ -618,6 +618,7 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
             data_rtc d;char b[20];if(!rtc_agora(&d)){ctx->eax=(uint32_t)-5;return 0;}
             rtc_formatar(&d,b);memcpy((void*)(uintptr_t)ctx->ebx,b,sizeof b);ctx->eax=19;return 0;
         }
+        case 89:ctx->eax=(uint32_t)grafico_ler_ponteiro((unsigned)atual);return 0;
         default:ctx->eax=(uint32_t)-38;return 0;
     }
 }

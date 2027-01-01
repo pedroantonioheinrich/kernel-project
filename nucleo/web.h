@@ -8,7 +8,7 @@
 #define WEB_CAP 32768
 #define WEB_LINHAS 384
 #define WEB_COLUNAS 64
-#define WEB_FOTO_PIXELS 8960u
+#define WEB_FOTO_PIXELS 26880u
 enum {WEB_SEM_IMAGEM,WEB_PPM,WEB_BMP};
 typedef struct {
     unsigned codigo;

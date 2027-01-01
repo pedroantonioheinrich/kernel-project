@@ -173,3 +173,9 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 
 
 **Rede e gráficos (pedido de 10:38):** DNS IPv4 A/CNAME real e HTTP público direto opt-in REDE=3; HTTPS ainda pelo gateway que valida TLS no host, não JavaScript nem TLS nativo. Perfil HD 1024x768, tipografia UI proporcional OFL, roda, barra, redimensionamento e desktop F12. Pesquisa pública e leitura estática de conteúdo principal; P residente e ELF mantêm gateway GET e não confundem HTML reduzido com resposta integral.
+
+**Full HD e navegador:** perfil opcional de 1920x1080, buffer físico reservado, preenchimento raster otimizado, escalas 1–4, PAPEL e preferência BRFS. Web BMP indexado, imagens públicas estáticas convertidas no gateway, sugestões locais, favoritos rápidos, reabertura de aba e painel gráfico de navegação. TLS continua no gateway.
+
+**Ponteiro gráfico P/ELF:** ABI 89, função grafico_ponteiro com geração/posição de gesto privado, sem leitura fora da superfície selecionada e bloqueio em blood. Furya Draw demonstra traços e paleta em VM e ELF, acessível no menu e EXEMPLO desenho.
+
+**Transporte web nativo:** cache DNS A/CNAME na sessão com TTL mínimo, IPv4 público e reset DHCP; TCP passa a remontar segmentos fora de ordem dentro de 32 KiB sem entregar lacunas. O status registra última resposta real, não sondagem automática. Sem TLS/DNSSEC/IPv6 nativos.

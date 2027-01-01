@@ -16,6 +16,7 @@ static char nome_dns[DNS_NOME_MAX];
 static uint16_t dns_id,dns_porta;
 static unsigned dns_tentativas;
 static bool dns_ok;
+static dns_cache cache_dns;static unsigned cache_acertos;
 static uint32_t inicio,prazo,nonce,xid,dhcp_prazo,expira,concessao;
 static uint16_t sequencia,id_ip,porta_tftp,porta_servidor,ultimo_bloco;
 static unsigned fase,dhcp_estado,dhcp_tentativas,tftp_tentativas,tftp_total;
@@ -90,7 +91,7 @@ static bool dhcp_enviar(void){
 }
 static void dhcp_recomecar(void){
     if(socket_dono>=0)socket_falha=true;
-    fase=0;resolvido=false;resolvido_http=false;dns_ok=false;tcp_http_cancelar();tftp_final=0;memset(ip,0,4);memset(oferta,0,4);concessao=0;dhcp_estado=1;dhcp_tentativas=1;
+    fase=0;resolvido=false;resolvido_http=false;dns_ok=false;dns_cache_limpar(&cache_dns);cache_acertos=0;tcp_http_cancelar();tftp_final=0;memset(ip,0,4);memset(oferta,0,4);concessao=0;dhcp_estado=1;dhcp_tentativas=1;
     xid+=0x9e3779b9u+relogio_pulsos()+((uint32_t)rtl_mac()[5]<<8);
     brsh_linha("DHCP: DISCOVER enviado.");
     if(!dhcp_enviar())brsh_linha("DHCP: transmissão pendente.");
@@ -186,6 +187,7 @@ void rede_status(void){
     else brsh_linha(dhcp_estado?"DHCP: adquirindo endereço...":"DHCP: sem endereço. Digite DHCP.");
     if(resolvido){brsh_escrever("ARP do roteador: ");mac_texto(mac_roteador);}
     else brsh_linha("ARP do roteador: não resolvido");
+    brsh_escrever("Cache DNS: ");brsh_numero(dns_cache_total(&cache_dns,relogio_pulsos()));brsh_escrever(" entradas | acertos: ");brsh_numero(cache_acertos);brsh_linha("");
     if(dns_ok){brsh_escrever("DNS: ");brsh_escrever(nome_dns);brsh_escrever(" = ");ip_texto(ultimo_dns_ip);brsh_linha("");}
     brsh_escrever("Quadros TX: ");brsh_numero(rtl_tx());brsh_escrever(" | RX: ");brsh_numero(rtl_rx());brsh_linha("");
     brsh_escrever("Erros do driver: ");brsh_numero(rtl_erros());brsh_escrever(" | Ignorados: ");brsh_numero(ignorados);brsh_linha("");
@@ -253,6 +255,7 @@ void rede_informacoes(rede_info *saida){
     if(!saida)return;
     memset(saida,0,sizeof *saida);saida->placa=rtl_ativo();saida->dhcp=rede_pronta();
     saida->dns=dns_ok;saida->ocupada=fase||socket_dono>=0;
+    saida->dns_cache_total=dns_cache_total(&cache_dns,relogio_pulsos());saida->dns_cache_acertos=cache_acertos;
     if(saida->dhcp){memcpy(saida->ipv4,ip,4);saida->lease=concessao;}
     if(dns_ok){memcpy(saida->dns_ipv4,ultimo_dns_ip,4);copiar_texto(saida->nome_dns,nome_dns,sizeof saida->nome_dns);}
     if(saida->placa){saida->tx=rtl_tx();saida->rx=rtl_rx();saida->erros=rtl_erros();saida->ignorados=ignorados;}
@@ -273,7 +276,11 @@ int32_t rede_socket_abrir_direto(unsigned dono,const char *nome){
     socket_dono=(int)dono;socket_falha=false;socket_direto=true;resolvido_http=false;
     bool ok;
     if(numero){dns_ok=false;memcpy(ultimo_dns_ip,literal,4);ok=direto_arp();}
-    else ok=dns_iniciar(nome);
+    else if(dns_cache_ler(&cache_dns,nome,relogio_pulsos(),ultimo_dns_ip)){
+        copiar_texto(nome_dns,nome,sizeof nome_dns);dns_ok=true;cache_acertos++;
+        brsh_escrever("DNS: cache válido ");brsh_escrever(nome_dns);brsh_escrever(" = ");ip_texto(ultimo_dns_ip);brsh_linha("");
+        ok=direto_arp();
+    }else ok=dns_iniciar(nome);
     if(!ok){fase=0;socket_dono=-1;socket_direto=false;return -5;}
     return 1;
 }
@@ -348,9 +355,10 @@ static void receber_ip(const uint8_t *q,unsigned n){
         if(po==67&&pd==68){receber_dhcp(p+8,bytes-8,h+16);return;}
         if(fase==9&&po==53&&pd==dns_porta&&iguais(h+12,servidor_dns,4)&&iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&
            (iguais(q+6,mac_dns,6)||iguais(q+6,mac_gateway_qemu,6))){
-            int r=dns_resposta(p+8,bytes-8,dns_id,nome_dns,ultimo_dns_ip);
+            uint32_t ttl;int r=dns_resposta_ttl(p+8,bytes-8,dns_id,nome_dns,ultimo_dns_ip,&ttl);
             if(r==-22){ignorados++;return;}
             if(r<0){dns_erro(r==-11?"DNS: resposta truncada (TCP DNS não implementado).":"DNS: nenhum IPv4 público encontrado.");return;}
+            dns_cache_gravar(&cache_dns,nome_dns,ultimo_dns_ip,relogio_pulsos(),(ttl>300u?300u:ttl)*FREQUENCIA_RELOGIO);
             fase=0;dns_ok=true;brsh_escrever("DNS: resposta A ");brsh_escrever(nome_dns);brsh_escrever(" = ");ip_texto(ultimo_dns_ip);brsh_linha("");
             if(socket_direto&&socket_dono>=0&&!direto_arp())dns_erro("HTTP direto: falha ARP do roteador.");
             return;

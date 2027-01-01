@@ -21,8 +21,10 @@
 typedef struct {int x,y,l,a;bool aberta;const char *titulo;} janela;
 static janela janelas[TOTAL_APPS],salvas[TOTAL_APPS];
 static bool minimizadas[TOTAL_APPS],maximizadas[TOTAL_APPS];
+static unsigned encaixes[TOTAL_APPS];
 static enum aplicativo_id ordem[TOTAL_APPS];
-static int foco=APP_TERMINAL,arrastando=-1,desloc_x,desloc_y;
+static int foco=APP_TERMINAL,arrastando=-1,desloc_x,desloc_y,arraste_x,arraste_y;
+static bool arraste_moveu;
 static int redimensionando=-1,resize_inicio_l,resize_inicio_a,resize_inicio_x,resize_inicio_y;
 static const int min_l[TOTAL_APPS]={420,580,320,600,650,620,360,520};
 static const int min_a[TOTAL_APPS]={220,340,300,380,380,360,260,340};
@@ -37,7 +39,8 @@ static const char *nomes[TOTAL_APPS]={"Terminal","Editor","Calculadora","Monitor
 static const uint32_t cores[TOTAL_APPS]={RGB(55,119,152),RGB(65,139,115),RGB(124,95,179),RGB(64,126,183),RGB(197,149,63),RGB(57,145,130),RGB(122,89,181),RGB(22,132,150)};
 static int limitar(int v,int lo,int hi){if(hi<lo)return lo;return v<lo?lo:v>hi?hi:v;}
 static int minimo(int a,int b){return a<b?a:b;}
-static int passo_barra(void){return (video_largura()-80)/TOTAL_APPS;}
+static int passo_barra(void){return video_largura()>=1400?132:(video_largura()-80)/TOTAL_APPS;}
+static int inicio_barra(void){return video_largura()>=1400?(video_largura()-TOTAL_APPS*passo_barra())/2:10;}
 static bool visivel(int id){return !desktop_recolhido&&janelas[id].aberta&&!minimizadas[id];}
 void area_sujar(void){suja=true;}
 static void foco_proximo(void){foco=-1;for(int i=TOTAL_APPS-1;i>=0;i--)if(visivel(ordem[i])){foco=ordem[i];break;}}
@@ -49,7 +52,7 @@ void area_abrir(enum aplicativo_id app){
     foco=app;if(app==APP_NAVEGADOR)navegador_abrir();area_sujar();serial_texto("JANELA: ");serial_linha(nomes[app]);
 }
 static void restaurar_geometria(int id){
-    if(maximizadas[id]){janelas[id]=salvas[id];maximizadas[id]=false;}
+    if(maximizadas[id]||encaixes[id]){janelas[id]=salvas[id];maximizadas[id]=false;encaixes[id]=0;}
 }
 static void fechar(int id){
     if(redimensionando==id)redimensionando=-1;
@@ -65,20 +68,30 @@ static void minimizar(int id){
 void area_recolher(enum aplicativo_id app){if(app<TOTAL_APPS&&visivel(app))minimizar(app);}
 static void maximizar(int id){
     if(maximizadas[id]){restaurar_geometria(id);serial_texto("JANELA: restaurada ");serial_linha(nomes[id]);}
-    else{salvas[id]=janelas[id];maximizadas[id]=true;janela *j=&janelas[id];j->x=8;j->y=53;j->l=video_largura()-16;j->a=video_altura()-101;serial_texto("JANELA: maximizada ");serial_linha(nomes[id]);}
+    else{if(encaixes[id])restaurar_geometria(id);salvas[id]=janelas[id];maximizadas[id]=true;janela *j=&janelas[id];j->x=8;j->y=53;j->l=video_largura()-16;j->a=video_altura()-101;serial_texto("JANELA: maximizada ");serial_linha(nomes[id]);}
     area_sujar();
+}
+static void encaixar(int id,unsigned lado){
+    if(id<0||id>=TOTAL_APPS||!visivel(id))return;
+    if(lado==0){restaurar_geometria(id);serial_linha("JANELA: encaixe restaurado");area_sujar();return;}
+    int l=video_largura(),a=video_altura(),w=(l-24)/2;
+    if(w<min_l[id]||a-101<min_a[id]){serial_linha("JANELA: resolução insuficiente para encaixe");return;}
+    if(encaixes[id]==lado){encaixar(id,0);return;}
+    restaurar_geometria(id);salvas[id]=janelas[id];encaixes[id]=lado;
+    janela *j=&janelas[id];j->x=lado==1?8:l/2+4;j->y=53;j->l=w;j->a=a-101;
+    serial_texto("JANELA: encaixe ");serial_texto(lado==1?"esquerda ":"direita ");serial_linha(nomes[id]);area_sujar();
 }
 void area_iniciar(void){
     int l=video_largura(),a=video_altura();
     janelas[0]=(janela){18,61,l-36,a-119,true,"Terminal brsh"};
-    janelas[1]=(janela){42,76,minimo(l-80,l>=1000?900:650),minimo(a-145,a>=700?600:420),false,"Furya Code | Editor"};
+    janelas[1]=(janela){42,76,minimo(l-80,l>=1400?1320:l>=1000?900:650),minimo(a-145,a>=900?820:a>=700?600:420),false,"Furya Code | Editor"};
     janelas[2]=(janela){(l-340)/2,96,340,minimo(a-150,340),false,"Calculadora"};
     janelas[3]=(janela){(l-minimo(l-60,l>=1000?880:660))/2,72,minimo(l-60,l>=1000?880:660),minimo(a-125,a>=700?600:460),false,"Monitor do sistema"};
     janelas[4]=(janela){(l-minimo(l-64,l>=1000?900:680))/2,71,minimo(l-64,l>=1000?900:680),minimo(a-124,a>=700?590:455),false,"Explorador de arquivos"};
     janelas[5]=(janela){18,54,l-36,a-108,false,"Manual do " SISTEMA_NOME " | referência integrada"};
-    janelas[6]=(janela){(l-minimo(l-40,680))/2,55,minimo(l-40,680),minimo(a-104,470),false,"Aplicativo nativo | superfície protegida"};
+    janelas[6]=(janela){(l-minimo(l-40,l>=1400?1320:680))/2,55,minimo(l-40,l>=1400?1320:680),minimo(a-104,a>=900?870:470),false,"Aplicativo nativo | superfície protegida"};
     janelas[7]=(janela){18,54,l-36,a-108,false,"Furya Web | Navegador"};
-    for(unsigned i=0;i<TOTAL_APPS;i++){ordem[i]=(enum aplicativo_id)i;minimizadas[i]=maximizadas[i]=false;}
+    for(unsigned i=0;i<TOTAL_APPS;i++){ordem[i]=(enum aplicativo_id)i;minimizadas[i]=maximizadas[i]=false;encaixes[i]=0;}
     area_abrir(APP_TERMINAL);
 }
 static const char *config_temas[]={"furya","nebula","ambar"};
@@ -97,10 +110,17 @@ static void config_teclado(bool br){
     int r=teclado_configurar(br);copiar_texto(config_mensagem,r==2?"Teclado aplicado e salvo no disco virtual.":"Teclado aplicado somente nesta sessão.",sizeof config_mensagem);
     serial_linha(br?"CONFIG: teclado ABNT2":"CONFIG: teclado US");area_sujar();
 }
+static void config_papel(void){
+    static const char *papeis[]={"aurora","grade","minimal"};
+    int r=papel_definir(papeis[(papel_indice()+1)%3]);
+    copiar_texto(config_mensagem,r==2?"Papel de parede salvo.":"Papel aplicado somente nesta sessão.",sizeof config_mensagem);
+    serial_texto("CONFIG: papel ");serial_linha(papel_nome());area_sujar();
+}
 static void config_tecla(uint16_t t){
     if(t==TECLA_ESC)config_fechar();
     else if(t>='1'&&t<='3')config_tema(t-'1');
     else if(t=='4'||t=='5')config_teclado(t=='4');
+    else if(t=='7')config_papel();
     else if(t=='6'){clipboard_limpar();copiar_texto(config_mensagem,"Área de transferência limpa.",sizeof config_mensagem);serial_linha("CONFIG: transferência limpa");area_sujar();}
 
 }
@@ -111,6 +131,7 @@ static void config_dim(int *x,int *y,int *w,int *h){
 static void config_clicar(int mx,int my){
     int x,y,w,h;config_dim(&x,&y,&w,&h);int px=mx-x,py=my-y;
     if((px<0||px>=w||py<0||py>=h)||(px>=w-44&&py<42)){config_fechar();return;}
+    if(py>=7&&py<35&&px>=w-208&&px<w-51){config_papel();return;}
     if(py>=75&&py<170){
         int cw=(w-50)/3;
         for(unsigned i=0;i<3;i++)if(px>=17+(int)i*(cw+8)&&px<17+(int)i*(cw+8)+cw){config_tema(i);return;}
@@ -129,6 +150,13 @@ void area_tecla(uint16_t t){
         serial_linha(desktop_recolhido?"DESKTOP: área de trabalho visível":"DESKTOP: janelas restauradas");area_sujar();return;
     }
     if(config_aberta){config_tecla(t);return;}
+    if(t==TECLA_ENCAIXAR_ESQ||t==TECLA_ENCAIXAR_DIR||t==TECLA_ENCAIXAR_RESTAURAR||t==TECLA_ENCAIXAR_MAX){
+        if(foco>=0&&visivel(foco)){
+            if(t==TECLA_ENCAIXAR_MAX){if(!maximizadas[foco])maximizar(foco);}
+            else encaixar(foco,t==TECLA_ENCAIXAR_ESQ?1u:t==TECLA_ENCAIXAR_DIR?2u:0u);
+        }
+        return;
+    }
     if(t==TECLA_MENU){menu_alternar();return;}
     if(menu_aberto){if(t>=TECLA_F1&&t<=TECLA_F11)menu_aberto=false;else{menu_tecla(t);return;}}
     if(t>=TECLA_F1&&t<=TECLA_F4){area_abrir((enum aplicativo_id)(t-TECLA_F1));return;}
@@ -149,6 +177,7 @@ static const entrada_menu menu[]={
     {"Manual","F9 | aprender",APP_MANUAL},
     {"Gráficos","F10 | apps nativos",APP_GRAFICO},
     {"Jogar cobrinha","C | modo usuário",TOTAL_APPS},
+    {"Furya Draw","P | desenho livre",TOTAL_APPS+1},
     {"Furya Web","F11 | navegador",APP_NAVEGADOR}
 };
 #define MENU_N ((int)(sizeof menu/sizeof menu[0]))
@@ -191,7 +220,11 @@ static void menu_selecionar(int i){
     if(i<0||i>=MENU_N)return;
     menu_aberto=false;serial_texto("MENU: abrir ");serial_linha(menu[i].nome);area_sujar();
     if(menu[i].app==TOTAL_APPS){if(arquivos_obter("/apps/cobra.brx"))nativo_iniciar_arquivo("/apps/cobra.brx");else nativo_iniciar("cobra");}
-    else area_abrir(menu[i].app);
+    else if(menu[i].app==TOTAL_APPS+1){
+        const char *caminho,*fonte=programa_exemplo("desenho",&caminho);
+        for(unsigned j=0;j<PROG_MAX;j++){const info_programa *p=programa_info(j);if(p&&p->estado==PROG_EXECUTANDO&&!strcmp(p->nome,caminho)){area_abrir(APP_GRAFICO);return;}}
+        if(fonte&&!programa_iniciar(caminho,fonte))area_abrir(APP_TERMINAL);
+    }else area_abrir(menu[i].app);
 }
 static void menu_tecla(uint16_t t){
     if(t==TECLA_ESC){menu_aberto=false;area_sujar();return;}
@@ -233,7 +266,7 @@ static void evento_mouse(estado_mouse m){
             else if(!(x>=10&&x<310&&y>=47&&y<111)){menu_aberto=false;area_sujar();}
         }
         else if(y>=h-42&&x>=video_largura()-76){area_tecla(TECLA_F12);}
-        else if(y>=h-42){for(int i=0;i<TOTAL_APPS;i++){int bx=10+i*passo_barra();if(x>=bx&&x<bx+passo_barra()-7){area_abrir((enum aplicativo_id)i);break;}}}
+        else if(y>=h-42){for(int i=0;i<TOTAL_APPS;i++){int bx=inicio_barra()+i*passo_barra();if(x>=bx&&x<bx+passo_barra()-7){area_abrir((enum aplicativo_id)i);break;}}}
         else {
             bool atingiu=false;
             for(int i=TOTAL_APPS-1;i>=0;i--){
@@ -243,10 +276,19 @@ static void evento_mouse(estado_mouse m){
                 if(foco!=id)area_abrir((enum aplicativo_id)id);
                 if(y<j->y+30&&x>=j->x+j->l-62){maximizar(id);break;}
                 if(y<j->y+30&&x>=j->x+j->l-92){minimizar(id);break;}
-                if(!maximizadas[id]&&x>=j->x+j->l-13&&y>=j->y+j->a-13){
+                if(!maximizadas[id]&&!encaixes[id]&&x>=j->x+j->l-13&&y>=j->y+j->a-13){
                     redimensionando=id;resize_inicio_x=x;resize_inicio_y=y;resize_inicio_l=j->l;resize_inicio_a=j->a;arrastando=-1;
                 }
-                else if(y<j->y+30){if(!maximizadas[id]){arrastando=id;desloc_x=x-j->x;desloc_y=y-j->y;}}
+                else if(y<j->y+30){if(!maximizadas[id]){
+                    int dx=x-j->x,dy=y-j->y;
+                    if(encaixes[id]){
+                        restaurar_geometria(id);
+                        dx=limitar(dx,0,j->l-100);
+                        j->x=limitar(x-dx,0,video_largura()-j->l);
+                        j->y=limitar(y-dy,47,video_altura()-43-j->a);
+                    }
+                    arrastando=id;desloc_x=dx;desloc_y=dy;arraste_x=x;arraste_y=y;arraste_moveu=false;
+                }}
                 else if(id==APP_MANUAL)manual_clicar(x-j->x,y-j->y-30,j->l,j->a-30);
                 else if(id==APP_GRAFICO)grafico_clicar(x-j->x,y-j->y-30,j->l,j->a-30);
                 else if(id==APP_NAVEGADOR)navegador_clicar(x-j->x,y-j->y-30,j->l,j->a-30);
@@ -255,12 +297,16 @@ static void evento_mouse(estado_mouse m){
             }
             if(!atingiu){
                 int rede_x=video_largura()>=740?290:270;
-                if(video_altura()>=560&&x>=rede_x&&x<video_largura()-24&&y>=398&&y<464)navegador_abrir_rede();
+                if(video_altura()>=560&&x>=rede_x&&x<(video_largura()>=1400?minimo(video_largura()-24,rede_x+920):video_largura()-24)&&y>=398&&y<464)navegador_abrir_rede();
                 else for(int i=0;i<TOTAL_APPS;i++)if(x>=atalhos_x(i)&&x<atalhos_x(i)+106&&y>=atalhos_y(i)&&y<atalhos_y(i)+68){area_abrir((enum aplicativo_id)i);break;}
             }
         }
     }
     if(!m.esquerdo){
+        if(arrastando>=0&&arraste_moveu&&video_largura()>=1400){
+            if(m.x<16)encaixar(arrastando,1);
+            else if(m.x>=video_largura()-16)encaixar(arrastando,2);
+        }
         arrastando=-1;
         if(redimensionando>=0){
             janela *j=&janelas[redimensionando];
@@ -276,7 +322,7 @@ static void evento_mouse(estado_mouse m){
         j->l=limitar(resize_inicio_l+m.x-resize_inicio_x,minimo_l,ml);
         j->a=limitar(resize_inicio_a+m.y-resize_inicio_y,minimo_a,ma);suja=true;
     }
-    if(arrastando>=0&&m.esquerdo){janela *j=&janelas[arrastando];j->x=limitar(m.x-desloc_x,0,video_largura()-j->l);j->y=limitar(m.y-desloc_y,47,video_altura()-43-j->a);suja=true;}
+    if(arrastando>=0&&m.esquerdo){if(m.x-arraste_x>12||arraste_x-m.x>12||m.y-arraste_y>12||arraste_y-m.y>12)arraste_moveu=true;janela *j=&janelas[arrastando];j->x=limitar(m.x-desloc_x,0,video_largura()-j->l);j->y=limitar(m.y-desloc_y,47,video_altura()-43-j->a);suja=true;}
     if(foco==APP_EDITOR&&arrastando<0&&redimensionando<0&&m.esquerdo){
         janela *j=&janelas[APP_EDITOR];editor_arrastar(m.x-j->x,m.y-j->y-30,j->a-30,true);
     }else editor_arrastar(0,0,0,false);
@@ -329,10 +375,14 @@ static void desenhar_janela(int id,estado_mouse m){
     if(id==APP_TERMINAL)brsh_desenhar(j->x,j->y+30,j->l,j->a-30,foco==id);
     else if(id==APP_MANUAL)manual_desenhar(j->x,j->y+30,j->l,j->a-30);
     else if(id==APP_GRAFICO)grafico_desenhar(j->x,j->y+30,j->l,j->a-30);
-    else if(id==APP_NAVEGADOR)navegador_desenhar(j->x,j->y+30,j->l,j->a-30);
+    else if(id==APP_NAVEGADOR){
+        if(foco==id&&!config_aberta&&!menu_aberto&&m.disponivel&&dentro(j,m.x,m.y))navegador_mouse(m.x-j->x,m.y-j->y-30);
+        else navegador_mouse(-1,-1);
+        navegador_desenhar(j->x,j->y+30,j->l,j->a-30);
+    }
     else aplicativo_desenhar((enum aplicativo_id)id,j->x,j->y+30,j->l,j->a-30);
     moldura(j->x,j->y+30,j->l,j->a-30,foco==id?RGB(70,130,123):tema_variar(RGB(47,66,79)));
-    if(!maximizadas[id]){
+    if(!maximizadas[id]&&!encaixes[id]){
         uint32_t grip=redimensionando==id?menta:TEMA_BORDA;
         for(int k=0;k<3;k++){int n=3+k*3;for(int i=0;i<n;i++)pixel(j->x+j->l-3-i,j->y+j->a-3-(n-1-i),grip);}
     }
@@ -366,7 +416,25 @@ static void cartao(int x,int y,int w,const char *rotulo,uint32_t numero,const ch
 }
 static void papel_de_parede(int l,int a,estado_mouse m){
     gradiente_vertical(0,46,l,a-88,tema_variar(RGB(8,15,25)),tema_variar(RGB(10,30,36)));
-    for(int yy=57;yy<a-42;yy+=24)for(int xx=16;xx<l;xx+=24)pixel(xx,yy,tema_variar(RGB(31,48,55)));
+    if(papel_indice()==1){
+        for(int yy=57;yy<a-42;yy+=24)for(int xx=16;xx<l;xx+=24)pixel(xx,yy,tema_variar(RGB(31,48,55)));
+    }else if(papel_indice()==0){
+        /* Arcos concêntricos rasterizados por linha: custo linear e sem alocação. */
+        int cx=l*3/4,cy=a-42,r=l/2;
+        for(int yy=46;yy<a-42;yy++){
+            int dy=cy-yy;
+            for(int k=0;k<9;k++){
+                int rr=r-k*r/13;
+                if(dy>=rr)continue;
+                /* Curva parabólica suave, não usa FPU. */
+                int xx=cx+(dy*dy)/(rr+1)-rr/2;
+                int esp=2+(8-k)*2;
+                uint32_t c=tema_variar(RGB(13+k,32+k*3,40+k*4));
+                retangulo(xx,yy,esp,1,c);
+            }
+        }
+        for(int yy=58;yy<a-42;yy+=48)for(int xx=16;xx<l;xx+=48)pixel(xx,yy,tema_variar(RGB(31,48,55)));
+    }
     // Coluna de aplicativos e área de trabalho espaçada com identidade própria.
     retangulo_arredondado(12,59,245,344,12,tema_variar(RGB(15,26,36)));
     ui_texto(24,66,"APLICATIVOS",muted,217,0);
@@ -377,6 +445,7 @@ static void papel_de_parede(int l,int a,estado_mouse m){
         int n=ui_medida(nomes[i],0);ui_texto(x+(106-n)/2,y+44,nomes[i],claro,106,0);
     }
     int x=l>=740?290:270,w=l-x-24;
+    if(l>=1400)w=minimo(w,920);
     if(w<=180)return;
     marca_furya(x+12,99,74,claro,menta);
     ui_texto(x+100,100,"FURYA OS",claro,w-112,1);
@@ -400,8 +469,9 @@ static void papel_de_parede(int l,int a,estado_mouse m){
         int yy=398;
         retangulo_arredondado(x,yy,w,66,10,m.x>=x&&m.x<x+w&&m.y>=yy&&m.y<yy+66?TEMA_DESTAQUE:TEMA_SUPERFICIE);
         circulo(x+17,yy+20,5,rede_pronta()?menta:muted);
-        ui_texto(x+31,yy+8,rede_pronta()?"Rede IPv4 ativa":"Rede virtual offline",claro,w-42,0);
-        ui_texto(x+31,yy+34,rede_pronta()?"Abrir diagnóstico e testar internet":"Abrir diagnóstico de rede",muted,w-42,0);
+        const char *ultima=navegador_rede_ultima(0,0);
+        ui_texto(x+31,yy+8,rede_pronta()?(ultima?"Internet: última resposta pública confirmada":"Rede IPv4 ativa"):"Rede virtual offline",claro,w-42,0);
+        ui_texto(x+31,yy+34,rede_pronta()?(ultima?ultima:"Abrir diagnóstico e testar internet"):"Abrir diagnóstico de rede",muted,w-42,0);
         if(w>=310)ui_texto(x+w-27,yy+23,">",menta,18,0);
     }
     if(a>=700){
@@ -409,13 +479,32 @@ static void papel_de_parede(int l,int a,estado_mouse m){
         ui_texto(x+17,yy+8,"FURYA CODE",menta,w-34,0);
         ui_texto(x+17,yy+30,"Crie. Compile. Explore.",claro,w-34,1);
     }
-    ui_texto(x+12,a-75,"F12  Mostrar/ocultar janelas",muted,w-24,0);
+    if(l>=1400){
+        int rx=x+w+25,rw=l-rx-24,ry=76,rh=a-160;
+        if(rw>=150&&rh>=400){
+            retangulo_arredondado(rx,ry,rw,rh,18,tema_variar(RGB(14,26,37)));
+            int lado=minimo(rw/2,220);
+            marca_furya(rx+(rw-lado)/2,ry+rh/3-lado/2,lado,claro,menta);
+            const char *titulo="FURYA  /  WORKSPACE";
+            ui_texto(rx+(rw-ui_medida(titulo,1))/2,ry+rh*2/3,titulo,claro,rw-16,1);
+            const char *sub="Kernel próprio. Sem dependências gráficas.";
+            ui_texto(rx+(rw-ui_medida(sub,0))/2,ry+rh*2/3+40,sub,muted,rw-16,0);
+            retangulo(rx+rw/4,ry+rh*2/3+75,rw/2,1,TEMA_BORDA);
+            char resolucao[32];numero_texto((uint32_t)l,resolucao);unsigned pos=comprimento(resolucao);
+            resolucao[pos++]='x';numero_texto((uint32_t)a,resolucao+pos);
+            ui_texto(rx+(rw-ui_medida(resolucao,0))/2,ry+rh*2/3+94,resolucao,menta,rw-16,0);
+        }
+    }
+    ui_texto(x+12,a-75,l>=1400?"F12  Área de trabalho  |  Ctrl+Alt+setas: encaixar janela":"F12  Mostrar/ocultar janelas",muted,w-24,0);
 }
 static void config_desenhar(void){
     int x,y,w,h;config_dim(&x,&y,&w,&h);
     retangulo_arredondado(x+7,y+9,w,h,12,RGB(3,6,12));retangulo_arredondado(x,y,w,h,12,painel);
     moldura(x,y,w,h,TEMA_BORDA);
-    ui_texto(x+17,y+9,"CONFIGURAÇÕES DO FURYA",menta,w-70,0);
+    ui_texto(x+17,y+9,"CONFIGURAÇÕES DO FURYA",menta,w-235,0);
+    retangulo_arredondado(x+w-208,y+7,157,28,5,TEMA_SUPERFICIE2);
+    ui_texto(x+w-200,y+8,"7 Papel:",muted,74,0);
+    ui_texto(x+w-127,y+8,papel_nome(),claro,71,0);
     retangulo_arredondado(x+w-43,y+7,32,28,5,TEMA_DESTAQUE);texto_grafico(x+w-31,y+12,"x",claro);
     texto_limitado(x+17,y+35,"Aparência e entrada | mudanças reais do sistema",muted,(w-34)/8);
     texto_grafico(x+17,y+55,"TEMA",claro);
@@ -442,11 +531,16 @@ static void config_desenhar(void){
         texto_grafico(xx+10,y+217,i==0?"4 ABNT2 brasileiro":"5 US padrão",ativo?menta:claro);
     }
     texto_limitado(x+17,y+260,config_mensagem,menta,(w-34)/8);
-    texto_limitado(x+17,y+h-29,"1–5: selecionar | 6: limpar transferência | Esc: fechar",muted,(w-34)/8);
+    texto_limitado(x+17,y+h-29,"1–5: selecionar | 6: limpar | 7: papel | Esc: fechar",muted,(w-34)/8);
 }
 static void desktop(estado_mouse m){
     int l=video_largura(),a=video_altura();papel_de_parede(l,a,m);
     for(unsigned i=0;i<TOTAL_APPS;i++)desenhar_janela(ordem[i],m);
+    if(arrastando>=0&&arraste_moveu&&l>=1400&&(m.x<16||m.x>=l-16)){
+        int px=m.x<16?8:l/2+4,pw=(l-24)/2;
+        moldura(px,53,pw,a-101,menta);moldura(px+1,54,pw-2,a-103,menta);
+        ui_texto(px+14,55,"Solte para encaixar",menta,pw-28,0);
+    }
     retangulo(0,0,l,46,tema_variar(RGB(11,21,30)));retangulo(0,45,l,1,tema_variar(RGB(40,68,71)));
     retangulo_arredondado(10,7,112,32,8,menu_aberto?tema_variar(RGB(37,74,74)):tema_variar(RGB(26,43,54)));
     marca_furya(17,12,23,claro,menta);
@@ -462,12 +556,16 @@ static void desktop(estado_mouse m){
     desenhar_menu(m);
     retangulo(0,a-42,l,42,tema_variar(RGB(11,21,30)));retangulo(0,a-42,l,1,tema_variar(RGB(40,68,71)));
     for(int i=0;i<TOTAL_APPS;i++){
-        int x=10+i*passo_barra(),w=passo_barra()-7;
+        int x=inicio_barra()+i*passo_barra(),w=passo_barra()-7;
         retangulo_arredondado(x,a-35,w,29,7,!desktop_recolhido&&foco==i?tema_variar(RGB(35,74,75)):minimizadas[i]?tema_variar(RGB(44,52,62)):tema_variar(RGB(21,35,46)));
         const char *rotulos[]={"F1 Term.","F2 Editor","F3 Calc.","F4 Mon.","F8 Arqs","F9 Manual","F10 Apps","F11 Web"};
-        ui_texto(x+5,a-31,rotulos[i],claro,w-10,0);
+        if(l>=1400){
+            icone(x+3,a-38,i);
+            ui_texto(x+40,a-31,nomes[i],claro,w-45,0);
+        }else ui_texto(x+5,a-31,rotulos[i],claro,w-10,0);
         if(janelas[i].aberta)retangulo_arredondado(x+6,a-8,w-12,3,1,minimizadas[i]?muted:menta);
     }
+    if(l>=1400){ui_texto(18,a-32,"FURYA OS  /  DESKTOP",muted,inicio_barra()-24,0);}
     retangulo_arredondado(l-72,a-35,62,29,6,desktop_recolhido?TEMA_DESTAQUE:TEMA_SUPERFICIE2);
     ui_texto(l-63,a-31,"F12",menta,50,0);
     if(config_aberta)config_desenhar();
@@ -475,7 +573,11 @@ static void desktop(estado_mouse m){
     video_apresentar();
 }
 void area_atualizar(void){
-    estado_mouse m=mouse_estado();evento_mouse(m);
+    estado_mouse m=mouse_estado();bool inicio=m.esquerdo&&!ultimo_botao;evento_mouse(m);
+    if(m.disponivel&&foco==APP_GRAFICO&&visivel(APP_GRAFICO)&&!config_aberta&&!menu_aberto&&arrastando<0&&redimensionando<0){
+        janela *j=&janelas[APP_GRAFICO];
+        grafico_mouse(m.x-j->x,m.y-j->y-30,j->l,j->a-30,m.esquerdo,inicio);
+    }else grafico_mouse(0,0,0,0,false,false);
     uint32_t agora=relogio_pulsos();
     if(suja||ultimo_quadro==UINT32_MAX||agora/25!=ultimo_quadro/25){
         if(ultimo_quadro!=UINT32_MAX&&agora-ultimo_quadro<3)return;

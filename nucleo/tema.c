@@ -9,6 +9,18 @@ static const uint32_t paletas[][10]={
     {RGB(20,17,12),RGB(32,26,18),RGB(43,34,22),RGB(255,248,235),RGB(191,177,145),RGB(255,204,99),RGB(153,196,216),RGB(78,65,45),RGB(63,48,23),RGB(248,125,136)}
 };
 static unsigned atual;
+static const char *papeis[]={"aurora","grade","minimal"};
+static const char config_papel[]="/furya-papel.txt";
+static unsigned papel_atual;
+const char *papel_nome(void){return papeis[papel_atual];}
+unsigned papel_indice(void){return papel_atual;}
+int papel_definir(const char *nome){
+    unsigned i=0;while(i<3&&!iguais_sem_caixa(nome,papeis[i]))i++;
+    if(i==3)return 0;
+    papel_atual=i;area_sujar();
+    if(!editor_pode_mover(0,config_papel)||!arquivos_gravar(config_papel,papeis[i],comprimento(papeis[i])))return 1;
+    return arquivos_persistentes()?2:1;
+}
 static int identificar(const char *n){for(unsigned i=0;i<sizeof nomes/sizeof *nomes;i++)if(iguais_sem_caixa(n,nomes[i]))return (int)i;return -1;}
 uint32_t tema_cor(tema_indice i){return paletas[atual][(unsigned)i<10?(unsigned)i:0];}
 const char *tema_nome(void){return nomes[atual];}
@@ -23,6 +35,9 @@ uint32_t tema_variar(uint32_t cor){
     return atual==1?RGB(limitar(lum+6),limitar(lum-3),limitar(lum+17)):RGB(limitar(lum+10),limitar(lum+4),limitar(lum-10));
 }
 void tema_carregar(void){
+    const entrada_arquivo *p=arquivos_obter(config_papel);
+    if(p&&p->tipo==1&&p->tamanho&&p->tamanho<=7&&comprimento(p->dados)==p->tamanho)
+        for(unsigned i=0;i<3;i++)if(iguais_sem_caixa(p->dados,papeis[i]))papel_atual=i;
     const entrada_arquivo *e=arquivos_obter(config);
     if(!e||e->tipo!=1||!e->tamanho||e->tamanho>6||comprimento(e->dados)!=e->tamanho)return;
     int i=identificar(e->dados);if(i>=0)atual=(unsigned)i;

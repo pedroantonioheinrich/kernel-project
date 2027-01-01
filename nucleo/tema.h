@@ -8,6 +8,9 @@ uint32_t tema_variar(uint32_t cor);
 void tema_carregar(void);
 const char *tema_nome(void);
 int tema_definir(const char *nome);
+unsigned papel_indice(void);
+const char *papel_nome(void);
+int papel_definir(const char *nome);
 #define TEMA_FUNDO tema_cor(COR_FUNDO)
 #define TEMA_SUPERFICIE tema_cor(COR_SUPERFICIE)
 #define TEMA_SUPERFICIE2 tema_cor(COR_SUPERFICIE2)

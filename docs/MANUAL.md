@@ -2730,3 +2730,43 @@ make testar-internet-publica é teste opcional online com endpoints públicos e 
 ## 182 | Diagnóstico gráfico de rede
 
 Abra furya:rede no endereço do Furya Web ou clique no cartão Rede da área de trabalho (F12 mostra o desktop). Exibe placa RTL8139, DHCP, IPv4, concessão, contadores reais e último DNS público nativo. A página é interna e não envia GET; atualize com F5. Links de laboratório, HTTPS público e HTTP direto permitem testar explícitamente a conexão, sem confundir IPv4 ativo com internet confirmada.
+
+## 183 | Imagens coloridas e salvamento
+
+O leitor de imagens decodifica BMP indexado de 8 bits com paleta RGB, além dos formatos anteriores. O gateway público transforma JPEG/PNG/WebP/GIF em imagem estática PPM ou BMP paletizado, até 26.880 pixels e 28 KiB. Animações não são executadas. Ctrl+S preserva os bytes BMP indexados recebidos; outras imagens são exportadas como PPM. Abra a imagem salva no explorador ou via brfs:. Não é um visualizador de mídias arbitrárias.
+
+## 184 | Favoritos e sugestões de endereço
+
+Ctrl+D salva o endereço atual; Ctrl+B ou F7 abre favoritos. Ctrl+Shift+T reabre a última aba fechada desta sessão, preservando preferências de modo de rede/leitura e realizando a navegação explicitamente. Após dois caracteres na barra, até cinco endereços de histórico e favoritos locais aparecem; setas selecionam, Tab preenche sem navegar, Enter ou clique abre. Não consulta serviços de sugestão externos.
+
+## 185 | Full HD e renderização
+
+make iso-fhd gera build/kernel-fhd.iso (1920x1080x32), independente de 800x600 e HD. make executar-fhd REDE=0 abre offline; make internet-fhd usa gateway público HTTPS, make internet-fhd-direta usa REDE=3. O núcleo reserva 8.294.400 bytes de RAM física mapeada exclusivamente para o back-buffer e exclui essa região do alocador de quadros. A VM padrão usa 64 MiB; não execute em hardware físico. Superfícies de 320x200 podem ser apresentadas em escala 4, com hit-test correspondente; a rasterização usa cópias/fills de linhas otimizados.
+
+## 186 | Papel de parede
+
+No painel Configurações, tecla 7 ou botão Papel alterna Aurora, Grade e Minimal. No BRSH, PAPEL informa a preferência; PAPEL aurora, PAPEL grade e PAPEL minimal aplicam a escolha. Preferência salva em /furya-papel.txt no BRFS quando persistente. A interface não altera o papel de parede do computador hospedeiro. F12 mostra e restaura as janelas.
+
+## 187 | Painel do Furya Web em Full HD
+
+Em janela larga (ao menos 1400 pixels e altura útil), o navegador apresenta ações de pesquisa, favoritos, histórico, salvamento, cópia do endereço e diagnóstico de rede. Passar o mouse sobre um link destaca a linha e mostra seu destino sem navegar; clique ou Enter continua necessário. O painel não é um navegador moderno e não executa JavaScript. Histórico local apenas em RAM, exceto favoritos escolhidos.
+
+## 188 | Furya Draw e ponteiro privado (Linguagem P)
+
+No menu Iniciar procure Furya Draw ou Desenho. A tela de 320x200 oferece quatro cores, desenho ao pressionar/arrastar, botão Limpar e tecla Q/Esc para encerrar. EXEMPLO desenho abre o código P editável; F7 compila e roda. O arquivo programas/p/avancado/desenho.lp também compila como ELF32. Desenho é temporário nesta versão.
+
+grafico_ponteiro() é ABI nativa 89 e função P (efeito io), retorna -13 sem superfície ou durante blood, 0 quando solto/fora do canvas ou sem foco, ou inteiro positivo cujo quociente por 16777216 é a geração do gesto (1–127). Subtraia 1 do resto por 16777216; x é o resto por 65536 e y o quociente por 65536. Gestos iniciam no canvas, são cancelados ao sair, e nunca consultam coordenadas de outras janelas/processos. grafico_clique() continua a fila de cliques; o novo ponteiro é uma amostra, não captura todos os eventos intermediários. A superfície P selecionada recebe orçamento de 32 instruções por ciclo para melhorar fluidez (demais processos 4), com verificação de cada breakpoint e limites preservados.
+
+## 189 | Internet: última resposta confirmada
+
+furya:rede distingue IPv4 obtido por DHCP de última resposta pública aceita pelo Furya Web. Registra em RAM código HTTP, modo HTTP direto / HTTP gateway / HTTPS gateway e segundos desde a resposta, sem guardar URL adicional. O cartão Rede mostra que houve resposta pública nesta sessão, não que a conexão ainda esteja disponível. Erros do gateway sem cabeçalho de origem não confirmam internet. Atualize a página interna com F5; teste real apenas ao abrir um link. make testar-web-status-publico exige internet e usa QEMU temporário, não é parte da regressão padrão.
+
+## 190 | Cache de DNS e confiabilidade TCP
+
+O DNS nativo mantém até oito endereços públicos em cache de RAM, com TTL mínimo da cadeia CNAME/A limitado a 300 segundos. TTL zero ou resultados privados não são armazenados; nova concessão DHCP limpa o cache. A consulta BRSH DNS nome sempre consulta o resolvedor; recarregar HTTP direto pode reaproveitar resultado válido. O diagnóstico mostra entradas e acertos. Não há DNSSEC nem DNS TCP.
+
+TCP guarda segmentos fora de ordem dentro do limite total de resposta de 32 KiB e só entrega bytes contíguos ao socket. Retransmissões conflitantes e sequências fora da janela são rejeitadas; FIN antecipado espera o preenchimento da lacuna. Continua limitado a um transporte por vez e não equivale a uma pilha TCP completa de produção. Testar DNS cache com serviços públicos é opcional: make testar-dns-cache-publico.
+
+## 191 | Dock Full HD e encaixe de janelas
+
+O dock centralizado de 1920x1080 apresenta ícones e estado das oito janelas. Ctrl+Alt+esquerda/direita encaixa a janela ativa em uma metade da tela; repetir o lado ou Ctrl+Alt+baixo restaura a geometria anterior. Ctrl+Alt+cima maximiza. Arrastar o título até uma borda lateral em Full HD apresenta contorno de prévia e encaixa ao soltar. Arrastar título encaixado restaura o tamanho original. Resoluções menores só encaixam quando os limites mínimos do aplicativo permitem. As operações não alteram documentos, rede ou arquivos.

@@ -1,5 +1,6 @@
 #include "dns.h"
 static uint16_t r16(const uint8_t *p){return (uint16_t)((p[0]<<8)|p[1]);}
+static uint32_t r32(const uint8_t *p){return ((uint32_t)r16(p)<<16)|r16(p+2);}
 static void w16(uint8_t *p,uint16_t v){p[0]=(uint8_t)(v>>8);p[1]=(uint8_t)v;}
 static char baixa(char c){return c>='A'&&c<='Z'?(char)(c+32):c;}
 static bool nome_igual(const char *a,const char *b){while(*a&&baixa(*a)==baixa(*b)){a++;b++;}return baixa(*a)==baixa(*b);}
@@ -76,8 +77,9 @@ static bool ler_nome(const uint8_t *d,unsigned n,unsigned *pos,char *out){
     }
     return false;
 }
-typedef struct {char nome[DNS_NOME_MAX],alias[DNS_NOME_MAX];uint8_t ip[4];bool a;} registro_dns;
-int dns_resposta(const uint8_t *d,unsigned n,uint16_t id,const char *nome,uint8_t ip[4]){
+typedef struct {char nome[DNS_NOME_MAX],alias[DNS_NOME_MAX];uint8_t ip[4];bool a;uint32_t ttl;} registro_dns;
+int dns_resposta_ttl(const uint8_t *d,unsigned n,uint16_t id,const char *nome,uint8_t ip[4],uint32_t *ttl){
+    if(ttl)*ttl=0;
     if(!d||!ip||!dns_nome_valido(nome)||n<12||n>DNS_PACOTE_MAX||r16(d)!=id)return -22;
     unsigned flags=r16(d+2),qtd=r16(d+6);
     if(!(flags&0x8000)||(flags&0x7800)||r16(d+4)!=1||qtd>32)return -22;
@@ -90,26 +92,62 @@ int dns_resposta(const uint8_t *d,unsigned n,uint16_t id,const char *nome,uint8_
     for(unsigned i=0;i<qtd;i++){
         char a[DNS_NOME_MAX];
         if(!ler_nome(d,n,&p,a)||p+10>n)return -22;
-        unsigned tipo=r16(d+p),classe=r16(d+p+2),tam=r16(d+p+8);p+=10;
+        unsigned tipo=r16(d+p),classe=r16(d+p+2),tam=r16(d+p+8);uint32_t segundos=r32(d+p+4);p+=10;
         if(tam>n-p)return -22;
         if(classe==1&&(tipo==1||tipo==5)){
             if(usados>=16)return -22;
             registro_dns *r=&reg[usados++];
-            copiar_texto(r->nome,a,sizeof r->nome);r->a=tipo==1;
+            copiar_texto(r->nome,a,sizeof r->nome);r->a=tipo==1;r->ttl=segundos;
             if(r->a){if(tam!=4)return -22;memcpy(r->ip,d+p,4);}
             else{unsigned fim=p;if(!ler_nome(d,n,&fim,r->alias)||fim!=p+tam)return -22;}
         }
         p+=tam;
     }
-    copiar_texto(q,nome,sizeof q);
+    copiar_texto(q,nome,sizeof q);uint32_t menor=UINT32_MAX;
     for(unsigned passo=0;passo<8;passo++){
-        const char *alias=0;
+        const char *alias=0;uint32_t ttl_alias=UINT32_MAX;
         for(unsigned i=0;i<usados;i++)if(nome_igual(reg[i].nome,q)){
-            if(reg[i].a&&dns_ipv4_publico(reg[i].ip)){memcpy(ip,reg[i].ip,4);return 0;}
-            if(!reg[i].a){if(alias&&!nome_igual(alias,reg[i].alias))return -22;alias=reg[i].alias;}
+            if(reg[i].a&&dns_ipv4_publico(reg[i].ip)){memcpy(ip,reg[i].ip,4);if(ttl)*ttl=reg[i].ttl<menor?reg[i].ttl:menor;return 0;}
+            if(!reg[i].a){if(alias&&!nome_igual(alias,reg[i].alias))return -22;alias=reg[i].alias;if(reg[i].ttl<ttl_alias)ttl_alias=reg[i].ttl;}
         }
         if(!alias)return -2;
+        if(ttl_alias<menor)menor=ttl_alias;
         copiar_texto(q,alias,sizeof q);
     }
     return -22;
+}
+
+
+int dns_resposta(const uint8_t *d,unsigned n,uint16_t id,const char *nome,uint8_t ip[4]){
+    return dns_resposta_ttl(d,n,id,nome,ip,0);
+}
+void dns_cache_limpar(dns_cache *c){if(c)memset(c,0,sizeof *c);}
+static bool cache_viva(dns_cache_entrada *e,uint32_t agora){
+    if(e->usado&&(int32_t)(agora-e->expira)>=0)e->usado=false;
+    return e->usado;
+}
+bool dns_cache_ler(dns_cache *c,const char *nome,uint32_t agora,uint8_t ip[4]){
+    if(!c||!ip||!dns_nome_valido(nome))return false;
+    for(unsigned i=0;i<DNS_CACHE_MAX;i++){
+        dns_cache_entrada *e=&c->entradas[i];
+        if(cache_viva(e,agora)&&nome_igual(nome,e->nome)&&dns_ipv4_publico(e->ip)){memcpy(ip,e->ip,4);return true;}
+    }return false;
+}
+void dns_cache_gravar(dns_cache *c,const char *nome,const uint8_t ip[4],uint32_t agora,uint32_t duracao){
+    if(!c||!ip||!dns_nome_valido(nome)||!dns_ipv4_publico(ip))return;
+    unsigned livre=DNS_CACHE_MAX,igual=DNS_CACHE_MAX;
+    for(unsigned i=0;i<DNS_CACHE_MAX;i++){
+        dns_cache_entrada *e=&c->entradas[i];
+        if(!cache_viva(e,agora)){if(livre==DNS_CACHE_MAX)livre=i;continue;}
+        if(nome_igual(nome,e->nome)){igual=i;break;}
+    }
+    /* TTL zero invalida um resultado anterior; não guarda negativos. */
+    if(!duracao){if(igual<DNS_CACHE_MAX)c->entradas[igual].usado=false;return;}
+    unsigned i=igual<DNS_CACHE_MAX?igual:livre<DNS_CACHE_MAX?livre:(c->proxima++%DNS_CACHE_MAX);
+    dns_cache_entrada *e=&c->entradas[i];e->usado=true;e->expira=agora+(duracao>30000u?30000u:duracao);
+    copiar_texto(e->nome,nome,sizeof e->nome);memcpy(e->ip,ip,4);
+}
+unsigned dns_cache_total(dns_cache *c,uint32_t agora){
+    unsigned n=0;if(c)for(unsigned i=0;i<DNS_CACHE_MAX;i++)if(cache_viva(&c->entradas[i],agora))n++;
+    return n;
 }

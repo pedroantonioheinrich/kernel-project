@@ -21,15 +21,28 @@ static bool bmp(const uint8_t *d,unsigned n,uint32_t *px,unsigned cap,imagem_inf
     bool topo=(hs&0x80000000u)!=0;
     uint32_t h=topo?0u-hs:hs;
     unsigned bits=ler16(d+28);
-    if(!dimensoes(w,h,cap)||ler16(d+26)!=1||(bits!=24&&bits!=32)||ler32(d+30)!=0)return false;
+    if(!dimensoes(w,h,cap)||ler16(d+26)!=1||(bits!=8&&bits!=24&&bits!=32)||ler32(d+30)!=0)return false;
     unsigned passo=((w*(bits/8u))+3u)&~3u;
     uint32_t tam=ler32(d+34);
     if(passo*h>n-off||(tam&&tam!=passo*h))return false;
+    const uint8_t *paleta=0;unsigned cores=0;
+    if(bits==8){
+        cores=ler32(d+46);if(!cores)cores=256;
+        if(cores>256||cores*4u>off-(14+dib))return false;
+        paleta=d+14+dib;
+        for(unsigned y=0;y<h;y++){
+            const uint8_t *l=d+off+y*passo;
+            for(unsigned x=0;x<w;x++)if(l[x]>=cores)return false;
+        }
+    }
     for(unsigned y=0;y<h;y++){
         const uint8_t *l=d+off+(topo?y:h-1-y)*passo;
-        for(unsigned x=0;x<w;x++){const uint8_t *p=l+x*(bits/8u);px[y*w+x]=rgb(p[2],p[1],p[0]);}
+        for(unsigned x=0;x<w;x++){
+            const uint8_t *p=bits==8?paleta+4u*l[x]:l+x*(bits/8u);
+            px[y*w+x]=rgb(p[2],p[1],p[0]);
+        }
     }
-    *i=(imagem_info){w,h,IMAGEM_BMP};return true;
+    *i=(imagem_info){w,h,IMAGEM_BMP,bits};return true;
 }
 static bool branco(uint8_t c){return c==' '||c=='\t'||c=='\r'||c=='\n'||c=='\v'||c=='\f';}
 static void pular(const uint8_t *d,unsigned n,unsigned *p){
@@ -61,11 +74,11 @@ static bool ppm(const uint8_t *d,unsigned n,uint32_t *px,unsigned cap,imagem_inf
         if(r>m||g>m||b>m)return false;
         px[k]=rgb(r*255u/m,g*255u/m,b*255u/m);
     }
-    *i=(imagem_info){w,h,IMAGEM_PPM};return true;
+    *i=(imagem_info){w,h,IMAGEM_PPM,24};return true;
 }
 bool imagem_decodificar(const uint8_t *dados,unsigned n,uint32_t *pixels,unsigned cap,imagem_info *info){
     if(!info)return false;
-    *info=(imagem_info){0,0,IMAGEM_NENHUMA};
+    *info=(imagem_info){0};
     if(!dados||!pixels||n<2||n>IMAGEM_MAX_BYTES)return false;
     if(dados[0]=='B'&&dados[1]=='M')return bmp(dados,n,pixels,cap,info);
     return ppm(dados,n,pixels,cap,info);

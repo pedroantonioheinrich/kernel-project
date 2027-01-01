@@ -35,3 +35,5 @@ int32_t p_grafico_fechar(uint32_t pid){(void)pid;return -100;}
 int32_t p_grafico_linha(uint32_t pid,int32_t x,int32_t y,int32_t fx,int32_t fy,int32_t cor){(void)pid;(void)x;(void)y;(void)fx;(void)fy;(void)cor;return -100;}
 int32_t p_grafico_circulo(uint32_t pid,int32_t x,int32_t y,int32_t r,int32_t cor){(void)pid;(void)x;(void)y;(void)r;(void)cor;return -100;}
 int32_t p_grafico_clique(uint32_t pid){(void)pid;return -100;}
+int32_t p_grafico_ponteiro(uint32_t pid){(void)pid;return -100;}
+bool p_grafico_ativo(uint32_t pid){(void)pid;return false;}

@@ -9,7 +9,7 @@ typedef struct {
     bool placa,dhcp,dns,ocupada;
     uint8_t ipv4[4],dns_ipv4[4];
     char nome_dns[128];
-    uint32_t tx,rx,erros,ignorados,lease;
+    uint32_t tx,rx,erros,ignorados,lease,dns_cache_total,dns_cache_acertos;
 } rede_info;
 void rede_informacoes(rede_info *saida);
 void rede_ping(const char *destino);

@@ -18,6 +18,7 @@
 #define USUARIO_HEAP_GRANDE 0x40130000u
 #define USUARIO_GRANDE_PAGINAS 512u
 #define USUARIO_GRANDE_FIM (USUARIO_HEAP_GRANDE+USUARIO_GRANDE_PAGINAS*PAGINA)
+void *paginacao_reservar_video(const informacao_multiboot *mb,uint32_t bytes);
 bool paginacao_iniciar(const informacao_multiboot *mb);
 bool paginacao_processo(unsigned slot,const void *codigo,size_t tamanho);
 uint32_t paginacao_diretorio(unsigned slot);

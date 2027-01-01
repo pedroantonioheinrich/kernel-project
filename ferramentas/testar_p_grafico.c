@@ -23,7 +23,7 @@ static void falhar(const char *s){
 }
 int main(void){
     rodar("inicio(){se(cor_rgb(255,0,0)==16711680&&cor_rgb(0,255,0)==65280){retorne 42;}retorne 0;}",42);
-    rodar("blood test sem{afirmar(grafico_abrir()==-13);afirmar(grafico_limpar(0)==-13);afirmar(grafico_retangulo(1,2,3,4,0)==-13);afirmar(grafico_texto(0,0,0,\"teste\")==-13);afirmar(grafico_apresentar()==-13);afirmar(grafico_tecla()==-13);afirmar(grafico_fechar()==-13);afirmar(grafico_linha(0,0,1,1,0)==-13);afirmar(grafico_circulo(0,0,1,0)==-13);afirmar(grafico_clique()==-13);}inicio(){retorne 42;}",42);
+    rodar("blood test sem{afirmar(grafico_abrir()==-13);afirmar(grafico_limpar(0)==-13);afirmar(grafico_retangulo(1,2,3,4,0)==-13);afirmar(grafico_texto(0,0,0,\"teste\")==-13);afirmar(grafico_apresentar()==-13);afirmar(grafico_tecla()==-13);afirmar(grafico_fechar()==-13);afirmar(grafico_linha(0,0,1,1,0)==-13);afirmar(grafico_circulo(0,0,1,0)==-13);afirmar(grafico_clique()==-13);afirmar(grafico_ponteiro()==-13);}inicio(){retorne 42;}",42);
     falhar("inicio(){exibir(cor_rgb(256,0,0));}");
     p_diagnostico d;assert(!p_compilar_detalhado(&p.codigo,"funcao inteiro f() efeitos nenhum{retorne grafico_abrir();}inicio(){}",&d,false)&&strstr(d.mensagem,"EFX001"));
     assert(!p_compilar(&p.codigo,"inicio(){grafico_retangulo(1,2,3,4);}"));

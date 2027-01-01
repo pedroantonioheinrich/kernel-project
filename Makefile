@@ -76,6 +76,19 @@ $(PASTA)/kernel-hd.iso: $(PASTA)/kernel-hd.bin ferramentas/gerar_iso.sh
 executar-hd: iso-hd disco
 	qemu-system-i386 -name 'Furya OS HD' -drive file=dados/disco.img,format=raw,if=ide,index=0 $(IMPORTACAO) -cdrom $(PASTA)/kernel-hd.iso -boot d -m "$(RAM)M" -accel tcg -vga std $(REDE_QEMU) -display gtk -serial stdio -monitor none
 
+# Full HD opcional: back-buffer reservado em RAM validada no boot.
+.PHONY: iso-fhd executar-fhd
+$(PASTA)/inicio-fhd.o: nucleo/inicio.asm | $(PASTA)
+	$(AS) -DVIDEO_L=1920 -DVIDEO_A=1080 -f elf32 $< -o $@
+$(PASTA)/kernel-fhd.bin: $(filter-out $(PASTA)/inicio.o,$(OBJETOS)) $(PASTA)/inicio-fhd.o nucleo/ligacao.ld
+	$(LD) -m elf_i386 -T nucleo/ligacao.ld -o $@ $(filter-out $(PASTA)/inicio.o,$(OBJETOS)) $(PASTA)/inicio-fhd.o
+	grub2-file --is-x86-multiboot $@
+iso-fhd: $(PASTA)/kernel-fhd.iso
+$(PASTA)/kernel-fhd.iso: $(PASTA)/kernel-fhd.bin ferramentas/gerar_iso.sh
+	sh ferramentas/gerar_iso.sh $< $@ 1920x1080x32
+executar-fhd: iso-fhd disco
+	qemu-system-i386 -name 'Furya OS Full HD' -drive file=dados/disco.img,format=raw,if=ide,index=0 $(IMPORTACAO) -cdrom $(PASTA)/kernel-fhd.iso -boot d -m "$(RAM)M" -accel tcg -vga std $(REDE_QEMU) -display gtk -serial stdio -monitor none
+
 disco:
 	python3 ferramentas/criar_disco.py dados/disco.img
 ampliar-disco:
@@ -754,3 +767,39 @@ testar-internet-publica: iso iso-hd
 .PHONY: testar-rede-painel
 testar-rede-painel: iso
 	python3 ferramentas/testar_rede_painel.py $(PASTA)/kernel.iso
+
+.PHONY: testar-web-paleta testar-web-sugestoes testar-video-fhd testar-web-foto-publica testar-papel internet-fhd internet-fhd-direta
+testar-web-paleta: iso-hd
+	python3 ferramentas/testar_web_paleta.py $(PASTA)/kernel-hd.iso
+testar-web-sugestoes: iso-hd
+	python3 ferramentas/testar_web_sugestoes.py $(PASTA)/kernel-hd.iso
+testar-video-fhd: iso-fhd
+	python3 ferramentas/testar_video_fhd.py $(PASTA)/kernel-fhd.iso
+testar-web-foto-publica: iso-hd
+	python3 ferramentas/testar_web_foto_publica.py $(PASTA)/kernel-hd.iso
+testar-papel: iso-fhd
+	python3 ferramentas/testar_papel.py $(PASTA)/kernel-fhd.iso
+testar: testar-web-paleta testar-web-sugestoes testar-video-fhd testar-papel
+internet-fhd:
+	$(MAKE) executar-fhd REDE=2
+internet-fhd-direta:
+	$(MAKE) executar-fhd REDE=3
+.PHONY: testar-web-painel-fhd
+testar-web-painel-fhd: iso-fhd
+	python3 ferramentas/testar_web_painel_fhd.py $(PASTA)/kernel-fhd.iso
+testar: testar-web-painel-fhd
+
+.PHONY: testar-desenho testar-web-status-publico
+testar-desenho: iso-fhd p-host
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/desenho.lp desenho
+	python3 ferramentas/testar_desenho.py $(PASTA)/kernel-fhd.iso
+testar-web-status-publico: iso-fhd
+	python3 ferramentas/testar_web_status_publico.py $(PASTA)/kernel-fhd.iso
+testar: testar-desenho
+.PHONY: testar-dns-cache-publico
+testar-dns-cache-publico: iso-fhd
+	python3 ferramentas/testar_dns_cache_vm.py $(PASTA)/kernel-fhd.iso
+.PHONY: testar-dock-fhd
+testar-dock-fhd: iso-fhd
+	python3 ferramentas/testar_dock_fhd.py $(PASTA)/kernel-fhd.iso
+testar: testar-dock-fhd

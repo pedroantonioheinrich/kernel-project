@@ -88,6 +88,7 @@ int lp_grafico_fechar(void);
 int lp_grafico_linha(int x,int y,int fx,int fy,int cor);
 int lp_grafico_circulo(int x,int y,int raio,int cor);
 int lp_grafico_clique(void);
+int lp_grafico_ponteiro(void);
 
 #ifndef ABI_USUARIO_H
 #define ipc_publicar lp_ipc_publicar
@@ -109,6 +110,7 @@ int lp_grafico_clique(void);
 #define grafico_linha lp_grafico_linha
 #define grafico_circulo lp_grafico_circulo
 #define grafico_clique lp_grafico_clique
+#define grafico_ponteiro lp_grafico_ponteiro
 #endif
 
 #endif

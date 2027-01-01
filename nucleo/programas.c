@@ -71,10 +71,16 @@ static bool dep_verificar_ponto(p_processo *p){
     return false;
 }
 void programas_atualizar(void){
-    for(unsigned i=0;i<PROG_MAX;i++)for(int j=0;j<4&&processos[i].info.estado==PROG_EXECUTANDO;j++){
-        p_processo *p=&processos[i];if(p->info.depuracao_pausada&&!pendente(p))break;
-        if(!p->info.depuracao_pausada&&dep_verificar_ponto(p))break;
-        p_passo(p);
+    for(unsigned i=0;i<PROG_MAX;i++){
+        p_processo *p=&processos[i];
+        /* Apenas a superfície P selecionada recebe orçamento visual maior.
+         * O laço continua limitado, permite rede/drivers e verifica cada breakpoint. */
+        unsigned limite=p->info.estado==PROG_EXECUTANDO&&p_grafico_ativo(p->info.pid)?32u:4u;
+        for(unsigned j=0;j<limite&&p->info.estado==PROG_EXECUTANDO;j++){
+            if(p->info.depuracao_pausada&&!pendente(p))break;
+            if(!p->info.depuracao_pausada&&dep_verificar_ponto(p))break;
+            p_passo(p);
+        }
     }
 }
 static p_processo *debug_processo(uint32_t pid){

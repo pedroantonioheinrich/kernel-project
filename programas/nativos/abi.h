@@ -24,6 +24,8 @@ static inline int32_t grafico_texto(unsigned x,unsigned y,uint32_t cor,const cha
     return sistema_chamada(11,(uint32_t)(uintptr_t)req,0);
 }
 static inline int32_t grafico_clique(void){return sistema_chamada(77,0,0);}
+/* 0 solto/fora/foco perdido; >0 geração*2^24 + 1 + x + y*65536. */
+static inline int32_t grafico_ponteiro(void){return sistema_chamada(89,0,0);}
 static inline int32_t grafico_fechar(void){return sistema_chamada(78,0,0);}
 static inline int32_t grafico_linha(unsigned x,unsigned y,unsigned fx,unsigned fy,uint32_t cor){
     if(x>=320||fx>=320||y>=200||fy>=200||cor>0xffffffu)return -22;

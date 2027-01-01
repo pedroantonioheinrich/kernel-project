@@ -320,7 +320,8 @@ static const nativa_p nativas[]={
     {"grafico_fechar",INTEIRO,0,{0},P_GRAF_FECHAR},
     {"grafico_linha",INTEIRO,5,{INTEIRO,INTEIRO,INTEIRO,INTEIRO,INTEIRO},P_GRAF_LINHA},
     {"grafico_circulo",INTEIRO,4,{INTEIRO,INTEIRO,INTEIRO,INTEIRO},P_GRAF_CIRCULO},
-    {"grafico_clique",INTEIRO,0,{0},P_GRAF_CLIQUE}
+    {"grafico_clique",INTEIRO,0,{0},P_GRAF_CLIQUE},
+    {"grafico_ponteiro",INTEIRO,0,{0},P_GRAF_PONTEIRO}
 };
 static const nativa_p *nativa_procurar(const char *nome){
     for(unsigned i=0;i<sizeof nativas/sizeof *nativas;i++)if(!strcmp(nome,nativas[i].nome))return &nativas[i];
@@ -934,7 +935,7 @@ static bool efeitos_ler(compilador *c,bool *explicito,unsigned *mascara){
 }
 static unsigned efeito_instrucao(p_operacao op){
     switch(op){
-    case P_EXIBIR:case P_EXIBIR_TEXTO:case P_EXIBIR_REAL:case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:case P_GRAF_ABRIR:case P_GRAF_LIMPAR:case P_GRAF_RET:case P_GRAF_TEXTO:case P_GRAF_APRES:case P_GRAF_TECLA:case P_GRAF_FECHAR:case P_GRAF_LINHA:case P_GRAF_CIRCULO:case P_GRAF_CLIQUE:return P_EFX_IO;
+    case P_EXIBIR:case P_EXIBIR_TEXTO:case P_EXIBIR_REAL:case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:case P_GRAF_ABRIR:case P_GRAF_LIMPAR:case P_GRAF_RET:case P_GRAF_TEXTO:case P_GRAF_APRES:case P_GRAF_TECLA:case P_GRAF_FECHAR:case P_GRAF_LINHA:case P_GRAF_CIRCULO:case P_GRAF_CLIQUE:case P_GRAF_PONTEIRO:return P_EFX_IO;
     case P_FS_LER:case P_FS_ESCREVER:case P_FS_EXISTE:case P_FS_LISTAR:case P_FS_REMOVER:case P_FS_RENOMEAR:case P_FS_ANEXAR:case P_FS_TAMANHO:case P_FS_TRECHO:return P_EFX_FS;
     case P_AGORA:case P_DATA_HORA:return P_EFX_RELOGIO;
     case P_ESPERAR:return P_EFX_RELOGIO|P_EFX_HARDWARE;

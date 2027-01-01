@@ -458,3 +458,21 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral checkpoint 0985981: 2000 confirmações OK, exit 0. Validação combinada 124–133 com regressões offline e internet pública explícita: 200 confirmações OK, exit 0.
 
 - Validação focada 124–133 no checkout principal, inclusive DNS/HTTP direto, HTTPS, leitor e pesquisa públicos reais: 200 confirmações OK, exit 0.
+
+## Etapas 134–138
+- 134: BMP indexado 8 bits, exportação byte a byte BRFS3 e conversão JPEG pública via gateway; 9 + 6 OK exit0 (292–294).
+- 135: favoritos rápidos, reabrir aba e sugestões locais sem GET; 8 OK exit0 (295–296).
+- 136: Full HD 1920x1080, reserva mapeada de 8294400 bytes, escalas até 4, clique e quadros recuperados (297–300).
+- 137: Aurora/Grade/Minimal persistentes, interface FHD responsiva, rasterização por linhas otimizada e validação de pixels (301–304).
+- 138: painel FHD do navegador com ações reais, prévia de link e ausência de GET involuntário, 7 OK exit0 (305–309).
+- Validação integrada isolada 134–137: 250 confirmações OK, exit 0 após otimização e espera pelo canvas realmente renderizado.
+- 139: Furya Draw em P VM e ELF32, ABI 89 e ponteiro privado, traço real por arrastar, limpeza, menu e RAM recuperada: 11 OK exit0 (310–313).
+- 140: última resposta pública confirmada (código, modo e idade), HTTP direto e HTTPS gateway reais; orçamento gráfico P limitado a 32 instruções por ciclo para reduzir latência, mantendo depuração. 58 OK exit0 incluindo Furya Draw novamente (314–318).
+- 141: cache DNS A/CNAME com TTL, limite de oito entradas, reset DHCP e expiração, host UBSan e 13 OK exit0 com HTTP público repetido (uma consulta DNS), HTTPS gateway comprovado (319–324).
+- 142: remontagem TCP bounded, host UBSan e validação de leitura de socket sem lacunas, overlap conflitante e FIN antecipado.
+
+- Validação isolada etapa 142 e regressões de rede: 57 confirmações OK, exit 0 (DNS cache, TCP, navegador, pesquisa pública real e diagnóstico offline).
+- 143: dock FHD central com ícones e encaixe teclado/mouse, restauração e preview, regressão HD preservada (325–329).
+- Regressão integral anterior 68ddd94: 2034 confirmações OK, exit 0 às 11:29 BRT.
+
+- Validação principal 134–143: 328 confirmações OK antes de uma corrida do teste público (título igual entre HTTP direto e HTTPS). Corrigida espera pela nova resposta; os dois testes públicos reexecutados serialmente, 25 OK exit0. Nenhuma regressão funcional observada. Foto JPEG, DNS cache e HTTP/HTTPS públicos reais confirmados.

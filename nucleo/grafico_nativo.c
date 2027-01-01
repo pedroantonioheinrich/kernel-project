@@ -13,18 +13,22 @@ typedef struct {
 #define GRAF_SLOTS (NATIVOS_MAX+1u)
 static superficie superficies[GRAF_SLOTS];
 static int selecionado=-1;
+static int ponteiro_slot=-1;
+static uint32_t ponteiro_pid,ponteiro_valor,ponteiro_geracao;
+static void ponteiro_soltar(void){ponteiro_slot=-1;ponteiro_pid=ponteiro_valor=0;}
 static bool ativa(unsigned s){return s<GRAF_SLOTS&&superficies[s].existe;}
 static void escolher(void){
     if(selecionado>=0&&ativa((unsigned)selecionado))return;
     selecionado=-1;for(unsigned i=0;i<GRAF_SLOTS;i++)if(ativa(i)){selecionado=(int)i;break;}
 }
 static void proximo(void){
-    escolher();if(selecionado<0)return;
+    ponteiro_soltar();escolher();if(selecionado<0)return;
     for(unsigned i=1;i<=GRAF_SLOTS;i++){unsigned s=((unsigned)selecionado+i)%GRAF_SLOTS;if(ativa(s)){selecionado=(int)s;break;}}
     area_sujar();
 }
 void grafico_resetar(unsigned slot){
     if(slot>=NATIVOS_MAX)return;
+    if(ponteiro_slot==(int)slot)ponteiro_soltar();
     superficies[slot].existe=false;superficies[slot].inicio=superficies[slot].fim=0;escolher();area_sujar();
 }
 int32_t grafico_abrir(unsigned slot){
@@ -94,6 +98,7 @@ int32_t p_grafico_tecla(uint32_t pid){
 }
 int32_t p_grafico_fechar(uint32_t pid){
     if(!grafico_dono_p(pid))return -13;
+    if(ponteiro_slot==GRAF_SLOT_P)ponteiro_soltar();
     memset(&superficies[GRAF_SLOT_P],0,sizeof superficies[GRAF_SLOT_P]);escolher();area_sujar();return 0;
 }
 void grafico_tecla(uint16_t tecla){
@@ -147,6 +152,10 @@ bool grafico_dialogo(unsigned slot,const char *titulo,const char *texto){
     grafico_texto_local(slot,143,149,0xffffff,"OK");grafico_texto_local(slot,22,179,0xcde3ef,"Enter para confirmar");
     grafico_apresentar(slot);return true;
 }
+static unsigned grafico_escala(int l,int a){
+    unsigned x=l>0?(unsigned)l/GRAF_L:0,y=a>29?(unsigned)(a-29)/GRAF_A:0;
+    unsigned e=x<y?x:y;return e<1?1:e>4?4:e;
+}
 static void ponto_slot(unsigned slot,int x,int y,uint32_t cor){
     if(x>=0&&x<GRAF_L&&y>=0&&y<GRAF_A)superficies[slot].quadro[(unsigned)y*GRAF_L+(unsigned)x]=cor;
 }
@@ -179,6 +188,7 @@ int32_t grafico_ler_clique(unsigned slot){
 }
 int32_t grafico_fechar_slot(unsigned slot){
     if(slot>=NATIVOS_MAX||!ativa(slot))return -13;
+    if(ponteiro_slot==(int)slot)ponteiro_soltar();
     memset(&superficies[slot],0,sizeof superficies[slot]);escolher();area_sujar();return 0;
 }
 int32_t p_grafico_linha(uint32_t pid,int32_t x,int32_t y,int32_t fx,int32_t fy,int32_t cor){
@@ -193,6 +203,30 @@ int32_t p_grafico_circulo(uint32_t pid,int32_t x,int32_t y,int32_t r,int32_t cor
 }
 int32_t p_grafico_clique(uint32_t pid){return grafico_dono_p(pid)?grafico_ler_clique(GRAF_SLOT_P):-13;}
 
+/* Nunca retorna coordenadas de outras janelas/processos. O gesto precisa
+ * começar dentro do canvas; sair dele ou perder foco cancela o gesto. */
+int32_t grafico_ler_ponteiro(unsigned slot){
+    if(!ativa(slot))return -13;
+    if(ponteiro_slot!=(int)slot||selecionado!=(int)slot||ponteiro_pid!=superficies[slot].pid)return 0;
+    return (int32_t)ponteiro_valor;
+}
+bool p_grafico_ativo(uint32_t pid){return grafico_dono_p(pid)&&selecionado==GRAF_SLOT_P;}
+int32_t p_grafico_ponteiro(uint32_t pid){return grafico_dono_p(pid)?grafico_ler_ponteiro(GRAF_SLOT_P):-13;}
+void grafico_mouse(int x,int y,int l,int a,bool pressionado,bool inicio){
+    escolher();
+    if(!pressionado||selecionado<0||l<=0||a<=29){ponteiro_soltar();return;}
+    superficie *s=&superficies[selecionado];
+    unsigned escala=grafico_escala(l,a);
+    int xx=(l-GRAF_L*(int)escala)/2,yy=29+(a-29-GRAF_A*(int)escala)/2;
+    if(y<29||x<xx||y<yy||x>=xx+GRAF_L*(int)escala||y>=yy+GRAF_A*(int)escala){ponteiro_soltar();return;}
+    if(inicio){
+        ponteiro_slot=selecionado;ponteiro_pid=s->pid;
+        ponteiro_geracao=ponteiro_geracao%127u+1u;
+    }
+    if(ponteiro_slot!=selecionado||ponteiro_pid!=s->pid){ponteiro_soltar();return;}
+    unsigned cx=(unsigned)(x-xx)/escala,cy=(unsigned)(y-yy)/escala;
+    ponteiro_valor=ponteiro_geracao*16777216u+1u+cx+cy*65536u;
+}
 void grafico_clicar(int x,int y,int l,int a){
     if(y>=2&&y<28&&x>=l-112){proximo();return;}
     escolher();if(selecionado<0)return;
@@ -203,7 +237,7 @@ void grafico_clicar(int x,int y,int l,int a){
         const info_nativo *p=nativo_info((unsigned)selecionado);
         if(!p||(p->estado!=NAT_PRONTO&&p->estado!=NAT_EXECUTANDO&&p->estado!=NAT_DORMINDO))return;
     }
-    unsigned escala=l>=GRAF_L*2&&a-29>=GRAF_A*2?2:1;
+    unsigned escala=grafico_escala(l,a);
     int xx=(l-GRAF_L*(int)escala)/2,yy=29+(a-29-GRAF_A*(int)escala)/2;
     if(y<29||x<xx||y<yy||x>=xx+GRAF_L*(int)escala||y>=yy+GRAF_A*(int)escala)return;
     unsigned cx=(unsigned)(x-xx)/escala,cy=(unsigned)(y-yy)/escala,n=(s->clique_fim+1)%16;
@@ -211,7 +245,7 @@ void grafico_clicar(int x,int y,int l,int a){
 }
 
 void grafico_fechar(void){
-    escolher();if(selecionado<0)return;
+    ponteiro_soltar();escolher();if(selecionado<0)return;
     superficie *s=&superficies[selecionado];if(selecionado==GRAF_SLOT_P)(void)programa_parar(s->pid);else (void)nativo_encerrar(s->pid);
     s->existe=false;selecionado=-1;escolher();area_sujar();
 }
@@ -233,7 +267,7 @@ void grafico_desenhar(int x,int y,int l,int a){
         if(p){texto_limitado(x+112,y+5,p->nome,RGB(232,243,242),24);texto_grafico(x+320,y+5,estados[p->estado],RGB(91,196,176));}}
 
     retangulo(x+l-106,y+3,100,23,RGB(34,119,121));texto_grafico(x+l-99,y+5,"Próximo >",RGB(232,243,242));
-    unsigned escala=l>=GRAF_L*2&&a-29>=GRAF_A*2?2:1;
+    unsigned escala=grafico_escala(l,a);
     int xx=x+(l-GRAF_L*(int)escala)/2,yy=y+29+(a-29-GRAF_A*(int)escala)/2;
     video_imagem_rgb(xx,yy,GRAF_L,GRAF_A,s->visivel,escala);
 }

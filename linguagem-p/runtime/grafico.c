@@ -9,6 +9,7 @@
 #define grafico_linha abi_grafico_linha
 #define grafico_circulo abi_grafico_circulo
 #define grafico_clique abi_grafico_clique
+#define grafico_ponteiro abi_grafico_ponteiro
 #include "abi.h"
 #undef grafico_abrir
 #undef grafico_retangulo
@@ -19,6 +20,7 @@
 #undef grafico_linha
 #undef grafico_circulo
 #undef grafico_clique
+#undef grafico_ponteiro
 #include "biblioteca_padrao.h"
 extern int furya_lp_em_teste(void);
 static int cor_valida(int cor){return cor>=0&&cor<=0xffffff;}
@@ -32,6 +34,7 @@ int lp_grafico_fechar(void){return furya_lp_em_teste()?-13:abi_grafico_fechar();
 int lp_grafico_apresentar(void){return furya_lp_em_teste()?-13:abi_grafico_apresentar();}
 int lp_grafico_tecla(void){return furya_lp_em_teste()?-13:abi_grafico_tecla();}
 int lp_grafico_clique(void){return furya_lp_em_teste()?-13:abi_grafico_clique();}
+int lp_grafico_ponteiro(void){return furya_lp_em_teste()?-13:abi_grafico_ponteiro();}
 int lp_grafico_retangulo(int x,int y,int l,int a,int cor){
     if(furya_lp_em_teste())return -13;
     if(!pos_valida(x,y)||l<=0||a<=0||!cor_valida(cor))return -22;

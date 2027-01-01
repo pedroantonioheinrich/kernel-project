@@ -40,6 +40,7 @@ typedef struct {
     char fonte[WEB_CAP+1];unsigned fonte_n,fonte_scroll;bool fonte_valida,fonte_parcial,mostra_fonte,fonte_leitura;
     imagem_info foto;
     uint32_t foto_pixels[WEB_FOTO_PIXELS];
+    uint8_t foto_original[WEB_CAP];unsigned foto_original_n;
     char endereco[WEB_URL_MAX],rota_http[WEB_ROTA_MAX],entrada[WEB_URL_MAX],situacao[120];
     char host_direto[DNS_NOME_MAX],caminho_direto[WEB_URL_MAX];
     char hist[HIST_MAX][WEB_URL_MAX];
@@ -53,6 +54,23 @@ typedef struct {
 static web_aba abas[WEB_ABAS],*aba=&abas[0];
 static unsigned aba_ativa,aba_rede=WEB_ABAS;
 static bool inicializado;
+static unsigned internet_modo,internet_codigo;static uint32_t internet_pulsos;
+const char *navegador_rede_ultima(unsigned *codigo,uint32_t *segundos){
+    if(codigo)*codigo=internet_codigo;
+    if(segundos)*segundos=internet_modo?(relogio_pulsos()-internet_pulsos)/FREQUENCIA_RELOGIO:0;
+    switch(internet_modo){
+        case 1:return "HTTP direto, sem TLS";
+        case 2:return "HTTP público via gateway";
+        case 3:return "HTTPS via gateway, TLS verificado no host";
+        default:return 0;
+    }
+}
+static int mouse_web_x=-1,mouse_web_y=-1;
+void navegador_mouse(int x,int y){mouse_web_x=x;mouse_web_y=y;}
+#define URL_SUG_MAX 5u
+static char url_sug[URL_SUG_MAX][WEB_URL_MAX],ultima_aba[WEB_URL_MAX];
+static unsigned url_sug_n;static int url_sug_sel=-1;
+static bool ultima_direto,ultima_leitura;
 static char resposta[WEB_CAP+1],exportacao[WEB_CAP+1];
 #define doc (aba->documento)
 #define url (aba->endereco)
@@ -156,8 +174,9 @@ static bool fav_gravar(void){
     }
     char dados[sizeof fav_anterior];unsigned n=sizeof marca_fav-1;memcpy(dados,marca_fav,n);
     for(unsigned i=0;i<n_fav;i++){unsigned k=(unsigned)comprimento(fav[i]);memcpy(dados+n,fav[i],k);n+=k;dados[n++]='\n';}
+    if(!editor_pode_mover(0,arquivo_fav)){mensagem("Salve o documento de favoritos aberto no editor.");return false;}
     if(!arquivos_gravar(arquivo_fav,dados,n)){mensagem("Não foi possível gravar favoritos. Consulte o volume.");return false;}
-    fav_existente=true;fav_anterior_n=n;memcpy(fav_anterior,dados,n);return true;
+    fav_existente=true;fav_anterior_n=n;memcpy(fav_anterior,dados,n);editor_atualizar_mudanca(0,arquivo_fav);return true;
 }
 static void fav_adicionar(void){
     if(!strcmp(url,inicio_local)||!strcmp(url,rede_local)){mensagem("Página interna já está disponível no Furya.");return;}
@@ -195,7 +214,8 @@ static void cancelar_outra_aba(void){
 }
 
 static void erro(const char *s){aba->ancora_pendente=false;cancelar();mensagem(s);serial_texto("NAVEGADOR: ");serial_linha(s);}
-static void atualizar_campo(void){copiar_texto(campo,url,sizeof campo);cursor=(unsigned)comprimento(campo);editando=selecionar_tudo=false;}
+static void sugestoes_limpar(void){url_sug_n=0;url_sug_sel=-1;}
+static void atualizar_campo(void){sugestoes_limpar();copiar_texto(campo,url,sizeof campo);cursor=(unsigned)comprimento(campo);editando=selecionar_tudo=false;}
 static void adicionar_hist(const char *u){
     if(n_hist&& !strcmp(historico[pos_hist],u))return;
     if(n_hist)n_hist=pos_hist+1;
@@ -230,10 +250,11 @@ static bool abrir_brfs(const char *u,bool novo,bool fragmento,const char *anc){
     }
     cancelar();aba->direto_ativo=aba->direto_ok=false;fonte_limpar();painel_fav=painel_hist=false;copiar_texto(url,u,sizeof url);rota[0]=0;atualizar_campo();
     if(novo)adicionar_hist(url);
-    memset(&doc,0,sizeof doc);aba->foto=nova;aba->busca_aberta=aba->form_aberto=aba->salvar_aberto=aba->parcial=false;
+    memset(&doc,0,sizeof doc);aba->foto=nova;aba->foto_original_n=0;aba->busca_aberta=aba->form_aberto=aba->salvar_aberto=aba->parcial=false;
     aba->salvar_n=0;aba->form_n=0;aba->form_valor[0]=0;aba->consulta[0]=0;aba->busca_n=aba->busca_ordem=aba->busca_total=0;
     rolagem=0;link=-1;codigo_http=n_resposta=redirecoes=0;enviado=gateway_confirmado=aba->ancora_pendente=false;
-    if(foto){memcpy(aba->foto_pixels,pixels,nova.largura*nova.altura*sizeof *pixels);copiar_texto(doc.titulo,nova.tipo==IMAGEM_PPM?"Imagem PPM local":"Imagem BMP local",sizeof doc.titulo);}
+    if(foto){memcpy(aba->foto_pixels,pixels,nova.largura*nova.altura*sizeof *pixels);
+        if(nova.tipo==IMAGEM_BMP&&nova.bits==8&&e->tamanho<=WEB_CAP){memcpy(aba->foto_original,e->dados,e->tamanho);aba->foto_original_n=e->tamanho;}copiar_texto(doc.titulo,nova.tipo==IMAGEM_PPM?"Imagem PPM local":"Imagem BMP local",sizeof doc.titulo);}
     else{
         web_resposta r={.html=html,.corpo=e->dados,.tamanho=e->tamanho};
         if(!web_documento_ler(&doc,&r)){aba->local_valido=false;mensagem("Documento BRFS inválido.");return false;}
@@ -249,7 +270,7 @@ static bool abrir_brfs(const char *u,bool novo,bool fragmento,const char *anc){
 static bool abrir_pagina_interna(const char *endereco,const char *html,bool novo){
     cancelar();aba->direto_ativo=aba->direto_ok=false;painel_fav=painel_hist=false;
     copiar_texto(url,endereco,sizeof url);rota[0]=0;atualizar_campo();if(novo)adicionar_hist(url);
-    memset(&doc,0,sizeof doc);aba->foto=(imagem_info){0};
+    memset(&doc,0,sizeof doc);aba->foto=(imagem_info){0};aba->foto_original_n=0;
     aba->busca_aberta=aba->form_aberto=aba->salvar_aberto=aba->parcial=false;
     aba->salvar_n=aba->form_n=aba->busca_n=aba->busca_ordem=aba->busca_total=0;
     aba->form_valor[0]=aba->consulta[0]=0;rolagem=0;link=-1;codigo_http=n_resposta=redirecoes=0;
@@ -283,8 +304,15 @@ static bool abrir_rede_local(bool novo){
         rede_html_add(&n,"<p>Quadros TX: ");rede_html_num(&n,i.tx);rede_html_add(&n," | RX: ");rede_html_num(&n,i.rx);
         rede_html_add(&n," | Erros: ");rede_html_num(&n,i.erros);rede_html_add(&n,"</p>");
     }
+    if(i.placa){rede_html_add(&n,"<p>Cache DNS: ");rede_html_num(&n,i.dns_cache_total);rede_html_add(&n," registros | acertos: ");rede_html_num(&n,i.dns_cache_acertos);rede_html_add(&n,"</p>");}
     if(i.dns){rede_html_add(&n,"<p>Último DNS nativo: ");rede_html_add(&n,i.nome_dns);rede_html_add(&n," = ");rede_html_ip(&n,i.dns_ipv4);rede_html_add(&n,"</p>");}
-    rede_html_add(&n,"<h2>Teste a conexão</h2><p>IPv4 ativo não prova acesso à internet. Abra um destino de teste.</p>");
+    unsigned codigo;uint32_t segundos;const char *ultimo=navegador_rede_ultima(&codigo,&segundos);
+    if(ultimo){
+        rede_html_add(&n,"<h2>Última resposta pública nesta sessão</h2><p>HTTP ");rede_html_num(&n,codigo);
+        rede_html_add(&n," | ");rede_html_add(&n,ultimo);rede_html_add(&n," | há ");rede_html_num(&n,segundos);rede_html_add(&n," s.</p>");
+        serial_texto("REDE: última resposta pública HTTP ");serial_numero(codigo);serial_texto(" | ");serial_linha(ultimo);
+    }else{rede_html_add(&n,"<p>Nenhuma resposta pública confirmada nesta sessão.</p>");serial_linha("REDE: sem resposta pública confirmada");}
+    rede_html_add(&n,"<h2>Teste a conexão</h2><p>IPv4 ativo ou uma resposta anterior não prova acesso atual à internet. Abra um destino de teste.</p>");
     rede_html_add(&n,"<a href=\"http://10.0.2.100:8080/web\">Laboratório HTTP local</a><a href=\"https://example.com/\">Testar HTTPS público (REDE=2 ou 3)</a>");
     rede_html_add(&n,"<a href=\"http://example.com/\">Testar HTTP público (Ctrl+Shift+D para direto em REDE=3)</a>");
     rede_html_add(&n,"<p>REDE=0: offline. REDE=1: apenas laboratório. REDE=2: gateway público. REDE=3: DNS e HTTP direto opt-in.</p>");
@@ -317,7 +345,7 @@ static bool navegar(const char *alvo,bool novo,bool redirecionado){
     if(novo)adicionar_hist(url);
     if(redirecionado&&n_hist)copiar_texto(historico[pos_hist],url,WEB_URL_MAX);
     if(!redirecionado)redirecoes=0;
-    memset(&doc,0,sizeof doc);aba->foto=(imagem_info){0};aba->busca_aberta=aba->form_aberto=aba->salvar_aberto=aba->parcial=false;aba->salvar_n=0;aba->form_n=0;aba->form_valor[0]=0;aba->consulta[0]=0;aba->busca_n=aba->busca_ordem=aba->busca_total=0;rolagem=0;link=-1;codigo_http=n_resposta=0;enviado=gateway_confirmado=false;
+    memset(&doc,0,sizeof doc);aba->foto=(imagem_info){0};aba->foto_original_n=0;aba->busca_aberta=aba->form_aberto=aba->salvar_aberto=aba->parcial=false;aba->salvar_n=0;aba->form_n=0;aba->form_valor[0]=0;aba->consulta[0]=0;aba->busca_n=aba->busca_ordem=aba->busca_total=0;rolagem=0;link=-1;codigo_http=n_resposta=0;enviado=gateway_confirmado=false;
     aba->direto_ok=false;aba->direto_ativo=aba->direto_preferido&&web_url_externa(url)&&url[4]==':';
     if(aba->leitura_preferida&&!aba->direto_ativo&&web_url_externa(url)){
         /* /abrir?url= -> /ler?url=, apenas para o gateway, nunca roteamento arbitrário. */
@@ -337,7 +365,7 @@ static bool navegar(const char *alvo,bool novo,bool redirecionado){
 }
 static void selecionar_aba(unsigned i){
     if(i>=WEB_ABAS||!abas[i].usada||i==aba_ativa)return;
-    painel_fav=painel_hist=false;aba_ativa=i;aba=&abas[i];
+    sugestoes_limpar();painel_fav=painel_hist=false;aba_ativa=i;aba=&abas[i];
     painel_fav=painel_hist=false;area_sujar();
     serial_texto("NAVEGADOR: aba ativa ");serial_numero(i+1);serial_linha("");
 }
@@ -356,6 +384,8 @@ static void proxima_aba(void){
     for(unsigned i=1;i<WEB_ABAS;i++){unsigned n=(aba_ativa+i)%WEB_ABAS;if(abas[n].usada){selecionar_aba(n);return;}}
 }
 static void fechar_aba(void){
+    if(*url){copiar_texto(ultima_aba,url,sizeof ultima_aba);ultima_direto=aba->direto_preferido;ultima_leitura=aba->leitura_preferida;}
+    sugestoes_limpar();
     unsigned antiga=aba_ativa;
     for(unsigned i=1;i<WEB_ABAS;i++){
         unsigned n=(antiga+i)%WEB_ABAS;if(!abas[n].usada)continue;
@@ -364,6 +394,17 @@ static void fechar_aba(void){
     }
     cancelar();iniciar_aba(antiga);editando=true;selecionar_tudo=true;
     mensagem("Nova aba. Digite uma URL ou abra Início.");
+}
+static void reabrir_aba(void){
+    if(!ultima_aba[0]){mensagem("Nenhuma aba fechada nesta sessão.");return;}
+    unsigned livre=WEB_ABAS;
+    if(!*url&&!conectado&&!doc.total)livre=aba_ativa;
+    else for(unsigned i=0;i<WEB_ABAS;i++)if(!abas[i].usada){livre=i;break;}
+    if(livre==WEB_ABAS){mensagem("Feche uma aba antes de restaurar.");return;}
+    char destino[WEB_URL_MAX];copiar_texto(destino,ultima_aba,sizeof destino);ultima_aba[0]=0;
+    iniciar_aba(livre);selecionar_aba(livre);aba->direto_preferido=ultima_direto;aba->leitura_preferida=ultima_leitura;
+    serial_linha("NAVEGADOR: aba reaberta");
+    navegar(destino,true,false);
 }
 void navegador_abrir(void){
     if(!inicializado){inicializado=true;iniciar_aba(0);if(rede_pronta())navegar(inicio,true,false);else{serial_linha("NAVEGADOR: Rede indisponível; início interno");abrir_inicio_local(true);}}
@@ -383,7 +424,36 @@ void navegador_abrir_rede(void){
 static void recarregar(void){if(*url)navegar(url,false,false);else navegar(inicio_local,true,false);}
 static void voltar(void){if(n_hist&&pos_hist){pos_hist--;navegar(historico[pos_hist],false,false);}}
 static void avancar(void){if(pos_hist+1<n_hist){pos_hist++;navegar(historico[pos_hist],false,false);}}
-static void foco_endereco(void){aba->busca_aberta=false;editando=true;selecionar_tudo=true;cursor=(unsigned)comprimento(campo);area_sujar();}
+static void foco_endereco(void){aba->busca_aberta=false;editando=true;selecionar_tudo=true;cursor=(unsigned)comprimento(campo);sugestoes_limpar();fav_ler();area_sujar();}
+static char url_minuscula(char c){return c>='A'&&c<='Z'?(char)(c+32):c;}
+static bool url_prefixo(const char *s,const char *termo){while(*termo&&*s&&url_minuscula(*s)==url_minuscula(*termo)){s++;termo++;}return !*termo;}
+static bool url_candidato(const char *s){
+    if(url_prefixo(s,campo))return true;
+    if(url_prefixo(s,"https://"))return url_prefixo(s+8,campo);
+    if(url_prefixo(s,"http://"))return url_prefixo(s+7,campo);
+    return false;
+}
+static void sugestao_add(const char *s){
+    if(url_sug_n>=URL_SUG_MAX||!s||!*s||!url_candidato(s))return;
+    for(unsigned i=0;i<url_sug_n;i++)if(!strcmp(url_sug[i],s))return;
+    copiar_texto(url_sug[url_sug_n++],s,WEB_URL_MAX);
+}
+static void sugestoes_atualizar(void){
+    sugestoes_limpar();
+    if(!editando||selecionar_tudo||campo[0]=='?'||comprimento(campo)<2)return;
+    for(unsigned k=0;k<n_hist;k++)sugestao_add(historico[n_hist-1-k]);
+    if(fav_valido)for(unsigned i=0;i<n_fav;i++)sugestao_add(fav[i]);
+    for(unsigned i=0;i<WEB_ABAS;i++)if(i!=aba_ativa&&abas[i].usada)
+        for(unsigned k=0;k<abas[i].hist_n;k++)sugestao_add(abas[i].hist[abas[i].hist_n-1-k]);
+}
+static void sugestao_escolher(bool navegar_agora){
+    if(url_sug_sel<0||(unsigned)url_sug_sel>=url_sug_n)return;
+    char s[WEB_URL_MAX];copiar_texto(s,url_sug[url_sug_sel],sizeof s);sugestoes_limpar();
+    if(navegar_agora){navegar(s,true,false);return;}
+    copiar_texto(campo,s,sizeof campo);cursor=(unsigned)comprimento(campo);selecionar_tudo=false;
+    serial_linha("NAVEGADOR: sugestão preenchida sem navegar");area_sujar();
+}
+
 static bool clicavel(const web_linha *l){return l->estilo==WEB_LINK||l->estilo==WEB_FORM;}
 static void abrir_link(unsigned i){
     if(i>=doc.total)return;
@@ -449,9 +519,12 @@ static void atualizar_rede(void){
             if(r.imagem){
                 if(!imagem_decodificar((const uint8_t*)r.corpo,r.tamanho,aba->foto_pixels,WEB_FOTO_PIXELS,&aba->foto)||
                    (r.imagem==WEB_BMP&&aba->foto.tipo!=IMAGEM_BMP)||(r.imagem==WEB_PPM&&aba->foto.tipo!=IMAGEM_PPM)){
-                    aba->foto=(imagem_info){0};erro("Imagem HTTP inválida ou acima dos limites.");return;
+                    aba->foto=(imagem_info){0};aba->foto_original_n=0;erro("Imagem HTTP inválida ou acima dos limites.");return;
                 }
-                copiar_texto(doc.titulo,r.imagem==WEB_BMP?"Imagem BMP":"Imagem PPM",sizeof doc.titulo);
+                if(aba->foto.tipo==IMAGEM_BMP&&aba->foto.bits==8&&r.tamanho<=WEB_CAP){
+                    memcpy(aba->foto_original,r.corpo,r.tamanho);aba->foto_original_n=r.tamanho;
+                }
+                copiar_texto(doc.titulo,aba->foto.bits==8?"Imagem BMP indexada":r.imagem==WEB_BMP?"Imagem BMP":"Imagem PPM",sizeof doc.titulo);
             }else if(!web_documento_ler(&doc,&r)){erro("Não foi possível interpretar o documento.");return;}
             fonte_registrar(&r);
             if(r.leitura_gateway)serial_linha("NAVEGADOR: versão de leitura recebida");
@@ -459,6 +532,10 @@ static void atualizar_rede(void){
             if(!aba->direto_ativo&&web_url_externa(url)&&r.url_gateway[0]){
                 gateway_confirmado=true;copiar_texto(url,r.url_gateway,sizeof url);atualizar_campo();
                 if(n_hist)copiar_texto(historico[pos_hist],url,WEB_URL_MAX);
+            }
+            if(aba->direto_ativo||gateway_confirmado){
+                internet_modo=aba->direto_ativo?1u:url[4]=='s'?3u:2u;
+                internet_codigo=r.codigo;internet_pulsos=relogio_pulsos();
             }
             codigo_http=r.codigo;aba->parcial=doc.truncado||r.truncado_gateway;rolagem=0;link=-1;mensagem(r.imagem?"Imagem recebida. Backspace volta à página.":r.leitura_gateway?(doc.truncado||r.truncado_gateway?"Modo leitura parcial | HTML reduzido no gateway.":"Modo leitura | HTML reduzido no gateway."):doc.truncado||r.truncado_gateway?"Página exibida parcialmente (limite de conteúdo).":"Página recebida e exibida.");
             serial_texto("NAVEGADOR: HTTP ");serial_numero(codigo_http);serial_texto(" | ");serial_linha(doc.titulo);
@@ -494,7 +571,7 @@ static unsigned campo_voltar(unsigned pos){
 }
 static void pesquisa_abrir(void){
     painel_fav=painel_hist=false;aba->busca_aberta=false;editando=true;
-    copiar_texto(campo,"? ",sizeof campo);cursor=2;selecionar_tudo=false;
+    copiar_texto(campo,"? ",sizeof campo);cursor=2;selecionar_tudo=false;sugestoes_limpar();
     mensagem("Pesquisar na web: ? termo | ?w termo: Wikipédia. Enter envia.");
 }
 static void navegar_campo(void){
@@ -563,6 +640,7 @@ static bool exportar_conteudo(unsigned *n){
     *n=0;
     if(aba->mostra_fonte&&aba->fonte_valida){memcpy(exportacao,aba->fonte,aba->fonte_n);*n=aba->fonte_n;return true;}
     if(aba->foto.tipo!=IMAGEM_NENHUMA){
+        if(aba->foto_original_n){memcpy(exportacao,aba->foto_original,aba->foto_original_n);*n=aba->foto_original_n;return true;}
         unsigned w=aba->foto.largura,h=aba->foto.altura;char a[12],b[12];
         if(!w||!h||w>WEB_FOTO_PIXELS/h)return false;
         numero_texto(w,a);numero_texto(h,b);
@@ -589,7 +667,7 @@ static void salvar_abrir(void){
 }
 static void salvar_confirmar(void){
     if(!aba->salvar_n){mensagem("Informe o nome do arquivo.");return;}
-    char caminho[CAMINHO_MAX];const char *dir="/downloads",*ext=aba->foto.tipo!=IMAGEM_NENHUMA?".ppm":".txt";
+    char caminho[CAMINHO_MAX];const char *dir="/downloads",*ext=aba->foto_original_n?".bmp":aba->foto.tipo!=IMAGEM_NENHUMA?".ppm":".txt";
     copiar_texto(caminho,"/downloads/",sizeof caminho);
     unsigned n=(unsigned)comprimento(caminho);memcpy(caminho+n,aba->salvar_nome,aba->salvar_n);n+=aba->salvar_n;copiar_texto(caminho+n,ext,sizeof caminho-n);
     if(arquivos_obter(caminho)||!editor_pode_mover(0,caminho)){
@@ -732,6 +810,7 @@ static void navegador_colar(void){
         if(selecionar_tudo){campo[0]=0;cursor=atual=0;selecionar_tudo=false;}
         memmove(campo+cursor+n,campo+cursor,atual-cursor+1);memcpy(campo+cursor,s,n);cursor+=n;
     }
+    if(editando)sugestoes_atualizar();
     serial_linha("NAVEGADOR: texto colado sem navegar");area_sujar();
 }
 static void modo_direto(void){
@@ -749,6 +828,7 @@ void navegador_tecla(uint16_t t){
     }
     if(t==TECLA_CTRL_SHIFT_D){modo_direto();return;}
     if(t==TECLA_CTRL_T){nova_aba();return;}
+    if(t==TECLA_CTRL_SHIFT_T){reabrir_aba();return;}
     if(t==TECLA_CTRL_W){fechar_aba();return;}
     if(t==TECLA_CTRL_TAB){proxima_aba();return;}
     if(t==TECLA_CTRL_SHIFT_C){copiar_pagina();return;}
@@ -759,12 +839,13 @@ void navegador_tecla(uint16_t t){
     if(t==TECLA_CTRL_MAIS||t==TECLA_CTRL_MENOS||t==TECLA_CTRL_ZERO){zoom_definir(t==TECLA_CTRL_MAIS);return;}
     if(t==TECLA_CTRL_U){fonte_alternar();return;}
     if(t==TECLA_CTRL_S){salvar_abrir();return;}
-    if(t==TECLA_CTRL_H){hist_abrir();return;}
+    if(t==TECLA_CTRL_H){sugestoes_limpar();hist_abrir();return;}
+    if(t==TECLA_CTRL_D){fav_ler();fav_adicionar();return;}
     if(t==TECLA_CTRL_L){painel_fav=painel_hist=false;foco_endereco();return;}
     if(t==TECLA_CTRL_K){pesquisa_abrir();return;}
     if(t==TECLA_CTRL_R){recarregar();return;}
     if(t==TECLA_CTRL_F){busca_abrir();return;}
-    if(t==TECLA_F7){painel_hist=false;aba->busca_aberta=false;painel_fav=!painel_fav;if(painel_fav){fav_ler();atualizar_campo();}area_sujar();return;}
+    if(t==TECLA_F7||t==TECLA_CTRL_B){sugestoes_limpar();painel_hist=false;aba->busca_aberta=false;painel_fav=!painel_fav;if(painel_fav){fav_ler();atualizar_campo();}area_sujar();return;}
     if(painel_hist){hist_tecla(t);return;}
     if(painel_fav){
         if(t==TECLA_ESC){painel_fav=false;}
@@ -781,7 +862,13 @@ void navegador_tecla(uint16_t t){
     if(t==TECLA_ESC){if(editando)atualizar_campo();else if(conectado){cancelar();mensagem("Navegação cancelada.");}area_sujar();return;}
     if(editando){
         unsigned n=(unsigned)comprimento(campo);
-        if(t==10){navegar_campo();return;}
+        if(t==10){if(url_sug_sel>=0)sugestao_escolher(true);else navegar_campo();return;}
+        if(t==9&&url_sug_sel>=0){sugestao_escolher(false);return;}
+        if((t==TECLA_CIMA||t==TECLA_BAIXO)&&url_sug_n){
+            if(t==TECLA_BAIXO)url_sug_sel=(url_sug_sel+1)%(int)url_sug_n;
+            else url_sug_sel=url_sug_sel<=0?(int)url_sug_n-1:url_sug_sel-1;
+            area_sujar();return;
+        }
         if(t==TECLA_ESQUERDA){cursor=campo_voltar(cursor);selecionar_tudo=false;}
         else if(t==TECLA_DIREITA){cursor=campo_avancar(cursor,n);selecionar_tudo=false;}
         else if(t==TECLA_HOME){cursor=0;selecionar_tudo=false;}
@@ -799,7 +886,7 @@ void navegador_tecla(uint16_t t){
                 else{campo[cursor++]=(char)(0xc0|(t>>6));campo[cursor++]=(char)(0x80|(t&63));}
             }
         }
-        area_sujar();return;
+        sugestoes_atualizar();area_sujar();return;
     }
     if(t==TECLA_CTRL_ENTER){link_nova_aba();return;}
     if(t==8)voltar();else if(t==9)selecionar_link();else if(t==10&&link>=0)abrir_link((unsigned)link);
@@ -863,6 +950,41 @@ static unsigned pixels_ate(const web_linha *l,const char *p,const char *fim){
 #define WEB_ABA_Y 43
 #define WEB_ABA_ALT 27
 static int largura_aba(int l){int w=(l-58)/(int)WEB_ABAS;if(w>184)w=184;return w;}
+static int largura_documento(int l,int a){
+    if(l<1400||a<560)return l;
+    int w=l-340;return w>1120?1120:w;
+}
+static const char *acoes_web[]={"Pesquisar na web","Favoritos","Histórico desta aba","Salvar página","Copiar endereço","Diagnóstico de rede"};
+static const char *teclas_web[]={"Ctrl+K","Ctrl+B","Ctrl+H","Ctrl+S","Ctrl+C","Furya Rede"};
+static void painel_web_acao(unsigned i){
+    switch(i){
+        case 0:pesquisa_abrir();break;
+        case 1:sugestoes_limpar();painel_hist=false;aba->busca_aberta=false;painel_fav=true;fav_ler();atualizar_campo();break;
+        case 2:hist_abrir();break;
+        case 3:salvar_abrir();break;
+        case 4:if(*url&&clipboard_gravar(url,comprimento(url))){mensagem("Endereço copiado.");serial_linha("NAVEGADOR: endereço copiado pelo painel");}else mensagem("Nenhum endereço para copiar.");break;
+        case 5:navegador_abrir_rede();break;
+    }
+    serial_texto("NAVEGADOR: ação do painel ");serial_numero(i);serial_linha("");
+    area_sujar();
+}
+static void painel_web_desenhar(int x,int y,int l,int a,int w){
+    int px=x+w+12,pw=l-w-24;
+    retangulo_arredondado(px,y+WEB_Y,pw,a-WEB_Y-50,10,TEMA_SUPERFICIE);
+    ui_texto(px+16,y+WEB_Y+12,"FURYA WEB / CONTROLES",menta,pw-32,0);
+    const char *condicao=aba->local_valido?"Documento local":aba->direto_ativo?"HTTP direto (sem TLS)":gateway_confirmado?"Gateway público":"Laboratório / aguardando";
+    ui_texto(px+16,y+WEB_Y+39,condicao,claro,pw-32,0);
+    ui_texto(px+16,y+WEB_Y+63,"Apenas leitura; sem JavaScript.",muted,pw-32,0);
+    retangulo(px+16,y+WEB_Y+91,pw-32,1,TEMA_BORDA);
+    for(unsigned i=0;i<sizeof acoes_web/sizeof *acoes_web;i++){
+        int yy=WEB_Y+105+(int)i*42;
+        bool hover=mouse_web_x>=w+20&&mouse_web_x<l-20&&mouse_web_y>=yy&&mouse_web_y<yy+36;
+        retangulo_arredondado(px+8,y+yy,pw-16,36,6,hover?TEMA_DESTAQUE:TEMA_SUPERFICIE2);
+        ui_texto(px+20,y+yy+8,acoes_web[i],claro,pw-135,0);
+        ui_texto(px+pw-105,y+yy+8,teclas_web[i],menta,90,0);
+    }
+    ui_texto(px+16,y+WEB_Y+370,"Sem rastreamento local persistente de histórico.",muted,pw-32,0);
+}
 void navegador_desenhar(int x,int y,int l,int a){
     retangulo(x,y,l,a,fundo);retangulo(x,y,l,43,painel);
     if(painel_hist){
@@ -935,18 +1057,21 @@ void navegador_desenhar(int x,int y,int l,int a){
     texto_limitado(x+16,y+103,aba->local_valido?((!strcmp(url,inicio_local)||!strcmp(url,rede_local))?"Página interna Furya | sem rede":"Documento BRFS | somente leitura | sem rede"):web_url_externa(url)?(aba->direto_ativo?(aba->direto_ok?"HTTP DIRETO | público | sem TLS":"HTTP DIRETO | requer REDE=3 | sem TLS"):gateway_confirmado?(url[4]=='s'?"HTTPS | TLS verificado no host | gateway":"HTTP público | conexão sem TLS | gateway"):"Acesso público requer REDE=2 | gateway"):"Laboratório HTTP | conteúdo estático | sem TLS",muted,(l-32)/8);
     retangulo(x+12,y+122,l-24,1,contorno);
     visiveis=0;
+    int dw=largura_documento(l,a),hover_link=-1;
     int yy=y+WEB_Y,lim=y+a-50;
     for(unsigned i=rolagem;i<doc.total;i++){
-        const web_linha *linha=&doc.linhas[i];int h=altura_linha(linha,l);if(yy+h>lim)break;visiveis++;
-        bool destacado=clicavel(linha)&&link==(int)i;
+        const web_linha *linha=&doc.linhas[i];int h=altura_linha(linha,dw);if(yy+h>lim)break;visiveis++;
+        bool hover=clicavel(linha)&&!editando&&mouse_web_x>=10&&mouse_web_x<dw-12&&mouse_web_y>=yy-y&&mouse_web_y<yy+h-y;
+        if(hover&&linha->estilo==WEB_LINK)hover_link=(int)i;
+        bool destacado=clicavel(linha)&&(link==(int)i||hover);
         bool achado=aba->busca_aberta&&aba->busca_total&&i==aba->busca_linha;
-        if(achado){retangulo_arredondado(x+10,yy,l-20,h-2,5,RGB(74,65,29));retangulo(x+12,yy+2,3,h-6,RGB(250,214,117));}
-        else if(destacado)retangulo_arredondado(x+10,yy,l-20,h-2,5,tema_variar(RGB(30,61,68)));
-        else if(linha->estilo==WEB_CODIGO){retangulo_arredondado(x+10,yy,l-20,h-1,3,TEMA_SUPERFICIE2);retangulo(x+12,yy+1,3,h-3,TEMA_AZUL);}
+        if(achado){retangulo_arredondado(x+10,yy,dw-20,h-2,5,RGB(74,65,29));retangulo(x+12,yy+2,3,h-6,RGB(250,214,117));}
+        else if(destacado)retangulo_arredondado(x+10,yy,dw-20,h-2,5,tema_variar(RGB(30,61,68)));
+        else if(linha->estilo==WEB_CODIGO){retangulo_arredondado(x+10,yy,dw-20,h-1,3,TEMA_SUPERFICIE2);retangulo(x+12,yy+1,3,h-3,TEMA_AZUL);}
         bool grande=linha_grande(linha);int alt=grande?(aba->zoom?42:36):24;
         int texto_x=x+(clicavel(linha)?36:18),texto_y=yy;
         if(clicavel(linha))texto_grafico(x+18,yy+2,linha->estilo==WEB_FORM?"?":">",menta);
-        const char *p=linha->texto;unsigned max=largura_linha(linha,l);
+        const char *p=linha->texto;unsigned max=largura_linha(linha,dw);
         do{
             const char *fim=fragmento_web(linha,p,max);char parte[WEB_COLUNAS+1];
             unsigned n=(unsigned)(fim-p);memcpy(parte,p,n);parte[n]=0;
@@ -969,27 +1094,28 @@ void navegador_desenhar(int x,int y,int l,int a){
         int bh=a-WEB_Y-50;unsigned max=doc.total-1;
         int h=(int)(visiveis*(unsigned)bh/doc.total);if(h<12)h=12;
         int pos=(int)(rolagem*(unsigned)(bh-h)/max);
-        retangulo(x+l-9,y+WEB_Y,5,bh,TEMA_SUPERFICIE2);
-        retangulo(x+l-9,y+WEB_Y+pos,5,h,menta);
+        retangulo(x+dw-9,y+WEB_Y,5,bh,TEMA_SUPERFICIE2);
+        retangulo(x+dw-9,y+WEB_Y+pos,5,h,menta);
     }
     if(aba->foto.tipo!=IMAGEM_NENHUMA){
         unsigned iw=aba->foto.largura,ih=aba->foto.altura;
-        int maxw=l-40,maxh=a-WEB_Y-80;
+        int maxw=dw-40,maxh=a-WEB_Y-80;
         if(maxw>0&&maxh>0&&iw&&ih){
-            unsigned dw=iw*3u,dh=ih*3u;
-            if(dw>(unsigned)maxw){dh=dh*(unsigned)maxw/dw;dw=(unsigned)maxw;}
-            if(dh>(unsigned)maxh){dw=dw*(unsigned)maxh/dh;dh=(unsigned)maxh;}
-            if(dw&&dh){
-                int px=x+(l-(int)dw)/2,py=y+WEB_Y+5;
-                moldura(px-2,py-2,(int)dw+4,(int)dh+4,contorno);
-                for(unsigned j=0;j<dh;j++)for(unsigned k=0;k<dw;k++)
-                    pixel(px+(int)k,py+(int)j,aba->foto_pixels[(j*ih/dh)*iw+(k*iw/dw)]);
+            unsigned escala=iw>112||ih>80?3u:4u;unsigned foto_w=iw*escala,dh=ih*escala;
+            if(foto_w>(unsigned)maxw){dh=dh*(unsigned)maxw/foto_w;foto_w=(unsigned)maxw;}
+            if(dh>(unsigned)maxh){foto_w=foto_w*(unsigned)maxh/dh;dh=(unsigned)maxh;}
+            if(foto_w&&dh){
+                int px=x+(dw-(int)foto_w)/2,py=y+WEB_Y+5;
+                moldura(px-2,py-2,(int)foto_w+4,(int)dh+4,contorno);
+                for(unsigned j=0;j<dh;j++)for(unsigned k=0;k<foto_w;k++)
+                    pixel(px+(int)k,py+(int)j,aba->foto_pixels[(j*ih/dh)*iw+(k*iw/foto_w)]);
                 char w[12],h[12];numero_texto(iw,w);numero_texto(ih,h);
                 texto_grafico(x+18,py+(int)dh+8,"Imagem recebida:",muted);
                 texto_grafico(x+154,py+(int)dh+8,w,claro);texto_grafico(x+194,py+(int)dh+8,"x",muted);texto_grafico(x+210,py+(int)dh+8,h,claro);
             }
         }
     }else if(!doc.total){texto_grafico(x+18,yy+8,conectado?"Carregando...":"Nenhum documento carregado.",muted);}
+    if(dw<l)painel_web_desenhar(x,y,l,a,dw);
     retangulo(x,y+a-46,l,46,painel);
     if(aba->busca_aberta){
         texto_grafico(x+12,y+a-39,"Buscar:",menta);
@@ -1006,7 +1132,7 @@ void navegador_desenhar(int x,int y,int l,int a){
         int w=l-185;retangulo_arredondado(x+107,y+a-44,w,25,4,fundo);moldura(x+107,y+a-44,w,25,menta);
         if(aba->salvar_selecao)retangulo(x+113,y+a-40,w-12,17,TEMA_DESTAQUE);
         texto_limitado(x+113,y+a-39,aba->salvar_nome,claro,(w-12)/8);
-        texto_grafico(x+l-65,y+a-40,aba->foto.tipo!=IMAGEM_NENHUMA?".ppm":".txt",menta);
+        texto_grafico(x+l-65,y+a-40,aba->foto_original_n?".bmp":aba->foto.tipo!=IMAGEM_NENHUMA?".ppm":".txt",menta);
         texto_limitado(x+14,y+a-19,estado,muted,(l-28)/8);
     }else if(aba->form_aberto){
         const web_form *f=&doc.forms[aba->form_id];texto_limitado(x+12,y+a-40,f->nome,menta,11);
@@ -1014,11 +1140,33 @@ void navegador_desenhar(int x,int y,int l,int a){
         texto_limitado(x+113,y+a-39,aba->form_valor,claro,(w-12)/8);
         texto_limitado(x+14,y+a-19,estado,muted,(l-28)/8);
     }else{
-        texto_limitado(x+14,y+a-43,estado,claro,(l-28)/8);
-        texto_limitado(x+14,y+a-22,"Ctrl+K: pesquisa | Ctrl+U: fonte | Ctrl+Shift+R: leitura | Ctrl+S: salvar",muted,(l-28)/8);
+        if(hover_link>=0){
+            const char *href=doc.linhas[hover_link].href;char u[WEB_URL_MAX],r[WEB_ROTA_MAX];
+            const char *prev=href;
+            if(http_esquema(href)||(*href!='#'&&!brfs_esquema(href)&&!aba->local_valido)){
+                if(web_url(href,url,u,r))prev=u;else prev="Destino não suportado / bloqueado";
+            }else if(brfs_esquema(href)&&!aba->local_valido)prev="Destino BRFS bloqueado";
+            texto_grafico(x+14,y+a-43,"Destino:",menta);
+            texto_limitado(x+86,y+a-43,prev,claro,(l-100)/8);
+        }else texto_limitado(x+14,y+a-43,estado,claro,(l-28)/8);
+        texto_limitado(x+14,y+a-22,"Ctrl+K: pesquisa | Ctrl+D: favorito | Ctrl+Shift+T: reabrir | Ctrl+S: salvar",muted,(l-28)/8);
+    }
+    if(editando&&url_sug_n&&!painel_fav&&!painel_hist&&!aba->busca_aberta&&!aba->form_aberto&&!aba->salvar_aberto){
+        int ww=l-238,h=(int)url_sug_n*25+21;
+        retangulo_arredondado(x+182,y+38,ww,h,6,TEMA_SUPERFICIE2);moldura(x+182,y+38,ww,h,TEMA_BORDA);
+        ui_texto(x+190,y+39,"Histórico e favoritos locais",muted,ww-16,0);
+        for(unsigned i=0;i<url_sug_n;i++){
+            int yy=y+59+(int)i*25;
+            if((int)i==url_sug_sel)retangulo_arredondado(x+186,yy,ww-8,24,4,TEMA_DESTAQUE);
+            ui_texto(x+193,yy+2,url_sug[i],(int)i==url_sug_sel?menta:claro,ww-22,0);
+        }
     }
 }
 void navegador_clicar(int x,int y,int l,int a){
+    if(editando&&url_sug_n&&x>=182&&x<l-56&&y>=59&&y<59+(int)url_sug_n*25){
+        url_sug_sel=(y-59)/25;sugestao_escolher(true);return;
+    }
+
     if(aba->salvar_aberto){if(y<a-46){aba->salvar_aberto=false;mensagem("Exportação cancelada.");}return;}
     if(aba->form_aberto){if(y<a-46){aba->form_aberto=false;aba->form_n=0;aba->form_valor[0]=0;mensagem("Consulta cancelada.");}return;}
     if(painel_hist){
@@ -1057,13 +1205,21 @@ void navegador_clicar(int x,int y,int l,int a){
     if(y>=75&&y<100&&x>=l-169&&x<l-107){zoom_definir(!aba->zoom);return;}
     if(y>=75&&y<100&&x>=l-105){modo_direto();return;}
     editando=selecionar_tudo=false;
-    if(y>=WEB_Y&&y<a-50&&x>=l-12&&doc.total>visiveis){
+    int dw=largura_documento(l,a);
+    if(dw<l&&x>=dw&&y>=WEB_Y&&y<a-50){
+        if(x>=dw+20&&x<l-20&&y>=WEB_Y+105){
+            unsigned i=(unsigned)(y-WEB_Y-105)/42;
+            if(i<sizeof acoes_web/sizeof *acoes_web&&(y-WEB_Y-105)%42<36)painel_web_acao(i);
+        }
+        return;
+    }
+    if(y>=WEB_Y&&y<a-50&&x>=dw-12&&doc.total>visiveis){
         rolagem=(unsigned)(y-WEB_Y)*(doc.total-1)/(unsigned)(a-50-WEB_Y);area_sujar();return;
     }
     if(y>=WEB_Y&&y<a-50){
         int yy=WEB_Y;
         for(unsigned i=rolagem;i<doc.total;i++){
-            int h=altura_linha(&doc.linhas[i],l);if(yy+h>a-50)break;
+            int h=altura_linha(&doc.linhas[i],dw);if(yy+h>a-50)break;
             if(y>=yy&&y<yy+h){if(clicavel(&doc.linhas[i]))abrir_link(i);break;}yy+=h;
         }
     }area_sujar();
