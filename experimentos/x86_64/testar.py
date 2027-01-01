@@ -21,9 +21,10 @@ if len(sys.argv) in (4,5):
         print("OK libc módulo: hash completo host e leitura privada")
         app=iso.parent/"aplicativo_glibc64.elf"
         saida_app=subprocess.check_output([str(app)],cwd=iso.parent,text=True).strip()
-        assert saida_app=="FURYA64: APLICATIVO LINUX GLIBC WRITE STRLEN OK"
+        assert saida_app=="FURYA64: APLICATIVO LINUX GLIBC WRITE STRLEN OK\nFURYA64: GLIBC MALLOC CALLOC REALLOC FREE HEAP MMAP OK"
         elf=subprocess.check_output(["readelf","-l","-d","-r",str(app)],text=True)
-        assert "/lib64/ld-linux-x86-64.so.2" in elf and "libc.so.6" in elf and "strlen@" in elf and "write@" in elf
+        assert "/lib64/ld-linux-x86-64.so.2" in elf and "libc.so.6" in elf
+        assert all(x+"@" in elf for x in ("strlen","write","malloc","calloc","realloc","free","mallopt","sbrk"))
         print("OK aplicativo host é ELF PT_INTERP e NEEDED libc, símbolos dinâmicos")
 elif len(sys.argv)!=2:
     raise SystemExit("uso: testar.py ISO [LD_SO_COPIA LD_SO_ORIGINAL [LIBC_MODULO]]")
@@ -83,13 +84,19 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                     print("OK módulo libc integral, RO/NX e page fault de hardware")
                     if cpu=="qemu64,+rdrand":
                         assert "APP GLIBC PT_INTERP REAL ENTRADA RING3" in texto
+                        assert "APP GLIBC BRK LIMITE 256 PAGINAS ROLLBACK PRESSAO E DADOS OK" in texto
                         assert saida_app in texto
                         assert "APP GLIBC EXIT 0" in texto and "APP GLIBC VETOR 0" in texto
                         assert "APP GLIBC RELRO MAIN E INTERP RO NX OK" in texto
                         assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in texto
                         calls=[int(x) for x in re.findall(r"FURYA64: APP SYSCALL (\d+)",texto)]
                         assert all(x in calls for x in (12,257,17,5,9,158,218,302,318,39,1,231)),calls
-                        assert calls.count(10)>=3 and calls[-1]==231,calls
+                        assert calls.count(10)>=3 and calls.count(12)>=2 and calls.count(9)>=6 and 11 in calls and calls[-1]==231,calls
+                        heap=re.search(r"APP GLIBC HEAP RW NX QUADROS (\d+)",texto)
+                        assert heap and 8<int(heap.group(1))<=256,heap
+                        assert "APP SYSCALL 11\nFURYA64: APP RET 0" in texto
+                        print("OK alocador glibc genuíno: brk expandido RW/NX, mmap/munmap, calloc overflow, realloc e free")
+                        print("OK brk 1 MiB: limites, falta física parcial e dados preservados")
                         assert texto.count("APP SYSCALL 10\nFURYA64: APP RET 0")==3
                         assert "APP GLIBC RECUSADO SEM ENTROPIA REAL" not in texto
                         print("OK aplicativo real via glibc -- exit0, três RELRO, syscalls",calls)

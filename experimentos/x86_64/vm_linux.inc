@@ -11,6 +11,7 @@ linux_configurar_padrao:
     mov r8d,U_PILHA+4096
     mov r9d,U_BRK+BRK_BYTES
     mov qword [rel linux_mmap_solicitado],MMAP_PAGINAS
+    mov qword [rel linux_brk_solicitado],BRK_PAGINAS
     jmp linux_configurar_vm
 
 ; RDI PD física identitária, RSI mmap, RDX brk, RCX/R8 pilha, R9 fim.
@@ -37,8 +38,12 @@ linux_configurar_vm:
     ja falha64
     cmp rsi,U_CODIGO
     jb falha64
+    cmp rsi,r9
+    jae falha64
     cmp rdx,U_CODIGO
     jb falha64
+    cmp rdx,r9
+    jae falha64
     cmp rcx,U_CODIGO
     jb falha64
     cmp rcx,r8
@@ -52,9 +57,17 @@ linux_configurar_vm:
     ja falha64
     shl rax,12
     add rax,rsi
+    jc falha64
     cmp rax,r9
     ja falha64
-    lea r10,[rdx+BRK_BYTES]
+    mov r10,[rel linux_brk_solicitado]
+    test r10,r10
+    jz falha64
+    cmp r10,BRK_MAX_PAGINAS
+    ja falha64
+    shl r10,12
+    add r10,rdx
+    jc falha64
     cmp r10,r9
     ja falha64
     cmp rax,rdx
@@ -83,7 +96,7 @@ linux_configurar_vm:
     dec r10
     jnz .mmap
     mov r12,rdx
-    mov r10d,BRK_PAGINAS
+    mov r10,[rel linux_brk_solicitado]
 .brk:
     mov rax,r12
     call linux_pte_buscar
@@ -116,6 +129,8 @@ linux_configurar_vm:
     mov rax,[rel linux_mmap_solicitado]
     mov [rel linux_mmap_paginas],rax
     mov [rel linux_mmap_base],rsi
+    mov rax,[rel linux_brk_solicitado]
+    mov [rel linux_brk_paginas],rax
     mov [rel linux_brk_base],rdx
     mov [rel brk_atual],rdx
     mov [rel linux_stack_inf],rcx
@@ -381,3 +396,6 @@ linux_relro2_fim dq 0
 linux_relro2_feito dq 0
 linux_mmap_solicitado dq MMAP_PAGINAS
 linux_mmap_paginas dq MMAP_PAGINAS
+
+linux_brk_solicitado dq BRK_PAGINAS
+linux_brk_paginas dq BRK_PAGINAS

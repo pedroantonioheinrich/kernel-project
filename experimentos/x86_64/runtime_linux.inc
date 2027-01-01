@@ -2,6 +2,9 @@
 %define U_BRK 0x420000
 %define BRK_PAGINAS 8
 %define BRK_BYTES (BRK_PAGINAS*4096)
+%define BRK_MAX_PAGINAS 256
+%define BRK_GLIBC_PAGINAS 256
+%define BRK_GLIBC_BYTES (BRK_GLIBC_PAGINAS*4096)
 section .text
 bits 64
 
@@ -95,7 +98,10 @@ linux_brk:
     mov rbx,[rel linux_brk_base]
     cmp rdi,rbx
     jb .atual
-    add rbx,BRK_BYTES
+    mov rcx,[rel linux_brk_paginas]
+    shl rcx,12
+    add rbx,rcx
+    jc .atual
     cmp rdi,rbx
     ja .atual
     mov r14,rdi
@@ -185,8 +191,17 @@ runtime_linux_final:
     cmp qword [r8+rcx*8],0
     jne falha64
     inc ecx
-    cmp ecx,BRK_PAGINAS
+    cmp rcx,[rel linux_brk_paginas]
     jb .verificar
+    ; Verifica também a capacidade máxima, sem quadros de perfis anteriores.
+    lea r8,[rel brk_frames]
+    xor ecx,ecx
+.verificar_todos:
+    cmp qword [r8+rcx*8],0
+    jne falha64
+    inc ecx
+    cmp ecx,BRK_MAX_PAGINAS
+    jb .verificar_todos
     mov ecx,0xc0000100
     rdmsr
     or eax,edx
@@ -200,4 +215,4 @@ msg_runtime db "FURYA64: BRK LIBERADO E ARCH_PRCTL TLS FS REAL OK",10,0
 section .data align=8
 brk_atual dq U_BRK
 section .bss align=8
-brk_frames: resq BRK_PAGINAS
+brk_frames: resq BRK_MAX_PAGINAS

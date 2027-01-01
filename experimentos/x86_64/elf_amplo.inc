@@ -342,12 +342,25 @@ amplo_testar:
     mov rdi,[rel amplo_pd]
     mov rax,[rel amplo_mmap_cap]
     mov [rel linux_mmap_solicitado],rax
+    mov qword [rel linux_brk_solicitado],BRK_PAGINAS
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],18
+    jne .brk_perfil
+    mov qword [rel linux_brk_solicitado],BRK_GLIBC_PAGINAS
+.brk_perfil:
+%endif
     mov rsi,[rel amplo_mmap_base]
     mov rdx,[rel amplo_heap_top]
     mov rcx,[rel amplo_pilha_inf]
     mov r8,[rel amplo_pilha_sup]
     mov r9,r8
     call linux_configurar_vm
+%ifdef MODULO_LIBC64
+    cmp qword [rel amplo_passo],18
+    jne .sem_teste_heap
+    call amplo_heap_rollback
+.sem_teste_heap:
+%endif
     cmp qword [rel amplo_passo],12
     jne .sem_pressao_grande
     call amplo_rollback_grande
@@ -574,6 +587,47 @@ amplo_retorno:
     jnz .app_relro
     lea rsi,[rel msg_app_relro]
     call texto64
+    ; O alocador genuíno deve ter expandido o heap em mais de 32 KiB.
+    ; Confirma as PTE de todos os quadros do brk antes de recuperar.
+    cmp qword [rel linux_brk_paginas],BRK_GLIBC_PAGINAS
+    jne falha64
+    mov r12,[rel brk_atual]
+    sub r12,[rel linux_brk_base]
+    cmp r12,BRK_BYTES
+    jbe falha64
+    cmp r12,BRK_GLIBC_BYTES
+    ja falha64
+    add r12,4095
+    shr r12,12
+    xor r14d,r14d
+.app_heap_pagina:
+    mov rax,r14
+    shl rax,12
+    add rax,[rel linux_brk_base]
+    mov r11,[rel linux_pd_ativo]
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    mov rax,[rax]
+    bt rax,63
+    jnc falha64
+    mov edx,eax
+    and edx,7
+    cmp edx,7
+    jne falha64
+    ; Endereço físico precisa ser o quadro de propriedade do brk.
+    btr rax,63
+    and rax,-4096
+    lea rbx,[rel brk_frames]
+    cmp rax,[rbx+r14*8]
+    jne falha64
+    inc r14
+    cmp r14,r12
+    jb .app_heap_pagina
+    lea rsi,[rel msg_app_heap]
+    call texto64
+    mov rax,r12
+    call tempo_decimal
 .app_diag:
     lea rsi,[rel msg_app_saida]
     call texto64
@@ -1276,7 +1330,8 @@ amplo_planejar_glibc_interp:
     je falha64
     ; brk após main deve caber antes do intérprete.
     mov rax,[rel amplo_plano+32]
-    add rax,BRK_BYTES
+    add rax,BRK_GLIBC_BYTES
+    jc falha64
     cmp rax,0x600000
     ja falha64
     lea rdi,[rel amplo_glibc]
@@ -1395,6 +1450,194 @@ amplo_planejar_interp:
 .fim:
     ret
 
+
+%ifdef MODULO_LIBC64
+; Perfil glibc: limite 1 MiB e rollback de crescimento parcialmente alocado.
+; Reserva dois quadros existentes com sentinelas e provoca falta real de
+; quadros numa ampliação; nenhuma PTE nova pode sobreviver à falha.
+amplo_heap_rollback:
+    mov edi,3
+    call quadros_chamar
+    mov [rel amplo_livres_pressao],rax
+    cmp rax,BRK_GLIBC_PAGINAS
+    jbe falha64
+    mov rdi,[rel linux_brk_base]
+    add rdi,BRK_GLIBC_BYTES+1
+    call linux_brk
+    cmp rax,[rel linux_brk_base]
+    jne falha64
+    mov rdi,[rel linux_brk_base]
+    dec rdi
+    call linux_brk
+    cmp rax,[rel linux_brk_base]
+    jne falha64
+    ; Expande até o limite real e confere zero, proteção e devolução.
+    mov rdi,[rel linux_brk_base]
+    add rdi,BRK_GLIBC_BYTES
+    call linux_brk
+    mov rdx,[rel linux_brk_base]
+    add rdx,BRK_GLIBC_BYTES
+    cmp rax,rdx
+    jne falha64
+    lea rbx,[rel brk_frames]
+    mov rax,[rbx+(BRK_GLIBC_PAGINAS-1)*8]
+    cmp qword [rax],0
+    jne falha64
+    cmp qword [rax+4088],0
+    jne falha64
+    mov r14,rax
+    mov rax,[rel brk_atual]
+    sub rax,4096
+    mov r11,[rel linux_pd_ativo]
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    mov rax,[rax]
+    bt rax,63
+    jnc falha64
+    mov edx,eax
+    and edx,7
+    cmp edx,7
+    jne falha64
+    btr rax,63
+    and rax,-4096
+    cmp rax,r14
+    jne falha64
+    mov edi,3
+    call quadros_chamar
+    mov rdx,[rel amplo_livres_pressao]
+    sub rdx,BRK_GLIBC_PAGINAS
+    cmp rax,rdx
+    jne falha64
+    mov rdi,[rel linux_brk_base]
+    call linux_brk
+    cmp rax,[rel linux_brk_base]
+    jne falha64
+    call runtime_linux_final
+    mov edi,3
+    call quadros_chamar
+    cmp rax,[rel amplo_livres_pressao]
+    jne falha64
+    ; Preserva dados em dois quadros originais durante falha parcial.
+    mov rdi,[rel linux_brk_base]
+    add rdi,8192
+    call linux_brk
+    mov rdx,[rel linux_brk_base]
+    add rdx,8192
+    cmp rax,rdx
+    jne falha64
+    lea rbx,[rel brk_frames]
+    mov rax,[rbx]
+    mov [rel amplo_fixo_primeiro],rax
+    mov qword [rax],0x10203040
+    mov rax,[rbx+8]
+    mov [rel amplo_fixo_ultimo],rax
+    mov qword [rax+4088],0x50607080
+    mov edi,3
+    call quadros_chamar
+    sub rax,40
+    jbe falha64
+    mov [rel amplo_reservados_count],rax
+    mov r13,rax
+    xor r12d,r12d
+.reservar:
+    call quadros_alocar
+    test rax,rax
+    jz falha64
+    lea rbx,[rel amplo_reservados]
+    mov [rbx+r12*8],rax
+    inc r12
+    cmp r12,r13
+    jb .reservar
+    mov edi,3
+    call quadros_chamar
+    cmp rax,40
+    jne falha64
+    mov rdi,[rel linux_brk_base]
+    add rdi,64*4096
+    call linux_brk
+    mov rdx,[rel linux_brk_base]
+    add rdx,8192
+    cmp rax,rdx
+    jne falha64
+    cmp rax,[rel brk_atual]
+    jne falha64
+    mov edi,3
+    call quadros_chamar
+    cmp rax,40
+    jne falha64
+    lea rbx,[rel brk_frames]
+    mov rax,[rbx]
+    cmp rax,[rel amplo_fixo_primeiro]
+    jne falha64
+    cmp qword [rax],0x10203040
+    jne falha64
+    mov rax,[rbx+8]
+    cmp rax,[rel amplo_fixo_ultimo]
+    jne falha64
+    cmp qword [rax+4088],0x50607080
+    jne falha64
+    xor r14d,r14d
+.checar:
+    mov rax,r14
+    shl rax,12
+    add rax,[rel linux_brk_base]
+    mov r11,[rel linux_pd_ativo]
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    mov rax,[rax]
+    lea rbx,[rel brk_frames]
+    cmp r14,2
+    jae .vazia
+    bt rax,63
+    jnc falha64
+    mov edx,eax
+    and edx,7
+    cmp edx,7
+    jne falha64
+    btr rax,63
+    and rax,-4096
+    cmp rax,[rbx+r14*8]
+    jne falha64
+    jmp .proxima
+.vazia:
+    test rax,rax
+    jnz falha64
+    cmp qword [rbx+r14*8],0
+    jne falha64
+.proxima:
+    inc r14
+    cmp r14,BRK_GLIBC_PAGINAS
+    jb .checar
+    xor r12d,r12d
+.liberar:
+    cmp r12,[rel amplo_reservados_count]
+    jae .fim
+    lea rbx,[rel amplo_reservados]
+    mov rdx,[rbx+r12*8]
+    test rdx,rdx
+    jz falha64
+    mov qword [rbx+r12*8],0
+    call quadros_liberar
+    cmp rax,1
+    jne falha64
+    inc r12
+    jmp .liberar
+.fim:
+    mov rdi,[rel linux_brk_base]
+    call linux_brk
+    cmp rax,[rel linux_brk_base]
+    jne falha64
+    call runtime_linux_final
+    mov edi,3
+    call quadros_chamar
+    cmp rax,[rel amplo_livres_pressao]
+    jne falha64
+    lea rsi,[rel msg_heap_rollback]
+    call texto64
+    ret
+%endif
 
 ; Força exaustão parcial de 40 quadros numa solicitação de 64, em VM
 ; de 1024 páginas. A tentativa não pode publicar PTE, nem vazar quadros.
@@ -1764,6 +2007,8 @@ caminho_glibc_fim:
 msg_app_entrada db "FURYA64: APP GLIBC PT_INTERP REAL ENTRADA RING3",10,0
 msg_app_sem_rng db "FURYA64: APP GLIBC RECUSADO SEM ENTROPIA REAL",10,0
 msg_app_relro db "FURYA64: APP GLIBC RELRO MAIN E INTERP RO NX OK",10,0
+msg_app_heap db "FURYA64: APP GLIBC HEAP RW NX QUADROS ",0
+msg_heap_rollback db "FURYA64: APP GLIBC BRK LIMITE 256 PAGINAS ROLLBACK PRESSAO E DADOS OK",10,0
 msg_app_saida db "FURYA64: APP GLIBC EXIT ",0
 msg_app_vetor db "FURYA64: APP GLIBC VETOR ",0
 msg_app_endereco db "FURYA64: APP GLIBC CR2 ",0
