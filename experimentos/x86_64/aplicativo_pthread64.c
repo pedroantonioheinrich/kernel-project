@@ -8,6 +8,7 @@
 #include <stdatomic.h>
 #include <errno.h>
 #include <time.h>
+#include <fcntl.h>
 #include "prova_mascara64.h"
 #include "prova_sinais64.h"
 static _Thread_local int local=17;
@@ -93,6 +94,7 @@ static int prova_sono(void){
 int main(int argc,char **argv){
     int host=argc==2&&!strcmp(argv[1],"--host");
     if(argc!=1&&!host)return 84;
+    if(!host){errno=0;if(open("/tmp/rascunho.txt",O_RDONLY)!=-1||errno!=ENOENT)return 99;}
     pthread_attr_t attr;
     pthread_t t;
     void *retorno=NULL;

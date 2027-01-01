@@ -367,6 +367,7 @@ pilha_topo:
 %endif
 %include "tempo_linux.inc"
 %include "aleatorio_linux.inc"
+%include "temporarios_linux.inc"
 %include "arquivos_linux.inc"
 %include "arquivos_win64.inc"
 %include "ipc_linux.inc"

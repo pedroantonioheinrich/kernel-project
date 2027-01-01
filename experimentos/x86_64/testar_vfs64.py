@@ -5,9 +5,10 @@ lib=c.CDLL(str(pathlib.Path(sys.argv[1]).resolve()))
 class Reg(c.Structure):
     _fields_=[("inode",c.c_uint64),("proximo",c.c_uint64),("tipo",c.c_ubyte),("tamanho",c.c_ubyte),("nome",c.c_char*64)]
 assert c.sizeof(Reg)==88
-v=lib.vfs64
-v.argtypes=[c.c_uint,c.c_uint64,c.c_char_p,c.c_uint64,c.c_uint64,c.POINTER(Reg),c.c_void_p]
-v.restype=c.c_int64
+raw_v=lib.vfs64
+raw_v.argtypes=[c.c_uint,c.c_uint64,c.c_char_p,c.c_uint64,c.c_uint64,c.POINTER(Reg),c.c_void_p,c.c_void_p]
+raw_v.restype=c.c_int64
+def v(*args):return raw_v(*args,None)
 def resolver(p,base=16,mod=1):
     b=p.encode() if isinstance(p,str) else p
     return v(0,base,b,len(b),mod,None,None)
@@ -80,3 +81,41 @@ assert v(1,26,None,2,2,c.byref(sr),c.byref(volume))==1 and sr.nome==b"brfs"
 assert v(0,16,b"/",1,2,None,None)==-22
 volume.quantidade=65;assert montado("/")==-22
 print("OK volume BRFS montado: nome longo, inodes, pais, cookies, ausência e limites")
+
+class TmpItem(c.Structure):
+    _fields_=[("tamanho",c.c_uint64),("ativo",c.c_ubyte),("reservado",c.c_ubyte*7),("nome",c.c_char*64),("dados",c.c_ubyte*4096)]
+class Temp(c.Structure):_fields_=[("itens",TmpItem*8)]
+assert c.sizeof(TmpItem)==4176 and TmpItem.dados.offset==80 and c.sizeof(Temp)==33408
+tmp=Temp()
+def abrir_temp(p,flags,base=16):
+    b=p.encode() if isinstance(p,str) else p
+    s=Reg();s.inode=flags
+    return raw_v(3,base,b,len(b),0,c.byref(s),None,c.byref(tmp))
+def resolver_temp(p,base=16):
+    b=p.encode()
+    return raw_v(0,base,b,len(b),0,None,None,c.byref(tmp))
+assert resolver_temp("/tmp")==resolver_temp("/temporarios")==25
+assert abrir_temp("/tmp/rascunho",0)==-2
+assert abrir_temp("/tmp/rascunho",0x42)==96 and resolver_temp("/temporarios/rascunho")==96
+assert resolver_temp("rascunho",25)==96
+tmp.itens[0].tamanho=3;tmp.itens[0].dados[2]=99
+assert abrir_temp("/tmp/rascunho",0xc2)==-17 and tmp.itens[0].dados[2]==99
+assert abrir_temp("/tmp/rascunho",0x200)==-22 and tmp.itens[0].tamanho==3
+assert abrir_temp("/tmp/rascunho",0x202)==96 and tmp.itens[0].tamanho==0 and tmp.itens[0].dados[2]==0
+assert abrir_temp("/temporarios/relatório",0x42)==97
+assert abrir_temp("/sistema/arquivo",0x42)==-30
+assert abrir_temp("/tmp/../../arquivo",0x42)==-13
+assert abrir_temp(b"/tmp/\xc0\x80",0x42)==-22
+assert abrir_temp("/tmp/inexistente/nome",0x42)==-2
+for i in range(6):assert abrir_temp(chr(97+i),0x42,25)==98+i
+assert abrir_temp("/tmp/excesso",0x42)==-28
+pos=0;itens=[]
+while True:
+    sr=Reg();ret=raw_v(1,25,None,pos,0,c.byref(sr),None,c.byref(tmp))
+    if not ret:break
+    assert ret==1 and sr.proximo>pos
+    itens.append((sr.nome.decode(),sr.inode))
+    pos=sr.proximo
+assert len(itens)==10 and itens[2]==("rascunho",96) and itens[3]==("relatório",97)
+assert raw_v(2,96,None,0,0,None,None,c.byref(tmp))==1 and v(2,96,None,0,0,None,None)==0
+print("OK temporários: aliases, criação, listagem, UTF-8, limites e truncamento")

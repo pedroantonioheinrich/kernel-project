@@ -1,4 +1,4 @@
-; Ramfs somente leitura de laboratório; 8 descritores privados (fd 3..10).
+; Ramfs/VFS de laboratório e temporários privados; 8 descritores (fd 3..10).
 ; Nenhum acesso a arquivos do host, dispositivos, rede ou disco físico.
 %define FD_MAX 8
 section .text
@@ -23,12 +23,11 @@ fd_validar:
 %define VFS_DIR 4
 
 linux_openat:
-    ; VFS de RAM é integralmente somente leitura.
-    test edx,0x6c3 ; acesso de escrita/criação/truncamento/append
-    jnz .erofs
-    test edx,~0xb8800 ; O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_LARGEFILE|O_NONBLOCK (inerte em arquivo/diretorio)
-    jnz mem_einval
     mov r15d,edx
+    test edx,0x6c3 ; escrita/criação/truncamento/append só em temporários
+    jnz .temporario
+    test edx,~0xb8800
+    jnz mem_einval
     call vfs_resolver_at
     test rax,rax
     js .fim
@@ -42,15 +41,43 @@ linux_openat:
     jne falha64
     test r15d,0x10000
     jnz .enotdir
+    jmp .tipo
+.temporario:
+    test r15d,~0xb8ec3
+    jnz mem_einval
+    mov eax,[rel fd_ativos]
+    and eax,0xff
+    cmp eax,0xff ; não cria/trunca sem descritor disponível
+    je .emfile
+    call vfs_capturar_at
+    test rax,rax
+    js .fim
+    mov edi,3 ; VFS_TMP_OPEN
+    lea r9,[rel vfs_registro]
+    mov [r9],r15
+    call vfs_chamar
+    test rax,rax
+    js .fim
+    cmp eax,TMP_ID
+    jb falha64
+    cmp eax,TMP_END
+    jae falha64
+    mov r14,rax
+    mov eax,VFS_REG
 .tipo:
-    jmp fd_abrir_objeto
+    call fd_abrir_objeto
+    test rax,rax
+    js .fim
+    lea rcx,[rax-3]
+    lea rbx,[rel fd_flags]
+    mov [rbx+rcx*4],r15d
 .fim:
-    ret
-.erofs:
-    mov rax,-30
     ret
 .enotdir:
     mov rax,-20
+    ret
+.emfile:
+    mov rax,-24
     ret
 
 ; R14 objeto e RAX tipo previamente validados; compartilha a tabela VFS.
@@ -73,6 +100,8 @@ fd_abrir_objeto:
     mov [rbx+rcx],r13b
     lea rbx,[rel fd_objeto]
     mov [rbx+rcx],r14b
+    lea rbx,[rel fd_flags]
+    mov dword [rbx+rcx*4],0
     lea eax,[ecx+3]
     ret
 
@@ -80,6 +109,16 @@ fd_abrir_objeto:
 ; Caminho absoluto ignora dirfd, relativo usa raiz (AT_FDCWD) ou diretório.
 ; Captura cópia limitada no supervisor antes de chamar C; execução sequencial.
 vfs_resolver_at:
+    call vfs_capturar_at
+    test rax,rax
+    js .fim
+    xor edi,edi
+    xor r9d,r9d
+    jmp vfs_chamar
+.fim:
+    ret
+
+vfs_capturar_at:
     mov r14,rsi
     mov r13,rdi
     mov rdi,rsi
@@ -119,12 +158,11 @@ vfs_resolver_at:
     mov rax,-36 ; ENAMETOOLONG
     ret
 .resolver:
-    xor edi,edi
     mov rsi,r12
     lea rdx,[rel vfs_caminho]
     mov rcx,r13
-    xor r9d,r9d
-    jmp vfs_chamar
+    xor eax,eax
+    ret
 .efault:
     mov rax,-14
     ret
@@ -136,7 +174,7 @@ vfs_resolver_at:
     ret
 
 ; ABI freestanding: RDI op, RSI id, RDX caminho, RCX comprimento/cookie,
-; R8 recursos, R9 saída supervisor, sétimo argumento plano BRFS supervisor.
+; R8 recursos, R9 saída supervisor, sétimo plano BRFS, oitavo estado temporário.
 vfs_chamar:
     xor r8d,r8d
 %ifdef MODULO_LIBC64
@@ -148,6 +186,8 @@ vfs_chamar:
     and rsp,-16
     sub rsp,16
     mov qword [rsp],0
+    mov eax,TMP_BASE
+    mov [rsp+8],rax
 %ifdef BRFS_LOCAL64
     cmp byte [rel brfs_montado],1
     jne .sem_brfs
@@ -170,9 +210,16 @@ linux_access:
     call vfs_resolver_at
     test rax,rax
     js .fim
-    ; W_OK recusado para qualquer objeto; X_OK somente diretórios.
+    ; Escrita somente no diretório temporário e seus arquivos.
     test r15d,2
-    jnz .negado
+    jz .exec
+    cmp eax,TMP_DIR
+    je .exec
+    cmp eax,TMP_ID
+    jb .negado
+    cmp eax,TMP_END
+    jae .negado
+.exec:
     test r15d,1
     jz .ok
     mov rsi,rax
@@ -276,6 +323,11 @@ linux_pread64:
     je .eisdir
     cmp byte [rbx+r12],1
     jne .espipe
+    lea rbx,[rel fd_flags]
+    mov eax,[rbx+r12*4]
+    and eax,3
+    cmp eax,1
+    je .ebadf
     test r10,r10
     js mem_einval
     mov r13,r10
@@ -330,6 +382,11 @@ linux_read:
     je .eisdir
     cmp byte [rbx+r12],1
     jne .ebadf
+    lea rbx,[rel fd_flags]
+    mov eax,[rbx+r12*4]
+    and eax,3
+    cmp eax,1
+    je .ebadf
     test rdx,rdx
     jz .zero
     call ramfs_objeto
@@ -453,6 +510,8 @@ linux_close:
     mov byte [rbx+r12],0
     lea rbx,[rel fd_pos]
     mov qword [rbx+r12*8],0
+    lea rbx,[rel fd_flags]
+    mov dword [rbx+r12*4],0
     xor eax,eax
     ret
 .ebadf:
@@ -486,11 +545,21 @@ linux_fstat:
     jne .ebadf
     call ramfs_objeto
     mov r14d,0x8124
+    cmp r13d,TMP_ID
+    jb .modo_reg
+    cmp r13d,TMP_END
+    jae .modo_reg
+    mov r14d,0x8180 ; S_IFREG | 0600
+.modo_reg:
     mov rdi,rsi
     jmp ramfs_stat_objeto
 .diretorio:
     xor r11d,r11d
     mov r14d,0x416d ; S_IFDIR | 0555
+    cmp r13d,TMP_DIR
+    jne .modo_dir
+    mov r14d,0x41c0 ; S_IFDIR | 0700
+.modo_dir:
     mov rdi,rsi
     jmp ramfs_stat_objeto
 .ebadf:
@@ -532,11 +601,21 @@ linux_newfstatat:
     mov rax,r13
     call ramfs_objeto_id
     mov r14d,0x8124
+    cmp r13d,TMP_ID
+    jb .modo_reg
+    cmp r13d,TMP_END
+    jae .modo_reg
+    mov r14d,0x8180
+.modo_reg:
     mov rdi,r15
     jmp ramfs_stat_objeto
 .diretorio:
     xor r11d,r11d
     mov r14d,0x416d
+    cmp r13d,TMP_DIR
+    jne .modo_dir
+    mov r14d,0x41c0
+.modo_dir:
     mov rdi,r15
     jmp ramfs_stat_objeto
 .enoent:
@@ -561,7 +640,26 @@ linux_fcntl:
 .nao_std:
     call fd_validar
     jc .ebadf
-    mov rax,-38 ; não inventa flags de descritor sem implementação
+    lea rbx,[rel fd_objeto]
+    movzx eax,byte [rbx+r12]
+    cmp eax,TMP_ID
+    jb .nao_suportado
+    cmp eax,TMP_END
+    jae .nao_suportado
+    lea rbx,[rel fd_flags]
+    mov eax,[rbx+r12*4]
+    cmp esi,1 ; F_GETFD
+    je .cloexec
+    cmp esi,3 ; F_GETFL
+    jne .nao_suportado
+    and eax,0x8c03 ; modo, append/nonblock/largefile
+    ret
+.cloexec:
+    shr eax,19
+    and eax,1
+    ret
+.nao_suportado:
+    mov rax,-38
     ret
 .zero:
     xor eax,eax
@@ -603,7 +701,9 @@ ramfs_stat_objeto:
     mov [r12+8],r13 ; ino
     mov qword [r12+16],1 ; nlink
     mov dword [r12+24],r14d ; tipo e modo da VFS
-    cmp r14d,0x416d
+    mov eax,r14d
+    and eax,0xf000
+    cmp eax,0x4000
     jne .modo_ok
     mov qword [r12+16],2
 .modo_ok:
@@ -639,9 +739,18 @@ arquivos_linux_final:
     lea rdx,[rel fd_objeto]
     cmp byte [rdx+rcx],0
     jne falha64
+    lea rdx,[rel fd_flags]
+    cmp dword [rdx+rcx*4],0
+    jne falha64
     inc ecx
     cmp ecx,FD_MAX
     jb .loop
+    mov edi,TMP_BASE
+    mov ecx,TMP_BYTES/8
+    xor eax,eax
+    cld
+    repe scasq
+    jne falha64
     lea rsi,[rel msg_fd]
     call texto64
     ret
@@ -654,6 +763,8 @@ ramfs_objeto:
     lea rbx,[rel fd_objeto]
     movzx eax,byte [rbx+r12]
 ramfs_objeto_id:
+    cmp eax,TMP_ID
+    jae temporario_objeto_id
 %ifdef BRFS_LOCAL64
     cmp eax,32
     jb .ramfs
@@ -713,6 +824,8 @@ fd_ativos dd 0
 std_ativos dd 7
 fd_tipo: times FD_MAX db 0
 fd_objeto: times FD_MAX db 0
+align 4
+fd_flags: times FD_MAX dd 0
 
 section .bss align=8
 vfs_caminho: resb 4096

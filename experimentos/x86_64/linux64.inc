@@ -159,6 +159,8 @@ linux_syscall:
     je .pipe2
     cmp rax,8
     je .lseek
+    cmp rax,2
+    je .open
     cmp rax,257
     je .openat
     cmp rax,9
@@ -272,6 +274,11 @@ linux_syscall:
 .lseek:
     call linux_lseek
     jmp .retorno
+.open:
+    mov r10,rdx
+    mov edx,esi
+    mov rsi,rdi
+    mov edi,-100
 .openat:
     call linux_openat
     jmp .retorno
@@ -513,7 +520,12 @@ linux_syscall:
     jc .ebadf
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],3
+    je .pipe
+    cmp byte [rbx+r12],1
     jne .ebadf
+    call temporario_write
+    jmp .retorno
+.pipe:
     call pipe_write
     jmp .retorno
 .fd_valido:

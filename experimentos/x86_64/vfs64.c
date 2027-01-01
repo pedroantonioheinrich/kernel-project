@@ -1,4 +1,4 @@
-/* Namespace de RAM somente leitura: uma árvore real de diretórios virtuais,
+/* Namespace de RAM: uma árvore real de diretórios e temporários privados,
  * objetos canônicos, aliases e montagem BRFS3 validada pelo kernel.
  * O resolvedor nunca faz E/S diretamente.
  * A ABI recebe apenas caminho copiado/validado pelo kernel. */
@@ -35,6 +35,7 @@ static const struct entrada entradas[]={
     {VOLUMES,VFS_BRFS_RAIZ,VFS_DIR,1,VFS_BRFS,"brfs"},
     /* Aliases ocultos na raiz nativa, sem duplicação de objeto ou inode. */
     {VFS_ROOT,BIBLIOTECAS,VFS_DIR,0,0,"lib64"},
+    {VFS_ROOT,TEMPORARIOS,VFS_DIR,0,0,"tmp"},
     {VFS_ROOT,USR,VFS_DIR,0,0,"usr"},
     {USR,BIBLIOTECAS,VFS_DIR,1,0,"lib64"},
     {COMPAT_LINUX,BIBLIOTECAS,VFS_DIR,1,0,"lib64"},
@@ -55,7 +56,8 @@ static const char *nome_item(const struct brfs64_item *e){
     for(unsigned i=0;i<63&&e->caminho[i];++i)if(e->caminho[i]=='/')nome=e->caminho+i+1;
     return nome;
 }
-static int tipo(vfs_u64 id,vfs_u64 r,const struct brfs64_plano *v){
+static int tipo(vfs_u64 id,vfs_u64 r,const struct brfs64_plano *v,struct tmp64_estado *t){
+    if(tmp64_objeto(t,id))return VFS_REG;
     const struct brfs64_item *e=item(id,v);
     if(e)return e->tipo==1?VFS_REG:e->tipo==2?VFS_DIR:0;
     if(id==VFS_ROOT)return VFS_DIR;
@@ -63,7 +65,8 @@ static int tipo(vfs_u64 id,vfs_u64 r,const struct brfs64_plano *v){
         if(entradas[i].id==id&&disponivel(&entradas[i],r))return entradas[i].tipo;
     return 0;
 }
-static unsigned pai(vfs_u64 id,vfs_u64 r,const struct brfs64_plano *v){
+static unsigned pai(vfs_u64 id,vfs_u64 r,const struct brfs64_plano *v,struct tmp64_estado *t){
+    if(tmp64_objeto(t,id))return TEMPORARIOS;
     const struct brfs64_item *e=item(id,v);if(e)return pai_item(e);
     if(id==VFS_ROOT)return VFS_ROOT;
     for(unsigned i=0;i<N(entradas);++i)
@@ -75,7 +78,8 @@ static int igual(const char *a,vfs_u64 n,const char *b){
     while(i<n&&b[i]&&a[i]==b[i])++i;
     return i==n&&!b[i];
 }
-static unsigned filho(vfs_u64 id,const char *nome,vfs_u64 n,vfs_u64 r,const struct brfs64_plano *v){
+static unsigned filho(vfs_u64 id,const char *nome,vfs_u64 n,vfs_u64 r,const struct brfs64_plano *v,struct tmp64_estado *t){
+    if(id==TEMPORARIOS)return tmp64_buscar(t,nome,n);
     if(v&&id>=VFS_BRFS_RAIZ)for(unsigned i=0;i<v->quantidade;++i)
         if(pai_item(&v->itens[i])==id&&igual(nome,n,nome_item(&v->itens[i])))return VFS_BRFS_INICIO+i;
     for(unsigned i=0;i<N(entradas);++i)
@@ -83,7 +87,7 @@ static unsigned filho(vfs_u64 id,const char *nome,vfs_u64 n,vfs_u64 r,const stru
             return entradas[i].id;
     return 0;
 }
-static vfs_i64 resolver(vfs_u64 id,const char *p,vfs_u64 n,vfs_u64 r,const struct brfs64_plano *v){
+static vfs_i64 resolver(vfs_u64 id,const char *p,vfs_u64 n,vfs_u64 r,const struct brfs64_plano *v,struct tmp64_estado *t){
     if(!p)return -14;
     if(!n)return -2;
     if(n>4095)return -36;
@@ -93,10 +97,10 @@ static vfs_i64 resolver(vfs_u64 id,const char *p,vfs_u64 n,vfs_u64 r,const struc
         if(c<32||c==127||c=='\\'||c==':')return -22;
     }
     if(p[0]=='/')id=VFS_ROOT;
-    if(tipo(id,r,v)!=VFS_DIR)return -20;
+    if(tipo(id,r,v,t)!=VFS_DIR)return -20;
     for(vfs_u64 i=0;i<n;){
-        if(p[i]=='/'){if(tipo(id,r,v)!=VFS_DIR)return -20;++i;continue;}
-        if(tipo(id,r,v)!=VFS_DIR)return -20;
+        if(p[i]=='/'){if(tipo(id,r,v,t)!=VFS_DIR)return -20;++i;continue;}
+        if(tipo(id,r,v,t)!=VFS_DIR)return -20;
         vfs_u64 inicio=i;
         while(i<n&&p[i]!='/')++i;
         vfs_u64 len=i-inicio;
@@ -104,11 +108,11 @@ static vfs_i64 resolver(vfs_u64 id,const char *p,vfs_u64 n,vfs_u64 r,const struc
         if(igual(p+inicio,len,"."))continue;
         if(igual(p+inicio,len,"..")){
             if(id==VFS_ROOT)return -13;
-            id=pai(id,r,v);
+            id=pai(id,r,v,t);
             if(!id)return -2;
             continue;
         }
-        id=filho(id,p+inicio,len,r,v);
+        id=filho(id,p+inicio,len,r,v,t);
         if(!id)return -2; /* não atravessa componente inexistente */
     }
     return (vfs_i64)id;
@@ -120,11 +124,20 @@ static void registro(struct vfs_registro *s,vfs_u64 id,vfs_u64 prox,int t,const 
     s->tamanho=(unsigned char)i;
     for(;i<64;++i)s->nome[i]=0;
 }
-static vfs_i64 listar(vfs_u64 id,vfs_u64 pos,vfs_u64 r,struct vfs_registro *s,const struct brfs64_plano *v){
+static vfs_i64 listar(vfs_u64 id,vfs_u64 pos,vfs_u64 r,struct vfs_registro *s,const struct brfs64_plano *v,struct tmp64_estado *t){
     if(!s)return -14;
-    if(tipo(id,r,v)!=VFS_DIR)return -20;
+    if(tipo(id,r,v,t)!=VFS_DIR)return -20;
     if(pos==0){registro(s,id,1,VFS_DIR,".");return 1;}
-    if(pos==1){registro(s,pai(id,r,v),2,VFS_DIR,"..");return 1;}
+    if(pos==1){registro(s,pai(id,r,v,t),2,VFS_DIR,"..");return 1;}
+    if(id==TEMPORARIOS){
+        if(pos>2+TMP64_MAX)return -22;
+        if(!t)return 0;
+        for(unsigned i=(unsigned)(pos-2);i<TMP64_MAX;++i){
+            struct tmp64_item *f=tmp64_objeto(t,TMP64_ID+i);
+            if(f){registro(s,TMP64_ID+i,3+i,VFS_REG,f->nome);return 1;}
+        }
+        return 0;
+    }
     if(v&&id>=VFS_BRFS_RAIZ){
         if(pos>2+v->quantidade)return -22;
         for(unsigned i=(unsigned)(pos-2);i<v->quantidade;++i){
@@ -143,14 +156,37 @@ static vfs_i64 listar(vfs_u64 id,vfs_u64 pos,vfs_u64 r,struct vfs_registro *s,co
     }
     return 0;
 }
+/* Só permite mutação do último componente em /temporarios (ou /tmp).
+ * Resolve o pai pela mesma árvore e valida nomes/flags no motor tmp64. */
+static vfs_i64 abrir_temporario(vfs_u64 id,const char *p,vfs_u64 n,vfs_u64 r,
+                               struct vfs_registro *s,const struct brfs64_plano *v,
+                               struct tmp64_estado *t){
+    if(!s||!p)return -14;
+    if(!n)return -2;
+    if(n>4095)return -36;
+    if(s->inode>0xffffffffULL)return -22;
+    if(p[n-1]=='/')return -20;
+    vfs_i64 atual=resolver(id,p,n,r,v,t);
+    if(atual==TEMPORARIOS)return -21;
+    if(atual>=0&&(atual<TMP64_ID||atual>=TMP64_ID+TMP64_MAX))return -30;
+    if(atual<0&&atual!=-2)return atual;
+    vfs_u64 inicio=n;
+    while(inicio&&p[inicio-1]!='/')--inicio;
+    vfs_i64 base=(vfs_i64)id;
+    if(inicio)base=resolver(id,p,inicio,r,v,t);
+    if(base<0)return base;
+    if(base!=TEMPORARIOS)return -30;
+    return tmp64_abrir(t,p+inicio,n-inicio,(unsigned)s->inode);
+}
 __attribute__((section(".text.entrada64"),used))
 vfs_i64 vfs64(unsigned op,vfs_u64 id,const char *caminho,vfs_u64 n,
-              vfs_u64 recursos,struct vfs_registro *saida,const struct brfs64_plano *v){
+              vfs_u64 recursos,struct vfs_registro *saida,const struct brfs64_plano *v,struct tmp64_estado *t){
     if(recursos&~(vfs_u64)(VFS_MODULO|VFS_BRFS))return -22;
     if(recursos&VFS_BRFS){if(!v||!v->geracao||v->quantidade>BRFS64_MAX)return -22;}
     else v=0;
-    if(op==VFS_RESOLVER)return resolver(id,caminho,n,recursos,v);
-    if(op==VFS_LISTAR)return listar(id,n,recursos,saida,v);
-    if(op==VFS_TIPO)return tipo(id,recursos,v);
+    if(op==VFS_RESOLVER)return resolver(id,caminho,n,recursos,v,t);
+    if(op==VFS_LISTAR)return listar(id,n,recursos,saida,v,t);
+    if(op==VFS_TIPO)return tipo(id,recursos,v,t);
+    if(op==VFS_TMP_OPEN)return abrir_temporario(id,caminho,n,recursos,saida,v,t);
     return -22;
 }

@@ -1,6 +1,7 @@
 #ifndef FURYA_VFS64_H
 #define FURYA_VFS64_H
 #include "brfs64.h"
+#include "vfs_temporarios64.h"
 typedef __UINT64_TYPE__ vfs_u64;
 typedef __INT64_TYPE__ vfs_i64;
 #define VFS_ROOT 16
@@ -13,6 +14,7 @@ typedef __INT64_TYPE__ vfs_i64;
 #define VFS_RESOLVER 0
 #define VFS_LISTAR 1
 #define VFS_TIPO 2
+#define VFS_TMP_OPEN 3
 struct vfs_registro {
     vfs_u64 inode, proximo;
     unsigned char tipo, tamanho;
@@ -20,5 +22,6 @@ struct vfs_registro {
 };
 _Static_assert(sizeof(struct vfs_registro)==88,"ABI VFS");
 vfs_i64 vfs64(unsigned op,vfs_u64 id,const char *caminho,vfs_u64 n,
-              vfs_u64 recursos,struct vfs_registro *saida,const struct brfs64_plano *volume);
+              vfs_u64 recursos,struct vfs_registro *saida,const struct brfs64_plano *volume,
+              struct tmp64_estado *temporarios);
 #endif

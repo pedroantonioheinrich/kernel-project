@@ -89,6 +89,11 @@ linux_mmap:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],1
     jne .enodev
+    lea rbx,[rel fd_flags]
+    mov eax,[rbx+r12*4]
+    and eax,3
+    cmp eax,1
+    je .eacces
     call ramfs_objeto
     ; Não simula SIGBUS: recusa páginas inteiramente além do EOF.
     cmp r9,r11
@@ -233,6 +238,9 @@ linux_mmap:
     jmp .rollback
 .ebadf:
     mov rax,-9
+    ret
+.eacces:
+    mov rax,-13
     ret
 .enodev:
     mov rax,-19

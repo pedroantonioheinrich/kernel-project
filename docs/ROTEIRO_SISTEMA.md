@@ -123,3 +123,7 @@ rt_sigprocmask mantém 64 bits de máscara por slot, com BLOCK/UNBLOCK/SETMASK, 
 ## Primeira entrega de sinal ao usuário (Marco 37)
 
 Ações clássicas do Linux, envio ao próprio TID, pendência coalescida e máscara do handler funcionam no laboratório x64; a glibc executa sigaction/raise/sigpending e retorna pelo restorer genuíno. Contexto salvo em supervisor e restaurado no rt_sigreturn, incluindo GPR, FS, SSE, DF, máscara e red zone preservada. Sem siginfo/ucontext, sinal assíncrono a outra thread, ação padrão fatal, altstack ou cancelamento. Próximo: espaço temporário gravável isolado na VFS e posteriormente entrega inter-thread.
+
+## Temporários privados graváveis (Marco 38)
+
+A árvore nativa mantém /temporarios como diretório canônico (alias Linux oculto /tmp). Cada processo de laboratório x64 pode criar oito arquivos de 4 KiB em RAM supervisor, nomes UTF-8, leitura/escrita/append/truncamento/seek/stat e mapeamento privado. Arquivos do sistema e BRFS continuam read-only; conteúdo temporário desaparece ao liberar a VM. Próximo: unlink/rename e operações de tamanho/IO, sem permitir escrita persistente geral até concluir permissões.

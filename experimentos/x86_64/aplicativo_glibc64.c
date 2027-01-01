@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "prova_temporarios64.h"
 #ifdef BRFS_COM_LIBC
 #include <fcntl.h>
 #include <dirent.h>
@@ -92,6 +93,7 @@ int main(int argc,char **argv){
     errno=0;
     void *invalido=calloc(enorme,2);
     if(invalido||errno!=ENOMEM){free(invalido);return 92;}
+    if(argc==1){int t=provar_temporarios();if(t)return t;}
     const char *mensagem="FURYA64: APLICATIVO LINUX GLIBC WRITE STRLEN OK\n"
                          "FURYA64: GLIBC MALLOC CALLOC REALLOC FREE HEAP MMAP OK\n";
     size_t n=strlen(mensagem);

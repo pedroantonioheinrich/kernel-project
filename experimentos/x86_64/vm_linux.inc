@@ -137,7 +137,8 @@ linux_configurar_vm:
     mov [rel linux_stack_sup],r8
     mov [rel linux_user_fim],r9
     mov dword [rel std_ativos],7 ; descritores console por novo processo
-    jmp sinais_reset
+    call sinais_reset
+    jmp temporarios_reset
 
 ; RAX endereço virtual, R11 PD física, RAX retorna endereço identitário
 ; da PTE (zero se fora da janela, PDE não usuário ou página enorme).
@@ -414,7 +415,8 @@ linux_recolher_recursos:
     xor eax,eax
     xor edx,edx
     wrmsr
-    jmp sinais_reset
+    call sinais_reset
+    jmp temporarios_reset
 section .data align=8
 linux_arg_extra dq 0
 linux_at_base dq 0
