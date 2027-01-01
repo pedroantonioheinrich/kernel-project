@@ -40,6 +40,18 @@ typedef struct {char nome[VAR_NOME],valor[VAR_VALOR];bool exportada;} variavel_s
 static variavel_shell variaveis[VAR_MAX];
 static bool leitura_pendente;
 static char leitura_nome[VAR_NOME],status_texto[12];
+#define FLUXO_MAX 4096u
+typedef struct {char texto[FLUXO_MAX+1];unsigned n;bool excedeu;} fluxo_texto;
+static fluxo_texto fluxo_saida,fluxo_erro,fluxo_anterior,fluxo_entrada;
+static bool fluxo_capturando,fluxo_mesclar;
+static const char *fluxo_in;
+static void fluxo_adicionar(fluxo_texto *f,const char *s){
+    while(*s){
+        if(f->n>=FLUXO_MAX){f->excedeu=true;return;}
+        f->texto[f->n++]=*s++;
+    }
+    f->texto[f->n]=0;
+}
 bool brsh_pasta_em_uso(const char *caminho){return arquivos_subarvore(caminho,pasta_atual);}
 static void nova_linha(void){
     coluna=0;if(++linha>=LINHAS){memmove(saida[0],saida[1],(LINHAS-1)*COLUNAS);memset(saida[LINHAS-1],0,COLUNAS);linha=LINHAS-1;}
@@ -49,8 +61,12 @@ static void saida_caractere(uint8_t c){
     if(coluna>=largura_saida)nova_linha();
     saida[linha][coluna++]=c;
 }
-void brsh_escrever(const char *s){serial_texto(s);while(*s)saida_caractere(ler_grafema(&s));area_sujar();}
+void brsh_escrever(const char *s){if(fluxo_capturando){fluxo_adicionar(&fluxo_saida,s);return;}serial_texto(s);while(*s)saida_caractere(ler_grafema(&s));area_sujar();}
 void brsh_linha(const char *s){brsh_escrever(s);brsh_escrever("\n");}
+static void brsh_erro(const char *s){
+    if(fluxo_capturando)fluxo_adicionar(fluxo_mesclar?&fluxo_saida:&fluxo_erro,s);
+    else brsh_escrever(s);
+}
 void brsh_numero(uint32_t n){char b[12];numero_texto(n,b);brsh_escrever(b);}
 void brsh_limpar(void){memset(saida,0,sizeof saida);linha=coluna=0;area_sujar();}
 void brsh_iniciar(void){
@@ -175,7 +191,7 @@ static bool var_definir(const char *n,const char *v,bool exportar){
     if(exportar)variaveis[i].exportada=true;
     return true;
 }
-static int pt_erro(const char *s,int codigo){brsh_linha(s);return codigo;}
+static int pt_erro(const char *s,int codigo){if(codigo){brsh_erro(s);brsh_erro("\n");}else brsh_linha(s);return codigo;}
 static bool pt_reservado(const char *p){
     return arquivos_subarvore(BRX_PASTA,p)||arquivos_subarvore(BRX_DADOS,p)||
            arquivos_subarvore(ELF_DADOS,p)||arquivos_subarvore(PE_DADOS,p)||app_extensao(p);
@@ -188,7 +204,7 @@ static int pt_ir(const char *alvo){
     copiar_texto(pasta_anterior,pasta_atual,sizeof pasta_anterior);copiar_texto(pasta_atual,p,sizeof pasta_atual);brsh_linha(pasta_atual);return 0;
 }
 static int pt_imprimir(char **v,unsigned n){
-    bool nova=true,esc=false;const char *sep=" ";unsigned i=1;
+    bool nova=true,esc=false,erro_saida=false;const char *sep=" ";unsigned i=1;
     while(i<n){
         const char *o=v[i];
         if(!strcmp(o,"--")){i++;break;}
@@ -196,7 +212,7 @@ static int pt_imprimir(char **v,unsigned n){
         else if(iguais_sem_caixa(o,"-E")||iguais_sem_caixa(o,"--SEQUENCIAS"))esc=true;
         else if(iguais_sem_caixa(o,"--SEPARADOR")){if(++i==n)return pt_erro("Uso: IMPRIMIR --SEPARADOR texto argumentos",2);sep=v[i];}
         else if(iguais_sem_caixa(o,"--AJUDA"))return pt_erro("IMPRIMIR [-N] [-E] [--SEPARADOR texto] [--] [texto ...]",0);
-        else if(iguais_sem_caixa(o,"--ERRO"))return pt_erro("Saída separada de erros ainda não disponível.",2);
+        else if(iguais_sem_caixa(o,"--ERRO"))erro_saida=true;
         else if(iguais_sem_caixa(o,"--FORMATO"))return pt_erro("Formatação avançada ainda não disponível.",2);
         else break;
         i++;
@@ -213,7 +229,7 @@ static int pt_imprimir(char **v,unsigned n){
             buf[pos++]=c;
         }
     }
-    buf[pos]=0;if(nova)brsh_linha(buf);else brsh_escrever(buf);return 0;
+    buf[pos]=0;if(erro_saida){brsh_erro(buf);if(nova)brsh_erro("\n");}else if(nova)brsh_linha(buf);else brsh_escrever(buf);return 0;
 }
 static int pt_variaveis(char **v,unsigned n,bool exportar){
     if(n==1){
@@ -389,10 +405,70 @@ static const ajuda_pt lista_pt[]={
     {"MOSTRAR-DIR","MOSTRAR-DIR / PRINTAR-DIR - mostra PWD"},
     {"VARIAVEIS","VARIAVEIS [NOME=valor ...]"},{"EXPORTAR","EXPORTAR NOME[=valor] - marca variável"},
     {"REMOVER-VARIAVEL","REMOVER-VARIAVEL NOME ..."},{"LER","LER [NOME] - lê a próxima linha"},
-    {"IMPRIMIR","IMPRIMIR [-N] [-E] [--SEPARADOR TEXTO] [--] texto"},
+    {"IMPRIMIR","IMPRIMIR [-N] [-E] [--ERRO] [--SEPARADOR TEXTO] [--] texto"},
+    {"CONTAR","CONTAR [LINHAS|BYTES] - lê fluxo de texto"},
+    {"BUSCAR","BUSCAR <texto> - filtra linhas do fluxo"},
+    {"ORDENAR","ORDENAR - ordena linhas do fluxo"},
     {"HISTORICO","HISTORICO - últimos 500 comandos"},{"SAIR","SAIR [0..255] - oculta terminal"}
 };
 static bool pt_nome(const char *n,const char *a,const char *b){return iguais_sem_caixa(n,a)||(b&&iguais_sem_caixa(n,b));}
+static bool texto_valido(const char *s,unsigned n){
+    for(unsigned i=0;i<n;i++){uint8_t c=(uint8_t)s[i];if(c<32&&c!='\n'&&c!='\r'&&c!='\t')return false;}
+    return true;
+}
+static bool contem_linha(const char *p,unsigned n,const char *busca){
+    unsigned m=(unsigned)comprimento(busca);
+    if(m>n)return false;
+    for(unsigned i=0;i+m<=n;i++){
+        unsigned j=0;while(j<m&&p[i+j]==busca[j])j++;
+        if(j==m)return true;
+    }return false;
+}
+static void exibir_linha_fluxo(const char *p,unsigned n){
+    // Um único buffer limitado, sem cortar a linha ao renderizar.
+    char b[FLUXO_MAX+1];if(n>FLUXO_MAX)n=FLUXO_MAX;
+    memcpy(b,p,n);b[n]=0;brsh_linha(b);
+}
+typedef struct {unsigned inicio,n;} linha_fluxo;
+static int comparar_linhas(const char *s,linha_fluxo a,linha_fluxo b){
+    unsigned m=a.n<b.n?a.n:b.n;
+    for(unsigned i=0;i<m;i++){
+        uint8_t x=(uint8_t)s[a.inicio+i],y=(uint8_t)s[b.inicio+i];if(x!=y)return (int)x-y;
+    }return (int)a.n-(int)b.n;
+}
+static int pt_filtro(const char *cmd,char **v,unsigned n){
+    if(!fluxo_in)return pt_erro("Use um pipe de texto ou < arquivo como entrada.",2);
+    const char *s=fluxo_in;unsigned tam=(unsigned)comprimento(s);
+    if(iguais_sem_caixa(cmd,"CONTAR")){
+        if(n>2||(n==2&&!iguais_sem_caixa(v[1],"LINHAS")&&!iguais_sem_caixa(v[1],"BYTES")))return pt_erro("Uso: CONTAR [LINHAS|BYTES]",2);
+        unsigned total=tam;
+        if(n==1||iguais_sem_caixa(v[1],"LINHAS")){
+            total=0;for(unsigned i=0;i<tam;i++)if(s[i]=='\n')total++;
+            if(tam&&s[tam-1]!='\n')total++;
+        }
+        brsh_numero(total);brsh_linha("");return 0;
+    }
+    if(iguais_sem_caixa(cmd,"BUSCAR")){
+        if(n!=2)return pt_erro("Uso: BUSCAR <texto>",2);
+        unsigned achou=0;
+        for(unsigned i=0;i<tam;){
+            unsigned fim=i;while(fim<tam&&s[fim]!='\n')fim++;
+            if(contem_linha(s+i,fim-i,v[1])){exibir_linha_fluxo(s+i,fim-i);achou++;}
+            i=fim<tam?fim+1:fim;
+        }return achou?0:1;
+    }
+    if(n!=1)return pt_erro("Uso: ORDENAR",2);
+    linha_fluxo linhas[128];unsigned total=0;
+    for(unsigned i=0;i<tam;){
+        unsigned fim=i;while(fim<tam&&s[fim]!='\n')fim++;
+        if(total==128)return pt_erro("ORDENAR aceita até 128 linhas.",2);
+        linha_fluxo nova={i,fim-i};unsigned j=total;
+        while(j&&comparar_linhas(s,linhas[j-1],nova)>0){linhas[j]=linhas[j-1];j--;}
+        linhas[j]=nova;total++;i=fim<tam?fim+1:fim;
+    }
+    for(unsigned i=0;i<total;i++)exibir_linha_fluxo(s+linhas[i].inicio,linhas[i].n);
+    return 0;
+}
 static int executar_pt(shell_palavras *p){
     unsigned n=p->argc;char **v=p->argv;if(!n)return 0;
     const char *cmd=v[0];
@@ -403,9 +479,10 @@ static int executar_pt(shell_palavras *p){
     if(pt_nome(cmd,"AJUDA",0)&&n==1){
         ajuda();brsh_linha("BRSH PT-BR | comandos adicionais:");
         for(unsigned i=0;i<sizeof lista_pt/sizeof *lista_pt;i++)brsh_linha(lista_pt[i].uso);
-        brsh_linha("Gramática: aspas, variáveis, ; && ||. Pipes e redirecionamento ainda não disponíveis.");return 0;
+        brsh_linha("Gramática: aspas, variáveis, ; && || | < > >> 2> 2>> 2>&1 (texto síncrono).");return 0;
     }
     if(pt_nome(cmd,"IMPRIMIR",0))return pt_imprimir(v,n);
+    if(pt_nome(cmd,"CONTAR","BUSCAR")||pt_nome(cmd,"ORDENAR",0))return pt_filtro(cmd,v,n);
     if(pt_nome(cmd,"IMPRIMA",0))return pt_erro("Use IMPRIMIR --AJUDA.",2);
     if(pt_nome(cmd,"IR-PARA","ENTRAR"))return n<=2?pt_ir(n==2?v[1]:"/"):pt_erro("Uso: IR-PARA [pasta|-]",2);
     if(pt_nome(cmd,"VOLTAR-DIR",0))return n==1?pt_ir(".."):pt_erro("Uso: VOLTAR-DIR",2);
@@ -440,11 +517,12 @@ static int executar_pt(shell_palavras *p){
     if(pt_nome(cmd,"COPIAR-PASTA","COPIAR-ARQUIVO")||pt_nome(cmd,"MOVER-PASTA","MOVER-ARQUIVO")||
        pt_nome(cmd,"RENOMEAR-PASTA","RENOMEAR-ARQUIVO")||pt_nome(cmd,"SOBRESCREVER-ARQUIVO","ADICIONAR-NO-ARQUIVO"))return pt_transferir(cmd,v,n);
     if(pt_nome(cmd,"LER-ARQUIVO",0)){
+        if(n==1&&fluxo_in){brsh_escrever(fluxo_in);return 0;}
         if(n!=2)return pt_erro("Uso: LER-ARQUIVO <arquivo>",2);
         char caminho[CAMINHO_MAX];if(!resolver(v[1],caminho))return 2;
         const entrada_arquivo *e=arquivos_obter(caminho);if(!e||e->tipo!=1)return pt_erro("Arquivo não encontrado.",1);
-        for(unsigned i=0;i<e->tamanho;i++){uint8_t c=(uint8_t)e->dados[i];if(c<32&&c!='\n'&&c!='\r'&&c!='\t')return pt_erro("Arquivo binário: use o visualizador ou a API de arquivos.",1);}
-        brsh_linha(e->dados);return 0;
+        if(!texto_valido(e->dados,e->tamanho))return pt_erro("Arquivo binário: use o visualizador ou a API de arquivos.",1);
+        if(fluxo_capturando)brsh_escrever(e->dados);else brsh_linha(e->dados);return 0;
     }
     if(pt_nome(cmd,"VARIAVEIS","EXPORTAR"))return pt_variaveis(v,n,iguais_sem_caixa(cmd,"EXPORTAR"));
     if(pt_nome(cmd,"REMOVER-VARIAVEL",0)){
@@ -454,6 +532,12 @@ static int executar_pt(shell_palavras *p){
     }
     if(pt_nome(cmd,"LER",0)){
         if(n>2||(n==2&&(!var_nome_valido(v[1])||var_reservada(v[1]))))return pt_erro("Uso: LER [variável]",2);
+        if(fluxo_in){
+            char valor[VAR_VALOR];unsigned i=0;while(fluxo_in[i]&&fluxo_in[i]!='\n'&&fluxo_in[i]!='\r'&&i+1<sizeof valor){valor[i]=fluxo_in[i];i++;}
+            if(fluxo_in[i]&&fluxo_in[i]!='\n'&&fluxo_in[i]!='\r')return pt_erro("Linha excede limite de LER.",2);
+            valor[i]=0;if(n==2){if(!var_definir(v[1],valor,false))return pt_erro("Variável indisponível.",2);}else brsh_linha(valor);
+            return 0;
+        }
         copiar_texto(leitura_nome,n==2?v[1]:"",sizeof leitura_nome);leitura_pendente=true;return 0;
     }
     if(pt_nome(cmd,"MODIFICAR-PERMISSOES","ALTERAR-PROPRIEDADE"))return pt_erro("BRFS ainda não possui permissões ou proprietários POSIX.",2);
@@ -464,20 +548,112 @@ static int executar_pt(shell_palavras *p){
     }
     return -1;
 }
+typedef struct {
+    char entrada[CAMINHO_MAX],saida[CAMINHO_MAX],erro[CAMINHO_MAX];
+    bool anexar_saida,anexar_erro,mesclar,tem;
+} redirecoes_pt;
+static bool destino_fluxo(const char *p){
+    const entrada_arquivo *e=arquivos_obter(p);
+    return !pt_reservado(p)&&!arquivos_diretorio(p)&&(!e||e->tipo==1)&&editor_pode_mover(0,p);
+}
+static bool redirecoes_ler(shell_palavras *p,redirecoes_pt *r){
+    memset(r,0,sizeof *r);unsigned j=0;
+    for(unsigned i=0;i<p->argc;i++){
+        unsigned tipo=p->tipo[i];
+        if(tipo==SHELL_PALAVRA){p->argv[j]=p->argv[i];p->tipo[j++]=SHELL_PALAVRA;continue;}
+        r->tem=true;
+        if(tipo==SHELL_RED_MERGE){if(r->mesclar||r->erro[0])return false;r->mesclar=true;continue;}
+        char *dest=tipo==SHELL_RED_IN?r->entrada:tipo==SHELL_RED_OUT||tipo==SHELL_RED_APPEND?r->saida:r->erro;
+        if(dest[0]||++i>=p->argc||p->tipo[i]!=SHELL_PALAVRA||!p->argv[i][0]||
+           !caminho_resolver(pasta_atual,p->argv[i],dest))return false;
+        if(tipo==SHELL_RED_APPEND)r->anexar_saida=true;
+        if(tipo==SHELL_RED_ERR_APPEND)r->anexar_erro=true;
+    }
+    p->argc=j;
+    return j&&!(r->mesclar&&r->erro[0])&&!(r->saida[0]&&r->erro[0]&&!strcmp(r->saida,r->erro));
+}
+static bool comando_fluxo(const shell_palavras *p,bool tem_entrada){
+    const char *n=p->argv[0];
+    if(pt_nome(n,"VARIAVEIS",0))return p->argc==1;
+    if(pt_nome(n,"LER",0))return tem_entrada;
+    return pt_nome(n,"IMPRIMIR","LER-ARQUIVO")||pt_nome(n,"CONTAR","BUSCAR")||pt_nome(n,"ORDENAR",0)||
+           pt_nome(n,"LISTAR","LISTAR-PASTA")||pt_nome(n,"MOSTRAR-DIR","PRINTAR-DIR");
+}
+static bool carregar_fluxo(const char *p){
+    const entrada_arquivo *e=arquivos_obter(p);
+    if(!e||e->tipo!=1||e->tamanho>FLUXO_MAX||!texto_valido(e->dados,e->tamanho)){
+        brsh_linha("Entrada deve ser arquivo de texto de até 4096 bytes.");return false;
+    }
+    fluxo_entrada.n=e->tamanho;fluxo_entrada.excedeu=false;
+    memcpy(fluxo_entrada.texto,e->dados,e->tamanho);fluxo_entrada.texto[e->tamanho]=0;
+    fluxo_in=fluxo_entrada.texto;return true;
+}
+static bool gravar_fluxo(const char *p,const fluxo_texto *f,bool anexar){
+    static char dados[ARQ_BYTES];
+    if(!destino_fluxo(p)){brsh_linha("Destino de redirecionamento protegido ou inválido.");return false;}
+    const entrada_arquivo *e=arquivos_obter(p);
+    unsigned anterior=anexar&&e?e->tamanho:0,limite=arquivos_limite_bytes();
+    if(anterior>limite||f->n>limite-anterior){brsh_linha("Redirecionamento excede o limite do volume; arquivo preservado.");return false;}
+    if(anterior)memcpy(dados,e->dados,anterior);
+    memcpy(dados+anterior,f->texto,f->n);
+    if(!arquivos_gravar(p,dados,anterior+f->n)){brsh_linha(arquivos_erro());return false;}
+    editor_atualizar_mudanca(0,p);
+    return true;
+}
+static bool analisar_segmento(const char *comando,shell_segmento seg,char *raw,shell_palavras *p,redirecoes_pt *r){
+    unsigned tam=seg.fim-seg.inicio;
+    memcpy(raw,comando+seg.inicio,tam);raw[tam]=0;
+    return shell_lexer(raw,p,var_obter,0)&&redirecoes_ler(p,r);
+}
+static unsigned executar_fluxo(const char *comando,const shell_sequencia *seq,unsigned ini,unsigned fim){
+    char raw[TAM_LINHA];shell_palavras p;redirecoes_pt r;
+    // Validar a sintaxe, comandos e destinos de toda a pipeline antes de alterar o BRFS.
+    for(unsigned i=ini;i<=fim;i++){
+        if(!analisar_segmento(comando,seq->itens[i],raw,&p,&r))return (unsigned)pt_erro("Redirecionamento inválido.",2);
+        if(!comando_fluxo(&p,i>ini||r.entrada[0]))return (unsigned)pt_erro("Pipe/redirecionamento disponível apenas para comandos de texto síncronos.",2);
+        if((r.saida[0]&&!destino_fluxo(r.saida))||(r.erro[0]&&!destino_fluxo(r.erro)))return (unsigned)pt_erro("Destino de redirecionamento protegido ou inválido.",1);
+    }
+    unsigned resultado=0;memset(&fluxo_anterior,0,sizeof fluxo_anterior);
+    for(unsigned i=ini;i<=fim;i++){
+        // Sem alteração de variáveis durante a pipeline; LER com variável é a
+        // exceção deliberada, por isso os argumentos da etapa são revalidados.
+        if(!analisar_segmento(comando,seq->itens[i],raw,&p,&r)||!comando_fluxo(&p,i>ini||r.entrada[0]))return (unsigned)pt_erro("Pipeline inválida.",2);
+        fluxo_in=i>ini?fluxo_anterior.texto:0;
+        if(r.entrada[0]&&!carregar_fluxo(r.entrada)){fluxo_in=0;return 1;}
+        memset(&fluxo_saida,0,sizeof fluxo_saida);memset(&fluxo_erro,0,sizeof fluxo_erro);
+        fluxo_mesclar=r.mesclar;fluxo_capturando=true;int n=executar_pt(&p);fluxo_capturando=false;fluxo_mesclar=false;fluxo_in=0;
+        if(fluxo_saida.excedeu||fluxo_erro.excedeu){brsh_linha("Fluxo excedeu 4096 bytes; nenhuma saída parcial desta etapa gravada.");return 1;}
+        resultado=n<0?127u:(unsigned)n;
+        bool ok=true;
+        // O destino normal é atualizado apenas quando o comando conclui com
+        // sucesso. Erros explícitos ainda podem ser redirecionados em falha.
+        if(r.saida[0]&&!resultado)ok=gravar_fluxo(r.saida,&fluxo_saida,r.anexar_saida);
+        if(r.erro[0]){if(!gravar_fluxo(r.erro,&fluxo_erro,r.anexar_erro))ok=false;}
+        else if(fluxo_erro.n)brsh_escrever(fluxo_erro.texto);
+        if(!ok)return 1;
+        if(i==fim){if(!r.saida[0])brsh_escrever(fluxo_saida.texto);}
+        else if(r.saida[0])memset(&fluxo_anterior,0,sizeof fluxo_anterior);
+        else fluxo_anterior=fluxo_saida;
+    }
+    return resultado;
+}
 static void executar(char *comando){
     shell_sequencia seq;
     if(!shell_separar(comando,&seq)){status_shell=2;brsh_linha("Erro de sintaxe: aspas, operadores ou limite de comandos.");return;}
-    for(unsigned i=0;i<seq.total;i++){
-        shell_segmento seg=seq.itens[i];
-        if((seg.condicao==SHELL_SUCESSO&&status_shell)||(seg.condicao==SHELL_FALHA&&!status_shell))continue;
-        char linha_local[TAM_LINHA];unsigned tam=seg.fim-seg.inicio;
-        memcpy(linha_local,comando+seg.inicio,tam);linha_local[tam]=0;
-        shell_palavras palavras;
-        if(!shell_lexer(linha_local,&palavras,var_obter,0)){status_shell=2;brsh_linha("Erro de sintaxe ou expansão excede o limite.");break;}
-        int r=executar_pt(&palavras);
-        if(r<0){status_legado=0;executar_legado(linha_local);r=(int)status_legado;}
-        status_shell=(unsigned)r;
-        if(leitura_pendente&&i+1<seq.total){brsh_linha("LER suspende a sequência; digite a resposta.");break;}
+    for(unsigned i=0;i<seq.total;){
+        shell_segmento seg=seq.itens[i];unsigned fim=i;
+        while(fim+1<seq.total&&seq.itens[fim+1].condicao==SHELL_PIPE)fim++;
+        if((seg.condicao==SHELL_SUCESSO&&status_shell)||(seg.condicao==SHELL_FALHA&&!status_shell)){i=fim+1;continue;}
+        char raw[TAM_LINHA];shell_palavras palavras;redirecoes_pt r;
+        if(!analisar_segmento(comando,seg,raw,&palavras,&r)){status_shell=2;brsh_linha("Erro de sintaxe ou expansão excede o limite.");break;}
+        if(fim>i||r.tem)status_shell=executar_fluxo(comando,&seq,i,fim);
+        else{
+            int st=executar_pt(&palavras);
+            if(st<0){status_legado=0;executar_legado(raw);st=(int)status_legado;}
+            status_shell=(unsigned)st;
+        }
+        i=fim+1;
+        if(leitura_pendente&&i<seq.total){brsh_linha("LER suspende a sequência; digite a resposta.");break;}
     }
 }
 static void restaurar_historico(int pos){

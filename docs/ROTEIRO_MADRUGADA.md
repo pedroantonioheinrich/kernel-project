@@ -88,3 +88,9 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Novo layout: Explorer, abas de arquivos recentes, linha ativa, indicador de alteração, realce P, status, Ctrl+S/F/B/Z/Y e F12. Busca com destaque, desfazer/refazer até 128 edições, F7 executa P.
 - testar-ide, testar-p-fluxo e testar-desktop aprovados. Capturas 87-furya-code-busca.png, 88-furya-code-sem-painel.png, 89-furya-code-abas.png. Manual 60 capítulos.
 - Próximas rodadas: aprofundar paridade, com pipelines/redirecionamento de texto no BRSH, scripts, glob, extensão P (cadeias dinâmicas, reais, funções tipadas/matrizes/módulos/serviços) e Furya Code multi-buffer, diagnósticos e autocomplete. Avaliar portabilidade do frontend original e runtime ELF freestanding; preservar limites honestos.
+
+## Etapa 12 — pipelines e redirecionamentos BRSH
+- Furya Code publicado em b52fa9c7436afab190cc015b73bf3465b50fca46.
+- BRSH: | entre comandos síncronos, < > >> 2> 2>> 2>&1, filtros BUSCAR/CONTAR/ORDENAR, entrada LER, saída e erros separados. Captura de 4096 bytes por fluxo, destinos protegidos, gravação transacional BRFS após sucesso e sem saída parcial em overflow. Sem pipes de processos assíncronos.
+- testar-shell-fluxos, testar-shell-pt e testar-p-fluxo aprovados no host/QEMU. Manual 61 capítulos, captura 90-brsh-fluxos.png.
+- Próximo: cadeia dinâmica, funções tipadas e biblioteca de texto no compilador/VM P; depois continuar paridade BRSH/IDE e avaliar toolchain original.

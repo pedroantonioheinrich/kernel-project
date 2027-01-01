@@ -361,3 +361,8 @@ F2 abre o editor nativo inspirado no VS Code: Explorer, abas recentes,
 linha ativa, realce P e barra de status. Ctrl+S salva, Ctrl+F busca,
 Ctrl+Z/Y desfaz/refaz, Ctrl+B alterna painel e F7 executa P.
 Teste: `make testar-ide`, capítulo 60.
+
+### Fluxos de texto do BRSH
+Pipelines com `|`, entrada `<`, saída `>`/`>>`, erros `2>`/`2>>` e
+`2>&1` para comandos síncronos. Filtros BUSCAR, CONTAR e ORDENAR.
+Teste: `make testar-shell-fluxos`, capítulo 61.

@@ -16,10 +16,12 @@ bool shell_separar(const char *p,shell_sequencia *s){
         if(c=='\\'&&aspas!='\''){if(!p[n+1])return false;n+=2;continue;}
         if(aspas){if(c==aspas)aspas=0;n++;continue;}
         if(c=='\''||c=='"'){aspas=c;n++;continue;}
+        if(c=='&'&&n>=2&&p[n-2]=='2'&&p[n-1]=='>'&&p[n+1]=='1'){n+=2;continue;}
         if(c==';'||c=='&'||c=='|'){
-            if(c!=';'&&p[n+1]!=c)return false; // pipe/segundo plano ainda não implementados.
+            if(c=='&'&&p[n+1]!='&')return false;
             if(!segmento(s,p,inicio,n,cond))return false;
-            cond=c==';'?SHELL_SEMPRE:c=='&'?SHELL_SUCESSO:SHELL_FALHA;n+=c==';'?1:2;inicio=n;continue;
+            cond=c==';'?SHELL_SEMPRE:c=='&'?SHELL_SUCESSO:p[n+1]=='|'?SHELL_FALHA:SHELL_PIPE;
+            n+=(c==';'||cond==SHELL_PIPE)?1:2;inicio=n;continue;
         }
         n++;
     }
@@ -51,6 +53,16 @@ static bool expandir(const char **atual,shell_palavras *p,shell_variavel obter,v
     nome[n]=0;*atual=s;
     return por_texto(p,obter?obter(nome,ctx):"");
 }
+static unsigned redirecionador(const char *s,unsigned *n){
+    *n=0;
+    if(s[0]=='<'){*n=1;return SHELL_RED_IN;}
+    if(s[0]=='>'){*n=s[1]=='>'?2:1;return *n==2?SHELL_RED_APPEND:SHELL_RED_OUT;}
+    if(s[0]=='2'&&s[1]=='>'){
+        if(s[2]=='&'&&s[3]=='1'&&(!s[4]||espaco(s[4])||s[4]=='>'||s[4]=='<')){*n=4;return SHELL_RED_MERGE;}
+        *n=s[2]=='>'?3:2;return *n==3?SHELL_RED_ERR_APPEND:SHELL_RED_ERR;
+    }
+    return SHELL_PALAVRA;
+}
 bool shell_lexer(const char *s,shell_palavras *p,shell_variavel obter,void *ctx){
     if(!s||!p)return false;
     memset(p,0,sizeof *p);
@@ -58,9 +70,18 @@ bool shell_lexer(const char *s,shell_palavras *p,shell_variavel obter,void *ctx)
         while(espaco(*s))s++;
         if(!*s)break;
         if(p->argc==SHELL_PALAVRAS_MAX||p->usado>=sizeof p->texto)return false;
-        p->argv[p->argc++]=p->texto+p->usado;char aspas=0;bool inicio=true;
+        unsigned tamanho_op=0,tipo=redirecionador(s,&tamanho_op);
+        p->tipo[p->argc]=tipo;p->argv[p->argc++]=p->texto+p->usado;
+        if(tipo!=SHELL_PALAVRA){
+            for(unsigned i=0;i<tamanho_op;i++)if(!por(p,*s++))return false;
+            if(!por(p,0))return false;
+            continue;
+        }
+        char aspas=0;bool inicio=true;
         while(*s&&(aspas||!espaco(*s))){
             char c=*s;
+            if(!aspas&&(c=='<'||c=='>'))break;
+            if(!aspas&&c=='&')return false;
             if(c=='\\'&&aspas!='\''){if(!s[1]||!por(p,s[1]))return false;s+=2;inicio=false;continue;}
             if(c=='\''||c=='"'){
                 if(!aspas){aspas=c;s++;inicio=false;continue;}

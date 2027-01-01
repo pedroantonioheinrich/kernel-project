@@ -12,9 +12,9 @@ gramática para a ABI/BRFS próprios, testando cada comando.
 
 - Implementação nativa: terminal gráfico, comandos em português, histórico,
   edição de linha, diretórios/arquivos BRFS, execução BRX/ELF/PE/P, variáveis,
-  sequências e condição com status.
-- Próximas etapas: pipelines de comandos síncronos, redirecionamento
-  transacional de texto, filtros, expansão de curingas, scripts, formatação
+  sequências e condição com status, pipelines de texto síncrono,
+  redirecionamentos transacionais e filtros BUSCAR/CONTAR/ORDENAR.
+- Próximas etapas: expansão de curingas, scripts, formatação
   de IMPRIMIR, integração de ambiente e status de processos (não fingir
   POSIX). Permissões/proprietários exigem evolução real do BRFS e segurança.
 - Sem acesso ao sistema de arquivos do Nobara ou execução de comandos do host.

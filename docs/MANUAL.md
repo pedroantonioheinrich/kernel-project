@@ -1565,7 +1565,7 @@ Arquivos: CRIAR-ARQUIVO, REMOVER-ARQUIVO, COPIAR-ARQUIVO, MOVER-ARQUIVO, RENOMEA
 
 Gramática: aspas simples/duplas, escapes, $NOME, ${NOME}, $?, $$, ~, ;, && e || (até oito comandos por linha). Aspas simples impedem expansão. VARIAVEIS NOME="valor"; REMOVER-VARIAVEL NOME; LER NOME lê a próxima linha. EXPORTAR marca variável, mas ainda não a herda nos processos. IMPRIMIR aceita -N, -E (\N, \T, \R, \\), --SEPARADOR, -- e --AJUDA. HISTORICO guarda 500 linhas na sessão. Ctrl+A/E, Ctrl+U/C, Home/End e setas editam a linha. SAIR [código] recolhe o terminal sem desligar o sistema; F1 retorna.
 
-O status $? representa sucesso, falha ou erro de sintaxe dos novos comandos síncronos (0, 1, 2; desconhecido 127; cancelado 130). As operações nativas assíncronas antigas não fornecem o status final do processo à sequência. Pipelines, redirecionamentos, formatação avançada, curingas, permissões e proprietários POSIX ainda não estão implementados; consulte docs/PARIDADE_BRSH_LINGUAGEMP.md. O brsh não executa comandos no host.
+O status $? representa sucesso, falha ou erro de sintaxe dos novos comandos síncronos (0, 1, 2; desconhecido 127; cancelado 130). As operações nativas assíncronas antigas não fornecem o status final do processo à sequência. Pipelines e redirecionamentos de texto síncrono estão descritos no capítulo 61. Formatação avançada, curingas, permissões e proprietários POSIX ainda não estão implementados; consulte docs/PARIDADE_BRSH_LINGUAGEMP.md. O brsh não executa comandos no host.
 
 make testar-shell-pt valida o lexer no host e a gramática, operações de arquivos/pastas, variáveis e atalhos reais em QEMU.
 
@@ -1598,3 +1598,18 @@ F2 abre Furya Code, editor nativo inspirado em ambientes de desenvolvimento mode
 - Numeração de linhas, linha ativa, marcador de alteração, realce sintático P, barra de estado e posição do cursor. Maximize a janela para mais espaço.
 
 make testar-ide verifica guardar, desfazer/refazer, busca, abas por mouse e execução P em QEMU com disco descartável. O Furya Code é um editor próprio, não uma instalação do VS Code; pesquisa global, diagnósticos em painel, multi-buffer, autocompletar e outros recursos ainda estão em evolução.
+
+## 61 | Pipelines e redirecionamento do BRSH
+O terminal oferece pipes de texto entre comandos síncronos. Use | para passar a saída ao próximo comando; ; && || mantêm sua semântica, com prioridade dos pipes e status da última etapa. A entrada e cada saída têm limite de 4096 bytes. Não há pipes reais entre processos nativos assíncronos nesta versão.
+
+~~~sh
+IMPRIMIR -E 'uva\Npera\Nuva' | BUSCAR uva | CONTAR LINHAS
+IMPRIMIR ola > /a.txt
+IMPRIMIR mundo >> /a.txt
+ORDENAR < /a.txt > /b.txt
+IMPRIMIR --ERRO aviso 2> /erros.txt
+IMPRIMIR --ERRO aviso 2>&1 | CONTAR LINHAS
+~~~
+< lê arquivo de texto, > grava, >> acrescenta, 2> e 2>> redirecionam erros, 2>&1 junta erros à saída normal. Aspas preservam os operadores como texto. Não se aceitam destinos binários/executáveis ou áreas reservadas, conflitos do editor ou saída excedente. A gravação de cada arquivo BRFS é transacional; a saída normal só é gravada após sucesso do comando, os erros explicitamente redirecionados podem ser gravados em falha. Não há transação global de múltiplos destinos. A mesclagem 2>&1 independe da ordem dos operadores.
+
+CONTAR [LINHAS|BYTES], BUSCAR <texto> (sensível a maiúsculas, status 1 se nenhum resultado) e ORDENAR (até 128 linhas) trabalham sobre a entrada de texto. LER-ARQUIVO sem caminho repassa a entrada; LER NOME lê a primeira linha. IMPRIMIR, LISTAR-PASTA, MOSTRAR-DIR e VARIAVEIS (consulta) também podem participar. Comandos assíncronos são recusados antes de executar o fluxo. make testar-shell-fluxos valida os redirecionamentos, filtros e preservação de arquivos em QEMU temporário.
