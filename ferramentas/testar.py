@@ -126,7 +126,7 @@ if __name__ == "__main__":
             exigir("PROTEÇÃO: paginação e TSS ativos")
             exigir("ARQUIVOS: disco virtual montado")
             q.imagem("01-terminal")
-            q.comando("ajuda"); exigir("COMANDOS DISPONÍVEIS")
+            q.comando("ajuda"); exigir("FURYA BRSH | CATÁLOGO DE COMANDOS"); exigir("AJUDA --CATEGORIAS: consultar grupos.")
             q.comando("imprimir teste"); exigir("\nteste\n")
             q.comando("memoria"); exigir("Heap utilizado:")
             q.comando("tempo"); exigir("Tempo de atividade:")

@@ -1,23 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" aria-labelledby="titulo descricao">
   <title id="titulo">FURYA OS</title>
-  <desc id="descricao">Identidade visual com emblema angular branco e centelha verde.</desc>
-  <rect width="640" height="200" rx="28" fill="#080e18"/>
+  <desc id="descricao">Identidade FANG: emblema angular original de duas lâminas, olhos em verde ácido e ponta central.</desc>
+  <rect width="640" height="200" rx="12" fill="#090e0b"/>
   <g transform="translate(37 30) scale(2.15)">
-    <path d="M12 7H58L48 19H29L24 30H43L33 42H19L12 57H4Z" fill="#eff8fa"/>
-    <path d="M35 45L59 23L49 50L29 57Z" fill="#5ff1be"/>
+    <path d="M3 3L25 12 31 22 20 21 24 32 14 38 22 47 25 60 9 49 5 33 10 19Z" fill="#eaf1ec"/>
+    <path d="M61 3L39 12 33 22 44 21 40 32 50 38 42 47 39 60 55 49 59 33 54 19Z" fill="#eaf1ec"/>
+    <path d="M11 28L27 31 23 36 14 33Z M53 28L37 31 41 36 50 33Z M32 39L39 48 32 62 25 48Z" fill="#b8ff36"/>
   </g>
   <!-- Palavra desenhada geometricamente, sem dependência de fonte externa. -->
-  <g transform="translate(190 66)" stroke="#eff8fa" stroke-width="9" stroke-linecap="square" stroke-linejoin="bevel" fill="none">
+  <g transform="translate(190 66)" stroke="#eaf1ec" stroke-width="9" stroke-linecap="square" stroke-linejoin="bevel" fill="none">
     <path d="M0 64V0H40M0 30H31"/>
     <path d="M60 0V51L69 64H92L101 51V0"/>
     <path d="M122 64V0H150L162 11V23L150 34H122M148 34L164 64"/>
     <path d="M180 0L203 31L226 0M203 31V64"/>
     <path d="M242 64L263 0L284 64M249 44H277"/>
   </g>
-  <g transform="translate(501 98)" stroke="#5ff1be" stroke-width="5" stroke-linejoin="bevel" fill="none">
+  <g transform="translate(501 98)" stroke="#b8ff36" stroke-width="5" stroke-linejoin="bevel" fill="none">
     <path d="M0 0H20L26 6V27L20 33H0L-6 27V6Z"/>
     <path d="M44 0H69M44 0L38 6V12L44 16H63L69 21V27L63 33H38"/>
   </g>
-  <path d="M190 151H570" stroke="#28423f"/>
-  <text x="190" y="171" fill="#91a5b2" font-family="monospace" font-size="12" letter-spacing="3">SISTEMA INDEPENDENTE</text>
+  <path d="M190 151H570" stroke="#2b3f30"/>
+  <text x="190" y="171" fill="#91a497" font-family="monospace" font-size="12" letter-spacing="3">SISTEMA INDEPENDENTE // PT-BR</text>
 </svg>

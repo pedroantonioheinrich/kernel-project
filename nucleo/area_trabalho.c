@@ -58,7 +58,7 @@ static bool hover_mudou(int x,int y){
 #define painel (TEMA_SUPERFICIE)
 #define claro (TEMA_TEXTO)
 #define menta (TEMA_ACENTO)
-#define muted (!strcmp(tema_nome(),"furya")?RGB(149,173,189):TEMA_SUAVE)
+#define muted (TEMA_SUAVE)
 static const char *nomes[TOTAL_APPS]={"Terminal","Editor","Calculadora","Monitor","Arquivos","Manual","Gráficos","Navegador"};
 static const uint32_t cores[TOTAL_APPS]={RGB(55,119,152),RGB(65,139,115),RGB(124,95,179),RGB(64,126,183),RGB(197,149,63),RGB(57,145,130),RGB(122,89,181),RGB(22,132,150)};
 static int limitar(int v,int lo,int hi){if(hi<lo)return lo;return v<lo?lo:v>hi?hi:v;}
@@ -423,7 +423,10 @@ static void evento_mouse(estado_mouse m,uint32_t pulso){
 }
 static void icone(int x,int y,int i){
     uint32_t cor=i<TOTAL_APPS?cores[i]:RGB(40,154,108);
-    retangulo_arredondado(x,y,32,32,7,cor);
+    if(!strcmp(tema_nome(),"furya")){
+        retangulo_arredondado(x,y,32,32,4,tema_variar(RGB(31,46,39)));
+        moldura(x,y,32,32,TEMA_BORDA);retangulo(x+1,y+2,2,28,menta);
+    }else retangulo_arredondado(x,y,32,32,7,cor);
     switch(i){
     case APP_TERMINAL:
         retangulo_arredondado(x+5,y+7,22,18,3,RGB(22,35,53));texto_grafico(x+7,y+7,">",claro);retangulo(x+17,y+21,7,2,menta);break;
@@ -451,7 +454,8 @@ static void icone(int x,int y,int i){
 }
 static void controle(int x,int y,int tipo,bool hover){
     uint32_t base=tipo==2?(hover?RGB(224,78,95):RGB(58,45,54)):(hover?RGB(53,89,92):RGB(30,46,57));
-    retangulo_arredondado(x,y,24,22,5,base);
+    if(!strcmp(tema_nome(),"furya")&&tipo!=2)base=hover?TEMA_DESTAQUE:TEMA_SUPERFICIE2;
+    retangulo_arredondado(x,y,24,22,3,base);
     if(tipo==0)retangulo(x+7,y+14,10,2,claro);
     else if(tipo==1)moldura(x+7,y+6,10,10,claro);
     else for(int i=0;i<10;i++){pixel(x+7+i,y+6+i,claro);pixel(x+16-i,y+6+i,claro);}
@@ -475,7 +479,7 @@ static void desenhar_janela(int id,estado_mouse m){
         navegador_desenhar(j->x,j->y+30,j->l,j->a-30);
     }
     else aplicativo_desenhar((enum aplicativo_id)id,j->x,j->y+30,j->l,j->a-30);
-    moldura(j->x,j->y+30,j->l,j->a-30,foco==id?RGB(70,130,123):tema_variar(RGB(47,66,79)));
+    moldura(j->x,j->y+30,j->l,j->a-30,foco==id?(!strcmp(tema_nome(),"furya")?RGB(71,111,45):RGB(70,130,123)):tema_variar(RGB(47,66,79)));
     if(!maximizadas[id]&&!encaixes[id]){
         uint32_t grip=redimensionando==id?menta:TEMA_BORDA;
         for(int k=0;k<3;k++){int n=3+k*3;for(int i=0;i<n;i++)pixel(j->x+j->l-3-i,j->y+j->a-3-(n-1-i),grip);}
@@ -508,7 +512,8 @@ static void desenhar_menu(estado_mouse m){
     texto_limitado(x+12,y+a-22,"Setas/roda | Enter: abrir | Esc: fechar",muted,(l-24)/8);
 }
 static void cartao(int x,int y,int w,const char *rotulo,uint32_t numero,const char *unidade){
-    retangulo_arredondado(x,y,w,83,9,tema_variar(RGB(17,30,39)));
+    retangulo_arredondado(x,y,w,83,5,tema_variar(RGB(17,30,39)));
+    if(!strcmp(tema_nome(),"furya")){moldura(x,y,w,83,TEMA_BORDA);retangulo(x,y,2,83,RGB(76,116,43));}
     ui_texto(x+12,y+8,rotulo,muted,w-24,0);
     char b[12];numero_texto(numero,b);
     if(ui_medida(b,1)<=w-24)ui_texto(x+12,y+20,b,claro,w-24,1);
@@ -519,6 +524,17 @@ static void papel_de_parede(int l,int a,estado_mouse m){
     gradiente_vertical(0,46,l,a-88,tema_variar(RGB(8,15,25)),tema_variar(RGB(10,30,36)));
     if(papel_indice()==1){
         for(int yy=57;yy<a-42;yy+=24)for(int xx=16;xx<l;xx+=24)pixel(xx,yy,tema_variar(RGB(31,48,55)));
+    }else if(papel_indice()==0&&!strcmp(tema_nome(),"furya")){
+        /* Trilhas diagonais e grade discreta. Custo por linha, sem texturas. */
+        for(int yy=46;yy<a-42;yy++){
+            int deslocamento=(yy-46)*2/3;
+            for(int k=0;k<8;k++){
+                int xx=l*3/4+k*32-deslocamento;
+                if(xx<l/3)continue;
+                retangulo(xx,yy,k==2?2:1,1,k==2?RGB(27,45,25):RGB(17,30,20));
+            }
+        }
+        for(int yy=62;yy<a-42;yy+=40)for(int xx=16;xx<l;xx+=40)pixel(xx,yy,RGB(31,48,33));
     }else if(papel_indice()==0){
         /* Arcos concêntricos rasterizados por linha: custo linear e sem alocação. */
         int cx=l*3/4,cy=a-42,r=l/2;
@@ -537,7 +553,8 @@ static void papel_de_parede(int l,int a,estado_mouse m){
         for(int yy=58;yy<a-42;yy+=48)for(int xx=16;xx<l;xx+=48)pixel(xx,yy,tema_variar(RGB(31,48,55)));
     }
     // Coluna de aplicativos e área de trabalho espaçada com identidade própria.
-    retangulo_arredondado(12,59,245,344,12,tema_variar(RGB(15,26,36)));
+    retangulo_arredondado(12,59,245,344,7,tema_variar(RGB(15,26,36)));
+    if(!strcmp(tema_nome(),"furya")){moldura(12,59,245,344,TEMA_BORDA);retangulo(12,59,65,3,menta);}
     ui_texto(24,66,"APLICATIVOS",muted,217,0);
     for(int i=0;i<TOTAL_APPS;i++){
         int x=atalhos_x(i),y=atalhos_y(i);area_hover_registrar(x,y,106,68);bool hover=m.x>=x&&m.x<x+106&&m.y>=y&&m.y<y+68;
@@ -593,9 +610,9 @@ static void papel_de_parede(int l,int a,estado_mouse m){
             retangulo_arredondado(rx,ry,rw,rh,18,tema_variar(RGB(14,26,37)));
             int lado=minimo(rw/2,220);
             marca_furya(rx+(rw-lado)/2,ry+rh/3-lado/2,lado,claro,menta);
-            const char *titulo="FURYA  /  WORKSPACE";
+            const char *titulo="FURYA  //  NÚCLEO";
             ui_texto(rx+(rw-ui_medida(titulo,1))/2,ry+rh*2/3,titulo,claro,rw-16,1);
-            const char *sub="Kernel próprio. Sem dependências gráficas.";
+            const char *sub="Controle. Privacidade. Liberdade.";
             ui_texto(rx+(rw-ui_medida(sub,0))/2,ry+rh*2/3+40,sub,muted,rw-16,0);
             retangulo(rx+rw/4,ry+rh*2/3+75,rw/2,1,TEMA_BORDA);
             char resolucao[32];numero_texto((uint32_t)l,resolucao);unsigned pos=comprimento(resolucao);
@@ -616,9 +633,9 @@ static void config_desenhar(void){
     retangulo_arredondado(x+w-43,y+7,32,28,5,TEMA_DESTAQUE);texto_grafico(x+w-31,y+12,"x",claro);
     texto_limitado(x+17,y+35,"Aparência e entrada | mudanças reais do sistema",muted,(w-34)/8);
     texto_grafico(x+17,y+55,"TEMA",claro);
-    const uint32_t bg[]={RGB(11,20,30),RGB(16,15,29),RGB(20,17,12)};
-    const uint32_t surface[]={RGB(24,39,49),RGB(39,32,57),RGB(43,34,22)};
-    const uint32_t accent[]={RGB(95,241,190),RGB(195,158,255),RGB(255,204,99)};
+    const uint32_t bg[]={MARCA_FUNDO,RGB(16,15,29),RGB(20,17,12)};
+    const uint32_t surface[]={RGB(22,32,28),RGB(39,32,57),RGB(43,34,22)};
+    const uint32_t accent[]={MARCA_ACENTO,RGB(195,158,255),RGB(255,204,99)};
     const char *titulo[]={"1 Furya","2 Nebula","3 Âmbar"};
     int cw=(w-50)/3;
     for(unsigned i=0;i<3;i++){
@@ -653,6 +670,7 @@ static void desktop(estado_mouse m){
         ui_texto(px+14,55,"Solte para encaixar",menta,pw-28,0);
     }
     retangulo(0,0,l,46,tema_variar(RGB(11,21,30)));retangulo(0,45,l,1,tema_variar(RGB(40,68,71)));
+    if(!strcmp(tema_nome(),"furya"))retangulo(0,44,122,2,menta);
     retangulo_arredondado(10,7,112,32,8,menu_aberto?tema_variar(RGB(37,74,74)):tema_variar(RGB(26,43,54)));
     marca_furya(17,12,23,claro,menta);
     ui_texto(44,12,"Iniciar",claro,72,0);ui_texto(137,12,SISTEMA_NOME,claro,135,0);

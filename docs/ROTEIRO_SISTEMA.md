@@ -139,3 +139,7 @@ pwrite64 respeita acesso e preserva posição do descritor; readv em arquivos re
 ## Descrições abertas compartilhadas (Marco 41)
 
 FDs de laboratório 3–10 mapeiam descrições abertas independentes, que guardam inode/posição/status e referências. dup/dup2/dup3 e fcntl F_DUPFD compartilham posição/status, CLOEXEC é por FD, último close libera inode desvinculado ou endpoint de pipe. Console 0–2 ainda tem representação própria sem duplicação; exec ainda pendente. Próximo: processos independentes e IPC.
+
+## Identidade FANG e CI/CD (01/01/2027)
+
+Edição estável x86-32 com a nova identidade FANG: emblema vetorial original, máscara angular em prata fria, olhos/ponta verde ácido, carvão, diagonais discretas e contraste alto. Boot, desktop, janela, ícones e paleta Furya foram atualizados; Nebula/Âmbar e preferências persistentes preservados, sem mudar coordenadas de controles. Capturas reais Full HD em assets/furya-desktop.png. Tests de marca (pixels), tema, Web FHD e mouse aprovados; cursor independente mediana 4,4 ms no teste QMP FHD. GitHub Actions automatiza suíte rápida e oferece matriz completa manual; asserção antiga de AJUDA atualizada para o catálogo organizado, integração local aprovada.

@@ -1,9 +1,13 @@
 #include "marca.h"
 #include "video.h"
 typedef struct {int x,y;} ponto;
-/* Duas peças angulares, formando um F em aceleração e uma centelha. */
-static const ponto corpo[]={{12,7},{58,7},{48,19},{29,19},{24,30},{43,30},{33,42},{19,42},{12,57},{4,57}};
-static const ponto centelha[]={{35,45},{59,23},{49,50},{29,57}};
+/* Emblema FANG: duas lâminas angulares, olhos em diagonal e ponta
+ * central. Silhueta original, legível em 23 px e em grande formato. */
+static const ponto esquerda[]={{3,3},{25,12},{31,22},{20,21},{24,32},{14,38},{22,47},{25,60},{9,49},{5,33},{10,19}};
+static const ponto direita[]={{61,3},{39,12},{33,22},{44,21},{40,32},{50,38},{42,47},{39,60},{55,49},{59,33},{54,19}};
+static const ponto olho_e[]={{11,28},{27,31},{23,36},{14,33}};
+static const ponto olho_d[]={{53,28},{37,31},{41,36},{50,33}};
+static const ponto ponta[]={{32,39},{39,48},{32,62},{25,48}};
 static void poligono(int x,int y,int t,const ponto *p,unsigned n,uint32_t cor){
     if(t<=0)return;
     for(int yy=0;yy<t;yy++){
@@ -17,10 +21,13 @@ static void poligono(int x,int y,int t,const ponto *p,unsigned n,uint32_t cor){
     }
 }
 void marca_furya(int x,int y,int tamanho,uint32_t principal,uint32_t acento){
-    poligono(x,y,tamanho,corpo,sizeof corpo/sizeof corpo[0],principal);
-    poligono(x,y,tamanho,centelha,sizeof centelha/sizeof centelha[0],acento);
+    poligono(x,y,tamanho,esquerda,sizeof esquerda/sizeof esquerda[0],principal);
+    poligono(x,y,tamanho,direita,sizeof direita/sizeof direita[0],principal);
+    poligono(x,y,tamanho,olho_e,sizeof olho_e/sizeof olho_e[0],acento);
+    poligono(x,y,tamanho,olho_d,sizeof olho_d/sizeof olho_d[0],acento);
+    poligono(x,y,tamanho,ponta,sizeof ponta/sizeof ponta[0],acento);
 }
 void marca_fundo(int x,int y,int tamanho){
-    retangulo_arredondado(x,y,tamanho,tamanho,tamanho/5,RGB(13,27,38));
-    marca_furya(x+tamanho/10,y+tamanho/10,tamanho*8/10,RGB(239,248,250),RGB(95,241,190));
+    retangulo_arredondado(x,y,tamanho,tamanho,tamanho/8,MARCA_FUNDO);
+    marca_furya(x+tamanho/10,y+tamanho/10,tamanho*8/10,MARCA_PRINCIPAL,MARCA_ACENTO);
 }

@@ -27,4 +27,17 @@ with tempfile.TemporaryDirectory(prefix="teste-marca-") as tmp:
                 q.fechar()
             if vm.poll() is None:vm.terminate()
             vm.communicate(timeout=4)
-    print("OK introdução gráfica, salto por Enter, abertura automática e desktop.")
+    # A marca nova precisa realmente aparecer nos pixels do boot/desktop.
+    def cores_marca(nome,x,y,tamanho):
+        with (t.SAIDA/(nome+".ppm")).open("rb") as f:
+            assert f.readline()==b"P6\n"
+            l,a=map(int,f.readline().split());assert f.readline().strip()==b"255"
+            dados=f.read()
+        assert len(dados)==l*a*3
+        linhas=[dados[(yy*l+x)*3:(yy*l+x+tamanho)*3] for yy in range(y,y+tamanho)]
+        return tuple(sum(linha.count(bytes(cor)) for linha in linhas)
+                     for cor in ((234,241,236),(184,255,54)))
+    for nome,x,y,tamanho in (("65-furya-introducao",351,98,98),("66-furya-desktop",302,99,74)):
+        principal,acento=cores_marca(nome,x,y,tamanho)
+        assert principal>200 and acento>100,(nome,principal,acento)
+    print("OK introdução gráfica, salto por Enter, abertura automática, desktop e marca FANG em pixels reais.")

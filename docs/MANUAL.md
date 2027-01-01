@@ -1485,7 +1485,7 @@ make testar-navegador verifica parser HTTP/HTML no host, requisições reais, li
 Ao ligar, o Furya OS apresenta sua marca original, progresso real das etapas de inicialização e atalhos para o terminal, arquivos e navegador. Pressione Enter para começar imediatamente; a abertura automática ocorre em cerca de 1,2 segundo após o sistema estar pronto. O relógio, a rede e os drivers continuam sendo atendidos durante a espera.
 
 ### Identidade visual
-A interface combina fundo escuro, superfícies discretas, texto claro e acento verde-menta. A marca angular é desenhada pelo próprio kernel; as versões vetoriais estão em assets/furya-icone.svg e assets/furya-marca.svg. O desktop, aplicativos, terminal, manual e Furya Web compartilham a paleta definida em nucleo/tema.h.
+A interface combina fundo escuro, superfícies discretas, texto claro e acento verde ácido e carvão, com trilhas diagonais discretas. A marca FANG angular original é desenhada pelo próprio kernel; as versões vetoriais estão em assets/furya-icone.svg e assets/furya-marca.svg. O desktop, aplicativos, terminal, manual e Furya Web compartilham a paleta definida em nucleo/tema.h.
 
 ### Verificar
 make testar-marca verifica a inicialização e captura a introdução e as principais telas do sistema em uma VM temporária. A introdução não exige interação para que o sistema continue.
@@ -2342,7 +2342,7 @@ Ctrl+S exporta o documento completo recebido com sucesso: texto renderizado .txt
 
 ## 105 | Personalização visual
 
-TEMA informa a paleta atual. TEMA furya mantém a identidade original de acento menta; TEMA nebula aplica violeta/azul; TEMA ambar usa luz dourada. A escolha altera a interface, não os pixels das imagens e superfícies de aplicativos nativos. A preferência é armazenada em /furya-tema.txt no BRFS se disponível; caso contrário vale apenas na sessão. Na inicialização, nome inválido no arquivo é ignorado. Nenhuma configuração do Nobara é alterada. make testar-tema verifica a composição gráfica e a escolha depois de desligar e reiniciar QEMU.
+TEMA informa a paleta atual. TEMA furya aplica a identidade FANG de acento verde ácido e carvão; TEMA nebula aplica violeta/azul; TEMA ambar usa luz dourada. A escolha altera a interface, não os pixels das imagens e superfícies de aplicativos nativos. A preferência é armazenada em /furya-tema.txt no BRFS se disponível; caso contrário vale apenas na sessão. Na inicialização, nome inválido no arquivo é ignorado. Nenhuma configuração do Nobara é alterada. make testar-tema verifica a composição gráfica e a escolha depois de desligar e reiniciar QEMU.
 
 ## 106 | Apelidos brasileiros e filtros do BRSH
 

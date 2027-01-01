@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix="teste-web-home-fhd-") as tmp:
         def acento(nome):
             with (t.SAIDA/(nome+".ppm")).open("rb") as fd:
                 fd.readline();fd.readline();fd.readline();d=fd.read()
-            return sum(d[j*1920*3+24*3:j*1920*3+110*3].count(bytes((95,241,190))) for j in range(983,1001))
+            return sum(d[j*1920*3+24*3:j*1920*3+110*3].count(bytes((184,255,54))) for j in range(983,1001))
         assert acento("342-web-home-hover")>acento("342-web-home-fhd")
         assert "NAVEGADOR: GET" not in t.ler_serial()
         q.mover(790,-200);time.sleep(.4);q.botao(True);time.sleep(.4);q.botao(False);t.exigir("NAVEGADOR: pesquisa pelo início")
