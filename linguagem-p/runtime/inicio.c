@@ -4,9 +4,11 @@
 #include "servicos.h"
 extern int main(void);
 extern void lp_executar_bloods(void);
+extern void lp_executar_modelos(void);
 extern int furya_lp_resumo(void);
 __attribute__((section(".inicio"),noreturn)) void _start(void){
     lp_servicos_resetar();
+    lp_executar_modelos();
     lp_executar_bloods();
     int falhou=furya_lp_resumo();
     int r=falhou?1:main();

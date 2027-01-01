@@ -222,6 +222,18 @@ testar-p-elf: iso p-host
 	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/modulo_fora.lp modulo_fora > $(PASTA)/p-modulo-fora.log 2>&1
 	grep 'fora da area autorizada' $(PASTA)/p-modulo-fora.log
 	python3 ferramentas/testar_p_elf_vm.py $(PASTA)/kernel.iso
+.PHONY: testar-p-modelos
+testar-p-modelos: iso p-host
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/modelo.lp modelo
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/modelo_max.lp modelo_max
+	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/modelo_falha.lp modelo_falha > $(PASTA)/p-modelo-falha.log 2>&1
+	grep 'contraexemplo minimo: trancada -> liberada -> erro' $(PASTA)/p-modelo-falha.log
+	grep MODV001 $(PASTA)/p-modelo-falha.log
+	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/modelo_invalido.lp modelo_invalido > $(PASTA)/p-modelo-invalido.log 2>&1
+	grep MODV002 $(PASTA)/p-modelo-invalido.log
+	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/modelo_desconhecido.lp modelo_desconhecido > $(PASTA)/p-modelo-desconhecido.log 2>&1
+	grep MODV002 $(PASTA)/p-modelo-desconhecido.log
+	python3 ferramentas/testar_p_modelos.py $(PASTA)/kernel.iso
 .PHONY: testar-p-ownership
 testar-p-ownership: iso p-host
 	python3 ferramentas/compilar_p_elf.py programas/p/avancado/ownership.lp ownership
@@ -285,7 +297,7 @@ testar-internet: iso
 .PHONY: testar-marca
 testar-marca: iso
 	python3 ferramentas/testar_marca.py $(PASTA)/kernel.iso
-testar: iso apps testar-p-elf testar-p-ownership testar-p-rede testar-p-entrada testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-ide testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
+testar: iso apps testar-p-elf testar-p-modelos testar-p-ownership testar-p-rede testar-p-entrada testar-p-cadeias testar-shell-fluxos testar-shell-scripts testar-ide testar-ide-diagnosticos testar-p-fluxo testar-shell-pt testar-argumentos testar-fd testar-gerencia testar-imagens testar-favoritos testar-marca testar-navegador testar-filhos testar-ram testar-fpu testar-ipc testar-fat testar-fat32 testar-explorador-fat testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers testar-executaveis testar-reloc testar-brfs3 testar-desktop
 	python3 ferramentas/testar.py $(PASTA)/kernel.iso
 clean: limpar
 limpar:

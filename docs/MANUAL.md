@@ -1792,3 +1792,28 @@ inicio() {
 OWN001: uso após mover. OWN002: mutação da origem emprestada ou alias. OWN003: mover com empréstimo ativo. OWN004: escape do alias (retorno, cópia direta, passagem a função de usuário). OWN005: operação fora do subconjunto; mover exige origem no mesmo escopo. OWN006: endereço previamente exposto ou tentativa de exposição após a operação.
 
 Este subconjunto não equivale a ownership geral de ponteiros e registros. Ele suporta inteiro, real, lógico e cadeia locais, preserva a análise de escopos e distingue variáveis homônimas; os ponteiros legados ainda exigem evolução de segurança. make testar-p-ownership demonstra transferência e empréstimo em QEMU e rejeita onze casos inválidos.
+
+
+## 71 | Modelos finitos e verificação de invariantes
+
+O frontend original incorporado permite descrever um sistema como um grafo de estados. Declare os estados primeiro, informe inicio, transicoes e pelo menos uma invariante; verificar aplica a busca em largura (BFS) no compilador.
+
+~~~text
+modelo catraca {
+    estado trancada;
+    estado liberada;
+    estado erro;
+    inicio trancada;
+    transicao trancada -> liberada;
+    transicao liberada -> trancada;
+    transicao liberada -> erro quando falso;
+    invariante estado != erro;
+}
+verificar catraca;
+~~~
+
+A propriedade é avaliada em todos os estados alcançáveis a partir do inicial. As expressões aceitam estado == nome, estado != nome, verdadeiro, falso, nao, e, ou e parênteses. quando é uma guarda avaliada no estado de origem. São até oito modelos, 64 estados e 256 transições por modelo. Sem inicio() de programa, um arquivo que contém modelos verificados também gera ELF.
+
+Se um estado alcançável viola uma invariante, o compilador recusa o executável (MODV001) e mostra o caminho mais curto até o problema, por exemplo trancada -> liberada -> erro. Estruturas incorretas produzem MODV002. A execução ELF mostra o relatório da verificação feita na compilação. Não prova que um programa arbitrário implementa o modelo, nem verifica propriedades de vivacidade ou concorrência.
+
+make testar-p-modelos valida invariantes, guardas, contraexemplo mínimo, limites e relatório no Furya. O exemplo modelo.lp pode ser compilado com make p-elf FONTE=programas/p/avancado/modelo.lp NOME=modelo.

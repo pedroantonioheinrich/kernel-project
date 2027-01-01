@@ -391,3 +391,5 @@ Furya Code: Ctrl+J verifica a VM P sem salvar/executar; painel PROBLEMAS com lin
 LinguagemP ELF `requisitar(url)`: HTTP laboratório e HTTPS público opt-in por gateway, com texto/HTML, limites e efeitos; `make testar-p-rede`, capítulo 69.
 
 Ownership local P ELF: mover/emprestar, aliases de leitura e diagnósticos OWN001–OWN006; subconjunto de escalares locais, não ownership geral de ponteiros. `make testar-p-ownership`, capítulo 70.
+
+Modelos finitos P ELF: BFS, invariantes e contraexemplo mínimo na compilação; relatório no Furya. `make testar-p-modelos`, capítulo 71.

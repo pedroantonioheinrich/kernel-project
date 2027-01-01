@@ -9,6 +9,7 @@
 #include "biblioteca_padrao.h"
 #include "ast.h"
 #include "modulos.h"
+#include "modelos.h"
 
 // Globais
 Token token_atual;
@@ -589,8 +590,11 @@ static void processar_tokens(void) {
     while (token_atual.tipo != TOKEN_EOF) {
         if (token_atual.tipo == TOKEN_BLOOD) {
             traduzir_blood();
+        } else if(token_atual.tipo==TOKEN_MODELO){
+            modelo_definir();
+        } else if(token_atual.tipo==TOKEN_VERIFICAR){
+            modelo_verificar();
         } else if (token_atual.tipo == TOKEN_PROVER || token_atual.tipo == TOKEN_AFIRMAR ||
-                   token_atual.tipo == TOKEN_MODELO || token_atual.tipo == TOKEN_VERIFICAR ||
                    token_atual.tipo == TOKEN_UNSAFE) {
             erro_teste("declaracao fora de blood test ou recurso ainda nao implementado");
         } else if (token_atual.tipo == TOKEN_REGISTRO) {
@@ -662,6 +666,7 @@ int analisar(FILE* arquivo) {
     semantico_resetar_erros();
     ast_resetar();
     modulos_resetar();
+    modelos_resetar();
     linha_atual = 1;
     coluna_atual = 1;
     gerador_abrir("codigo_gerado.c");
@@ -736,7 +741,8 @@ int analisar(FILE* arquivo) {
     gerador_escrever("\nvoid lp_executar_bloods(void) {\n");
     for (int i=0;i<quantidade_bloods;i++) gerador_escrever_formatado("lp_blood_%d();\n",i);
     gerador_escrever("}\n");
-    if (!tem_inicio && quantidade_bloods) gerador_escrever("int main(void) { return 0; }\n");
+    modelos_emitir_relatorio();
+    if (!tem_inicio && (quantidade_bloods||modelos_existem_verificados())) gerador_escrever("int main(void) { return 0; }\n");
     gerador_fechar();
     return semantico_quantidade_erros() + modulo_quantidade_erros();
 }

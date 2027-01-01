@@ -156,3 +156,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Na cópia incorporada ao Furya: inicializadores mover/emprestar para escalares locais, alias de leitura, origem protegida enquanto emprestada, transferência no mesmo escopo, endereço protegido antes/depois, devolução de empréstimos por identidade (não por nome).
 - testar-p-ownership aprovado no host/QEMU: leitura, sombra, fim de bloco, transferência, 11 diagnósticos negativos OWN001–OWN006 e 8672/8672 quadros. testar-p-elf e testar-p-entrada aprovados na rodada inicial. Original LinguagemP HEAD ea31e0e/status inalterados. Manual capítulo 70.
 - Próximo: verificação de modelos finitos por BFS com contraexemplos; manter honestas as limitações de ponteiros, VM e compilação nativa.
+
+
+## Etapa 22 — verificação de modelos finitos da LinguagemP
+- Ownership local publicado em 0fbf783c544a09b9494ebb56753d0910bd802b39.
+- Frontend incorporado aceita modelo/estado/inicio/transicao/quando/invariante/verificar. BFS verifica todos os estados alcançáveis do grafo explícito e gera contraexemplo mínimo; condições lógicas, guardas e limite de 64 estados/256 transições. O compilador recusa modelo inválido; ELF imprime resultado verificado na compilação.
+- testar-p-modelos aprovado: 2/3 estados seguros, 2/64 no limite, contraexemplo trancada -> liberada -> erro em dois saltos, MODV001/MODV002, certificado no QEMU e 8672/8672 quadros. testar-p-ownership e testar-p-elf aprovados novamente. Manual capítulo 71, captura 104.
+- Próximo: recursos da VM e toolchain dentro do Furya, ambiente exportado e espera de processos no BRSH.

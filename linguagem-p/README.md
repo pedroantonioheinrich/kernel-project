@@ -22,7 +22,7 @@ make testar-p-elf
 
 Verificação real em QEMU: registros, matrizes, números reais, módulos, biblioteca, efeitos de arquivo, GC em 300 concatenações, refinamento com erro em tempo de execução, rejeição de efeito não declarado e módulo fora da área autorizada. A memória do processo é devolvida ao kernel.
 
-Limites atuais: ainda não há compilação C completa dentro do guest. A biblioteca P usa o socket de leitura do laboratório e, em REDE=2, o gateway público opt-in. Blood tests agora estão integrados no parser e no runtime ELF, com provedores de FS, rede, relógio e aleatório. Ownership local conservador está implementado para valores escalares; a verificação geral de ponteiros/aliases e modelos ainda não têm paridade comprovada. Não confundir especificação com funcionalidade implementada.
+Limites atuais: ainda não há compilação C completa dentro do guest. A biblioteca P usa o socket de leitura do laboratório e, em REDE=2, o gateway público opt-in. Blood tests agora estão integrados no parser e no runtime ELF, com provedores de FS, rede, relógio e aleatório. Ownership local conservador está implementado para valores escalares; a verificação geral de ponteiros/aliases permanece pendente. Modelos finitos explícitos têm verificação por BFS; não é prova automática do comportamento de programas P arbitrários. Não confundir especificação com funcionalidade implementada.
 
 
 ## Blood tests
@@ -101,3 +101,38 @@ ponteiros e aliases do frontend legado.
 
 `make testar-p-ownership` testa execução no Furya e onze casos negativos
 com códigos OWN001–OWN006. O repositório LinguagemP original não foi alterado.
+
+
+## Modelos finitos e invariantes
+
+A gramática do frontend Furya agora inclui modelos explícitos de estados,
+transições e propriedades de segurança. Exemplo:
+
+```lp
+modelo catraca {
+    estado trancada;
+    estado liberada;
+    estado erro;
+    inicio trancada;
+    transicao trancada -> liberada;
+    transicao liberada -> trancada;
+    transicao liberada -> erro quando falso;
+    invariante estado != erro;
+}
+verificar catraca;
+```
+
+O compilador explora todos os estados alcançáveis por BFS (máximo 64 estados,
+256 transições e 8 modelos). Estados devem ser declarados primeiro, e
+verificar exige um estado inicial e pelo menos uma invariante. As condições
+aceitam estado == nome, estado != nome, verdadeiro/falso, nao/e/ou e
+parênteses. Guardas quando são avaliadas no estado de origem.
+
+Uma violação impede gerar ELF e mostra o menor caminho de contraexemplo
+a partir do inicial (MODV001); estruturas inválidas são MODV002.
+O ELF válido imprime o resultado verificado na compilação. É verificação
+de segurança do grafo declarado, não de vivacidade, concorrência ou
+equivalência automática com qualquer programa P.
+
+`make testar-p-modelos` testa sucesso, contraexemplo mínimo de dois saltos,
+modelo inválido, estado desconhecido, limite de 64 estados e relatório no QEMU.
