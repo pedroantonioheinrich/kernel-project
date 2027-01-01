@@ -13,6 +13,7 @@ typedef struct {uint32_t pid,passos;estado_programa estado;bool depuracao_pausad
 typedef struct {bool verificado,erro;uint16_t linha,coluna;uint32_t pos;char arquivo[64],mensagem[128];} p_diagnostico;
 bool programa_verificar(const char *fonte,p_diagnostico *d);
 bool programa_verificar_arquivo(const char *caminho,const char *fonte,p_diagnostico *d);
+bool programa_resolver_modulo(const char *pasta,const char *raiz,const char *relativo,char *saida);
 bool programa_iniciar_detalhado(const char *caminho,const char *fonte,p_diagnostico *d);
 bool programa_iniciar_detalhado_ambiente(const char *caminho,const char *fonte,p_diagnostico *d,const ambiente_processo *ambiente);
 bool programa_iniciar_detalhado_args(const char *caminho,const char *fonte,p_diagnostico *d,const ambiente_processo *ambiente,const p_argumentos *args);
@@ -29,6 +30,7 @@ bool programa_debug_local(uint32_t pid,unsigned celula);
 bool programa_debug_ponto(uint32_t pid,unsigned linha,const char *unidade,bool remover);
 bool programa_debug_pontos(uint32_t pid);
 bool programa_debug_variaveis(uint32_t pid,const char *nome);
+unsigned programas_ipc_status(void);
 uint32_t programas_ativos(void);
 uint32_t programa_ultimo_pid(void);
 #endif

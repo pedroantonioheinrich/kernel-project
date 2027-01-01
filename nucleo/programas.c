@@ -1,5 +1,6 @@
 #include "p_interno.h"
 #include "brsh.h"
+#include "ipc.h"
 static p_processo processos[PROG_MAX];
 static uint32_t proximo_pid=1;
 bool programa_verificar(const char *fonte,p_diagnostico *d){
@@ -43,13 +44,14 @@ erro:
 }
 bool programa_iniciar_detalhado_args(const char *nome,const char *fonte,p_diagnostico *d,const ambiente_processo *ambiente,const p_argumentos *args){
     if(d)memset(d,0,sizeof *d);
+    if(proximo_pid>=IPC_PID_P_BASE){brsh_linha("Limite de PIDs P atingido; reinicie o sistema.");return false;}
     unsigned i;for(i=0;i<PROG_MAX&&processos[i].info.estado==PROG_EXECUTANDO;i++);
     if(i==PROG_MAX){brsh_linha("Limite de programas simultâneos.");return false;}
     p_processo *p=&processos[i];memset(p,0,sizeof *p);
     if(!p_compilar_arquivo(&p->codigo,nome,fonte,d,true))return false;
     if(ambiente&&ambiente->n<=AMBIENTE_MAX)p->ambiente=*ambiente;
     if(args&&args->n<=P_ARGS_MAX)p->argumentos=*args;
-    p->pc=p->codigo.entrada;p->info.pid=proximo_pid++;p->info.estado=PROG_EXECUTANDO;
+    p->pc=p->codigo.entrada;p->info.pid=proximo_pid++;p->info.estado=PROG_EXECUTANDO;p_ipc_preparar(p,i);
     copiar_texto(p->info.nome,nome,sizeof p->info.nome);
     p_prefixo(p);brsh_linha("Compilado e iniciado.");return true;
 }
@@ -211,6 +213,15 @@ bool programa_debug_variaveis(uint32_t pid,const char *nome){
     return nome?n!=0:true;
 }
 const info_programa *programa_info(unsigned i){return i<PROG_MAX&&processos[i].info.estado!=PROG_LIVRE?&processos[i].info:0;}
-bool programa_parar(uint32_t pid){for(unsigned i=0;i<PROG_MAX;i++)if(processos[i].info.pid==pid&&processos[i].info.estado==PROG_EXECUTANDO){console_usuario_liberar(CONSOLE_DONO_P,processos[i].info.pid);p_http_cancelar(pid);processos[i].info.estado=PROG_PARADO;processos[i].info.depuracao_pausada=false;memset(&processos[i].ambiente,0,sizeof processos[i].ambiente);memset(&processos[i].argumentos,0,sizeof processos[i].argumentos);return true;}return false;}
+bool programa_parar(uint32_t pid){for(unsigned i=0;i<PROG_MAX;i++)if(processos[i].info.pid==pid&&processos[i].info.estado==PROG_EXECUTANDO){console_usuario_liberar(CONSOLE_DONO_P,processos[i].info.pid);p_http_cancelar(pid);p_ipc_cancelar(&processos[i]);processos[i].info.estado=PROG_PARADO;processos[i].info.depuracao_pausada=false;memset(&processos[i].ambiente,0,sizeof processos[i].ambiente);memset(&processos[i].argumentos,0,sizeof processos[i].argumentos);return true;}return false;}
+unsigned programas_ipc_status(void){
+    unsigned n=0;for(unsigned i=0;i<PROG_MAX;i++){
+        p_processo *p=&processos[i];
+        if(p->info.estado!=PROG_EXECUTANDO||!p->ipc_valido||!ipc_aberto(p->ipc_slot))continue;
+        n++;brsh_escrever("P ");brsh_numero(p->info.pid);brsh_escrever(" | endpoint ");brsh_numero(IPC_PID_P_BASE|p->info.pid);
+        brsh_escrever(" | ");brsh_escrever(ipc_nome(p->ipc_slot));brsh_escrever(" | mensagens: ");brsh_numero(ipc_pendentes(p->ipc_slot));brsh_linha(" / 8");
+    }
+    return n;
+}
 uint32_t programa_ultimo_pid(void){return proximo_pid-1;}
 uint32_t programas_ativos(void){uint32_t n=0;for(unsigned i=0;i<PROG_MAX;i++)if(processos[i].info.estado==PROG_EXECUTANDO)n++;return n;}

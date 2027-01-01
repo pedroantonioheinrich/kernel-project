@@ -1,5 +1,6 @@
 """Gateway de leitura pública do Furya Web. Sem proxy genérico, cookies ou credenciais."""
 import io
+import codecs
 import http.client
 import ipaddress
 import re
@@ -10,6 +11,7 @@ from urllib.parse import urlsplit, urlunsplit, urljoin
 MAX_URL = 127
 MAX_CORPO = 28 * 1024
 MAX_IMAGEM_ORIG = 1024 * 1024
+TIPOS_JSON = ("application/json", "application/problem+json")
 TIPOS_IMAGEM = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp")
 TIMEOUT = 5
 
@@ -90,7 +92,7 @@ def obter(url):
         ip = resolver(host, porta)
         conexao = HTTPSFixado(ip, porta, host) if esquema == "https" else http.client.HTTPConnection(ip, porta, timeout=TIMEOUT)
         try:
-            conexao.request("GET", destino, headers={"Host":host, "User-Agent":"Furya-Web/0.1", "Accept":"text/html, text/plain, image/png, image/jpeg, image/webp, image/gif, image/bmp", "Accept-Encoding":"identity", "Connection":"close"})
+            conexao.request("GET", destino, headers={"Host":host, "User-Agent":"Furya-Web/0.1", "Accept":"text/html, text/plain, application/json, application/problem+json, image/png, image/jpeg, image/webp, image/gif, image/bmp", "Accept-Encoding":"identity", "Connection":"close"})
             r = conexao.getresponse()
             if r.status in (301, 302, 303, 307, 308):
                 local = r.getheader("Location")
@@ -110,11 +112,21 @@ def obter(url):
                 if not 200<=r.status<300:raise Bloqueado("Imagem HTTP indisponível.")
                 dados=r.read(MAX_IMAGEM_ORIG+1)
                 return r.status, "image/x-portable-pixmap", imagem_ppm(dados), canon, False
-            if tipo not in ("text/html", "text/plain"):
-                raise Bloqueado("O Furya Web aceita HTML, texto e imagens raster limitadas.")
+            if tipo not in ("text/html", "text/plain") + TIPOS_JSON:
+                raise Bloqueado("O Furya Web aceita HTML, texto, JSON e imagens raster limitadas.")
             dados = r.read(MAX_CORPO + 1)
             truncado = len(dados) > MAX_CORPO
             charset = r.headers.get_content_charset("utf-8").lower()
+            if tipo in TIPOS_JSON:
+                if charset not in ("utf-8", "utf8", "ascii"):
+                    raise Bloqueado("JSON deve ser UTF-8.")
+                # JSON não pode ser sanitizado textualmente: preservar bytes/escapes,
+                # recusar UTF-8 inválido; só admitir prefixo cortado com aviso.
+                dec = codecs.getincrementaldecoder("utf-8")("strict")
+                corpo = dec.decode(dados[:MAX_CORPO], final=not truncado).encode("utf-8")
+                if any(c < 32 and c not in (9, 10, 13) for c in corpo):
+                    raise Bloqueado("JSON contém controle inválido.")
+                return r.status, tipo, corpo, canon, truncado
             if charset not in ("utf-8", "utf8", "ascii", "iso-8859-1", "latin-1", "windows-1252", "cp1252"):
                 charset = "utf-8"
             texto = dados[:MAX_CORPO].decode(charset, errors="replace")

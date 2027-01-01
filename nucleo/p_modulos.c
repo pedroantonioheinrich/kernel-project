@@ -57,6 +57,9 @@ static bool caminho_modulo(const char *s){
     }
     return true;
 }
+bool programa_resolver_modulo(const char *pasta,const char *raiz,const char *relativo,char *saida){
+    return pasta&&raiz&&relativo&&saida&&caminho_modulo(relativo)&&caminho_resolver(pasta,relativo,saida)&&arquivos_subarvore(raiz,saida);
+}
 static int buscar(const contexto_modulos *c,const char *nome){
     for(unsigned i=0;i<c->n;i++)if(!strcmp(c->nomes[i],nome))return (int)i;
     return -1;
@@ -77,7 +80,7 @@ static bool visitar(contexto_modulos *c,unsigned i){
         }
         if(*p!='"')return erro_modulo(c,i,pos,"Caminho de módulo não fechado");
         relativo[n]=0;p++;
-        if(!caminho_modulo(relativo)||!caminho_resolver(dir,relativo,nome)||!arquivos_subarvore(c->raiz,nome))
+        if(!programa_resolver_modulo(dir,c->raiz,relativo,nome))
             return erro_modulo(c,i,pos,"Módulo fora da área autorizada do BRFS");
         int ind=buscar(c,nome);
         if(ind<0){

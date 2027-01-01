@@ -83,5 +83,21 @@ int main(void){
     web_resposta ru={.corpo=utf,.tamanho=strlen(utf),.html=true};assert(web_documento_ler(&d,&ru)&&d.total==2);
     assert(strlen(d.linhas[0].texto)==63&&!strcmp(d.linhas[1].texto,"é conteúdo"));
     puts("OK HTML âncoras: id/nome, primeira duplicata, caso, topo, ocultos, inválidos e UTF-8 sem cortar bytes.");
+    const char pagina_codigo[]="<h4>Guia &#231; &#x1f600;</h4><pre>inicio(){\n    exibir(&quot;OI&quot;);\n\n\tretorne 0;\n}</pre><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table><blockquote>Citação</blockquote>";
+    web_resposta rc={.corpo=pagina_codigo,.tamanho=sizeof pagina_codigo-1,.html=true};
+    assert(web_documento_ler(&d,&rc));
+    assert(d.linhas[0].estilo==WEB_TITULO&&!strcmp(d.linhas[0].texto,"Guia ç 😀"));
+    assert(d.linhas[1].estilo==WEB_CODIGO&&!strcmp(d.linhas[1].texto,"inicio(){"));
+    assert(d.linhas[2].estilo==WEB_CODIGO&&!strcmp(d.linhas[2].texto,"    exibir(\"OI\");"));
+    assert(d.linhas[3].estilo==WEB_CODIGO&&!strcmp(d.linhas[3].texto," "));
+    assert(d.linhas[4].estilo==WEB_CODIGO&&!strcmp(d.linhas[4].texto,"    retorne 0;"));
+    assert(!strcmp(d.linhas[6].texto,"A | B")&&!strcmp(d.linhas[7].texto,"1 | 2")&&!strcmp(d.linhas[8].texto,"> Citação"));
+    const char invalido_ent[]="<p>&#xD800; &#x110000; &#0; &#x3c;</p>";
+    web_resposta re={.corpo=invalido_ent,.tamanho=sizeof invalido_ent-1,.html=true};assert(web_documento_ler(&d,&re)&&!strcmp(d.linhas[0].texto,"&#xD800; &#x110000; &#0; <"));
+    puts("OK HTML leitura: pre com espaços/quebras/tab, entidades numéricas UTF-8, tabela, citação e inválidas.");
+    const char json_http[]="HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 7\r\n\r\n{\"x\":1}";
+    assert(web_http_resposta(json_http,sizeof json_http-1,&r)&&!r.html&&!r.imagem&&r.tamanho==7);
+    assert(web_documento_ler(&d,&r)&&!strcmp(d.linhas[0].texto,"{\"x\":1}"));
+    puts("OK HTTP application/json: framing e apresentação de texto.");
     return 0;
 }

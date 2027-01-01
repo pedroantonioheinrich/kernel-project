@@ -4,6 +4,7 @@
 #define IPC_NOME_MAX 24u
 #define IPC_MENSAGEM_MAX 128u
 #define IPC_FILA_MAX 8u
+#define IPC_PID_P_BASE 0x40000000u
 void ipc_resetar(unsigned slot);
 bool ipc_aberto(unsigned slot);
 const char *ipc_nome(unsigned slot);

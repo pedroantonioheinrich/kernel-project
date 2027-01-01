@@ -20,7 +20,7 @@ typedef struct {
     char url_gateway[WEB_URL_MAX];
     bool truncado_gateway;
 } web_resposta;
-enum {WEB_TEXTO,WEB_TITULO,WEB_LINK,WEB_FORM};
+enum {WEB_TEXTO,WEB_TITULO,WEB_LINK,WEB_FORM,WEB_CODIGO};
 #define WEB_FORMS 4u
 #define WEB_ANCORAS 32u
 #define WEB_ANCORA_MAX 48u

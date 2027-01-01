@@ -112,7 +112,7 @@ bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
             if(igual_n(d+v,fim-v,"text/html"))r->html=true;
             else if(igual_n(d+v,fim-v,"image/x-portable-pixmap"))r->imagem=WEB_PPM;
             else if(igual_n(d+v,fim-v,"image/bmp"))r->imagem=WEB_BMP;
-            else if(!igual_n(d+v,fim-v,"text/plain"))return false;
+            else if(!igual_n(d+v,fim-v,"text/plain")&&!igual_n(d+v,fim-v,"application/json")&&!igual_n(d+v,fim-v,"application/problem+json"))return false;
             tipo=true;
         }else if(igual_n(d+pos,i-pos,"transfer-encoding")||igual_n(d+pos,i-pos,"content-encoding"))return false;
         else if(igual_n(d+pos,i-pos,"x-furya-url")){
@@ -133,7 +133,7 @@ bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
     if(!r->imagem)for(unsigned i=0;i<tam;i++){uint8_t c=(uint8_t)d[pos+i];if(c<32&&c!='\n'&&c!='\r'&&c!='\t')return false;}
     r->corpo=d+pos;r->tamanho=tam;return true;
 }
-typedef struct {web_documento *doc;char atual[WEB_COLUNAS+1],href[WEB_URL_MAX];unsigned n,estilo,formulario;bool espaco;} editor_web;
+typedef struct {web_documento *doc;char atual[WEB_COLUNAS+1],href[WEB_URL_MAX];unsigned n,estilo,formulario;bool espaco,pre;} editor_web;
 static void linha(editor_web *w){
     if(!w->n)return;
     if(w->doc->total>=WEB_LINHAS){w->doc->truncado=true;w->n=0;w->espaco=false;return;}
@@ -147,6 +147,18 @@ static unsigned utf8_n(const char *p,unsigned n){
     return k;
 }
 static void grafema(editor_web *w,const char *p,unsigned k){
+    if(w->pre){
+        if(k==1&&*p=='\r')return;
+        if(k==1&&*p=='\n'){if(!w->n)w->atual[w->n++]=' ';linha(w);return;}
+        if(k==1&&*p=='\t'){
+            unsigned n=4-w->n%4;
+            while(n--){if(w->n>=WEB_COLUNAS)linha(w);w->atual[w->n++]=' ';}
+            return;
+        }
+        if(k==1&&(uint8_t)*p<32)return;
+        if(w->n+k>WEB_COLUNAS)linha(w);
+        memcpy(w->atual+w->n,p,k);w->n+=k;return;
+    }
     if(k==1&&branco(*p)){w->espaco=w->n>0;return;}
     if(w->espaco&&w->n+1+k>WEB_COLUNAS)linha(w);
     if(w->espaco&&w->n)w->atual[w->n++]=' ';
@@ -163,9 +175,30 @@ static void grafema(editor_web *w,const char *p,unsigned k){
     memcpy(w->atual+w->n,p,k);w->n+=k;
 }
 static void letra(editor_web *w,char c){grafema(w,&c,1);}
+static int entidade_digito(char c,unsigned base){
+    unsigned n;if(c>='0'&&c<='9')n=(unsigned)(c-'0');else if(c>='a'&&c<='f')n=(unsigned)(c-'a'+10);else if(c>='A'&&c<='F')n=(unsigned)(c-'A'+10);else return -1;
+    return n<base?(int)n:-1;
+}
+static unsigned entidade_numero(const char *s,unsigned n,char saida[4],unsigned *bytes){
+    if(n<4||s[0]!='&'||s[1]!='#')return 0;
+    unsigned i=2,base=10,v=0,digitos=0;
+    if(i<n&&(s[i]=='x'||s[i]=='X')){base=16;i++;}
+    while(i<n&&s[i]!=';'){
+        int d=entidade_digito(s[i],base);if(d<0||++digitos>7||v>(0x10ffffu-(unsigned)d)/base)return 0;
+        v=v*base+(unsigned)d;i++;
+    }
+    if(!digitos||i==n||!v||(v>=0xd800u&&v<=0xdfffu)||(v<32&&v!=9&&v!=10&&v!=13)||v==127)return 0;
+    if(v<128){saida[0]=(char)v;*bytes=1;}
+    else if(v<2048){saida[0]=(char)(0xc0|(v>>6));saida[1]=(char)(0x80|(v&63));*bytes=2;}
+    else if(v<65536){saida[0]=(char)(0xe0|(v>>12));saida[1]=(char)(0x80|((v>>6)&63));saida[2]=(char)(0x80|(v&63));*bytes=3;}
+    else{saida[0]=(char)(0xf0|(v>>18));saida[1]=(char)(0x80|((v>>12)&63));saida[2]=(char)(0x80|((v>>6)&63));saida[3]=(char)(0x80|(v&63));*bytes=4;}
+    return i+1;
+}
 static void texto(editor_web *w,const char *p,unsigned n){
     for(unsigned i=0;i<n;i++){
         if(p[i]=='&'){
+            char u[4];unsigned bytes=0,knum=entidade_numero(p+i,n-i,u,&bytes);
+            if(knum){grafema(w,u,bytes);i+=knum-1;continue;}
             struct entidade{const char *s;char c;};
             static const struct entidade ent[]={{"amp;",'&'},{"lt;",'<'},{"gt;",'>'},{"quot;",'"'},{"apos;",'\''},{"nbsp;",' '}};
             bool achou=false;for(unsigned j=0;j<sizeof ent/sizeof ent[0];j++){
@@ -300,6 +333,10 @@ bool web_documento_ler(web_documento *doc,const web_resposta *r){
         if(igual_n(tag,k,"title")){em_titulo=!fecha;continue;}
         if(igual_n(tag,k,"head")){em_head=!fecha;continue;}
         if(em_head||em_titulo)continue;
+        if(igual_n(tag,k,"pre")){
+            linha(&w);w.pre=!fecha;w.estilo=fecha?WEB_TEXTO:WEB_CODIGO;continue;
+        }
+        if(w.pre){if(igual_n(tag,k,"br"))letra(&w,'\n');continue;}
         if(!fecha&&!form_aberto){
             char id[WEB_ANCORA_MAX]="";
             int existe=form_atributo(p+j,fim-j,"id",id,sizeof id);
@@ -355,8 +392,13 @@ bool web_documento_ler(web_documento *doc,const web_resposta *r){
             const char *legenda=alt[0]?alt:"Abrir imagem";
             texto(&w,legenda,(unsigned)comprimento(legenda));linha(&w);
             copiar_texto(w.href,href_anterior,sizeof w.href);w.estilo=estilo_anterior;
-        }else if(igual_n(tag,k,"h1")||igual_n(tag,k,"h2")||igual_n(tag,k,"h3")){
+        }else if(igual_n(tag,k,"h1")||igual_n(tag,k,"h2")||igual_n(tag,k,"h3")||igual_n(tag,k,"h4")||igual_n(tag,k,"h5")||igual_n(tag,k,"h6")){
             linha(&w);w.estilo=fecha?WEB_TEXTO:WEB_TITULO;
+        }else if(igual_n(tag,k,"td")||igual_n(tag,k,"th")){
+            if(!fecha&&w.n)texto(&w," | ",3);
+        }else if(igual_n(tag,k,"tr")||igual_n(tag,k,"table"))linha(&w);
+        else if(igual_n(tag,k,"blockquote")){
+            linha(&w);if(!fecha)texto(&w,"> ",2);
         }else if(igual_n(tag,k,"p")||igual_n(tag,k,"div")||igual_n(tag,k,"br")||igual_n(tag,k,"li")||igual_n(tag,k,"ul")||igual_n(tag,k,"section")||igual_n(tag,k,"article")||igual_n(tag,k,"hr")){
             linha(&w);if(!fecha&&igual_n(tag,k,"li"))texto(&w,"- ",2);
         }

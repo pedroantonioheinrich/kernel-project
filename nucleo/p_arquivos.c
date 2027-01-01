@@ -1,5 +1,6 @@
 #include "p_interno.h"
 #include "arquivos.h"
+#include "aplicativos.h"
 
 /* Identidade: caminho canônico completo do fonte principal, incluindo .lp.
  * Não usamos um hash sujeito a colisões. Dados têm nomes simples e nunca
@@ -21,16 +22,17 @@ static bool nome_valido(const char *s){
     }
     return n&&s[n-1]!='.'&&!sufixo(s,".lp")&&!sufixo(s,".elf")&&!sufixo(s,".exe")&&!sufixo(s,".brx");
 }
-static bool montar(const char *fonte,const char *nome,char *pasta,char *arquivo){
+static bool montar_pasta(const char *fonte,char *pasta){
     char canon[CAMINHO_MAX];
-    if(!fonte||fonte[0]!='/'||!sufixo(fonte,".lp")||!nome||!nome_valido(nome))return false;
+    if(!fonte||fonte[0]!='/'||!sufixo(fonte,".lp"))return false;
     if(!caminho_resolver("/",fonte,canon)||strcmp(canon,fonte)||arquivos_subarvore(BASE_P,canon))return false;
-    unsigned raiz=(unsigned)comprimento(BASE_P),n=(unsigned)comprimento(canon),m=(unsigned)comprimento(nome);
-    if(raiz+n+1+m>=CAMINHO_MAX)return false;
-    copiar_texto(pasta,BASE_P,CAMINHO_MAX);copiar_texto(pasta+raiz,canon,CAMINHO_MAX-raiz);
-    copiar_texto(arquivo,pasta,CAMINHO_MAX);arquivo[raiz+n]='/';
-    copiar_texto(arquivo+raiz+n+1,nome,CAMINHO_MAX-raiz-n-1);
-    return true;
+    unsigned raiz=(unsigned)comprimento(BASE_P),n=(unsigned)comprimento(canon);if(raiz+n>=CAMINHO_MAX)return false;
+    copiar_texto(pasta,BASE_P,CAMINHO_MAX);copiar_texto(pasta+raiz,canon,CAMINHO_MAX-raiz);return true;
+}
+static bool montar(const char *fonte,const char *nome,char *pasta,char *arquivo){
+    if(!nome||!nome_valido(nome)||!montar_pasta(fonte,pasta))return false;
+    unsigned n=(unsigned)comprimento(pasta),m=(unsigned)comprimento(nome);if(n+1+m>=CAMINHO_MAX)return false;
+    copiar_texto(arquivo,pasta,CAMINHO_MAX);arquivo[n]='/';copiar_texto(arquivo+n+1,nome,CAMINHO_MAX-n-1);return true;
 }
 static bool criar_pastas(char *pasta){
     /* Cada criação é confirmada pelo BRFS. Nenhum arquivo antigo é apagado. */
@@ -57,12 +59,61 @@ int32_t p_fs_escrever(const char *fonte,const char *nome,const char *dados,unsig
     if(!dados||n>=P_CADEIA_BYTES||n>arquivos_limite_bytes()||comprimento(dados)!=n||!montar(fonte,nome,pasta,arquivo))return -22;
     /* Copiar porque alterações BRFS podem invalidar referências à tabela. */
     char copia[P_CADEIA_BYTES];memcpy(copia,dados,n+1);
+    if(!editor_pode_mover(0,arquivo))return -16;
     if(!criar_pastas(pasta)||!arquivos_gravar(arquivo,copia,n))return -5;
-    return (int32_t)n;
+    editor_atualizar_mudanca(0,arquivo);return (int32_t)n;
 }
 int32_t p_fs_existe(const char *fonte,const char *nome){
     char pasta[CAMINHO_MAX],arquivo[CAMINHO_MAX];
     if(!montar(fonte,nome,pasta,arquivo))return -22;
     const entrada_arquivo *e=arquivos_obter(arquivo);
     return e&&e->tipo==1;
+}
+
+/* Operações somente na pasta dos dados do fonte principal, sem subárvores. */
+int32_t p_fs_listar(const char *fonte,char *saida,unsigned cap){
+    char pasta[CAMINHO_MAX];if(!saida||!cap||!montar_pasta(fonte,pasta))return -22;
+    saida[0]=0;if(!arquivos_diretorio(pasta))return arquivos_obter(pasta)?-22:0;
+    unsigned n=0,prefixo=(unsigned)comprimento(pasta)+1;const entrada_arquivo *anterior=0;
+    for(unsigned j=0;j<ARQ_MAX;j++){
+        const entrada_arquivo *melhor=0;
+        for(unsigned i=0;i<ARQ_MAX;i++){
+            const entrada_arquivo *e=arquivos_indice(i);
+            if(!e||e->tipo!=1||!arquivos_filho(pasta,e->caminho)||!nome_valido(e->caminho+prefixo))continue;
+            if(anterior&&strcmp(e->caminho,anterior->caminho)<=0)continue;
+            if(!melhor||strcmp(e->caminho,melhor->caminho)<0)melhor=e;
+        }
+        if(!melhor)break;
+        const char *nome=melhor->caminho+prefixo;unsigned k=(unsigned)comprimento(nome);
+        if(n>=cap||k+1>=cap-n){saida[0]=0;return -28;}
+        memcpy(saida+n,nome,k);n+=k;saida[n++]='\n';saida[n]=0;anterior=melhor;
+    }
+    return (int32_t)n;
+}
+int32_t p_fs_remover(const char *fonte,const char *nome){
+    char pasta[CAMINHO_MAX],arquivo[CAMINHO_MAX];if(!montar(fonte,nome,pasta,arquivo))return -22;
+    const entrada_arquivo *e=arquivos_obter(arquivo);if(!e||e->tipo!=1)return -2;
+    if(editor_arquivo_em_uso(arquivo))return -16;
+    return arquivos_apagar(arquivo)?0:-5;
+}
+int32_t p_fs_renomear(const char *fonte,const char *origem,const char *destino){
+    char pasta[CAMINHO_MAX],a[CAMINHO_MAX],b[CAMINHO_MAX];
+    if(!montar(fonte,origem,pasta,a)||!montar(fonte,destino,pasta,b)||!strcmp(a,b))return -22;
+    const entrada_arquivo *e=arquivos_obter(a);if(!e||e->tipo!=1)return -2;
+    if(arquivos_obter(b))return -17;
+    if(!editor_pode_mover(a,b))return -16;
+    if(!arquivos_mover(a,b))return -5;
+    editor_atualizar_mudanca(a,b);return 0;
+}
+int32_t p_fs_anexar(const char *fonte,const char *nome,const char *dados,unsigned n){
+    char pasta[CAMINHO_MAX],arquivo[CAMINHO_MAX],buf[P_CADEIA_BYTES];
+    if(!dados||n>=sizeof buf||comprimento(dados)!=n||!montar(fonte,nome,pasta,arquivo))return -22;
+    const entrada_arquivo *e=arquivos_obter(arquivo);unsigned anterior=0;
+    if(e){
+        if(e->tipo!=1||e->tamanho>=sizeof buf||comprimento(e->dados)!=e->tamanho)return -28;
+        anterior=e->tamanho;memcpy(buf,e->dados,anterior);
+    }
+    if(n>=sizeof buf-anterior)return -28;
+    memcpy(buf+anterior,dados,n);buf[anterior+n]=0;
+    return p_fs_escrever(fonte,nome,buf,anterior+n);
 }

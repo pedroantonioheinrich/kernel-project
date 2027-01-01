@@ -8,6 +8,7 @@
 #include "grafico_nativo.h"
 #include "rede.h"
 #include "ipc.h"
+#include "programas.h"
 #include "arquivo_fd.h"
 #include "fpu.h"
 #include "nativos_dados.h"
@@ -69,7 +70,7 @@ static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho
     if(!argumentos_validos(argumentos))return -22;
     unsigned slot=0;while(slot<NATIVOS_MAX&&vivo(lista[slot].info.estado))slot++;
     if(slot>=NATIVOS_MAX){brsh_linha("Limite de processos nativos.");return -11;}
-    if(proximo_pid>0x7fffffffu){brsh_linha("Limite de PIDs atingido; reinicie o sistema.");return -11;}
+    if(proximo_pid>=IPC_PID_P_BASE){brsh_linha("Limite de PIDs atingido; reinicie o sistema.");return -11;}
     if(entrada>=tamanho)return -8;
     if(!paginacao_processo(slot,codigo,tamanho))return -12;
     if(img&&!paginacao_carregar_imagem(slot,img->dados,img->permissoes)){paginacao_encerrar(slot);brsh_linha("Memória insuficiente para a imagem.");return -12;}
@@ -520,6 +521,7 @@ void nativos_ipc_status(void){
     for(unsigned i=0;i<NATIVOS_MAX;i++)if(vivo(lista[i].info.estado)&&ipc_aberto(i)){
         n++;brsh_numero(lista[i].info.pid);brsh_escrever(" | ");brsh_escrever(ipc_nome(i));brsh_escrever(" | mensagens: ");brsh_numero(ipc_pendentes(i));brsh_linha(" / 8");
     }
+    n+=programas_ipc_status();
     if(!n)brsh_linha("IPC: nenhum canal aberto.");
 }
 bool nativo_encerrar(uint32_t pid){for(unsigned i=0;i<NATIVOS_MAX;i++)if(lista[i].info.pid==pid&&(lista[i].info.estado==NAT_PRONTO||lista[i].info.estado==NAT_DORMINDO)){finalizar(&lista[i],NAT_PARADO,-1);liberar_recursos(i);return true;}return false;}

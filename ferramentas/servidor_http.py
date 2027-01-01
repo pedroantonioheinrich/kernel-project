@@ -53,6 +53,8 @@ try:
         status=b"200 OK";tipo=b"image/x-portable-pixmap";corpo=b"P6\n96 64\n255\n"+pixels
     elif linha==b"GET /imagem-ruim HTTP/1.0":
         status=b"200 OK";tipo=b"image/x-portable-pixmap";corpo=b"P6\n9999 9999\n255\n\x00"
+    elif linha==b"GET /json HTTP/1.0":
+        status=b"200 OK";tipo=b"application/json";corpo=b'{"nome":"Furya","itens":[10,20,42]}'
     elif linha==b"GET /secoes HTTP/1.0":
         status=b"200 OK";tipo=b"text/html";corpo=("<html><head><title>Seções Furya</title></head><body><h1>Índice</h1><a href=\"#capitulo\">Abrir capítulo</a><a href=\"#ausente\">Seção ausente</a><a href=\"/secoes2#destino\">Outro documento</a>"+"<p>Introdução com conteúdo antes da seção.</p>"*12+"<h2 id=\"capitulo\">Capítulo destacado</h2><p>"+"ação e sessão "*12+"</p><a href=\"#\">Voltar ao topo</a></body></html>").encode("utf-8")
     elif linha==b"GET /secoes2 HTTP/1.0":

@@ -159,3 +159,5 @@ execução do programa no Furya. Blood tests, ownership e modelos já têm cober
 **CLI P e data:** P --VERIFICAR/--DEPURAR e execução de fonte nativa; RTC real em DATA, barra superior e data_hora() com mock determinístico.
 
 **Explorador/editor:** Ctrl+F busca no BRFS e revela arquivo; Ctrl+Shift+I formata apenas recuo P em uma operação reversível.
+
+**IPC VM:** comunicação real P↔P e P↔nativos, caixas separadas, texto/hex, sem efeitos reais em blood. **Editor:** definição de função/tipo em módulos BRFS, respeita ambiguidade e abas. **Web offline:** brfs:/ com links, leitura estruturada, entidades e JSON MIME. **P:** parser JSON puro e utilitários de arquivos privados (listar/anexar/renomear/remover).

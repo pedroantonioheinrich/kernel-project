@@ -368,3 +368,15 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Regressão integral checkpoint 0f66363: 1490 confirmações OK, exit 0, concluída 09:07 BRT. Prova isolada integrada 74–79 corrigida: 79 confirmações OK, exit 0.
 
 - Validação focada 74–79 no checkout principal: 79 confirmações OK, exit 0 às 09:09 BRT.
+
+## Etapas 80–85
+- 80: IPC nativo P↔P e P↔ELF/BRX/PE (texto/hex, efeito ipc, fila e limpeza), host UBSan trap real, QEMU e regressões 78 OK exit0 (202–203).
+- 81: definição P Ctrl+Shift+G em módulos reais; símbolos globais sem contar parâmetros. Isolado e regressões corrigidas 70 OK exit0 junto com leitura/HTTP (204).
+- 82: Furya Web offline brfs:/, links/favoritos/histórico/exportação sem GET (205).
+- 83: leitura preformatada, tabelas, entidades numéricas Unicode, parser host e QEMU (207–208).
+- 84: JSON nativo puro, MIME JSON HTTP/gateway com segurança intacta, host UBSan trap, gateway 7 testes, GET real no laboratório. QEMU conjunto JSON/leitura/offline 28 OK exit0 (206).
+- 85: utilitários P FS privados com consistência do editor, exemplo arquivos-util (209), QEMU e regressões de arquivos, blood e efeito aprovadas: 69 confirmações OK, exit 0.
+
+- Regressão integral checkpoint 679cc1e: 1556 confirmações OK, exit 0 às 09:24 BRT. Validação isolada combinada 80–85: 100 confirmações OK, exit 0 às 09:27 BRT. Corrigida dependência de ligação do harness do manual (IPC e JSON).
+
+- Validação focada 80–85 no checkout principal: 100 confirmações OK, exit 0 às 09:28 BRT.

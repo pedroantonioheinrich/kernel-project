@@ -128,6 +128,49 @@ static const exemplo exemplos[]={
      "    exibir(\"P ESCOLHA: \"); exibir(resultado);\n"
      "    retorne 0;\n"
      "}\n"},
+    {"arquivos-util","/exemplo-arquivos-util.lp",
+     "inicio(){\n"
+     "    se(arquivo_existe(\"a.txt\")){remover_arquivo(\"a.txt\");}\n"
+     "    se(arquivo_existe(\"b.txt\")){remover_arquivo(\"b.txt\");}\n"
+     "    escrever_arquivo(\"a.txt\",\"um\");\n"
+     "    se(anexar_arquivo(\"a.txt\",\" dois\")!=7){retorne 1;}\n"
+     "    se(renomear_arquivo(\"a.txt\",\"b.txt\")!=0){retorne 2;}\n"
+     "    escrever_arquivo(\"c.txt\",\"outro\");\n"
+     "    se(renomear_arquivo(\"b.txt\",\"c.txt\")!=-17){retorne 3;}\n"
+     "    remover_arquivo(\"c.txt\");\n"
+     "    exibir(\"P FS LISTA: \");exibir(listar_arquivos());\n"
+     "    exibir(\"P FS UTIL: \");exibir(ler_arquivo(\"b.txt\"));\n"
+     "    retorne 0;\n"
+     "}\n"},
+    {"json","/exemplo-json.lp",
+     "inicio(){\n"
+     "    cadeia d=\"{\\\"nome\\\":\\\"Furya OS\\\",\\\"itens\\\":[10,20,42]}\";\n"
+     "    se(!json_valido(d)){retorne 1;}\n"
+     "    cadeia itens=json_obter(d,\"itens\");\n"
+     "    exibir(json_obter(d,\"nome\"));exibir(\" | JSON: \");\n"
+     "    exibir(json_indice(itens,2));\n"
+     "    retorne 0;\n"
+     "}\n"},
+    {"ipc-receptor","/exemplo-ipc-receptor.lp",
+     "inicio(){\n"
+     "    se(ipc_publicar(\"p_receptor\")!=0){retorne 1;}\n"
+     "    exibir(\"P IPC: receptor pronto\");\n"
+     "    cadeia msg=ipc_receber(); inteiro tent=0;\n"
+     "    enquanto(ipc_status()==-11 && tent<600){esperar(100);msg=ipc_receber();tent++;}\n"
+     "    se(msg==\"OI\"){ipc_enviar(ipc_origem(),\"OK\");exibir(\"P IPC: OI recebido\");retorne 0;}\n"
+     "    retorne 2;\n"
+     "}\n"},
+    {"ipc-emissor","/exemplo-ipc-emissor.lp",
+     "inicio(){\n"
+     "    se(ipc_publicar(\"p_emissor\")!=0){retorne 1;}\n"
+     "    inteiro destino=ipc_localizar(\"p_receptor\"); inteiro tent=0;\n"
+     "    enquanto(destino<0 && tent<600){esperar(100);destino=ipc_localizar(\"p_receptor\");tent++;}\n"
+     "    se(destino<0 || ipc_enviar(destino,\"OI\")!=2){retorne 2;}\n"
+     "    cadeia msg=ipc_receber(); tent=0;\n"
+     "    enquanto(ipc_status()==-11 && tent<600){esperar(100);msg=ipc_receber();tent++;}\n"
+     "    se(msg==\"OK\" && ipc_origem()==destino){exibir(\"P IPC: OK recebido\");retorne 0;}\n"
+     "    retorne 3;\n"
+     "}\n"},
     {"globais","/exemplo-globais.lp",
      "inteiro contador=40;\n"
      "cadeia nome=\"Furya \"+\"OS\";\n"

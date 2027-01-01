@@ -269,12 +269,30 @@ static const nativa_p nativas[]={
     {"ler_arquivo",TEXTO,1,{TEXTO},P_FS_LER},
     {"escrever_arquivo",VAZIO,2,{TEXTO,TEXTO},P_FS_ESCREVER},
     {"arquivo_existe",INTEIRO,1,{TEXTO},P_FS_EXISTE},
+    {"listar_arquivos",TEXTO,0,{0},P_FS_LISTAR},
+    {"remover_arquivo",INTEIRO,1,{TEXTO},P_FS_REMOVER},
+    {"renomear_arquivo",INTEIRO,2,{TEXTO,TEXTO},P_FS_RENOMEAR},
+    {"anexar_arquivo",INTEIRO,2,{TEXTO,TEXTO},P_FS_ANEXAR},
     {"real_para_cadeia",TEXTO,1,{REAL},P_REAL_TEXTO},
     {"arredondar",INTEIRO,1,{REAL},P_REAL_ARREDONDAR},
     {"raiz",REAL,1,{REAL},P_REAL_RAIZ},
     {"potencia",REAL,2,{REAL,INTEIRO},P_REAL_POTENCIA},
     {"agora",INTEIRO,0,{0},P_AGORA},
     {"data_hora",TEXTO,0,{0},P_DATA_HORA},
+    {"ipc_publicar",INTEIRO,1,{TEXTO},P_IPC_PUBLICAR},
+    {"ipc_localizar",INTEIRO,1,{TEXTO},P_IPC_LOCALIZAR},
+    {"ipc_enviar",INTEIRO,2,{INTEIRO,TEXTO},P_IPC_ENVIAR},
+    {"ipc_enviar_hex",INTEIRO,2,{INTEIRO,TEXTO},P_IPC_ENVIAR_HEX},
+    {"ipc_receber",TEXTO,0,{0},P_IPC_RECEBER},
+    {"ipc_receber_hex",TEXTO,0,{0},P_IPC_RECEBER_HEX},
+    {"ipc_status",INTEIRO,0,{0},P_IPC_STATUS},
+    {"ipc_origem",INTEIRO,0,{0},P_IPC_ORIGEM},
+    {"ipc_fechar",INTEIRO,0,{0},P_IPC_FECHAR},
+    {"json_valido",INTEIRO,1,{TEXTO},P_JSON_VALIDAR},
+    {"json_tamanho",INTEIRO,1,{TEXTO},P_JSON_CONTAR},
+    {"json_existe",INTEIRO,2,{TEXTO,TEXTO},P_JSON_EXISTE},
+    {"json_obter",TEXTO,2,{TEXTO,TEXTO},P_JSON_OBTER},
+    {"json_indice",TEXTO,2,{TEXTO,INTEIRO},P_JSON_INDICE},
     {"esperar",VAZIO,1,{INTEIRO},P_ESPERAR},
     {"aleatorio",INTEIRO,0,{0},P_ALEATORIO},
     {"requisitar",TEXTO,1,{TEXTO},P_HTTP_GET},
@@ -864,7 +882,7 @@ static void pular_bloco(compilador *c){
 }
 typedef struct {const char *nome;unsigned bit;} nome_efeito;
 static const nome_efeito nomes_efeitos[]={
-    {"io",P_EFX_IO},{"fs",P_EFX_FS},{"rede",P_EFX_REDE},{"relogio",P_EFX_RELOGIO},{"hardware",P_EFX_HARDWARE},{"aleatorio",P_EFX_ALEATORIO},{"estado",P_EFX_ESTADO}
+    {"io",P_EFX_IO},{"fs",P_EFX_FS},{"rede",P_EFX_REDE},{"relogio",P_EFX_RELOGIO},{"hardware",P_EFX_HARDWARE},{"aleatorio",P_EFX_ALEATORIO},{"estado",P_EFX_ESTADO},{"ipc",P_EFX_IPC}
 };
 static unsigned efeito_bit(const char *nome){
     for(unsigned i=0;i<sizeof nomes_efeitos/sizeof *nomes_efeitos;i++)if(!strcmp(nome,nomes_efeitos[i].nome))return nomes_efeitos[i].bit;
@@ -876,7 +894,7 @@ static bool efeitos_ler(compilador *c,bool *explicito,unsigned *mascara){
     if(palavra(c,"nenhum")){if(simbolo(c,","))erro(c,"EFX002: nenhum deve ser o único efeito");return !c->erro;}
     do{
         char nome[24];if(!nome_ler(c,nome))return false;unsigned bit=efeito_bit(nome);
-        if(!bit){erro(c,"EFX002: efeito desconhecido (io, fs, rede, relogio, hardware, aleatorio, estado)");return false;}
+        if(!bit){erro(c,"EFX002: efeito desconhecido (io, fs, rede, relogio, hardware, aleatorio, estado, ipc)");return false;}
         if(*mascara&bit){erro(c,"EFX002: efeito repetido");return false;}
         *mascara|=bit;
     }while(simbolo(c,","));
@@ -885,12 +903,13 @@ static bool efeitos_ler(compilador *c,bool *explicito,unsigned *mascara){
 static unsigned efeito_instrucao(p_operacao op){
     switch(op){
     case P_EXIBIR:case P_EXIBIR_TEXTO:case P_EXIBIR_REAL:case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:return P_EFX_IO;
-    case P_FS_LER:case P_FS_ESCREVER:case P_FS_EXISTE:return P_EFX_FS;
+    case P_FS_LER:case P_FS_ESCREVER:case P_FS_EXISTE:case P_FS_LISTAR:case P_FS_REMOVER:case P_FS_RENOMEAR:case P_FS_ANEXAR:return P_EFX_FS;
     case P_AGORA:case P_DATA_HORA:return P_EFX_RELOGIO;
     case P_ESPERAR:return P_EFX_RELOGIO|P_EFX_HARDWARE;
     case P_ALEATORIO:return P_EFX_ALEATORIO;
     case P_HTTP_GET:case P_HTTP_TRECHO:return P_EFX_REDE;
     case P_LER_GLOBAL:case P_GUARDAR_GLOBAL:return P_EFX_ESTADO;
+    case P_IPC_PUBLICAR:case P_IPC_LOCALIZAR:case P_IPC_ENVIAR:case P_IPC_ENVIAR_HEX:case P_IPC_RECEBER:case P_IPC_RECEBER_HEX:case P_IPC_STATUS:case P_IPC_ORIGEM:case P_IPC_FECHAR:return P_EFX_IPC;
     default:return 0;}
 }
 static bool efeitos_verificar(compilador *c,const p_unidade *unidades){
@@ -903,7 +922,7 @@ static bool efeitos_verificar(compilador *c,const p_unidade *unidades){
             if(ins->op==P_CHAMAR&&ins->arg>=0&&(unsigned)ins->arg<n)chamadas[i]|=(uint8_t)(1u<<(unsigned)ins->arg);
         }
     }
-    // Ponto fixo finito sobre os sete bits: inclui chamadas mútuas e recursão.
+    // Ponto fixo finito sobre os oito bits: inclui chamadas mútuas e recursão.
     for(unsigned volta=0;volta<n;volta++)for(unsigned i=0;i<n;i++)for(unsigned j=0;j<n;j++)
         if(chamadas[i]&(1u<<j))usados[i]|=usados[j]|cod->funcoes[j].efeitos_declarados;
     for(unsigned i=0;i<n;i++){

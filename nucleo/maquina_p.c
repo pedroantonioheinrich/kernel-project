@@ -1,11 +1,13 @@
 #include "p_interno.h"
+#include "ipc.h"
+#include "p_json.h"
 #include "brsh.h"
 
 void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid);brsh_escrever("] ");}
 static void falha(p_processo *p,const char *s){
     bool teste=p->em_teste&&p->teste_atual<p->codigo.total_testes&&p->info.passos<P_PASSOS_MAX&&p->codigo.testes[p->teste_atual].fim<p->codigo.tamanho;
     console_usuario_liberar(CONSOLE_DONO_P,p->info.pid);p_http_cancelar(p->info.pid);
-    if(!teste){p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);}
+    if(!teste){p_ipc_cancelar(p);p->info.estado=PROG_FALHOU;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);}
     p_prefixo(p);brsh_escrever("Falha: ");brsh_escrever(s);
     if(p->pc&&p->pc<=p->codigo.tamanho){const p_instrucao *i=&p->codigo.instrucoes[p->pc-1];
         brsh_escrever(" (linha ");brsh_numero(i->linha);brsh_escrever(", coluna ");brsh_numero(i->coluna);
@@ -125,7 +127,7 @@ static void retornar(p_processo *p){
         if(salto(p,(int32_t)retorno))empilhar(p,n);
         return;
     }
-    p->info.retorno=n;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);
+    p_ipc_cancelar(p);p->info.retorno=n;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);
     char b[12];inteiro_texto(n,b);brsh_linha("");p_prefixo(p);brsh_escrever("Retorno: ");brsh_linha(b);
 }
 static bool entrada_inteiro(const char *s,int32_t *v){
@@ -177,6 +179,7 @@ static void entrada_atualizar(p_processo *p){
 static void teste_resetar(p_processo *p){
     memset(p->quadros,0,sizeof p->quadros);p->sp=p->profundidade=0;
     p->provedores=0;p->prov_fs=p->prov_rede=p->prov_relogio=p->prov_aleatorio=0;
+    p->ipc_status=0;p->ipc_origem=0;
     p->entrada_pendente=p->entrada_aberta=p->rede_pendente=p->dormindo=false;
     if(p->codigo.total_globais)coletar_cadeias(p);else memset(p->cadeias,0,sizeof p->cadeias);
 }
@@ -193,7 +196,7 @@ static void teste_finalizar(p_processo *p,unsigned i){
 }
 static void teste_resumo(p_processo *p){
     p_prefixo(p);brsh_escrever("Blood tests: ");brsh_numero(p->testes_ok);brsh_escrever(" passaram, ");brsh_numero(p->testes_falhos);brsh_linha(" falharam.");
-    if(p->testes_falhos){p->info.retorno=1;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);p_prefixo(p);brsh_linha("Inicio bloqueado por testes; Retorno: 1");}
+    if(p->testes_falhos){p_ipc_cancelar(p);p->info.retorno=1;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);p_prefixo(p);brsh_linha("Inicio bloqueado por testes; Retorno: 1");}
 }
 static void teste_prover(p_processo *p,unsigned bit){
     int32_t v;if(!p->em_teste){falha(p,"Provedor fora de blood test");return;}if(!retirar(p,&v))return;
@@ -262,6 +265,86 @@ static void data_hora_vm(p_processo *p){
         dois_data(s+8,1+seg/86400u);dois_data(s+11,seg/3600u%24);dois_data(s+14,seg/60u%60);dois_data(s+17,seg%60);
     }else if(!p_data_hora(s)){falha(p,"Relógio RTC indisponível");return;}
     criar_cadeia(p,s);
+}
+static int ipc_hex_valor(char c){
+    if(c>='0'&&c<='9')return c-'0';
+    if(c>='a'&&c<='f')return c-'a'+10;
+    if(c>='A'&&c<='F')return c-'A'+10;
+    return -1;
+}
+static bool ipc_texto_seguro(const uint8_t *s,unsigned n){
+    for(unsigned i=0;i<n;){
+        unsigned c=s[i++];
+        if(c<128){if(c<32&&c!='\n'&&c!='\r'&&c!='\t')return false;if(c==127)return false;continue;}
+        unsigned k=c>=0xc2&&c<=0xdf?1:c>=0xe0&&c<=0xef?2:c>=0xf0&&c<=0xf4?3:0;
+        if(!k||n-i<k)return false;
+        unsigned b=s[i];if((c==0xe0&&b<0xa0)||(c==0xed&&b>=0xa0)||(c==0xf0&&b<0x90)||(c==0xf4&&b>=0x90))return false;
+        while(k--)if((s[i++]&0xc0)!=0x80)return false;
+    }
+    return true;
+}
+static void ipc_resultado(p_processo *p,int32_t r){p->ipc_status=r;empilhar(p,r);}
+static void ipc_enviar_vm(p_processo *p,bool hex){
+    int32_t a,b;if(!retirar(p,&b)||!retirar(p,&a))return;const char *s=texto(p,b);if(!s)return;
+    if(p->em_teste){ipc_resultado(p,-13);return;}
+    unsigned n=(unsigned)comprimento(s);if(a<=0||!n){ipc_resultado(p,-22);return;}
+    if(!hex){
+        if(n>IPC_MENSAGEM_MAX||!ipc_texto_seguro((const uint8_t*)s,n)){ipc_resultado(p,-22);return;}
+        ipc_resultado(p,p_ipc_enviar(p,(uint32_t)a,s,n));return;
+    }
+    if((n&1)||n>2u*IPC_MENSAGEM_MAX){ipc_resultado(p,-22);return;}
+    uint8_t dados[IPC_MENSAGEM_MAX];for(unsigned i=0;i<n/2;i++){
+        int x=ipc_hex_valor(s[2*i]),y=ipc_hex_valor(s[2*i+1]);
+        if(x<0||y<0){ipc_resultado(p,-22);return;}dados[i]=(uint8_t)(x*16+y);
+    }
+    ipc_resultado(p,p_ipc_enviar(p,(uint32_t)a,dados,n/2));
+}
+static void ipc_receber_vm(p_processo *p,bool hex){
+    uint8_t dados[IPC_MENSAGEM_MAX];uint32_t origem=0;char s[2*IPC_MENSAGEM_MAX+1];s[0]=0;
+    int32_t n=p->em_teste?-13:p_ipc_receber(p,dados,sizeof dados,&origem);
+    p->ipc_origem=0;p->ipc_status=n;
+    if(n>0){
+        if((unsigned)n>sizeof dados){p->ipc_status=-22;}
+        else if(hex){static const char dig[]="0123456789abcdef";for(unsigned i=0;i<(unsigned)n;i++){s[2*i]=dig[dados[i]>>4];s[2*i+1]=dig[dados[i]&15];}s[2*(unsigned)n]=0;p->ipc_origem=origem;}
+        else if(ipc_texto_seguro(dados,(unsigned)n)){memcpy(s,dados,(unsigned)n);s[n]=0;p->ipc_origem=origem;}
+        else p->ipc_status=-22;
+    }
+    criar_cadeia(p,s);
+}
+static void json_falha(p_processo *p,int r){
+    falha(p,r==P_JSON_INVALIDO?"JSON001: documento inválido":r==P_JSON_AUSENTE?"JSON002: campo ou índice ausente":
+          r==P_JSON_TIPO?"JSON003: tipo de recipiente incompatível":r==P_JSON_DUPLICADO?"JSON004: chave ambígua duplicada":"JSON005: texto contém NUL ou excede limite");
+}
+static void json_vm(p_processo *p,p_operacao op){
+    int32_t x,y=0;bool dois=op==P_JSON_EXISTE||op==P_JSON_OBTER||op==P_JSON_INDICE;
+    if(dois&&!retirar(p,&y))return;
+    if(!retirar(p,&x))return;
+    const char *doc=texto(p,x);if(!doc)return;
+    if(op==P_JSON_VALIDAR){empilhar(p,p_json_valido(doc)?1:0);return;}
+    if(op==P_JSON_CONTAR){int r=p_json_tamanho(doc);if(r<0)json_falha(p,r);else empilhar(p,r);return;}
+    char s[P_CADEIA_BYTES];int r;
+    if(op==P_JSON_INDICE)r=y<0?P_JSON_AUSENTE:p_json_indice(doc,(unsigned)y,s,sizeof s);
+    else {
+        const char *chave=texto(p,y);if(!chave)return;
+        r=p_json_campo(doc,chave,op==P_JSON_EXISTE?0:s,sizeof s);
+    }
+    if(op==P_JSON_EXISTE&&(r==P_JSON_AUSENTE||r==P_JSON_OK)){empilhar(p,r==P_JSON_OK?1:0);return;}
+    if(r<0)json_falha(p,r);else criar_cadeia(p,s);
+}
+static void fs_util_vm(p_processo *p,p_operacao op){
+    const char *raiz=p->codigo.total_unidades?p->codigo.unidades[p->codigo.total_unidades-1]:"";
+    if(op==P_FS_LISTAR){
+        char s[P_CADEIA_BYTES]="";
+        if(!p->em_teste&&p_fs_listar(raiz,s,sizeof s)<0){falha(p,"Lista de arquivos P inválida ou acima de 511 bytes");return;}
+        criar_cadeia(p,s);return;
+    }
+    int32_t a,b=0;bool dois=op!=P_FS_REMOVER;
+    if(dois&&!retirar(p,&b))return;
+    if(!retirar(p,&a))return;
+    const char *nome=texto(p,a),*outro=dois?texto(p,b):0;if(!nome||(dois&&!outro))return;
+    if(p->em_teste){empilhar(p,-13);return;}
+    int32_t r=op==P_FS_REMOVER?p_fs_remover(raiz,nome):op==P_FS_RENOMEAR?p_fs_renomear(raiz,nome,outro):p_fs_anexar(raiz,nome,outro,(unsigned)comprimento(outro));
+    empilhar(p,r);
 }
 void p_passo(p_processo *p){
     if(p->entrada_pendente){entrada_atualizar(p);return;}
@@ -376,6 +459,18 @@ void p_passo(p_processo *p){
             return;
         case P_AGORA:empilhar(p,p->em_teste?p->prov_relogio:(int32_t)(p_tempo_pulsos()*10u));return;
         case P_DATA_HORA:data_hora_vm(p);return;
+        case P_IPC_PUBLICAR:case P_IPC_LOCALIZAR:
+            if(retirar(p,&a)){
+                const char *s=texto(p,a);if(!s)return;unsigned n=(unsigned)comprimento(s);
+                ipc_resultado(p,p->em_teste?-13:i.op==P_IPC_PUBLICAR?p_ipc_publicar(p,s,n):p_ipc_localizar(p,s,n));
+            }return;
+        case P_IPC_ENVIAR:case P_IPC_ENVIAR_HEX:ipc_enviar_vm(p,i.op==P_IPC_ENVIAR_HEX);return;
+        case P_IPC_RECEBER:case P_IPC_RECEBER_HEX:ipc_receber_vm(p,i.op==P_IPC_RECEBER_HEX);return;
+        case P_IPC_STATUS:empilhar(p,p->ipc_status);return;
+        case P_IPC_ORIGEM:empilhar(p,(int32_t)p->ipc_origem);return;
+        case P_IPC_FECHAR:ipc_resultado(p,p->em_teste?-13:p_ipc_fechar(p));return;
+        case P_JSON_VALIDAR:case P_JSON_CONTAR:case P_JSON_EXISTE:case P_JSON_OBTER:case P_JSON_INDICE:json_vm(p,i.op);return;
+        case P_FS_LISTAR:case P_FS_REMOVER:case P_FS_RENOMEAR:case P_FS_ANEXAR:fs_util_vm(p,i.op);return;
         case P_ESPERAR:
             if(retirar(p,&a)){
                 if(a<0||a>600000){falha(p,"esperar exige 0 a 600000 ms");return;}

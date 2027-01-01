@@ -46,6 +46,23 @@ class Gateway(unittest.TestCase):
         buf=io.BytesIO();Image.new("RGB",(2049,1)).save(buf,format="PNG")
         for invalido in (b"nao imagem",buf.getvalue(),b"x"*(g.MAX_IMAGEM_ORIG+1)):
             with self.assertRaises(g.Bloqueado):g.imagem_ppm(invalido)
+    def test_json(self):
+        r=Mock(status=200);r.headers.get_content_type.return_value="application/json"
+        r.headers.get_content_charset.return_value="utf-8"
+        r.getheader.side_effect=lambda k,default=None: "application/json" if k=="Content-Type" else default
+        c=Mock();c.getresponse.return_value=r
+        original='{"nome":"Furya ç","n":42,"escape":"\\n"}'.encode()
+        with patch.object(g,"resolver",return_value="93.184.215.14"),patch.object(g,"HTTPSFixado",return_value=c):
+            r.read.return_value=original
+            status,tipo,dados,extra=g.resposta("https://example.com/api")
+            self.assertEqual(status,b"200 Gateway");self.assertEqual(tipo,b"application/json");self.assertEqual(dados,original)
+            r.read.return_value=b'{"x":"'+bytes([0xff])+b'"}'
+            self.assertEqual(g.resposta("https://example.com/api")[0],b"403 Forbidden")
+            r.read.return_value=b'{"x":"'+bytes([1])+b'"}'
+            self.assertEqual(g.resposta("https://example.com/api")[0],b"403 Forbidden")
+            r.read.return_value=b' '* (g.MAX_CORPO-1)+"ç".encode()
+            status,tipo,dados,extra=g.resposta("https://example.com/api")
+            self.assertEqual(status,b"200 Gateway");self.assertEqual(len(dados),g.MAX_CORPO-1);self.assertIn(b"X-Furya-Truncated: 1",extra)
     def test_certificado(self):
         self.assertEqual(ssl.create_default_context().verify_mode,ssl.CERT_REQUIRED)
         self.assertTrue(ssl.create_default_context().check_hostname)

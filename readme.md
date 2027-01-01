@@ -492,3 +492,5 @@ Furya Web: navegação para seções HTML (#nome) sem GET extra no documento atu
 BRSH: APELIDO e REMOVER-APELIDO definem atalhos de sessão para comandos catalogados; integram Tab, QUAL, AJUDA e pipes, capítulo 122.
 
 P: globais escalares privadas e efeito estado, CLI P, data_hora() RTC real com mock de teste. Furya: DATA e relógio de barra, busca de arquivos BRFS Ctrl+F e formatação de recuo P Ctrl+Shift+I. Capítulos 123–128.
+
+Furya OS: IPC P↔nativos real (texto/hex); Ctrl+Shift+G para definições P entre módulos; navegador offline brfs:/, código/tabelas/Unicode e JSON HTTP. P dispõe parser JSON puro e dados privados listar/anexar/renomear/remover. Capítulos 129–134.

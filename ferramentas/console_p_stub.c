@@ -12,3 +12,14 @@ int32_t p_http_atualizar(uint32_t pid,char *saida,unsigned cap,bool trecho,bool 
 void p_http_cancelar(uint32_t pid){(void)pid;}
 
 bool p_data_hora(char saida[20]){memcpy(saida,"2027-01-01 12:00:00",20);return true;}
+
+#ifndef P_IPC_TEST_REAL
+#include "p_interno.h"
+void p_ipc_preparar(p_processo *p,unsigned i){(void)p;(void)i;}
+void p_ipc_cancelar(p_processo *p){(void)p;}
+int32_t p_ipc_publicar(p_processo *p,const char *nome,unsigned n){(void)p;(void)nome;(void)n;return -13;}
+int32_t p_ipc_localizar(p_processo *p,const char *nome,unsigned n){(void)p;(void)nome;(void)n;return -13;}
+int32_t p_ipc_enviar(p_processo *p,uint32_t destino,const void *dados,unsigned n){(void)p;(void)destino;(void)dados;(void)n;return -13;}
+int32_t p_ipc_receber(p_processo *p,void *dados,unsigned cap,uint32_t *origem){(void)p;(void)dados;(void)cap;(void)origem;return -13;}
+int32_t p_ipc_fechar(p_processo *p){(void)p;return -13;}
+#endif
