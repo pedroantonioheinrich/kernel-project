@@ -1,5 +1,5 @@
 ; Subconjunto mmap/mprotect/munmap, até 1024 páginas privadas de 4 KiB.
-; Usa quadros do mapa físico validado; não implementa MAP_FIXED.
+; MAP_PRIVATE ramfs e substituições FIXED estritamente no pool do processo.
 %define U_MMAP 0x403000
 %define MMAP_PAGINAS 16
 %define MMAP_MAX_PAGINAS 1024
@@ -34,27 +34,73 @@ mem_protecao:
     ret
 
 linux_mmap:
-    test rdi,rdi ; somente endereços escolhidos pelo kernel
-    jnz mem_einval
     test rsi,rsi
     jz mem_einval
     mov rax,[rel linux_mmap_paginas]
     shl rax,12
     cmp rsi,rax
     ja mem_enomem
-    cmp r10,0x22 ; MAP_PRIVATE | MAP_ANONYMOUS
-    jne mem_einval
-    cmp r8,-1
-    jne mem_einval
-    test r9,r9
+    mov rax,rdx
+    shr rax,32
     jnz mem_einval
     call mem_protecao
     cmp rax,-1
     je mem_einval
-    mov r10,rax
-    lea r9,[rsi+4095]
-    shr r9,12
-    ; Busca sequência livre pelo quadro real, inclusive PROT_NONE reservado.
+    mov r14,rax
+    lea r13,[rsi+4095]
+    shr r13,12
+    ; Somente PRIVATE, ANONYMOUS, FIXED, FIXED_NOREPLACE, DENYWRITE.
+    mov rax,r10
+    and rax,~0x101032
+    jnz mem_einval
+    test r10,2
+    jz mem_einval
+    mov rax,r10
+    and eax,0x100010
+    cmp eax,0x100010
+    je mem_einval
+    mov [rel mmap_flags],r10
+    mov [rel mmap_endereco],rdi
+    mov qword [rel mmap_fonte],0
+    mov qword [rel mmap_restante],0
+    test r9,4095
+    jnz mem_einval
+    test r10,0x20
+    jz .arquivo
+    cmp r8,-1
+    jne mem_einval
+    test r9,r9
+    jnz mem_einval
+    jmp .endereco
+.arquivo:
+    mov rdi,r8
+    call fd_validar
+    jc .ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],1
+    jne .enodev
+    call ramfs_objeto
+    ; Não simula SIGBUS: recusa páginas inteiramente além do EOF.
+    cmp r9,r11
+    jae mem_einval
+    lea rax,[r11+4095]
+    and rax,-4096
+    sub rax,r9
+    mov rcx,r13
+    shl rcx,12
+    cmp rcx,rax
+    ja mem_einval
+    add r10,r9
+    sub r11,r9
+    mov [rel mmap_fonte],r10
+    mov [rel mmap_restante],r11
+.endereco:
+    mov rdi,[rel mmap_endereco]
+    mov r10,[rel mmap_flags]
+    test r10,0x100010
+    jnz .fixo
+    test rdi,rdi ; dica de endereço ainda não implementada
+    jnz mem_einval
     xor edi,edi
     xor ecx,ecx
     lea rbx,[rel mmap_frames]
@@ -64,7 +110,7 @@ linux_mmap:
     cmp qword [rbx+rdi*8],0
     jne .reiniciar
     inc rcx
-    cmp rcx,r9
+    cmp rcx,r13
     je .reservar
     jmp .proxima
 .reiniciar:
@@ -73,37 +119,88 @@ linux_mmap:
     inc rdi
     jmp .buscar
 .reservar:
-    ; Reserva física transacional: só publica PTEs depois de alocar tudo.
+    lea r12,[rdi+1]
+    sub r12,r13
+    jmp .preparar
+.fixo:
+    test rdi,4095
+    jnz mem_einval
+    cmp rdi,[rel linux_mmap_base]
+    jb mem_einval
+    sub rdi,[rel linux_mmap_base]
+    shr rdi,12
     mov r12,rdi
-    sub r12,r9
-    inc r12             ; início virtual da sequência
-    mov r13,r9          ; quantidade
-    mov r14,r10         ; proteção
-    xor r15d,r15d       ; quadros obtidos
+    cmp r12,[rel linux_mmap_paginas]
+    jae mem_einval
+    lea rax,[r12+r13]
+    cmp rax,[rel linux_mmap_paginas]
+    ja mem_einval
+    lea rbx,[rel mmap_frames]
+.validar_fixo:
+    cmp qword [rbx+rdi*8],0
+    je .vaga
+    test r10,0x100000
+    jnz .eexist
+    jmp .proximo_fixo
+.vaga:
+    test r10,0x10 ; FIXED só substitui páginas já reservadas
+    jnz mem_einval
+.proximo_fixo:
+    inc rdi
+    cmp rdi,rax
+    jb .validar_fixo
+.preparar:
+    ; Mantém reserva e PTEs originais até que todos os quadros novos
+    ; estejam prontos, incluindo cópia privada e cauda EOF zerada.
+    xor r15d,r15d
 .alocar:
     call quadros_alocar
     test rax,rax
     jz .rollback
-    lea rbx,[rel mmap_frames]
-    lea rcx,[r12+r15]
-    mov [rbx+rcx*8],rax
+    lea rbx,[rel mmap_novos]
+    mov [rbx+r15*8],rax
+    mov rsi,[rel mmap_fonte]
+    mov rcx,[rel mmap_restante]
+    test rcx,rcx
+    jz .copiado
+    mov edx,4096
+    cmp rcx,rdx
+    cmova rcx,rdx
+    sub [rel mmap_restante],rcx
+    add [rel mmap_fonte],rcx
+    mov rdi,rax
+    cld
+    rep movsb
+.copiado:
     inc r15
     cmp r15,r13
     jb .alocar
-    mov rsi,r12
-    mov r9,r13
-    mov r10,r14
+    xor r15d,r15d
 .mapear:
+    lea rsi,[r12+r15]
     lea rbx,[rel mmap_frames]
-    mov rax,[rbx+rsi*8]
+    mov rdx,[rbx+rsi*8]
+    push rdx
+    lea rcx,[rel mmap_novos]
+    mov rax,[rcx+r15*8]
+    mov qword [rcx+r15*8],0
+    mov [rbx+rsi*8],rax
+    mov r10,r14
     call mem_pte
     cmp rsi,32
-    jae .mapear_proximo
-    bts dword [rel mmap_ocupadas],esi ; espelho legado, 32 primeiros
+    jae .liberar_antigo
+    bts dword [rel mmap_ocupadas],esi
+.liberar_antigo:
+    pop rdx
+    test rdx,rdx
+    jz .mapear_proximo
+    call quadros_liberar
+    cmp rax,1
+    jne falha64
 .mapear_proximo:
-    inc rsi
-    dec r9
-    jnz .mapear
+    inc r15
+    cmp r15,r13
+    jb .mapear
     mov rax,r12
     shl rax,12
     add rax,[rel linux_mmap_base]
@@ -112,14 +209,22 @@ linux_mmap:
     test r15,r15
     jz mem_enomem
     dec r15
-    lea rbx,[rel mmap_frames]
-    lea rcx,[r12+r15]
-    mov rdx,[rbx+rcx*8]
-    mov qword [rbx+rcx*8],0
+    lea rbx,[rel mmap_novos]
+    mov rdx,[rbx+r15*8]
+    mov qword [rbx+r15*8],0
     call quadros_liberar
     cmp rax,1
     jne falha64
     jmp .rollback
+.ebadf:
+    mov rax,-9
+    ret
+.enodev:
+    mov rax,-19
+    ret
+.eexist:
+    mov rax,-17
+    ret
 
 ; RSI índice, RAX físico, R10 flags. Invalida TLB no espaço corrente.
 mem_pte:
@@ -297,6 +402,9 @@ memoria_linux_final:
 .verificar_todos:
     cmp qword [r8+rcx*8],0
     jne falha64
+    lea r9,[rel mmap_novos]
+    cmp qword [r9+rcx*8],0
+    jne falha64
     inc ecx
     cmp ecx,MMAP_MAX_PAGINAS
     jb .verificar_todos
@@ -310,3 +418,8 @@ section .data align=4
 mmap_ocupadas dd 0
 section .bss align=8
 mmap_frames: resq MMAP_MAX_PAGINAS
+mmap_novos: resq MMAP_MAX_PAGINAS
+mmap_flags: resq 1
+mmap_endereco: resq 1
+mmap_fonte: resq 1
+mmap_restante: resq 1

@@ -21,6 +21,48 @@ static inline long sys(u64 n,u64 a,u64 b,u64 d){return sys6(n,a,b,d,0,0,0);}
 __attribute__((noinline,section(".text.alta"))) static u64 alta(u64 x){
     return sys(39,0,0,0)>0?x+1:0;
 }
+static int mmap_arquivo(void){
+    const char nome[]="libfurya-demo.so";
+    const char msg[]="FURYA64: MMAP ARQUIVO PRIVADO OFFSET FIXED NOREPLACE CAUDA OK\n";
+    u64 st[18];
+    byte bloco[128];
+    long fd=sys(257,(u64)-100,(u64)nome,0);
+    if(fd<0)return 31;
+    if(sys(5,fd,(u64)st,0)||st[6]<=4096||!(st[6]&4095))return 32;
+    u64 tamanho=st[6], arredondado=(tamanho+4095)&~4095ULL;
+    long a=sys6(9,0,arredondado,1,0x1002,fd,0);
+    if(a<0)return 33;
+    volatile byte *p=(volatile byte*)a;
+    if(sys(8,fd,0,1)!=0)return 34;
+    for(u64 off=0;off<tamanho;){
+        u64 n=tamanho-off;if(n>sizeof bloco)n=sizeof bloco;
+        if(sys(0,fd,(u64)bloco,n)!=(long)n)return 35;
+        for(u64 j=0;j<n;++j)if(p[off+j]!=bloco[j])return 36;
+        off+=n;
+    }
+    for(u64 off=tamanho;off<arredondado;++off)if(p[off])return 37;
+    long b=sys6(9,0,8192,0,0x22,(u64)-1,0);
+    if(b<0)return 38;
+    if(sys6(9,b,4096,1,0x100002,fd,4096)!=-17)return 39;
+    if(sys6(9,b,4096,3,0x12,fd,4096)!=b)return 40;
+    volatile byte *q=(volatile byte*)b;
+    for(unsigned j=0;j<4096;++j)if(q[j]!=p[4096+j])return 41;
+    byte original=q[0];q[0]^=0xff;
+    if(q[0]!=(byte)(original^0xff)||p[4096]!=original)return 42;
+    if(sys(8,fd,0,1)!=(long)tamanho)return 43;
+    if(sys(11,b+4096,4096,0))return 44;
+    if(sys6(9,b+4096,4096,1,0x100002,fd,0)!=b+4096)return 45;
+    for(unsigned j=0;j<4096;++j)if(q[4096+j]!=p[j])return 46;
+    if(sys6(9,b,4096,3,0x32,(u64)-1,0)!=b)return 47;
+    for(unsigned j=0;j<4096;++j)if(q[j])return 48;
+    if(sys6(9,0,4096,1,2,fd,1)!=-22)return 49;
+    if(sys(3,fd,0,0))return 50;
+    if(sys6(9,0,4096,1,2,fd,0)!=-9)return 51;
+    if(q[4096]!=p[0])return 52; /* mapeamento sobrevive ao close */
+    if(sys(11,a,arredondado,0)||sys(11,b,8192,0))return 53;
+    if(sys(1,1,(u64)msg,sizeof msg-1)!=(long)sizeof msg-1)return 54;
+    return 0;
+}
 __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     u64 erro=0;
     if(inicio!=0xfeedface||alta(inicio)!=0xfeedfacf)erro=1;
@@ -64,6 +106,8 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     p=(volatile byte*)m;
     if(p[0]||p[N-1])erro=19;
     if(sys(11,(u64)p,N,0)!=0)erro=20;
+    int arquivo=mmap_arquivo();
+    if(arquivo)erro=(u64)arquivo;
     if(sys(1,1,(u64)aviso,sizeof aviso-1)!=(long)sizeof aviso-1)erro=21;
     sys(60,erro,0,0);
     for(;;)__asm__ volatile("ud2");

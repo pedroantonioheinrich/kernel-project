@@ -45,8 +45,11 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "RO EM PDE DIFERENTE PF ESCRITA E 4096 LIVRES OK" in texto
                 assert "BUFFER RO CONTIGUO ATRAVESSOU LIMITE PDE OK" in texto
                 assert "VM AMPLA 12 MIB BSS E MMAP CRUZAM PDE OK" in texto
+                assert "MMAP ARQUIVO PRIVADO OFFSET FIXED NOREPLACE CAUDA OK" in texto
                 assert "SEIS PDE PRIVADAS BSS MMAP GRANDE E 4096 QUADROS LIVRES OK" in texto
                 assert "MMAP GRANDE EXAUSTAO 40 DE 64 ROLLBACK SEM VAZAMENTO OK" in texto
+                assert "MMAP FIXED ROLLBACK MAPA ORIGINAL INTACTO OK" in texto
+                assert "MMAP ARQUIVO EXAUSTAO EOF RWX E FD INTACTO OK" in texto
                 assert texto.count("PT_INTERP REJEITOU ELF SEM RELOCACAO PARCIAL E 4096 QUADROS LIVRES OK")==3
                 assert texto.count("INTERP FALHA 20")==2 and texto.count("INTERP FALHA 16")==1
                 assert "INTERPRETADOR RING3 RESOLVEU RELATIVE GLOB_DAT JUMP_SLOT OK" in texto

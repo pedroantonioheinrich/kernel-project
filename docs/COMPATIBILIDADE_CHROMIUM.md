@@ -104,6 +104,14 @@ O planejador host analisou **somente os cabeçalhos dos ELF genuínos instalados
 
 **Teste:** build novo sem avisos e regressão final, 58 confirmações host da suíte, 3 verificações locais adicionais de planejamento glibc, cinco perfis QEMU aprovados. Próximo: mmap file-backed, reservas MAP_FIXED_NOREPLACE e substituição controlada de regiões do próprio processo, auxv/AT_RANDOM e syscalls exigidas pelo loader glibc genuíno. A janela ainda é limitada e não é um espaço virtual adequado ao Chromium completo.
 
+## Marco 11: mmap privado de arquivo e substituição transacional (01/01/2027)
+
+O laboratório já mapeia arquivos regulares internos do ramfs por MAP_PRIVATE, com offset alinhado, descritor ativo, permissão W^X e validação do intervalo de páginas. Os bytes são copiados para quadros privados; a cauda da última página além do EOF é zero. A posição de leitura do descritor não muda, e fechar o descritor não invalida a cópia privada. MAP_DENYWRITE é ignorado no perfil somente leitura. MAP_FIXED_NOREPLACE reserva espaço vago ou retorna EEXIST; MAP_FIXED substitui apenas páginas previamente reservadas no pool próprio, inclusive PROT_NONE, nunca a imagem ELF, intérprete, pilha ou kernel. Antes de mudar PTEs, o kernel aloca e preenche todos os novos quadros; depois publica o mapa e devolve os anteriores. Se faltar memória, só libera os quadros novos.
+
+O mesmo ELF de referência no Nobara e no Furya abriu libfurya-demo.so, conferiu todos os bytes e a cauda zerada, mapeou offset 4096, verificou escrita privada sem modificar o outro mapa nem a posição do fd, colisão NOREPLACE, reserva após munmap, substituição anônima zerada, offset desalinhado e FD fechado. No guest, pressão física de 40 quadros permitiu reservar 32 e forçar falha na substituição de 32 (8 disponíveis): PTE e dados originais permaneceram intactos. Outro teste deixou um quadro e tentou copiar duas páginas de arquivo, com rollback integral e FD inalterado, além de rejeição de EOF, RWX e FIXED fora do pool ou sobre vaga. Todos os 4096 quadros retornaram.
+
+**Teste:** build novo sem avisos, 58 confirmações host da suíte e cinco perfis QEMU OK; execução real do fixture em ambas plataformas. Limites deliberados: somente ramfs regular privado, sem MAP_SHARED, dicas não nulas, paginação sob demanda, SIGBUS para páginas inteiramente além de EOF ou FIXED sobre áreas não reservadas. Ainda não executa glibc genuína. Próximo: auxv autêntico (AT_RANDOM seguro quando CPU oferecer entropia, AT_SECURE, UID/GID, HWCAP, AT_EXECFN), preparação opcional de fixture real do ld.so/libc local sem versionar binários, instrumentação das syscalls ausentes e evolução de reservas conforme a necessidade real.
+
 ## Ordem de execução e critérios de aceite
 
 1. **Kernel x64 paralelo:** toolchain freestanding, boot, GDT/TSS, IDT, exceções, timer, interrupções e drivers básicos; preservar o kernel 32 bits enquanto se testa a nova arquitetura.

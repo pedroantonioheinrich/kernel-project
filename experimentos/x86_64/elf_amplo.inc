@@ -340,8 +340,8 @@ amplo_retorno:
     ja .grande_falta
     cmp qword [rel linux_falta_vetor],0
     jne falha64
-    cmp qword [rel chamadas_linux],11
-    jne falha64
+    cmp qword [rel chamadas_linux],30
+    jb falha64
     jmp .grande_verificar
 .grande_falta:
     cmp qword [rel chamadas_linux],1
@@ -993,6 +993,157 @@ amplo_rollback_grande:
     cmp rax,40
     jne falha64
     call memoria_linux_final
+    ; FIXED substitui somente reserva própria e deve preservar o mapa
+    ; original se acabarem os quadros no meio da substituição.
+    xor edi,edi
+    mov esi,32*4096
+    mov edx,3
+    mov r10d,0x22
+    mov r8,-1
+    xor r9d,r9d
+    call linux_mmap
+    cmp rax,[rel linux_mmap_base]
+    jne falha64
+    lea rbx,[rel mmap_frames]
+    mov rax,[rbx]
+    mov [rel amplo_fixo_primeiro],rax
+    mov qword [rax],0x11223344
+    mov rax,[rbx+31*8]
+    mov [rel amplo_fixo_ultimo],rax
+    mov qword [rax],0x55667788
+    mov rdi,[rel linux_mmap_base]
+    mov esi,32*4096
+    mov edx,3
+    mov r10d,0x32
+    mov r8,-1
+    xor r9d,r9d
+    call linux_mmap
+    cmp rax,-12
+    jne falha64
+    mov edi,3
+    call quadros_chamar
+    cmp rax,8
+    jne falha64
+    lea rbx,[rel mmap_frames]
+    mov rax,[rbx]
+    cmp rax,[rel amplo_fixo_primeiro]
+    jne falha64
+    cmp qword [rax],0x11223344
+    jne falha64
+    mov rax,[rbx+31*8]
+    cmp rax,[rel amplo_fixo_ultimo]
+    jne falha64
+    cmp qword [rax],0x55667788
+    jne falha64
+    mov r11,[rel linux_pd_ativo]
+    mov rax,[rel linux_mmap_base]
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    mov rdx,[rax]
+    btr rdx,63
+    and rdx,-4096
+    cmp rdx,[rel amplo_fixo_primeiro]
+    jne falha64
+    ; Um FIXED fora do pool ou sobre vaga não toca a imagem ELF.
+    mov edi,0x400000
+    mov esi,4096
+    mov edx,3
+    mov r10d,0x32
+    mov r8,-1
+    xor r9d,r9d
+    call linux_mmap
+    cmp rax,-22
+    jne falha64
+    mov rdi,[rel linux_mmap_base]
+    add rdi,31*4096
+    mov esi,8192
+    mov edx,3
+    mov r10d,0x32
+    mov r8,-1
+    xor r9d,r9d
+    call linux_mmap
+    cmp rax,-22
+    jne falha64
+    mov rdi,[rel linux_mmap_base]
+    mov esi,32*4096
+    call linux_munmap
+    test rax,rax
+    jnz falha64
+    call memoria_linux_final
+    mov edi,3
+    call quadros_chamar
+    cmp rax,40
+    jne falha64
+    ; Provoca também falha parcial na cópia de arquivo (1 de 2).
+    ; Registra um descritor regular de laboratório, sem acessar host.
+    cmp dword [rel fd_ativos],0
+    jne falha64
+    mov dword [rel fd_ativos],1
+    mov byte [rel fd_tipo],1
+    mov byte [rel fd_objeto],2
+    mov qword [rel fd_pos],7
+    xor edi,edi
+    mov esi,4096
+    mov edx,1
+    mov r10d,2
+    mov r8d,3
+    mov r9,0x100000000
+    call linux_mmap
+    cmp rax,-22 ; página inteiramente além de EOF
+    jne falha64
+    xor edi,edi
+    mov esi,4096
+    mov edx,7
+    mov r10d,2
+    mov r8d,3
+    xor r9d,r9d
+    call linux_mmap
+    cmp rax,-22 ; RWX não permitido
+    jne falha64
+    xor edi,edi
+    mov esi,39*4096
+    mov edx,0
+    mov r10d,0x22
+    mov r8,-1
+    xor r9d,r9d
+    call linux_mmap
+    cmp rax,[rel linux_mmap_base]
+    jne falha64
+    xor edi,edi
+    mov esi,8192
+    mov edx,1
+    mov r10d,2
+    mov r8d,3
+    xor r9d,r9d
+    call linux_mmap
+    cmp rax,-12
+    jne falha64
+    cmp qword [rel fd_pos],7
+    jne falha64
+    mov edi,3
+    call quadros_chamar
+    cmp rax,1
+    jne falha64
+    mov rdi,[rel linux_mmap_base]
+    mov esi,39*4096
+    call linux_munmap
+    test rax,rax
+    jnz falha64
+    mov edi,3
+    call linux_close
+    test rax,rax
+    jnz falha64
+    call arquivos_linux_final
+    call memoria_linux_final
+    mov edi,3
+    call quadros_chamar
+    cmp rax,40
+    jne falha64
+    lea rsi,[rel msg_arquivo_rollback]
+    call texto64
+    lea rsi,[rel msg_fixo_rollback]
+    call texto64
     xor r12d,r12d
 .liberar:
     cmp r12,[rel amplo_reservados_count]
@@ -1155,6 +1306,8 @@ section .rodata
 msg_reloc_neg db "FURYA64: 4 RELOCACOES INVALIDAS REJEITADAS NO GUEST SEM PUBLICAR PLANO OK",10,0
 caminho_interp db CAMINHO_INTERP64,0
 caminho_interp_fim:
+msg_arquivo_rollback db "FURYA64: MMAP ARQUIVO EXAUSTAO EOF RWX E FD INTACTO OK",10,0
+msg_fixo_rollback db "FURYA64: MMAP FIXED ROLLBACK MAPA ORIGINAL INTACTO OK",10,0
 msg_grande_rollback db "FURYA64: MMAP GRANDE EXAUSTAO 40 DE 64 ROLLBACK SEM VAZAMENTO OK",10,0
 msg_grande_guard db "FURYA64: GUARDA 12 MIB PF NAO PRESENTE E 4096 LIVRES OK",10,0
 msg_grande_nx db "FURYA64: NX EM PDE ALTA PF EXECUCAO E 4096 LIVRES OK",10,0
@@ -1194,6 +1347,8 @@ amplo_pt: times AMPLA_MAX_PTS dq 0
 amplo_num_pts dq 1
 amplo_pilha_inf dq 0
 amplo_pilha_sup dq 0
+amplo_fixo_primeiro dq 0
+amplo_fixo_ultimo dq 0
 amplo_mmap_base dq 0
 amplo_mmap_cap dq 0
 amplo_livres_pressao dq 0
