@@ -50,16 +50,17 @@ void lp_afirmar(int condicao,const char *expressao,int linha){
 void lp_teste_finalizar(void){
     if(!estado.falhas){printf("BLOOD TEST [PASSOU]: %s\n",estado.nome);estado.total_ok++;}
     else{printf("BLOOD TEST [FALHOU]: %s (%d)\n",estado.nome,estado.falhas);estado.total_falhas++;}
-    estado.em_teste=false;
+    estado.em_teste=false; estado.fs=estado.rede=estado.ultimos_dados=0;
+    estado.tem_relogio=estado.tem_aleatorio=false;
 }
 int furya_lp_resumo(void){
     if(estado.total_ok||estado.total_falhas)printf("Blood tests: %d passaram, %d falharam\n",estado.total_ok,estado.total_falhas);
     return estado.total_falhas?1:0;
 }
-int lp_agora(void){return estado.tem_relogio?estado.relogio:(int32_t)(sistema_tempo()*10u);}
+int lp_agora(void){return estado.tem_relogio?estado.relogio:estado.em_teste?0:(int32_t)(sistema_tempo()*10u);}
 char *lp_ler_arquivo(const char *nome){
     if(estado.fs)return lp_gc_duplicar_texto(estado.fs);
-    if(!nome)return lp_gc_duplicar_texto("");
+    if(estado.em_teste||!nome)return lp_gc_duplicar_texto("");
     int32_t fd=sistema_arquivo_abrir(nome,SISTEMA_ARQ_LER);
     if(fd<0){printf("P FS: arquivo indisponível (%d).\n",fd);return lp_gc_duplicar_texto("");}
     int32_t tam=sistema_arquivo_tamanho(fd);
@@ -90,7 +91,8 @@ void lp_escrever_arquivo(const char *nome,const char *s){
 }
 char *lp_requisitar(const char *url){
     (void)url;if(estado.rede)return lp_gc_duplicar_texto(estado.rede);
+    if(estado.em_teste)return lp_gc_duplicar_texto("");
     printf("P REDE: serviço externo ainda não disponível no runtime ELF.\n");
     return lp_gc_duplicar_texto("");
 }
-int lp_aleatorio(void){return estado.tem_aleatorio?estado.aleatorio:rand()%100000;}
+int lp_aleatorio(void){return estado.tem_aleatorio?estado.aleatorio:estado.em_teste?0:rand()%100000;}

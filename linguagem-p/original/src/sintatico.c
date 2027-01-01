@@ -22,6 +22,23 @@ extern int linha_atual;
 extern int coluna_atual;
 
 static int declaracao_constante_pendente = 0;
+static int quantidade_bloods = 0;
+static int tem_inicio = 0;
+static char nomes_bloods[64][256];
+
+static void erro_teste(const char *msg) {
+    fprintf(stderr, "Erro Sintatico [BLD001] linha %d: %s\n", token_atual.linha, msg);
+    exit(1);
+}
+
+/* Literais vindos do lexer não são copiados como código C. */
+static void literal_teste(const char *s) {
+    gerador_escrever("\"");
+    for (const unsigned char *p=(const unsigned char *)s; *p; ++p)
+        gerador_escrever_formatado("\\%03o", (unsigned)*p);
+    gerador_escrever("\"");
+}
+
 
 // Protótipo antecipado
 void comando();
@@ -64,7 +81,69 @@ void bloco() {
     semantico_sair_escopo();
 }
 
+static void prover_teste(void) {
+    if (!semantico_dentro_teste()) erro_teste("prover somente dentro de blood test");
+    proximo();
+    if (token_atual.tipo != TOKEN_IDENTIFICADOR) erro_teste("esperado nome de servico");
+    char nome[256]; snprintf(nome, sizeof nome, "%s", token_atual.lexema);
+    int texto = !strcmp(nome,"fs") || !strcmp(nome,"rede");
+    if (!texto && strcmp(nome,"relogio") && strcmp(nome,"aleatorio"))
+        erro_teste("servico deve ser fs, rede, relogio ou aleatorio");
+    proximo();
+    consumir(TOKEN_ATRIBUICAO,"esperado '=' depois do servico");
+    gerador_escrever(texto ? "lp_prover_texto(" : "lp_prover_inteiro(");
+    literal_teste(nome); gerador_escrever(", ");
+    TipoInfo t = traduzir_expressao_tipada(TOKEN_PONTO_VIRGULA);
+    if (t.nivel_ponteiro || t.dimensoes || t.tipo != (texto ? TOKEN_CADEIA : TOKEN_INTEIRO))
+        erro_teste("tipo de valor incompatível com servico");
+    consumir(TOKEN_PONTO_VIRGULA,"esperado ';' depois de prover");
+    gerador_escrever(");\n");
+}
+
+static void afirmar_teste(void) {
+    if (!semantico_dentro_teste()) erro_teste("afirmar somente dentro de blood test");
+    int linha = token_atual.linha;
+    proximo();
+    consumir(TOKEN_ABRE_PARENTESES,"esperado '(' depois de afirmar");
+    gerador_escrever("lp_afirmar(");
+    TipoInfo t = traduzir_expressao_tipada(TOKEN_FECHA_PARENTESES);
+    if (t.nivel_ponteiro || t.dimensoes || (t.tipo != TOKEN_LOGICO && t.tipo != TOKEN_INTEIRO))
+        erro_teste("afirmar requer uma condicao logica ou inteira");
+    gerador_escrever(", ");
+    if (token_atual.tipo == TOKEN_VIRGULA) {
+        proximo();
+        if (token_atual.tipo != TOKEN_VALOR_CADEIA) erro_teste("mensagem deve ser literal de cadeia");
+        literal_teste(token_atual.lexema); proximo();
+    } else literal_teste("afirmar");
+    consumir(TOKEN_FECHA_PARENTESES,"esperado ')' depois de afirmar");
+    consumir(TOKEN_PONTO_VIRGULA,"esperado ';' depois de afirmar");
+    gerador_escrever_formatado(", %d);\n", linha);
+}
+
+static void traduzir_blood(void) {
+    proximo();
+    if (token_atual.tipo != TOKEN_IDENTIFICADOR || strcmp(token_atual.lexema,"test"))
+        erro_teste("esperado test depois de blood");
+    proximo();
+    if (token_atual.tipo != TOKEN_IDENTIFICADOR) erro_teste("esperado nome do teste");
+    if (quantidade_bloods >= 64) erro_teste("maximo de 64 blood tests");
+    for (int i=0;i<quantidade_bloods;i++)
+        if (!strcmp(nomes_bloods[i],token_atual.lexema)) erro_teste("nome de teste duplicado");
+    int id = quantidade_bloods++;
+    snprintf(nomes_bloods[id],sizeof nomes_bloods[id],"%s",token_atual.lexema);
+    gerador_escrever_formatado("static void lp_blood_%d(void) { lp_teste_iniciar(", id);
+    literal_teste(nomes_bloods[id]); gerador_escrever(");\n");
+    proximo();
+    semantico_entrar_teste(); bloco(); semantico_sair_teste();
+    gerador_escrever("lp_teste_finalizar(); }\n");
+}
+
 void comando() {
+    if (token_atual.tipo == TOKEN_PROVER) { prover_teste(); return; }
+    if (token_atual.tipo == TOKEN_AFIRMAR) { afirmar_teste(); return; }
+    if (token_atual.tipo == TOKEN_BLOOD || token_atual.tipo == TOKEN_MODELO ||
+        token_atual.tipo == TOKEN_VERIFICAR || token_atual.tipo == TOKEN_UNSAFE)
+        erro_teste("declaracao nao suportada neste escopo");
     if (token_atual.tipo == TOKEN_PONTO_VIRGULA) {
         proximo();
         return;
@@ -84,6 +163,7 @@ void comando() {
 
     // Tratamento unificado de RETORNO e RETORNE (Testes 40 e 68)
     if (token_atual.tipo == TOKEN_RETORNO || strcmp(token_atual.lexema, "retorne") == 0) {
+        if (semantico_dentro_teste()) erro_teste("retorno direto nao permitido em blood test");
         int linha_retorno = token_atual.linha;
         gerador_escrever("return ");
         proximo();
@@ -483,7 +563,13 @@ void sintatico_definir_fonte(const char* caminho) {
 
 static void processar_tokens(void) {
     while (token_atual.tipo != TOKEN_EOF) {
-        if (token_atual.tipo == TOKEN_REGISTRO) {
+        if (token_atual.tipo == TOKEN_BLOOD) {
+            traduzir_blood();
+        } else if (token_atual.tipo == TOKEN_PROVER || token_atual.tipo == TOKEN_AFIRMAR ||
+                   token_atual.tipo == TOKEN_MODELO || token_atual.tipo == TOKEN_VERIFICAR ||
+                   token_atual.tipo == TOKEN_UNSAFE) {
+            erro_teste("declaracao fora de blood test ou recurso ainda nao implementado");
+        } else if (token_atual.tipo == TOKEN_REGISTRO) {
             traduzir_definicao_registro();
         } else if (token_atual.tipo == TOKEN_FUNCAO) {
             traduzir_declaracao_funcao();
@@ -498,6 +584,7 @@ static void processar_tokens(void) {
             if (token_atual.tipo == TOKEN_PONTO_VIRGULA) proximo();
             if (token_atual.tipo == TOKEN_NOVA_LINHA) proximo();
         } else if (token_atual.tipo == TOKEN_INICIO) {
+            if (tem_inicio++) erro_teste("inicio duplicado");
             proximo();
             if (token_atual.tipo == TOKEN_ABRE_PARENTESES) {
                 consumir(TOKEN_ABRE_PARENTESES, "Esperado '('");
@@ -547,6 +634,7 @@ int analisar(FILE* arquivo) {
     extern int coluna_atual;
     arquivo_fonte = arquivo;
     declaracao_constante_pendente = 0;
+    quantidade_bloods = 0; tem_inicio = 0;
     semantico_resetar_erros();
     ast_resetar();
     modulos_resetar();
@@ -621,6 +709,10 @@ int analisar(FILE* arquivo) {
     proximo();
     processar_tokens();
 
+    gerador_escrever("\nvoid lp_executar_bloods(void) {\n");
+    for (int i=0;i<quantidade_bloods;i++) gerador_escrever_formatado("lp_blood_%d();\n",i);
+    gerador_escrever("}\n");
+    if (!tem_inicio && quantidade_bloods) gerador_escrever("int main(void) { return 0; }\n");
     gerador_fechar();
     return semantico_quantidade_erros() + modulo_quantidade_erros();
 }

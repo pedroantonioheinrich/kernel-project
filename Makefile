@@ -213,6 +213,10 @@ testar-p-elf: iso p-host
 	python3 ferramentas/compilar_p_elf.py programas/p/avancado/demonstracao.lp demonstracao
 	python3 ferramentas/compilar_p_elf.py programas/p/avancado/servicos.lp servicos
 	python3 ferramentas/compilar_p_elf.py programas/p/avancado/refinamento_erro.lp refinamento
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/blood.lp blood
+	python3 ferramentas/compilar_p_elf.py programas/p/avancado/blood_erro.lp blood_erro
+	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/blood_fora.lp blood_fora > $(PASTA)/p-blood-fora.log 2>&1
+	grep BLD001 $(PASTA)/p-blood-fora.log
 	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/efeito_erro.lp efeito_erro > $(PASTA)/p-efeito-erro.log 2>&1
 	grep EFX001 $(PASTA)/p-efeito-erro.log
 	! python3 ferramentas/compilar_p_elf.py programas/p/avancado/modulo_fora.lp modulo_fora > $(PASTA)/p-modulo-fora.log 2>&1

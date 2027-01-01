@@ -51,3 +51,5 @@ módulos, arquivos, coleta de lixo, refinamentos e efeitos. Tradução no host;
 execução do programa no Furya. Blood tests, ownership e modelos ainda não têm
 paridade comprovada (tokens existentes não bastam). Próxima etapa: integrar
 gramática/testes e entrada de console; manter a VM nativa como alternativa.
+
+**Blood tests:** parser e runtime ELF integrados, provedores por teste, afirmar com mensagem opcional e erro bloqueando inicio; leitura/escrita FS simulada e retorno 1 comprovados. Ownership/model checking permanecem pendentes.

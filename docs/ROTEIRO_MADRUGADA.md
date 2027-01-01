@@ -105,3 +105,10 @@ Cada etapa deve registrar as funcionalidades, comandos de teste, limitações e 
 - Cópia do frontend original ea31e0e, sem alteração no repositório fonte. Tradução P → C e compilação ELF32 freestanding no host; somente o Furya executa o programa. Runtime privado com GC, reais x87, console, biblioteca e arquivos.
 - make testar-p-elf aprovado em QEMU: registros, matriz, real, módulos, efeitos FS, 300 concatenações com GC, arquivo persistido, erro de refinamento, erro de efeito e módulo fora da área autorizada rejeitados; 8672/8672 quadros livres. Manual capítulo 63.
 - Entrada interativa, rede real, blood tests, ownership e modelos ainda pendentes. Próximas etapas: parser de testes e provedores, entrada nativa, editor e shell.
+
+
+## Etapa 15 — Blood tests da LinguagemP
+- Frontend ELF publicado em c491d5bd5ac48dbf343b72721f2eb0bbc84307f9.
+- Gramática blood test, prover fs/rede/relogio/aleatorio e afirmar(condição, mensagem), validação semântica dos provedores, máximo 64 testes. Testes antes de inicio e falhas impedem inicio. Provedores são limpos; sem acesso externo real nos serviços simulados.
+- testar-p-elf aprovado: 2 testes passaram, 1 falha intencional com retorno 1, main não executado, arquivo de teste não criado, erro BLD001 fora de teste, quadros 8672/8672. Manual 64 capítulos.
+- Próxima prioridade: entrada de console real na ABI e biblioteca P; depois shell e IDE.

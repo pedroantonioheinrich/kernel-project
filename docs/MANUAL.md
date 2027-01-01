@@ -1659,4 +1659,20 @@ make executar APP=build/linguagem-p/demonstracao.elf
 
 Dentro do Furya com BRFS3, execute IMPORTAR e depois EXECUTAR /apps/demonstracao.elf. O programa P não executa no computador hospedeiro; somente a tradução e a compilação ocorrem nele. Se o seu disco estiver em BRFS2, faça a migração manual com backup descrita neste manual. O teste make testar-p-elf usa discos temporários e não modifica o disco pessoal.
 
-Refinamentos de inteiro são verificados na atribuição; efeitos de arquivo devem ser declarados. A biblioteca hosted ainda não oferece entrada interativa nem rede real dentro do Furya. Blood tests, ownership e modelos ainda não têm paridade comprovada. Consulte linguagem-p/README.md.
+Refinamentos de inteiro são verificados na atribuição; efeitos de arquivo devem ser declarados. A biblioteca hosted ainda não oferece entrada interativa nem rede real dentro do Furya. Blood tests foram integrados; ownership e modelos ainda não têm paridade comprovada. Consulte linguagem-p/README.md.
+
+
+## 64. Testes automatizados da LinguagemP
+
+O frontend ELF aceita blood test nome { ... }. Dentro do teste, prover fornece valores para fs, rede, relogio ou aleatorio, e afirmar verifica uma condição lógica ou inteira. Uma mensagem literal é opcional.
+
+~~~text
+blood test horario {
+    prover relogio = 1234;
+    afirmar(agora() == 1234, "relogio controlado");
+}
+~~~
+
+Compile o exemplo programas/p/avancado/blood.lp com make p-elf FONTE=programas/p/avancado/blood.lp NOME=blood. Os testes executam antes de inicio(). As falhas impedem a execução de inicio() e retornam 1. Sem provedor, os serviços externos de teste retornam texto vazio ou zero. A escrita de arquivo simulada não modifica BRFS. Os provedores são descartados ao final de cada teste.
+
+O comando make testar-p-elf verifica testes aprovados e reprovados, diagnóstico de prover fora do teste, ausência de escrita e recuperação da memória em QEMU.

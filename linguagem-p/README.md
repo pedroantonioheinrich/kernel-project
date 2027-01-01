@@ -22,4 +22,24 @@ make testar-p-elf
 
 Verificação real em QEMU: registros, matrizes, números reais, módulos, biblioteca, efeitos de arquivo, GC em 300 concatenações, refinamento com erro em tempo de execução, rejeição de efeito não declarado e módulo fora da área autorizada. A memória do processo é devolvida ao kernel.
 
-Limites atuais: ainda não há compilação C completa dentro do guest, entrada interativa scanf nem rede real na biblioteca P. A gramática original contém tokens e estruturas preliminares de ownership, blood tests e modelos que ainda exigem integração e verificação no parser. Não confundir especificação com funcionalidade implementada.
+Limites atuais: ainda não há compilação C completa dentro do guest, entrada interativa scanf nem rede real na biblioteca P. Blood tests agora estão integrados no parser e no runtime ELF, com provedores de FS, rede, relógio e aleatório. Ownership e modelos ainda não têm paridade comprovada. Não confundir especificação com funcionalidade implementada.
+
+
+## Blood tests
+
+Exemplo verificável em `programas/p/avancado/blood.lp`:
+
+```lp
+blood test horario {
+    prover relogio = 1234;
+    afirmar(agora() == 1234, "relogio controlado");
+}
+```
+
+São executados antes de `inicio()` no ELF Furya. Se houver falha, o processo
+termina com retorno 1 e não executa o início. Sem `inicio()`, o executável
+pode conter somente testes. Provedores são válidos apenas no teste atual;
+FS e rede simulados não acessam serviços reais, e relógio e aleatório
+retornam zero quando não injetados. Escritas em FS ficam simuladas.
+`prover` e `afirmar` fora de teste são rejeitados. Máximo de 64 testes.
+Os provedores não equivalem a isolamento completo das variáveis globais.

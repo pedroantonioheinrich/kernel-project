@@ -1,0 +1,3 @@
+inicio() {
+    prover fs = "indevido";
+}
