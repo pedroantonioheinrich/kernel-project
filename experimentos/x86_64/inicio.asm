@@ -16,6 +16,11 @@
 %define RTL64_REQ_RX 0x226208
 %define RTL64_UDP_CACHE 0x226410
 %define RTL64_POOL_BYTES 8192
+%define VFS_SCRATCH64 0x227000
+%define VFS_RENAME64 0x228000
+%define PIE_SCRATCH64 0x229000
+%define PIE_SCRATCH_CAP 12288
+%define AUX_SCRATCH_BYTES 20480
 ; Prova independente de inicialização x86-64. Não substitui o kernel Furya.
 bits 32
 section .multiboot align=4
@@ -255,6 +260,7 @@ modo64:
 %ifdef NET64_LOCAL64
     call rtl64_final
 %endif
+    call scratch_final64
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64

@@ -180,7 +180,7 @@ vfs_capturar_at:
     call linux_validar_buffer
     jc .efault
     mov al,[rdi]
-    lea rbx,[rel vfs_caminho]
+    mov rbx,VFS_SCRATCH64
     mov [rbx+r13],al
     test al,al
     jz .resolver
@@ -191,7 +191,7 @@ vfs_capturar_at:
     ret
 .resolver:
     mov rsi,r12
-    lea rdx,[rel vfs_caminho]
+    mov rdx,VFS_SCRATCH64
     mov rcx,r13
     xor eax,eax
     ret
@@ -1096,5 +1096,4 @@ fd_mapa: times FD_MAX db 0
 fd_cloexec: times FD_MAX db 0
 
 section .bss align=8
-vfs_caminho: resb 4096
 vfs_registro: resb 88

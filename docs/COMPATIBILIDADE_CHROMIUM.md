@@ -586,3 +586,9 @@ Validação integrada 93–97: 235 confirmações no perfil máximo +10 ATA/pont
 statx syscall332 com metadados comuns a fstat/newfstatat, flags e máscara verificados, cópia256 RW; retorna máscara0x71f, campos não suportados sem flags, inode/modo/tamanho/links reais do VFS privado, temporário aberto após unlink com nlink0. getcwd syscall79 raiz virtual "/", sem chdir. uname63 devolve FuryaOS/x86_64, sem fingir Linux; getrlimit97/prlimit302 consultas STACK, NOFILE11 e CORE0, sem set. glibc prova real com EFAULT/ERANGE/máscara reservada, diferenças explícitas. Perfis experimentais padrão178, máximo236 +10 ATA/ponte aprovados; manual260. Não declara ABI Linux completa.
 
 Validação integrada 104–106: 233 confirmações x64 no perfil máximo +10 ATA/ponte (243 linhas OK em build incremental; três provas PT_INTERP de geração de fixture já estavam em cache). Nove perfis regressivos 175/178/191/180/196/198/197/199/209, todos exit0. Fim da imagem 0x1ff07e, abaixo de 2 MiB; a margem restante exige novos pools supervisor antes de ampliar o kernel.
+
+## Marco 108: realocação de buffers supervisor VFS/PIE
+
+Reserva op13 0x227000–0x22c000, cinco páginas RAM tipo1 sem sobreposição; caminhos VFS (incluindo Win64) e rename separados, PIE mutável 12KiB com limite checado antes de cópia. Limpa após módulo boot/PDE validada e confirma zero de todo pool ao fim. Host rejeita mapa parcial/reservado; QEMU valida PDE RW/NX supervisor, mantém provas ELF/PE, glibc e rede restrita. Kernel máximo 0x1faa06 (antes 0x1ff07e). 236 confirmações x64 e10 ATA em laboratório, padrão181. Manual262. Ainda não suporta Linux ou Windows completos.
+
+Validação integrada 108–110: 236 confirmações x64 +10 ATA/ponte; nove perfis regressivos laboratoriais 181/184/197/186/202/204/203/205/215 (ATA inclui 10 provas), todos exit0. Kernel máximo 0x1faa06.

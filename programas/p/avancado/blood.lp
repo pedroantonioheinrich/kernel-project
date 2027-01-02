@@ -7,8 +7,8 @@ blood test servicos_controlados {
     prover rede = "pagina falsa";
     prover relogio = 1234;
     prover aleatorio = 7;
-    cadeia texto = ler_arquivo("nao_existe.txt");
-    afirmar(iguais(texto,"conteudo falso"),"FS simulado");
+    cadeia conteudo = ler_arquivo("nao_existe.txt");
+    afirmar(iguais(conteudo,"conteudo falso"),"FS simulado");
     afirmar(iguais(requisitar("https://example.com"),"pagina falsa"),"rede simulada");
     afirmar(ler_relogio() == 1234,"relogio controlado");
     afirmar(aleatorio() == 7,"aleatorio controlado");

@@ -38,3 +38,7 @@ A prova guest P mantém edição/recompilação e preservação do BRX pelo tecl
 ## Regressões dos marcos 104–106
 
 Perfil glibc x64 confirma statx/getcwd/uname/getrlimit/prlimit; caso sem glibc também inicializa. P nativo acrescenta Blood test puro, snapshot de globals e arena, asserção/erros controlados e bloqueio de início, verificação transitiva de efeitos e relato de modelo. Provedores/efeitos externos são recusados no recorte nativo, F7 permanece.
+
+## Regressões dos marcos 107–110
+
+Blood nativo usa FAT descartável e QEMU sem NIC. Prova FS/rede/tempo/aleatório, GC e reset, recorte UTF-8/fronteira/ausência, espera sem dormir, data extrema e falhas, args/IPC/GUI negados. Verifica efeito não suportado transitivo e arquivo fictício nunca gravado. x64 op13, mapa tipo1 completo, pool VFS/PIE limpo ao final; provas em perfis padrão e máximo e ATA descartável.

@@ -238,3 +238,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos 99–103: JSON consulta e extração completa, GUI e entrada de console P compiladas em código real, paridade GET via gateway estável, módulos compilados no guest e validação explícita da escrita do console. Manual254–258. Próximos: Blood test/modelos, depuração nativa, conversão progressiva do frontend e reforço de compatibilidade de kernel, drivers e rede x64.
 
 - Marcos 104–106: statx/getcwd/identidade/limites x64, Blood tests puros e relato de modelos P nativos. Manual259/260. Próximos: provedores simulados P em código real com isolamento, mais APIs de kernel e VFS, testes de drivers e melhoria da separação das edições.
+
+- Marcos 107–110: provedores Blood em BRX sem efeitos reais, FS Unicode por bytes, UTC/IPC/args/gráficos simulados; pool supervisor VFS/PIE libera margem de imagem x64. Manual261–264. Próximos: entrada e saída de teste, frontend/depuração P e APIs de kernel/driver/compatibilidade, continuar validação isolada sem prometer Chrome.

@@ -90,6 +90,9 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "AUXV IDENTIDADE HWCAP EXECFN E RANDOM VERIFICADOS OK" in texto
                 assert "MAPA MULTIBOOT RAM TIPO 1 16 MIB OK" in texto
                 assert "TEMPORARIOS RAM SUPERVISOR RW NX OK" in texto
+                assert "VFS PIE POOL SUPERVISOR RAM RW NX OK" in texto
+                assert "VFS PIE POOL ZERADO OK" in texto
+                print("OK pool VFS/PIE supervisor validado e zerado ao final")
                 assert "4096 QUADROS FISICOS ALOCAR ZERAR REUSAR LIBERAR OK" in texto
                 assert "MMAP E BRK DEVOLVERAM TODOS OS 4096 QUADROS OK" in texto
                 assert "EXAUSTAO REAL MMAP BRK ROLLBACK E 4096 LIVRES OK" in texto

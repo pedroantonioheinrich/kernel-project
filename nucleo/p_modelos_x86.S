@@ -497,6 +497,8 @@ p_modelo_unicode_inicio:
     je .u_fim
     cmp dword ptr [ebp+8],3
     je .u_trecho
+    cmp dword ptr [ebp+8],11
+    je .u_trecho_bytes
     cmp dword ptr [ebp+8],4
     je .u_caso
     cmp dword ptr [ebp+8],5
@@ -556,6 +558,50 @@ p_modelo_unicode_inicio:
     call .u_avancar
     sub esi,[ebp-28]
     mov [ebp-32],esi
+    jmp .u_copiar
+/* Recorte por bytes do mock FS, após validação UTF-8 integral.
+ * Mesmo contrato do p_fs_texto_trecho: offset em fronteira, max <=511,
+ * termina sem quebrar caractere; max positivo sem progresso é erro. */
+.u_trecho_bytes:
+    mov eax,[ebp+16]
+    cmp eax,[ebp-8]
+    ja .u_erro
+    mov edx,[ebp+20]
+    cmp edx,511
+    ja .u_erro
+    mov esi,[ebp-4]
+    add esi,eax
+    mov [ebp-28],esi
+    cmp eax,[ebp-8]
+    je .u_bytes_vazio
+    movzx ebx,byte ptr [esi]
+    and ebx,0xc0
+    cmp ebx,0x80
+    je .u_erro
+    test edx,edx
+    jz .u_bytes_vazio
+    add edx,eax
+    cmp edx,[ebp-8]
+    jbe .u_bytes_limite
+    mov edx,[ebp-8]
+.u_bytes_limite:
+    cmp edx,[ebp-8]
+    je .u_bytes_fim
+    mov esi,[ebp-4]
+.u_bytes_recua:
+    movzx ebx,byte ptr [esi+edx]
+    and ebx,0xc0
+    cmp ebx,0x80
+    jne .u_bytes_fim
+    dec edx
+    jmp .u_bytes_recua
+.u_bytes_fim:
+    sub edx,eax
+    jz .u_erro
+    mov [ebp-32],edx
+    jmp .u_copiar
+.u_bytes_vazio:
+    mov dword ptr [ebp-32],0
     jmp .u_copiar
 .u_avancar:
     cmp dword ptr [ebp-24],0

@@ -95,7 +95,7 @@ linux_renameat:
     mov [rel vfs_rename_len],rcx
     inc rcx
     mov rsi,rdx
-    lea rdi,[rel vfs_rename_caminho]
+    mov rdi,VFS_RENAME64
     cld
     rep movsb
     mov edi,r15d
@@ -108,7 +108,7 @@ linux_renameat:
     mov [rel vfs_rename_req+24],rdx
     mov edi,5 ; rename temporário
     mov rsi,[rel vfs_rename_base]
-    lea rdx,[rel vfs_rename_caminho]
+    mov rdx,VFS_RENAME64
     mov rcx,[rel vfs_rename_len]
     lea r9,[rel vfs_rename_req]
     jmp vfs_chamar
@@ -162,4 +162,3 @@ alignb 8
 vfs_rename_req: resq 4
 vfs_rename_base: resq 1
 vfs_rename_len: resq 1
-vfs_rename_caminho: resb 4096

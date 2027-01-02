@@ -111,7 +111,13 @@ int main(void){
     n=0;assert(p_emitir_x86(&p,b,sizeof b,&n,&e)&&n>0);
     p.testes[0].fim=p.testes[1].fim;falhar();
     puts("OK Blood test puro, metadados e fronteira de execução.");
-    compilar("blood test externo{prover relogio=1;afirmar(agora()==1);}inicio(){retorne 0;}");
+    compilar("funcao inteiro t() efeitos relogio{retorne agora();}blood test mock{prover relogio=42;afirmar(t()==42);}inicio(){retorne 0;}");
+    n=0;assert(p_emitir_x86(&p,b,sizeof b,&n,&e)&&n>0);
+    for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_PROVER){p.instrucoes[i].arg=3;falhar();break;}
+    compilar("funcao inteiro t() efeitos io{inteiro n;ler(n);retorne n;}blood test mock{afirmar(t()==19);}inicio(){retorne 0;}");
+    falhar();
+    puts("OK provedores Blood e verificação transitiva; efeito sem mock recusado.");
+    compilar("blood test externo{inteiro n;ler(n);}inicio(){retorne 0;}");
     falhar();
     compilar("inicio(){retorne 0;}");
     p.instrucoes[0].op=P_SALTO;p.instrucoes[0].arg=999999;falhar();

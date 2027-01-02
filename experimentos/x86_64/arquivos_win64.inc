@@ -67,7 +67,7 @@ win_file_create:
     mov r13d,1
     xor r14d,r14d
     xor r15d,r15d
-    mov byte [rel vfs_caminho],'/'
+    mov byte [abs VFS_SCRATCH64],'/'
 .capturar:
     cmp r13,256
     jae .falha
@@ -114,7 +114,7 @@ win_file_create:
     xor r14d,r14d
     mov al,'/'
 .gravar:
-    lea rbx,[rel vfs_caminho]
+    mov rbx,VFS_SCRATCH64
     mov [rbx+r13],al
     inc r13
     inc r12
@@ -126,7 +126,7 @@ win_file_create:
     je .falha
     cmp r15b,' '
     je .falha
-    lea rdx,[rel vfs_caminho]
+    mov rdx,VFS_SCRATCH64
     mov byte [rdx+r13],0
     xor edi,edi
     mov esi,VFS_ROOT

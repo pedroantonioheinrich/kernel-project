@@ -77,6 +77,7 @@ u64 quadros64(unsigned op, struct quadros64 *s, u64 a, u64 b)
     if(op==10) return intervalo_valido((const byte *)a,b,0x217000,0x21d000);
     if(op==11) return intervalo_valido((const byte *)a,b,0x21d000,0x225000);
     if(op==12) return intervalo_valido((const byte *)a,b,0x225000,0x227000);
+    if(op==13) return intervalo_valido((const byte *)a,b,0x227000,0x22c000);
     if(s->livres>NUM) return 0;
     if(op==3) return s->livres;
     if(op==1) {

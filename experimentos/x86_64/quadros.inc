@@ -100,6 +100,13 @@ quadros_iniciar:
     test rax,rax
     jz .sem_mapa
 %endif
+    mov eax,[rel multiboot_ptr]
+    mov ecx,[rax+44]
+    mov edx,[rax+48]
+    mov edi,13 ; dois caminhos VFS e cópia mutável PIE, cinco páginas
+    call quadros_chamar
+    test rax,rax
+    jz .sem_mapa
     ; Só após copiar e validar o módulo do boot, cuja fonte pode ocupar
     ; esta região temporária. Nenhum dado da fonte volta a ser usado.
     call temporarios_iniciar
@@ -126,6 +133,13 @@ quadros_iniciar:
     lea rsi,[rel msg_rtl64_pool]
     call texto64
 %endif
+    mov edi,VFS_SCRATCH64
+    mov ecx,AUX_SCRATCH_BYTES/8
+    xor eax,eax
+    cld
+    rep stosq
+    lea rsi,[rel msg_aux_scratch64]
+    call texto64
     mov edi,SUP_SCRATCH64
     xor eax,eax
     mov ecx,SUP_SCRATCH_QWORDS
@@ -138,6 +152,20 @@ quadros_iniciar:
     lea rsi,[rel msg_quadros_sem_mapa]
     call texto64
     jmp parar64
+
+scratch_final64:
+    mov edi,VFS_SCRATCH64
+    mov ecx,AUX_SCRATCH_BYTES/8
+    xor eax,eax
+    cld
+    rep stosq
+    mov edi,VFS_SCRATCH64
+    mov ecx,AUX_SCRATCH_BYTES/8
+    repe scasq
+    jne falha64
+    lea rsi,[rel msg_aux_limpo64]
+    call texto64
+    ret
 
 %ifdef MODULO_LIBC64
 extern kernel_fim64
@@ -355,6 +383,8 @@ section .rodata
 %ifdef RTL64_LOCAL64
 msg_rtl64_pool db "FURYA64: REDE POOL SUPERVISOR RAM RW NX OK",10,0
 %endif
+msg_aux_scratch64 db "FURYA64: VFS PIE POOL SUPERVISOR RAM RW NX OK",10,0
+msg_aux_limpo64 db "FURYA64: VFS PIE POOL ZERADO OK",10,0
 msg_quadros_mapa db "FURYA64: MAPA MULTIBOOT RAM TIPO 1 16 MIB OK",10,0
 msg_quadros_sem_mapa db "FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA",10,0
 msg_quadros db "FURYA64: 4096 QUADROS FISICOS ALOCAR ZERAR REUSAR LIBERAR OK",10,0

@@ -22,7 +22,7 @@ typedef struct {
     bool falhou,usa_real,usa_indice,usa_registro,usa_ref,usa_global,usa_refinado,usa_texto_op,usa_cadeia,usa_conversao,usa_unicode,usa_servico,usa_aleatorio,usa_fs,usa_ipc,usa_args,usa_json,usa_graf,usa_console,usa_http,usa_testes,usa_modelos;
 } gerador;
 static gerador g;
-enum {TEST_SNAPSHOT=4036,TEST_FIM=4040,TEST_ESP=4044,TEST_EBP=4048,TEST_ERROS=4052,TEST_OK=4056,TEST_FALHAS=4060};
+enum {TEST_PROVIDERS=4008,TEST_FS=4012,TEST_REDE=4016,TEST_RELOGIO=4020,TEST_ALEATORIO=4024,TEST_SNAPSHOT=4036,TEST_FIM=4040,TEST_ESP=4044,TEST_EBP=4048,TEST_ERROS=4052,TEST_OK=4056,TEST_FALHAS=4060};
 static const char st_ok[]="BLOOD TEST [PASSOU]: ",st_falha[]="BLOOD TEST [FALHOU]: ",st_assert[]="BLOOD ASSERT: ",st_falso[]="Condição falsa\n";
 static const char st_resumo[]="Blood tests: ",st_passaram[]=" passaram, ",st_falharam[]=" falharam.\n",st_bloqueio[]="Inicio bloqueado por testes; Retorno: 1\n";
 static const char sm_prefixo[]="MODELO [VERIFICADO NA COMPILACAO]: ",sm_barra[]="/",sm_sep[]=" | ",sm_estados[]=" estados\n",sn_linha[]="\n";
@@ -77,7 +77,7 @@ static bool efeito(const p_codigo *p,const p_instrucao *i,int *pop,int *push){
         case P_TESTE_RESUMO:g.usa_testes=true;return i->arg==0&&p->total_testes;
         case P_AFIRMAR:g.usa_testes=true;if(i->arg<0||i->arg>1)return false;*pop=i->arg+1;if(i->arg)g.usa_texto_op=true;return true;
         case P_MODELO_RELATORIO:g.usa_modelos=true;return i->arg>=0&&(unsigned)i->arg<p->total_modelos;
-        case P_PROVER:*pop=1;return true; /* verificador rejeita efeitos no recorte inicial */
+        case P_PROVER:*pop=1;return i->arg==P_EFX_FS||i->arg==P_EFX_REDE||i->arg==P_EFX_RELOGIO||i->arg==P_EFX_ALEATORIO;
         case P_HTTP_GET:case P_HTTP_TRECHO:g.usa_http=g.usa_cadeia=g.usa_texto_op=true;*pop=*push=1;return i->arg==0;
         case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:{
             uint32_t a=(uint32_t)i->arg;unsigned tipo=i->op==P_LER_CONSOLE?a>>8:i->op==P_LER_CONSOLE_VETOR?a>>16:a>>24;
@@ -163,7 +163,22 @@ static bool efeito(const p_codigo *p,const p_instrucao *i,int *pop,int *push){
         default:return false;
     }
 }
-/* Blood test nativo inicial: somente operações sem efeitos externos.
+/* Mock é um desvio obrigatório para funções chamadas em testes.
+ * Nenhuma destas instruções chama o serviço real enquanto TEST_FIM está ativo. */
+static bool mock_suportado(p_operacao op){
+    switch(op){
+        case P_FS_LER:case P_FS_EXISTE:case P_FS_ESCREVER:case P_FS_LISTAR:
+        case P_FS_REMOVER:case P_FS_RENOMEAR:case P_FS_ANEXAR:case P_FS_TAMANHO:case P_FS_TRECHO:
+        case P_HTTP_GET:case P_HTTP_TRECHO:case P_AGORA:case P_ALEATORIO:case P_ESPERAR:case P_DATA_HORA:
+        case P_ARG_CONTAR:case P_ARG_OBTER:case P_AMBIENTE:
+        case P_IPC_PUBLICAR:case P_IPC_LOCALIZAR:case P_IPC_ENVIAR:case P_IPC_ENVIAR_HEX:
+        case P_IPC_RECEBER:case P_IPC_RECEBER_HEX:case P_IPC_FECHAR:
+        case P_GRAF_ABRIR:case P_GRAF_APRES:case P_GRAF_TECLA:case P_GRAF_FECHAR:case P_GRAF_CLIQUE:case P_GRAF_PONTEIRO:
+        case P_GRAF_LIMPAR:case P_GRAF_RET:case P_GRAF_LINHA:case P_GRAF_CIRCULO:case P_GRAF_TEXTO:return true;
+        default:return false;
+    }
+}
+/* Blood test nativo: operações puras e serviços simulados explicitamente.
  * A análise inclui funções transitivamente chamadas; a política não
  * depende de declarações de efeitos, nem do caminho tomado em runtime. */
 static bool puro_teste(p_operacao op){
@@ -180,7 +195,7 @@ static bool puro_teste(p_operacao op){
         case P_TEXTO_IGUAL:case P_TEXTO_DIFERENTE:case P_JUNTAR:case P_TAMANHO_TEXTO:case P_INTEIRO_TEXTO:case P_TEXTO_INT:case P_TEXTO_REAL:
         case P_TEXTO_CONTEM:case P_TEXTO_CARACTERES:case P_TEXTO_TRECHO:case P_TEXTO_MAIUSC:case P_TEXTO_MINUSC:case P_TEXTO_TROCAR:
         case P_TEXTO_APARAR:case P_TEXTO_COMECA:case P_TEXTO_TERMINA:case P_TEXTO_REPETIR:case P_TEXTO_PARTES:case P_TEXTO_PARTE:
-        case P_JSON_VALIDAR:case P_JSON_CONTAR:case P_JSON_EXISTE:case P_JSON_OBTER:case P_JSON_INDICE:case P_COR_RGB:return true;
+        case P_JSON_VALIDAR:case P_JSON_CONTAR:case P_JSON_EXISTE:case P_JSON_OBTER:case P_JSON_INDICE:case P_COR_RGB:case P_IPC_STATUS:case P_IPC_ORIGEM:return true;
         default:return false;
     }
 }
@@ -206,7 +221,7 @@ static bool testes_validar(const p_codigo *p,p_erro_nativo *e){
         else if(i->op==P_TESTE_RESUMO){if(g.donos[pc]!=p->total_funcoes||t!=p->total_testes||g.teste_dono[pc]||pc!=ultimo+1||resumos++)return erro_em(e,i,"P nativo: resumo de teste inválido");resumo=pc;}
         else if(i->op==P_AFIRMAR){if(!g.teste_dono[pc])return erro_em(e,i,"P nativo: afirmar fora de teste");}
         else if(g.teste_dono[pc]){
-            if(!puro_teste(i->op)||i->op==P_RETORNAR||i->op==P_RETORNAR_REGISTRO)return erro_em(e,i,"P nativo: Blood test inicial aceita apenas operações puras, sem provedores ou IO");
+            if((!puro_teste(i->op)&&!mock_suportado(i->op)&&i->op!=P_PROVER)||i->op==P_RETORNAR||i->op==P_RETORNAR_REGISTRO)return erro_em(e,i,"P nativo: efeito de Blood test ainda não simulado");
             if(i->op==P_CHAMAR)chamadas|=1u<<(unsigned)i->arg;
         }else if(i->op==P_PROVER)return erro_em(e,i,"P nativo: provedor de teste fora do recorte");
     }
@@ -224,7 +239,7 @@ static bool testes_validar(const p_codigo *p,p_erro_nativo *e){
             vistos|=1u<<f;
             for(unsigned k=g.entradas[f];k<g.entradas[f+1];k++){
                 const p_instrucao *i=&p->instrucoes[k];
-                if(!puro_teste(i->op))return erro_em(e,i,"P nativo: função chamada por Blood test tem efeitos não suportados");
+                if(!puro_teste(i->op)&&!mock_suportado(i->op))return erro_em(e,i,"P nativo: função chamada por Blood test tem efeitos não suportados");
                 if(i->op==P_CHAMAR)chamadas|=1u<<(unsigned)i->arg;
             }
         }
@@ -315,7 +330,8 @@ static bool validar(const p_codigo *p,p_erro_nativo *e){
         g.alturas[pc]=-1;
     }
     if(!testes_validar(p,e))return false;
-    if((g.usa_testes&&alocado>TEST_SNAPSHOT)||(g.usa_ipc&&alocado>4072)||(g.usa_texto_op&&alocado>4080)||(g.usa_aleatorio&&alocado>4092))return erro_em(e,0,"P nativo: globais e estado de runtime excedem página");
+    if(g.usa_testes)for(unsigned pc=0;pc<p->tamanho;pc++)if(p->instrucoes[pc].op==P_FS_TRECHO)g.usa_unicode=true;
+    if((g.usa_testes&&alocado>TEST_PROVIDERS)||(g.usa_ipc&&alocado>4072)||(g.usa_texto_op&&alocado>4080)||(g.usa_aleatorio&&alocado>4092))return erro_em(e,0,"P nativo: globais e estado de runtime excedem página");
     for(unsigned d=0;d<=total;d++){
         unsigned ini=0,fim=1;g.fila[0]=g.entradas[d];g.alturas[g.entradas[d]]=0;bool saiu=false;
         while(ini<fim){
@@ -659,10 +675,10 @@ static void imprimir_numero(uint32_t n){byte(0xb8);u32(n);call(DEST_IMPRIMIR);}
 static void teste_copiar(bool restaurar){
     if(restaurar){B(0x8b,0x35);u32(USUARIO_DADOS+TEST_SNAPSHOT);byte(0xbf);u32(USUARIO_DADOS);}
     else{byte(0xbe);u32(USUARIO_DADOS);B(0x8b,0x3d);u32(USUARIO_DADOS+TEST_SNAPSHOT);}
-    byte(0xb9);u32(TEST_SNAPSHOT/4);B(0xfc,0xf3,0xa5);
+    byte(0xb9);u32(TEST_PROVIDERS/4);B(0xfc,0xf3,0xa5);
     if(g.usa_cadeia){
-        if(restaurar){B(0x81,0xc6);u32(4080-TEST_SNAPSHOT);byte(0xbf);u32(USUARIO_DADOS+4080);}
-        else{byte(0xbe);u32(USUARIO_DADOS+4080);B(0x81,0xc7);u32(4080-TEST_SNAPSHOT);}
+        if(restaurar){B(0x81,0xc6);u32(4080-TEST_PROVIDERS);byte(0xbf);u32(USUARIO_DADOS+4080);}
+        else{byte(0xbe);u32(USUARIO_DADOS+4080);B(0x81,0xc7);u32(4080-TEST_PROVIDERS);}
         B(0xb9);u32(4);B(0xf3,0xa5);
         if(restaurar){B(0x8b,0x3d);u32(USUARIO_DADOS+4080);}
         else{B(0x8b,0x35);u32(USUARIO_DADOS+4080);}
@@ -670,12 +686,21 @@ static void teste_copiar(bool restaurar){
     }
     B(0x8d,0xbd);u32(0u-4*P_CELULAS);B(0x31,0xc0,0xb9);u32(P_CELULAS);B(0xf3,0xab);
 }
+static void limpar_provedores(void){
+    for(unsigned off=TEST_PROVIDERS;off<=TEST_ALEATORIO;off+=4){
+        B(0xc7,0x05);u32(USUARIO_DADOS+off);u32(0);
+    }
+    if(g.usa_ipc){
+        B(0xc7,0x05);u32(USUARIO_DADOS+4072);u32(0);
+        B(0xc7,0x05);u32(USUARIO_DADOS+4076);u32(0);
+    }
+}
 static void teste_inicio_nativo(const p_codigo *p,unsigned u){
     B(0x89,0x25);u32(USUARIO_DADOS+TEST_ESP);
     B(0x89,0x2d);u32(USUARIO_DADOS+TEST_EBP);
     mov_abs(0xb8,p->testes[u].fim);byte(0xa3);u32(USUARIO_DADOS+TEST_FIM);
     B(0xc7,0x05);u32(USUARIO_DADOS+TEST_ERROS);u32(0);
-    teste_copiar(false);
+    limpar_provedores();teste_copiar(false);
 }
 static void teste_fim_nativo(const p_codigo *p,unsigned u){
     B(0x83,0x3d);u32(USUARIO_DADOS+TEST_ERROS);byte(0);
@@ -684,7 +709,7 @@ static void teste_fim_nativo(const p_codigo *p,unsigned u){
     ajustar(falhou,g.n);B(0xff,0x05);u32(USUARIO_DADOS+TEST_FALHAS);imprimir_msg(DEST_TEST_FALHA,sizeof st_falha-1);
     ajustar(nome,g.n);escrever_nome(DEST_TEST_NOMES,u,p->testes[u].nome);imprimir_msg(DEST_NOVA_LINHA,1);
     B(0xc7,0x05);u32(USUARIO_DADOS+TEST_FIM);u32(0);
-    teste_copiar(true);
+    limpar_provedores();teste_copiar(true);
 }
 static void afirmar_nativo(const p_codigo *p,bool msg){
     if(msg)binario();else byte(0x58);
@@ -708,7 +733,7 @@ static void modelo_nativo(const p_codigo *p,unsigned u){
     imprimir_msg(DEST_MODELO_SEP,sizeof sm_sep-1);imprimir_numero(p->modelos[u].alcancaveis);
     imprimir_msg(DEST_MODELO_BARRA,1);imprimir_numero(p->modelos[u].total);imprimir_msg(DEST_MODELO_ESTADOS,sizeof sm_estados-1);
 }
-static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
+static void instrucao_real(const p_codigo *p,const p_instrucao *i,unsigned d){
     unsigned textos=p->texto_usado;
     uint32_t u=(uint32_t)i->arg;
     if(u&&i->op>=P_SOMAR&&i->op<=P_DIVIDIR){real_binario(i);return;}
@@ -763,6 +788,11 @@ static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
         case P_REAL_ARREDONDAR:B(0x58,0x50);call(DEST_REAL_ARRED);B(0x83,0xc4,4,0x50);return;
         case P_EXIBIR_REAL:real_exibir();return;
         case P_EXIBIR:byte(0x58);call(DEST_IMPRIMIR);return;
+        case P_PROVER:{
+            unsigned off=u==P_EFX_FS?TEST_FS:u==P_EFX_REDE?TEST_REDE:u==P_EFX_RELOGIO?TEST_RELOGIO:TEST_ALEATORIO;
+            byte(0x58);byte(0xa3);u32(USUARIO_DADOS+off);
+            B(0x81,0x0d);u32(USUARIO_DADOS+TEST_PROVIDERS);u32(u);return;
+        }
         case P_TESTE_INICIO:teste_inicio_nativo(p,u);return;
         case P_TESTE_FIM:teste_fim_nativo(p,u);return;
         case P_AFIRMAR:afirmar_nativo(p,u!=0);return;
@@ -804,6 +834,84 @@ static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
             return;
         default:g.falhou=true;return;
     }
+}
+static void mock_empilhar(unsigned off){byte(0xa1);u32(USUARIO_DADOS+off);empilhar_eax();}
+static void mock_constante(int32_t v){byte(0x68);u32((uint32_t)v);}
+static void mock_fs_presente(void){byte(0xa1);u32(USUARIO_DADOS+TEST_PROVIDERS);B(0x83,0xe0,P_EFX_FS);}
+/* Data simulada: época fixa 1970-01-01, relógio int32 ms não negativo.
+ * DIV 1000, 86400, 3600, 60; ESI mantém resto entre campos. */
+static void mock_dividir(unsigned divisor){
+    B(0x31,0xd2,0xb9);u32(divisor);B(0xf7,0xf1);
+}
+static void mock_dois(unsigned off){
+    mock_dividir(10);
+    B(0x04,'0',0x80,0xc2,'0',0x88,0x44,0x24,(uint8_t)off,0x88,0x54,0x24,(uint8_t)(off+1));
+}
+static void mock_data(const p_codigo *p){
+    byte(0xa1);u32(USUARIO_DADOS+TEST_RELOGIO);B(0x85,0xc0);jcc(0x88,DEST_SERVICO);
+    B(0x83,0xec,20);
+    static const char base[20]="1970-01-01 00:00:00";
+    for(unsigned j=0;j<20;j+=4){
+        B(0xc7,0x44,0x24,(uint8_t)j);
+        u32((uint32_t)(uint8_t)base[j]|((uint32_t)(uint8_t)base[j+1]<<8)|((uint32_t)(uint8_t)base[j+2]<<16)|((uint32_t)(uint8_t)base[j+3]<<24));
+    }
+    mock_dividir(1000);mock_dividir(86400);B(0x89,0xd6,0x40);mock_dois(8);
+    B(0x89,0xf0);mock_dividir(3600);B(0x89,0xd6);mock_dois(11);
+    B(0x89,0xf0);mock_dividir(60);B(0x89,0xd6);mock_dois(14);
+    B(0x89,0xf0);mock_dois(17);
+    B(0x89,0xe0,0x31,0xdb);texto_chamada(p,7);texto_resultado(40);empilhar_eax();
+}
+static void mock_ipc_status(bool recebe){
+    B(0xc7,0x05);u32(USUARIO_DADOS+4072);u32((uint32_t)-13);
+    if(recebe){B(0xc7,0x05);u32(USUARIO_DADOS+4076);u32(0);}
+    mock_constante(recebe?0:-13);
+}
+static void mock_instrucao(const p_codigo *p,const p_instrucao *i){
+    switch(i->op){
+        case P_FS_LER:B(0x83,0xc4,4);mock_empilhar(TEST_FS);return;
+        case P_HTTP_GET:case P_HTTP_TRECHO:B(0x83,0xc4,4);mock_empilhar(TEST_REDE);return;
+        case P_AGORA:mock_empilhar(TEST_RELOGIO);return;
+        case P_DATA_HORA:mock_data(p);return;
+        case P_ARG_CONTAR:mock_constante(0);return;
+        case P_ARG_OBTER:byte(0x58);B(0x85,0xc0);jcc(0x85,DEST_ARGS_ERRO);mock_constante(0);return;
+        case P_AMBIENTE:B(0x83,0xc4,4);mock_constante(0);return;
+        case P_IPC_PUBLICAR:case P_IPC_LOCALIZAR:B(0x83,0xc4,4);mock_ipc_status(false);return;
+        case P_IPC_ENVIAR:case P_IPC_ENVIAR_HEX:B(0x83,0xc4,8);mock_ipc_status(false);return;
+        case P_IPC_FECHAR:mock_ipc_status(false);return;
+        case P_IPC_RECEBER:case P_IPC_RECEBER_HEX:mock_ipc_status(true);return;
+        case P_GRAF_ABRIR:case P_GRAF_APRES:case P_GRAF_TECLA:case P_GRAF_FECHAR:case P_GRAF_CLIQUE:case P_GRAF_PONTEIRO:mock_constante(-13);return;
+        case P_GRAF_LIMPAR:B(0x83,0xc4,4);mock_constante(-13);return;
+        case P_GRAF_RET:case P_GRAF_LINHA:B(0x83,0xc4,20);mock_constante(-13);return;
+        case P_GRAF_CIRCULO:case P_GRAF_TEXTO:B(0x83,0xc4,16);mock_constante(-13);return;
+        case P_ALEATORIO:mock_empilhar(TEST_ALEATORIO);return;
+        case P_FS_EXISTE:B(0x83,0xc4,4);mock_fs_presente();B(0x0f,0x95,0xc0,0x0f,0xb6,0xc0);empilhar_eax();return;
+        case P_FS_ESCREVER:B(0x83,0xc4,8);mock_constante(0);return;
+        case P_FS_LISTAR:mock_constante(0);return;
+        case P_FS_REMOVER:B(0x83,0xc4,4);mock_constante(-13);return;
+        case P_FS_RENOMEAR:case P_FS_ANEXAR:B(0x83,0xc4,8);mock_constante(-13);return;
+        case P_FS_TAMANHO:{
+            B(0x83,0xc4,4);mock_fs_presente();B(0x85,0xc0);unsigned ausente=curto(0x84);
+            byte(0xa1);u32(USUARIO_DADOS+TEST_FS);B(0x31,0xdb);texto_chamada(p,0);texto_resultado(20);empilhar_eax();
+            unsigned fim=pular();ajustar(ausente,g.n);mock_constante(-2);ajustar(fim,g.n);return;
+        }
+        case P_FS_TRECHO:
+            mock_fs_presente();B(0x85,0xc0);jcc(0x84,DEST_FS_ERRO);
+            B(0x5a,0x5b,0x58);byte(0xa1);u32(USUARIO_DADOS+TEST_FS);
+            mov_abs(0xb9,DEST_ALOCAR);byte(0x51);mov_abs(0xb9,DEST_RESOLVER);byte(0x51);
+            byte(0x68);u32(p->texto_usado);mov_abs(0xb9,DEST_BASE_TEXTO);
+            B(0x51,0x52,0x53,0x50,0x6a,11);call(DEST_UNICODE);B(0x83,0xc4,32);
+            B(0x83,0xf8,0xfe);jcc(0x84,DEST_CADEIA);B(0x85,0xc0);jcc(0x88,DEST_FS_ERRO);empilhar_eax();return;
+        case P_ESPERAR:byte(0x58);byte(0x3d);u32(600000);jcc(0x87,DEST_SERVICO);mock_constante(0);return;
+        default:g.falhou=true;return;
+    }
+}
+static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
+    if(g.usa_testes&&mock_suportado(i->op)){
+        B(0x83,0x3d);u32(USUARIO_DADOS+TEST_FIM);byte(0);
+        unsigned real=curto(0x84);mock_instrucao(p,i);unsigned fim=pular();
+        ajustar(real,g.n);instrucao_real(p,i,d);ajustar(fim,g.n);return;
+    }
+    instrucao_real(p,i,d);
 }
 static void marca(unsigned alvo){g.especiais[alvo-DEST_OVER]=(uint16_t)g.n;}
 bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned *tamanho,p_erro_nativo *e){

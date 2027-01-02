@@ -1760,12 +1760,14 @@ amplo_proteger_relro:
 ; Quatro rejeições no guest usam cópia mutável da biblioteca própria.
 ; O planejador é a mesma rotina freestanding do carregamento positivo.
 amplo_reloc_negativos:
-    lea rdi,[rel pie_mutavel]
+    mov rdi,PIE_SCRATCH64
     lea rsi,[rel amplo_pie]
     mov ecx,amplo_pie_fim-amplo_pie
+    cmp ecx,PIE_SCRATCH_CAP
+    ja falha64
     cld
     rep movsb
-    lea rdi,[rel pie_mutavel]
+    mov rdi,PIE_SCRATCH64
     mov rsi,amplo_pie_fim-amplo_pie
     mov edx,0x440000
     lea rcx,[rel amplo_plano]
@@ -1778,7 +1780,7 @@ amplo_reloc_negativos:
     test eax,eax
     jnz falha64
     ; Plano válido garante PHDRs válidos e PT_DYNAMIC único.
-    lea rbx,[rel pie_mutavel]
+    mov rbx,PIE_SCRATCH64
     mov rcx,[rel amplo_plano+16]
     mov rax,[rbx+32]
     add rax,rbx
@@ -1822,7 +1824,7 @@ amplo_reloc_negativos:
     jmp falha64
 .arquivo:
     add rax,[rbx+8]
-    lea r13,[rel pie_mutavel]
+    mov r13,PIE_SCRATCH64
     add r13,rax
     mov r14,[r13+8]
     mov rax,0x100000006 ; GLOB_DAT com símbolo
@@ -1831,7 +1833,7 @@ amplo_reloc_negativos:
     call amplo_reloc_rejeitar
     mov [r13+8],r14
     mov r14,[r13]
-    lea rax,[rel pie_mutavel]
+    mov rax,PIE_SCRATCH64
     mov rax,[rax+24] ; destino RX = entry sem bias
     mov [r13],rax
     mov r12d,-7
@@ -1857,7 +1859,7 @@ amplo_reloc_rejeitar:
     mov ecx,259
     cld
     rep stosq
-    lea rdi,[rel pie_mutavel]
+    mov rdi,PIE_SCRATCH64
     mov rsi,amplo_pie_fim-amplo_pie
     lea rdx,[rel amplo_plano]
     lea rcx,[rel amplo_reloc]
@@ -3008,4 +3010,3 @@ section .bss align=8
 amplo_plano: resb 3352
 amplo_plano_interp: resb 3352
 amplo_reloc: resb 2072
-pie_mutavel: resb amplo_pie_fim-amplo_pie
