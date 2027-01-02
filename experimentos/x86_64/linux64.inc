@@ -160,6 +160,8 @@ linux_syscall:
     je win_system_info
     cmp rax,0x46590012
     je win_file_type
+    cmp rax,0x46590013
+    je win_console_w
     cmp rax,0
     je .read
     cmp rax,1
@@ -170,6 +172,8 @@ linux_syscall:
     je .close
     cmp rax,5
     je .fstat
+    cmp rax,16
+    je .ioctl
     cmp rax,72
     je .fcntl
     cmp rax,32
@@ -196,6 +200,10 @@ linux_syscall:
     je .newfstatat
     cmp rax,332
     je .statx
+    cmp rax,137
+    je .statfs
+    cmp rax,138
+    je .fstatfs
     cmp rax,79
     je .getcwd
     cmp rax,80
@@ -276,6 +284,8 @@ linux_syscall:
     je .mprotect
     cmp rax,11
     je .munmap
+    cmp rax,25
+    je .mremap
     cmp rax,27
     je .mincore
     cmp rax,28
@@ -387,6 +397,9 @@ linux_syscall:
 .fstat:
     call linux_fstat
     jmp .retorno
+.ioctl:
+    call linux_ioctl
+    jmp .retorno
 .pread64:
     call linux_pread64
     jmp .retorno
@@ -410,6 +423,12 @@ linux_syscall:
     jmp .retorno
 .statx:
     call linux_statx
+    jmp .retorno
+.statfs:
+    call linux_statfs
+    jmp .retorno
+.fstatfs:
+    call linux_fstatfs
     jmp .retorno
 .getcwd:
     call linux_getcwd
@@ -534,6 +553,9 @@ linux_syscall:
     jmp .retorno
 .munmap:
     call linux_munmap
+    jmp .retorno
+.mremap:
+    call linux_mremap
     jmp .retorno
 .mincore:
     call linux_mincore

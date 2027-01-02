@@ -4,6 +4,7 @@ import os,pathlib,subprocess,tempfile,sys,re,shutil
 import testar as t
 ponte="--ponte" in sys.argv[2:]
 stress="--stress-rx" in sys.argv[2:]
+renovar="--renovar" in sys.argv[2:]
 
 with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
     pasta=pathlib.Path(tmp);qmp=str(pasta/"qmp");t.SERIAL=pasta/"serial.txt"
@@ -67,6 +68,21 @@ with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
                     assert voltas>=2,voltas
                     t.aguardar(lambda:"Erros do driver: 0" in t.ler_serial()[antes:])
                     print("OK anel RX sob carga HTTP: voltas reais",voltas,"sem erro")
+                if renovar:
+                    q.comando("dhcp renovar");t.exigir("DHCP: renovação confirmada; endereço preservado.")
+                    q.enviar("set_link",{"name":"placa","up":False})
+                    q.comando("dhcp renovar");t.exigir("DHCP: renovação sem resposta; concessão mantida.")
+                    inicio=len(t.ler_serial());q.comando("rede")
+                    t.aguardar(lambda:"IPv4 DHCP: 10.0.2.15/24" in t.ler_serial()[inicio:])
+                    t.aguardar(lambda:"Renovações DHCP: 1" in t.ler_serial()[inicio:])
+                    q.enviar("set_link",{"name":"placa","up":True})
+                    q.comando("dhcp renovar")
+                    t.aguardar(lambda:t.ler_serial().count("DHCP: renovação confirmada; endereço preservado.")==2)
+                    q.comando("ping");t.aguardar(lambda:t.ler_serial().count("Resposta ICMP de 10.0.2.2")==4)
+                    inicio=len(t.ler_serial());q.comando("rede")
+                    t.aguardar(lambda:"Renovações DHCP: 2" in t.ler_serial()[inicio:])
+                    t.aguardar(lambda:"Erros do driver: 0" in t.ler_serial()[inicio:])
+                    print("OK DHCP renovação unicast, timeout preserva endereço, recuperação e ICMP")
                 t.exigir("Erros do driver: 0")
             assert q.enviar("query-status")["running"]
         except Exception:
@@ -84,7 +100,7 @@ with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
     # A captura é temporária. Confirma que quadros passaram pela placa emulada.
     import struct
     dados=(pasta/"rede.pcap").read_bytes();assert dados[:4]==b'\xd4\xc3\xb2\xa1'
-    pos=24;tipos=[];tcp=[]
+    pos=24;tipos=[];tcp=[];renovacoes=[];acks_dhcp=[]
     while pos+16<=len(dados):
         _,_,n,_=struct.unpack_from("<IIII",dados,pos);pos+=16
         q=dados[pos:pos+n];pos+=n
@@ -101,7 +117,22 @@ with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
                         tcp.append((po,pd,bits,q[inicio:fim]))
                 elif q[23]==17 and len(q)>=off+8:
                     po,pd=struct.unpack_from(">HH",q,off)
-                    if {po,pd}=={67,68}:tipos.append(("DHCP",po))
+                    if {po,pd}=={67,68}:
+                        tipos.append(("DHCP",po))
+                        dh=q[off+8:];opcoes={}
+                        if len(dh)>=241:
+                            k=240
+                            while k<len(dh):
+                                op=dh[k];k+=1
+                                if op==255:break
+                                if op==0:continue
+                                if k>=len(dh):break
+                                ln=dh[k];k+=1;opcoes[op]=dh[k:k+ln];k+=ln
+                            if po==68 and dh[12:16]==bytes((10,0,2,15)):
+                                assert opcoes.get(53)==b"\x03" and 50 not in opcoes and 54 not in opcoes
+                                assert q[26:30]==bytes((10,0,2,15)) and q[30:34]==bytes((10,0,2,2)) and dh[10:12]==b"\0\0"
+                                renovacoes.append(dh[4:8])
+                            elif po==67 and opcoes.get(53)==b"\x05":acks_dhcp.append(dh[4:8])
                     elif po==69 or pd==69:tipos.append(("TFTP",int.from_bytes(q[off+8:off+10],"big")))
                     if (po==69 or pd==69) and int.from_bytes(q[off+8:off+10],"big")==4:
                         tipos.append(("ACK TFTP",int.from_bytes(q[off+10:off+12],"big")))
@@ -116,4 +147,7 @@ with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
     assert sum(po==8080 and bits&1!=0 for po,pd,bits,d in tcp)>=4,tcp
     assert sum(bool(d) and po==8080 for po,pd,bits,d in tcp)>=8,tcp
     assert any(b"GET /longo HTTP/1.0" in d for po,pd,bits,d in tcp),tcp
+    if renovar:
+        assert len(set(renovacoes)&set(acks_dhcp))>=2, (renovacoes,acks_dhcp)
+        print("OK PCAP: REQUEST unicast ciaddr e ACKs, sem opções50/54")
     print("OK captura real: DHCP, UDP/TFTP, ARP, ICMP, TCP/HTTP e recuperação do link.")

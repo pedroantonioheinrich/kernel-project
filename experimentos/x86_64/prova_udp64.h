@@ -1,6 +1,7 @@
 #ifndef FURYA_PROVA_UDP64_H
 #define FURYA_PROVA_UDP64_H
 #include <sys/socket.h>
+#include <sys/ioctl.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <time.h>
@@ -37,6 +38,7 @@ static int provar_udp_rede(void){
     if(sendto(fd,req,sizeof req,MSG_DONTWAIT,(void*)&dest,sizeof dest)!=sizeof req)return 78;
     if(epoll_wait(e,&out,1,1500)!=1||out.events!=EPOLLIN||out.data.u64!=ev.data.u64)return 86;
     p.events=POLLIN;p.revents=0;if(poll(&p,1,0)!=1||p.revents!=POLLIN)return 87;
+    int disponivel=-1;if(ioctl(fd,FIONREAD,&disponivel)||disponivel!=sizeof resp-1)return 186;
     errno=0;n=sizeof peer;
     if(syscall(SYS_recvfrom,fd,0x100000,1,0,&peer,&n)!=-1||errno!=EFAULT)return 88;
     memset(&peer,0x5a,sizeof peer);n=2;
@@ -56,6 +58,7 @@ static int provar_udp_rede(void){
     }
     if(recebido!=sizeof resp-1||memcmp(buf,resp,sizeof resp-1)||n!=sizeof peer||
        peer.sin_family!=AF_INET||peer.sin_addr.s_addr!=dest.sin_addr.s_addr||!peer.sin_port)return 81;
+    if(ioctl(fd,FIONREAD,&disponivel)||disponivel!=0)return 187;
     const char ack[]={0,4,0,1};
     if(epoll_wait(e,&out,1,0)!=0||sendto(fd,ack,sizeof ack,0,(void*)&peer,sizeof peer)!=sizeof ack||close(fd)||close(e))return 82;
     /* Dois sockets simultâneos; consultar o segundo primeiro sem roubar
@@ -145,6 +148,7 @@ static int provar_tcp_rede(void){
     int e=epoll_create1(0);struct epoll_event ev={.events=EPOLLIN|EPOLLRDHUP,.data.u64=0x544350},out;
     if(e<0||epoll_ctl(e,EPOLL_CTL_ADD,fd,&ev)||epoll_wait(e,&out,1,1500)!=1||!(out.events&EPOLLIN)||out.data.u64!=ev.data.u64)return 136;
     errno=0;if(syscall(SYS_read,fd,0x100000,1)!=-1||errno!=EFAULT)return 137;
+    int disponivel=-1;if(ioctl(fd,FIONREAD,&disponivel)||disponivel<4)return 188;
     if(recv(fd,peek,sizeof peek,MSG_PEEK)!=sizeof peek||memcmp(peek,"HTTP",4))return 138;
     size_t total=0;for(unsigned i=0;i<20;i++){
         p.events=POLLIN|POLLRDHUP;p.revents=0;
@@ -155,6 +159,7 @@ static int provar_tcp_rede(void){
         total+=(size_t)n;if(total>=sizeof buf-7)return 141;
     }
     if(total!=sizeof resp-1||memcmp(buf,resp,total)||read(fd,buf,1)!=0)return 142;
+    if(ioctl(fd,FIONREAD,&disponivel)||disponivel!=0)return 189;
     errno=0;if(shutdown(fd,3)!=-1||errno!=EINVAL)return 146;
     if(shutdown(fd,SHUT_WR)||shutdown(fd,SHUT_WR))return 147;
     errno=0;if(send(fd,"x",1,MSG_NOSIGNAL)!=-1||errno!=EPIPE)return 148;

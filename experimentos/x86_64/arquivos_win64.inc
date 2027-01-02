@@ -525,3 +525,177 @@ win_file_type:
 
 section .bss align=4
 win_last_error: resd 1
+
+
+section .text
+bits 64
+; WriteConsoleW: UTF-16LE validado integralmente antes de emitir UTF-8
+; no console serial do perfil PE26. lpNumberOfCharsWritten opcional.
+win_console_w:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov r12,rdi
+    mov r13,rsi
+    mov r14d,edx
+    mov r15,r10
+    mov r9,r8 ; reservado
+    test r15,r15
+    jz .param
+    mov rdi,r15
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .destino
+.param:
+    test r9,r9
+    jnz .invalido
+    cmp r12,0x100
+    je .console
+    cmp r12,0x104
+    jne .handle
+.console:
+    cmp r14d,2048
+    ja .invalido
+    test r14d,r14d
+    jz .sucesso
+    mov rdi,r13
+    lea rsi,[r14*2]
+    mov edx,5
+    call linux_validar_buffer
+    jc .fonte
+    lea r9,[r13+r14*2] ; fim validado, não pode transbordar
+    test r15,r15
+    jz .validar
+    cmp r15,r9
+    jae .validar
+    lea rax,[r15+4]
+    cmp r13,rax
+    jb .sobrepoe
+.validar:
+    mov rbx,r13
+.validar_unidade:
+    movzx eax,word [rbx]
+    add rbx,2
+    cmp eax,0xd800
+    jb .validar_proxima
+    cmp eax,0xdfff
+    ja .validar_proxima
+    cmp eax,0xdbff
+    ja .unicode
+    cmp rbx,r9
+    jae .unicode
+    movzx eax,word [rbx]
+    cmp eax,0xdc00
+    jb .unicode
+    cmp eax,0xdfff
+    ja .unicode
+    add rbx,2
+.validar_proxima:
+    cmp rbx,r9
+    jb .validar_unidade
+    mov rbx,r13
+.uma:
+    movzx r11d,word [rbx]
+    add rbx,2
+    cmp r11d,0xd800
+    jb .codificar
+    cmp r11d,0xdbff
+    ja .codificar
+    sub r11d,0xd800
+    shl r11d,10
+    movzx eax,word [rbx]
+    sub eax,0xdc00
+    add r11d,eax
+    add r11d,0x10000
+    add rbx,2
+.codificar:
+    cmp r11d,0x7f
+    jbe .ascii
+    cmp r11d,0x7ff
+    jbe .dois
+    cmp r11d,0xffff
+    jbe .tres
+    mov eax,r11d
+    shr eax,18
+    or al,0xf0
+    call .byte
+    mov eax,r11d
+    shr eax,12
+    and al,0x3f
+    or al,0x80
+    call .byte
+    jmp .cauda2
+.tres:
+    mov eax,r11d
+    shr eax,12
+    or al,0xe0
+    call .byte
+.cauda2:
+    mov eax,r11d
+    shr eax,6
+    and al,0x3f
+    or al,0x80
+    call .byte
+    jmp .cauda
+.dois:
+    mov eax,r11d
+    shr eax,6
+    or al,0xc0
+    call .byte
+.cauda:
+    mov eax,r11d
+    and al,0x3f
+    or al,0x80
+    call .byte
+    jmp .proxima
+.ascii:
+    mov eax,r11d
+    call .byte
+.proxima:
+    cmp rbx,r9
+    jb .uma
+.sucesso:
+    test r15,r15
+    jz .sim
+    mov [r15],r14d ; unidades UTF-16 de entrada, não bytes UTF-8
+.sim:
+    mov eax,1
+    jmp linux_syscall.retorno
+.byte:
+    mov cl,al
+    mov dx,0x3fd
+.espera:
+    in al,dx
+    test al,0x20
+    jz .espera
+    mov al,cl
+    mov dx,0x3f8
+    out dx,al
+    ret
+.invalido:
+    mov eax,87
+    jmp .falhar
+.handle:
+    mov eax,6
+    jmp .falhar
+.fonte:
+    mov eax,998
+    jmp .falhar
+.unicode:
+    mov eax,1113
+.falhar:
+    test r15,r15
+    jz .erro
+    mov dword [r15],0
+    jmp .erro
+.sobrepoe:
+    mov eax,87
+    jmp .erro
+.destino:
+    mov eax,998
+.erro:
+    mov [rel win_last_error],eax
+    xor eax,eax
+    jmp linux_syscall.retorno

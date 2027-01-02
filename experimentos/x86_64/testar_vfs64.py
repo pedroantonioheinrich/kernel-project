@@ -130,3 +130,23 @@ while True:
 assert len(itens)==10 and itens[2]==("rascunho",96) and itens[3]==("relatório",97)
 assert raw_v(2,96,None,0,0,None,None,c.byref(tmp))==1 and v(2,96,None,0,0,None,None)==0
 print("OK temporários: aliases, criação, listagem, UTF-8, limites e truncamento")
+
+
+class Statfs(c.Structure):
+    _fields_=[(x,c.c_uint64) for x in ("tipo","bloco","blocos","livres","disponiveis","arquivos","arquivos_livres","fsid","nome_max","fragmento","flags")]+[("reservado",c.c_uint64*4)]
+assert c.sizeof(Statfs)==120
+def estat(id,rec=1,vol=None,temp=None):
+    q=Statfs();out=c.cast(c.byref(q),c.POINTER(Reg))
+    assert raw_v(9,id,None,0,rec,out,vol,temp)==0
+    return q
+s=estat(16)
+assert (s.tipo,s.bloco,s.blocos,s.livres,s.flags,s.nome_max)==(0x46555259,4096,0,0,7,31)
+tmpfs=Temp()
+s=estat(25,temp=c.byref(tmpfs));assert s.tipo==0x4652544d and s.blocos==s.livres==s.arquivos==s.arquivos_livres==8 and s.flags==6
+tmpfs.itens[0].ativo=1;tmpfs.itens[1].ativo=2;tmpfs.itens[1].refs=1
+s=estat(97,temp=c.byref(tmpfs));assert s.livres==s.arquivos_livres==6
+volume.quantidade=3;volume.bytes=4097
+s=estat(34,2,c.byref(volume));assert s.tipo==0x42524633 and s.blocos==2 and not s.livres and s.flags==7
+s=Statfs();c.memset(c.byref(s),0x55,c.sizeof(s));o=c.cast(c.byref(s),c.POINTER(Reg))
+assert raw_v(9,999,None,0,1,o,None,None)==-2 and s.tipo==0x5555555555555555
+print("OK statfs VFS: catálogo fixo, snapshot BRFS, quota temporária e FD desvinculado")

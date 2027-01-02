@@ -40,7 +40,7 @@ BRFS3 já é lido por ATA PIO, validado banco a banco e montado em /volumes/brfs
 
 ## Usabilidade do sistema estável (01/01/2027)
 
-Cursor independente do quadro composto no x86-32, restauração parcial do framebuffer, regiões de realce registradas e coleta atômica de bordas PS/2. Ver [medição e testes do mouse](FLUIDEZ_MOUSE.md). O BRSH já tem catálogo único de 124 comandos internos em 12 categorias, com índice, filtro por grupo, sintaxe, aliases e colunas compatíveis com janela de 420 px. Marco 18 já comprova malloc/calloc/realloc/free com glibc genuína e expansão brk de até 1 MiB, incluindo rollback real e proteção RW/NX. Próximos: VFS com armazenamento persistente testado em volume temporário e compatibilidade Win64 incremental.
+Cursor independente do quadro composto no x86-32, restauração parcial do framebuffer, regiões de realce registradas e coleta atômica de bordas PS/2. Ver [medição e testes do mouse](FLUIDEZ_MOUSE.md). O BRSH já tem catálogo único de 125 comandos internos em 12 categorias, com índice, filtro por grupo, sintaxe, aliases e colunas compatíveis com janela de 420 px. Marco 18 já comprova malloc/calloc/realloc/free com glibc genuína e expansão brk de até 1 MiB, incluindo rollback real e proteção RW/NX. Próximos: VFS com armazenamento persistente testado em volume temporário e compatibilidade Win64 incremental.
 
 ## Ordem de engenharia
 
@@ -255,3 +255,9 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos 133/134: validação RX/CRC/capacidade e voltas de anel sob carga, operadores P e fluxo associativo ASM. Manual287/288. Próximos: memória/driver, ampliação de APIs Linux e Win64 e migração semântica do frontend P preservando F7.
 
 - Validação integrada 127–134: 468 confirmações i386 e 252+10 AMD64/ATA, 288 capítulos técnicos e 28 exemplos. A migração P inclui agora controle associativo em Assembly, sem remover a VM F7.
+
+- Marcos 135–138: FIONREAD/FIONBIO, renovação DHCP T1, console PE32+ UTF-16/UTF-8 real, tabelas mmap deslocadas para RAM supervisor validada (24KiB recuperados). Ajuda BRSH revisada. Manual289–292. Próximos: robustez de armazenamento, rede, APIs e migração de parser P; continuar testes separados sem anunciar Chrome ou compatibilidade geral.
+
+- Marcos 140–145: statfs/snapshot e quota VFS, curto-circuito e laços P em Assembly, mremap transacional com rollback/stack viva, entrada PS/2 resiliente. Manual293–297; prioridades seguintes: kernel, rede/armazenamento e ABI Linux/Windows, migração semântica e depurador P com paridade.
+
+- Marco146 (integração 135–145): 478 confirmações i386 na árvore de fontes isolada verificada por 716 hashes SHA-256; 275 AMD64/ATA na principal, 278 no laboratório, focos19/42/8 e ISO padrão/HD. Manual297 capítulos/28 exemplos. Mantém limites do VFS, rede restrita e P incremental; próxima edição reforçará teclado ABNT2 e compatibilidade.

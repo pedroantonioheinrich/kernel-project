@@ -118,7 +118,7 @@ linux_mmap:
     jnz mem_einval
     xor edi,edi
     xor ecx,ecx
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
 .buscar:
     cmp rdi,[rel linux_mmap_paginas]
     jae mem_enomem
@@ -150,7 +150,7 @@ linux_mmap:
     lea rax,[r12+r13]
     cmp rax,[rel linux_mmap_paginas]
     ja mem_einval
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
 .validar_fixo:
     cmp qword [rbx+rdi*8],0
     je .vaga
@@ -172,7 +172,7 @@ linux_mmap:
     call quadros_alocar
     test rax,rax
     jz .rollback
-    lea rbx,[rel mmap_novos]
+    mov ebx, MMAP_NOVOS64
     mov [rbx+r15*8],rax
     mov rsi,[rel mmap_fonte]
     mov rcx,[rel mmap_restante]
@@ -195,14 +195,14 @@ linux_mmap:
     xor r15d,r15d
 .mapear:
     lea rsi,[r12+r15]
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
     mov rdx,[rbx+rsi*8]
     push rdx
-    lea rcx,[rel mmap_novos]
+    mov ecx, MMAP_NOVOS64
     mov rax,[rcx+r15*8]
     mov qword [rcx+r15*8],0
     mov [rbx+rsi*8],rax
-    lea rbx,[rel mmap_grupos]
+    mov ebx, MMAP_GRUPOS64
     mov rdx,[rel mmap_grupo_seq]
     mov [rbx+rsi*8],rdx
     btr dword [rel mmap_anon],esi
@@ -234,7 +234,7 @@ linux_mmap:
     test r15,r15
     jz mem_enomem
     dec r15
-    lea rbx,[rel mmap_novos]
+    mov ebx, MMAP_NOVOS64
     mov rdx,[rbx+r15*8]
     mov qword [rbx+r15*8],0
     call quadros_liberar
@@ -291,7 +291,7 @@ mem_intervalo:
     lea rax,[rsi+r9]
     cmp rax,[rel linux_mmap_paginas]
     ja .erro
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
     mov rcx,rsi
 .validar:
     cmp qword [rbx+rcx*8],0
@@ -371,7 +371,7 @@ linux_mprotect:
     je mem_einval
     mov r10,rax
 .aplicar:
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
     mov rax,[rbx+rsi*8]
     call mem_pte
     inc rsi
@@ -396,10 +396,10 @@ linux_munmap:
     jae .limpar_quadro
     btr dword [rel mmap_ocupadas],r12d
 .limpar_quadro:
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
     mov rdx,[rbx+r12*8]
     mov qword [rbx+r12*8],0
-    lea rbx,[rel mmap_grupos]
+    mov ebx, MMAP_GRUPOS64
     mov qword [rbx+r12*8],0
     btr dword [rel mmap_anon],r12d
     call quadros_liberar
@@ -409,6 +409,224 @@ linux_munmap:
     dec r13
     jnz .limpar
     xor eax,eax
+    ret
+
+; mremap(25): redimensiona grupo mmap anônimo completo, uniforme.
+; Somente flags 0/MAYMOVE; nunca deslocamento FIXED nem arquivo.
+; Quadro de trabalho privado na pilha: endereço, índice, páginas antigas,
+; páginas novas, flags, prot, grupo e novo endereço.
+linux_mremap:
+    push rbp
+    mov rbp,rsp
+    sub rsp,64
+    mov [rbp-8],rdi
+    mov [rbp-40],r10
+    test r10,~1
+    jnz .invalido
+    test edi,4095
+    jnz .invalido
+    test rsi,rsi
+    jz .invalido
+    test rdx,rdx
+    jz .invalido
+    mov rax,[rel linux_mmap_paginas]
+    shl rax,12
+    cmp rdx,rax
+    ja .memoria
+    lea rax,[rdx+4095]
+    shr rax,12
+    mov [rbp-32],rax
+    call thread_mem_proteger
+    jc .ocupado
+    call mem_intervalo
+    jc .memoria
+    mov [rbp-16],rsi
+    mov [rbp-24],r9
+    mov ebx,MMAP_GRUPOS64
+    mov rax,[rbx+rsi*8]
+    test rax,rax
+    jz falha64
+    mov [rbp-56],rax
+    ; Não aceitar uma subfaixa nem grupos partidos por MAP_FIXED.
+    xor ecx,ecx
+    lea r8,[rsi+r9]
+.grupo:
+    cmp [rbx+rcx*8],rax
+    jne .outro
+    cmp rcx,rsi
+    jb .invalido
+    cmp rcx,r8
+    jae .invalido
+    jmp .proximo_grupo
+.outro:
+    cmp rcx,rsi
+    jb .proximo_grupo
+    cmp rcx,r8
+    jb .invalido
+.proximo_grupo:
+    inc rcx
+    cmp rcx,[rel linux_mmap_paginas]
+    jb .grupo
+    ; Cada quadro deve ser anônimo e as proteções uniformes.
+    mov rcx,[rbp-16]
+    mov r8,rcx
+    add r8,[rbp-24]
+    mov r11,[rel linux_pd_ativo]
+    mov qword [rbp-48],-1
+.pagina:
+    bt dword [rel mmap_anon],ecx
+    jnc .invalido
+    mov rax,rcx
+    shl rax,12
+    add rax,[rel linux_mmap_base]
+    call linux_pte_buscar
+    test rax,rax
+    jz falha64
+    mov rax,[rax]
+    xor edx,edx ; PROT_NONE
+    test rax,rax
+    jz .prot
+    mov edx,eax
+    and edx,0xfffff000
+    mov ebx,MMAP_FRAMES64
+    cmp rdx,[rbx+rcx*8]
+    jne falha64
+    mov edx,eax
+    and edx,7
+    cmp edx,5
+    je .ro_rx
+    cmp edx,7
+    jne falha64
+    bt rax,63
+    jnc falha64
+    mov edx,3
+    jmp .prot
+.ro_rx:
+    mov edx,1
+    bt rax,63
+    jc .prot
+    mov edx,5
+.prot:
+    cmp qword [rbp-48],-1
+    jne .comparar_prot
+    mov [rbp-48],rdx
+.comparar_prot:
+    cmp [rbp-48],rdx
+    jne .invalido
+    inc rcx
+    cmp rcx,r8
+    jb .pagina
+    mov rax,[rbp-32]
+    cmp rax,[rbp-24]
+    je .mesmo
+    jb .encolher
+    ; Crescer no mesmo lugar se o sufixo estiver livre.
+    mov rcx,[rbp-16]
+    add rcx,[rbp-24]
+    mov r8,[rbp-16]
+    add r8,[rbp-32]
+    cmp r8,[rel linux_mmap_paginas]
+    ja .mover
+    mov ebx,MMAP_FRAMES64
+.vagas:
+    cmp qword [rbx+rcx*8],0
+    jne .mover
+    inc rcx
+    cmp rcx,r8
+    jb .vagas
+    mov rdi,[rbp-24]
+    shl rdi,12
+    add rdi,[rbp-8]
+    mov [rbp-64],rdi
+    mov rsi,[rbp-32]
+    sub rsi,[rbp-24]
+    shl rsi,12
+    mov edx,[rbp-48]
+    mov r10d,0x100022 ; PRIVATE|ANON|FIXED_NOREPLACE
+    mov r8,-1
+    xor r9d,r9d
+    call linux_mmap
+    test rax,rax
+    js .sair
+    cmp rax,[rbp-64]
+    jne falha64
+    ; Grupo novo passa a continuar o anterior, somente após commit.
+    mov rcx,[rbp-16]
+    add rcx,[rbp-24]
+    mov r8,[rbp-16]
+    add r8,[rbp-32]
+    mov rax,[rbp-56]
+    mov ebx,MMAP_GRUPOS64
+.unir:
+    mov [rbx+rcx*8],rax
+    inc rcx
+    cmp rcx,r8
+    jb .unir
+    jmp .mesmo
+.encolher:
+    mov rdi,[rbp-32]
+    shl rdi,12
+    add rdi,[rbp-8]
+    mov rsi,[rbp-24]
+    sub rsi,[rbp-32]
+    shl rsi,12
+    call linux_munmap
+    test rax,rax
+    js .sair
+    jmp .mesmo
+.mover:
+    test qword [rbp-40],1
+    jz .memoria
+    ; Reserva nova integral antes de copiar; falha não altera a origem.
+    xor edi,edi
+    mov rsi,[rbp-32]
+    shl rsi,12
+    mov edx,[rbp-48]
+    mov r10d,0x22
+    mov r8,-1
+    xor r9d,r9d
+    call linux_mmap
+    test rax,rax
+    js .sair
+    mov [rbp-64],rax
+    sub rax,[rel linux_mmap_base]
+    shr rax,12
+    mov r12,rax
+    mov r13,[rbp-16]
+    mov r14,[rbp-24]
+    mov ebx,MMAP_FRAMES64
+.copiar:
+    mov rsi,[rbx+r13*8]
+    mov rdi,[rbx+r12*8]
+    mov ecx,512
+    cld
+    rep movsq
+    inc r13
+    inc r12
+    dec r14
+    jnz .copiar
+    mov rdi,[rbp-8]
+    mov rsi,[rbp-24]
+    shl rsi,12
+    call linux_munmap
+    test rax,rax
+    jnz falha64
+    mov rax,[rbp-64]
+    jmp .sair
+.mesmo:
+    mov rax,[rbp-8]
+    jmp .sair
+.invalido:
+    mov rax,-22
+    jmp .sair
+.memoria:
+    mov rax,-12
+    jmp .sair
+.ocupado:
+    mov rax,-16
+.sair:
+    mov rsp,rbp
+    pop rbp
     ret
 
 ; mincore(27): reservas do pool mmap são residentes mesmo PROT_NONE.
@@ -468,7 +686,7 @@ linux_madvise:
     jb .validar_anon
     ; Todo intervalo validado; mantém quadros, grupos e PTEs inalterados.
 .zerar:
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
     mov rdi,[rbx+rsi*8]
     xor eax,eax
     mov ecx,512
@@ -506,22 +724,22 @@ memoria_linux_final:
     jz falha64
     cmp qword [rax],0
     jne falha64
-    lea r8,[rel mmap_frames]
+    mov r8d, MMAP_FRAMES64
     cmp qword [r8+rcx*8],0
     jne falha64
     inc ecx
     cmp rcx,[rel linux_mmap_paginas]
     jb .verificar
     ; Nenhum quadro pode sobreviver fora da capacidade ativa.
-    lea r8,[rel mmap_frames]
+    mov r8d, MMAP_FRAMES64
     xor ecx,ecx
 .verificar_todos:
     cmp qword [r8+rcx*8],0
     jne falha64
-    lea r9,[rel mmap_novos]
+    mov r9d, MMAP_NOVOS64
     cmp qword [r9+rcx*8],0
     jne falha64
-    lea r9,[rel mmap_grupos]
+    mov r9d, MMAP_GRUPOS64
     cmp qword [r9+rcx*8],0
     jne falha64
     bt dword [rel mmap_anon],ecx
@@ -540,10 +758,7 @@ section .data align=4
 mmap_ocupadas dd 0
 section .bss align=8
 mmap_grupo_seq: resq 1
-mmap_grupos: resq MMAP_MAX_PAGINAS
-mmap_frames: resq MMAP_MAX_PAGINAS
 mmap_anon: resd MMAP_MAX_PAGINAS/32
-mmap_novos: resq MMAP_MAX_PAGINAS
 mmap_flags: resq 1
 mmap_endereco: resq 1
 mmap_fonte: resq 1

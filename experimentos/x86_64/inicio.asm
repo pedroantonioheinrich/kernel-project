@@ -22,7 +22,10 @@
 %define PIE_SCRATCH_CAP 12288
 %define AMPLA_INTERP64 0x22c000
 %define AMPLA_RELOC64 0x22d000
-%define AUX_SCRATCH_BYTES 28672
+%define MMAP_GRUPOS64 0x22e000
+%define MMAP_FRAMES64 0x230000
+%define MMAP_NOVOS64 0x232000
+%define AUX_SCRATCH_BYTES 53248
 ; Prova independente de inicialização x86-64. Não substitui o kernel Furya.
 bits 32
 section .multiboot align=4

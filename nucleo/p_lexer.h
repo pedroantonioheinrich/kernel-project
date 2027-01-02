@@ -54,7 +54,19 @@ typedef struct {
     int (*operador)(void *ctx);
     int (*combinar)(void *ctx,int esquerda,int direita,int op);
     int (*continuar)(void *ctx);
+    /* Opcional: ação antes de ler RHS (salto curto-circuito); devolve
+       valor opaco que substituirá op no callback combinar. */
+    int (*preparar)(void *ctx,int esquerda,int op);
 } pl_parse_cadeia;
 int p_parse_binarios(void *ctx,const pl_parse_cadeia *rotinas);
+/* Laços/ESCOLHA: 8 registros de dois DWORD, 64 índices PARE.
+ * inicio=UINT32_MAX marca escolha, ignorada por CONTINUE.
+ * Fechamento e correção em lote validam antes de alterar. */
+typedef struct {pl_u32 inicio,primeiro;} pl_laco;
+int p_front_laco_abrir(pl_laco *base,pl_u32 *total,pl_u32 inicio,pl_u32 primeiro);
+int p_front_laco_fechar(pl_laco *base,pl_u32 *total,pl_u32 *pares,pl_u32 primeiro);
+int p_front_laco_continue(const pl_laco *base,pl_u32 total);
+int p_front_pare_anexar(pl_u32 *base,pl_u32 *total,pl_u32 indice);
+int p_front_corrigir_lista(void *base,pl_u32 usados,const pl_u32 *lista,pl_u32 n,pl_u32 alvo);
 #endif
 #endif

@@ -242,6 +242,40 @@ static vfs_i64 caminho_canonico(vfs_u64 id,vfs_u64 cap,vfs_u64 r,char *out,
     while(total){--total;out[pos++]='/';for(unsigned j=0;j<tamanhos[total];++j)out[pos++]=nomes[total][j];}
     out[pos]=0;return (vfs_i64)bytes;
 }
+/* Estatística de cada namespace privado: RAM temporária, snapshot BRFS
+ * somente leitura e catálogo fixo (sem pool alocável de blocos). */
+static vfs_i64 pesquisar_fs(vfs_u64 id,vfs_u64 r,struct vfs_statfs *out,const struct brfs64_plano *v,struct tmp64_estado *t){
+    if(!out)return -14;
+    if(!tipo(id,r,v,t))return -2;
+    struct vfs_statfs novo={0};
+    novo.bloco=4096;novo.fragmento=4096;novo.flags=2u|4u; /* NOSUID/NODEV */
+    if(id==TEMPORARIOS||tmp64_objeto(t,id)){
+        if(!t)return -5;
+        novo.tipo=VFS_MAGIC_TMP;novo.fsid=VFS_MAGIC_TMP;novo.nome_max=63;
+        novo.blocos=TMP64_MAX;novo.arquivos=TMP64_MAX;
+        for(unsigned i=0;i<TMP64_MAX;++i){
+            if(!t->itens[i].ativo){novo.livres++;novo.arquivos_livres++;}
+            else if(!tmp64_objeto(t,TMP64_ID+i))return -5;
+        }
+        novo.disponiveis=novo.livres;
+    }else if(v&&(id==VFS_BRFS_RAIZ||item(id,v))){
+        if(v->bytes>BRFS64_CAP)return -5;
+        novo.tipo=VFS_MAGIC_BRFS;novo.fsid=VFS_MAGIC_BRFS;novo.nome_max=63;
+        novo.blocos=((vfs_u64)v->bytes+4095)/4096;novo.arquivos=(vfs_u64)v->quantidade+1;
+        novo.flags|=1; /* ST_RDONLY: snapshot, não capacidade de escrita */
+    }else{
+        novo.tipo=VFS_MAGIC_RAIZ;novo.fsid=VFS_MAGIC_RAIZ;novo.nome_max=31;
+        novo.flags|=1;novo.arquivos=1;
+        unsigned int vistos=1u<<VFS_ROOT;
+        for(unsigned i=0;i<N(entradas);++i){
+            const struct entrada *e=&entradas[i];
+            if(!disponivel(e,r))continue;
+            unsigned int b=1u<<e->id;
+            if(!(vistos&b)){vistos|=b;novo.arquivos++;}
+        }
+    }
+    *out=novo;return 0;
+}
 __attribute__((section(".text.entrada64"),used))
 vfs_i64 vfs64(unsigned op,vfs_u64 id,const char *caminho,vfs_u64 n,
               vfs_u64 recursos,struct vfs_registro *saida,const struct brfs64_plano *v,struct tmp64_estado *t){
@@ -252,6 +286,7 @@ vfs_i64 vfs64(unsigned op,vfs_u64 id,const char *caminho,vfs_u64 n,
     if(op==VFS_CWD_PATH)return caminho_canonico(id,n,recursos,(char*)saida,v,t);
     if(op==VFS_LISTAR)return listar(id,n,recursos,saida,v,t);
     if(op==VFS_TIPO)return tipo(id,recursos,v,t);
+    if(op==VFS_STATFS)return pesquisar_fs(id,recursos,(struct vfs_statfs*)saida,v,t);
     if(op==VFS_TMP_OPEN)return abrir_temporario(id,caminho,n,recursos,saida,v,t);
     if(op==VFS_TMP_FTRUNCATE)return tmp64_truncar(t,id,n);
     if(op==VFS_TMP_RENAME)return renomear_temporario(id,caminho,n,recursos,(const struct vfs_rename_req*)saida,v,t);

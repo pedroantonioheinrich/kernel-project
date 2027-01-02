@@ -1048,6 +1048,14 @@ p_parse_binarios:
     test eax,eax
     js .pb64_ok
     mov r15d,eax
+    cmp qword ptr [r13+32],0
+    je .pb64_rhs
+    mov rdi,r12
+    mov esi,r14d
+    mov edx,r15d
+    call qword ptr [r13+32]
+    mov r15d,eax
+.pb64_rhs:
     mov rdi,r12
     call qword ptr [r13]
     mov edx,eax
@@ -1106,6 +1114,15 @@ p_parse_binarios:
     test eax,eax
     js .pb32_ok
     mov [ebp-16],eax
+    cmp dword ptr [esi+16],0
+    je .pb32_rhs
+    push eax
+    push ebx
+    push edi
+    call dword ptr [esi+16]
+    add esp,12
+    mov [ebp-16],eax
+.pb32_rhs:
     push edi
     call dword ptr [esi]
     add esp,4
@@ -1129,4 +1146,161 @@ p_parse_binarios:
     ret
 #endif
 .size p_parse_binarios,.-p_parse_binarios
+/* Controle de laços e saídas: capacidade e publicação transacional. */
+inicio p_front_laco_abrir
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .labrir_nao
+    test SI,SI
+    jz .labrir_nao
+    cmp ecx,64
+    ja .labrir_nao
+    cmp edx,65536
+    jbe .labrir_inicio
+    cmp edx,-1
+    jne .labrir_nao
+.labrir_inicio:
+    mov eax,[SI]
+    cmp eax,8
+    jae .labrir_nao
+    shl eax,3
+    mov [DI+AX],edx
+    mov [DI+AX+4],ecx
+    inc dword ptr [SI]
+    mov eax,1
+    volta
+.labrir_nao:
+    xor eax,eax
+    volta
+fim p_front_laco_abrir
+
+inicio p_front_laco_fechar
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .lfechar_nao
+    test SI,SI
+    jz .lfechar_nao
+    test DX,DX
+    jz .lfechar_nao
+    mov eax,[SI]
+    test eax,eax
+    jz .lfechar_nao
+    cmp eax,8
+    ja .lfechar_nao
+    cmp dword ptr [DX],64
+    ja .lfechar_nao
+    cmp ecx,[DX]
+    ja .lfechar_nao
+    dec eax
+    shl eax,3
+    cmp [DI+AX+4],ecx
+    jne .lfechar_nao
+    mov dword ptr [DI+AX],0
+    mov dword ptr [DI+AX+4],0
+    mov [DX],ecx
+    dec dword ptr [SI]
+    mov eax,1
+    volta
+.lfechar_nao:
+    xor eax,eax
+    volta
+fim p_front_laco_fechar
+
+inicio p_front_laco_continue
+    a2
+    test DI,DI
+    jz .lc_nao
+    cmp esi,8
+    ja .lc_nao
+.lc_loop:
+    test esi,esi
+    jz .lc_nao
+    dec esi
+    mov eax,esi
+    shl eax,3
+    mov eax,[DI+AX]
+    cmp eax,-1
+    je .lc_loop
+    cmp eax,65536
+    ja .lc_nao
+    volta
+.lc_nao:
+    mov eax,-1
+    volta
+fim p_front_laco_continue
+
+inicio p_front_pare_anexar
+    a3
+    test DI,DI
+    jz .pare_nao
+    test SI,SI
+    jz .pare_nao
+    cmp edx,65535
+    ja .pare_nao
+    mov eax,[SI]
+    cmp eax,64
+    jae .pare_nao
+    mov [DI+AX*4],edx
+    inc dword ptr [SI]
+    mov eax,1
+    volta
+.pare_nao:
+    xor eax,eax
+    volta
+fim p_front_pare_anexar
+
+inicio p_front_corrigir_lista
+    a3
+#ifdef __x86_64__
+    mov ebx,r8d
+#else
+    mov ecx,[ebp+20]
+    mov ebx,[ebp+24]
+#endif
+    test DI,DI
+    jz .lista_nao
+    cmp esi,65536
+    ja .lista_nao
+    cmp ebx,esi
+    ja .lista_nao
+    cmp ecx,64
+    ja .lista_nao
+    test ecx,ecx
+    jz .lista_ok
+    test DX,DX
+    jz .lista_nao
+    push DX
+    push CX
+.lista_validar:
+    mov eax,[DX]
+    cmp eax,esi
+    jae .lista_invalidada
+    add DX,4
+    dec ecx
+    jnz .lista_validar
+    pop CX
+    pop DX
+.lista_gravar:
+    mov eax,[DX]
+    shl eax,4
+    mov [DI+AX+4],ebx
+    add DX,4
+    dec ecx
+    jnz .lista_gravar
+.lista_ok:
+    mov eax,1
+    volta
+.lista_invalidada:
+    pop CX
+    pop DX
+.lista_nao:
+    xor eax,eax
+    volta
+fim p_front_corrigir_lista
 .section .note.GNU-stack,"",@progbits

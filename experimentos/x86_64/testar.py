@@ -92,6 +92,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "TEMPORARIOS RAM SUPERVISOR RW NX OK" in texto
                 assert "VFS PIE POOL SUPERVISOR RAM RW NX OK" in texto
                 assert "VFS PIE POOL ZERADO OK" in texto
+                assert "MMAP METADADOS SUPERVISOR 24 KIB LIMPOS OK" in texto
+                print("OK pool supervisor mmap 24 KiB sem metadados vazados")
                 print("OK pool VFS/PIE supervisor validado e zerado ao final")
                 assert "4096 QUADROS FISICOS ALOCAR ZERAR REUSAR LIBERAR OK" in texto
                 assert "MMAP E BRK DEVOLVERAM TODOS OS 4096 QUADROS OK" in texto
@@ -122,7 +124,10 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QUADROS LIVRES OK" in texto
                 print("OK PE32+ WriteFile real stdout/stderr, erros e IAT protegida")
                 assert "WIN64 VFS RAMFS LEITURA REAL OK" in texto
-                assert "WIN64 VFS 23 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
+                assert "WIN64 UTF16: ação Ω 😀" in texto and "WIN64 UTF16 opcional" in texto
+                assert "WIN64 NAO EMITIR" not in texto
+                print("OK Win64 WriteConsoleW UTF-16/UTF-8 e erro sem emissão parcial")
+                assert "WIN64 VFS 24 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
                 print("OK Win64 arquivo real via CreateFileA/ReadFile/CloseHandle/SetFilePointerEx/GetFileSizeEx/VirtualAlloc/VirtualFree/VirtualProtect/QPC/QPF/GetTickCount64/GetLastError/SetLastError/GetSystemTimeAsFileTime/Sleep/GetSystemInfo/GetNativeSystemInfo/GetFileType/GetCurrentThreadId")
                 assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==24+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")+(pthread_local and cpu=="qemu64,+rdrand")+(preempt_local and cpu=="qemu64,+rdrand")
                 if modulo is not None:
@@ -140,6 +145,12 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "GLIBC CHDIR FCHDIR GETCWD CANONICO OK" in texto
                         assert "GLIBC FACCESSAT2 CWD EMPTY PATH OK" in texto
                         assert "GLIBC MINCORE MADVISE ANONIMO OK" in texto
+                        assert "GLIBC IOCTL FIONREAD FIONBIO FD REAL OK" in texto
+                        assert "GLIBC STATFS VFS QUOTA TEMPORARIA REAL OK" in texto
+                        assert "GLIBC MREMAP CRESCER MOVER ENCOLHER OK" in texto
+                        print("OK glibc mremap anônimo: crescer, mover, encolher e preservar dados")
+                        print("OK glibc statfs/fstatfs quota real do VFS")
+                        print("OK glibc ioctl consultas FD e nonblock compartilhado")
                         print("OK glibc mincore/madvise: residência real e descarte anônimo transacional")
                         print("OK glibc faccessat/faccessat2, AT_EMPTY_PATH e permissões VFS reais")
                         print("OK glibc chdir/fchdir, cwd canônico e caminhos relativos")
@@ -171,9 +182,9 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         print("OK alocador glibc genuíno: brk expandido RW/NX, mmap/munmap, calloc overflow, realloc e free")
                         print("OK brk 1 MiB: limites, falta física parcial e dados preservados")
                         # Três RELRO do loader antecedem uname do aplicativo;
-                        # mais duas chamadas mprotect são da prova mincore/PROT_NONE.
+                        # mais quatro chamadas mprotect são das provas mincore/mremap.
                         assert calls[:calls.index(63)].count(10)==3
-                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==5
+                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==7
                         assert 27 in calls and 28 in calls
                         if cat_local:
                             cat_texto=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",1)[1]
@@ -241,6 +252,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "SEIS PDE PRIVADAS BSS MMAP GRANDE E 4096 QUADROS LIVRES OK" in texto
                 assert "MMAP GRANDE EXAUSTAO 40 DE 64 ROLLBACK SEM VAZAMENTO OK" in texto
                 assert "MMAP FIXED ROLLBACK MAPA ORIGINAL INTACTO OK" in texto
+                assert "MREMAP PRESSAO RAM ORIGEM VIZINHO INTACTOS OK" in texto
+                print("OK mremap sob pressão física: mapa original e vizinho intactos")
                 assert "MMAP ARQUIVO EXAUSTAO EOF RWX E FD INTACTO OK" in texto
                 assert texto.count("PT_INTERP REJEITOU ELF SEM RELOCACAO PARCIAL E 4096 QUADROS LIVRES OK")==3
                 assert texto.count("INTERP FALHA 20")==2 and texto.count("INTERP FALHA 16")==1

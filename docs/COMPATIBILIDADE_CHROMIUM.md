@@ -618,3 +618,21 @@ BFS PCI AMD64 até256 barramentos já definidos pelo firmware, porta/TCG e DMA r
 Consulta DNS sem publicação parcial, TC só após pergunta, conjunto A/CNAME contraditório recusado, TTL mínimo, 200 mil pacotes fuzz/mutados. RX RTL8139: estado/CRC/runt/capacidade, anel8KiB, contagem Voltas RX; host 81.920 casos RX e 64 TX, QEMU ponte 12 HTTP, três voltas, zero erro; regressão rede35. Manual283/287.
 
 Validação integrada 127–134: 252 confirmações AMD64 no perfil máximo incremental e 10 ATA (262 total), exit0; laboratório limpo 255+10 ATA e 29 ponte. Imagem máxima 0x1fc556.
+
+## Marcos 135/137/138: ioctl, console Unicode e margem AMD64
+
+FIONREAD em arquivos, pipes, socketpair, UDP/TCP virtual sem consumo; FIONBIO compartilha flags da descrição, modo bloqueante ainda restrito. WriteConsoleW acrescenta 24º import próprio, converte UTF-16 validado para UTF-8 serial, sem saída parcial por surrogate inválido; PE26 preserva IAT RO/NX e DIR64. Seis páginas supervisor de tabelas mmap no pool13 páginas, zeragem verificada antes da limpeza final. Perfil máximo laboratório263 +10 ATA, 29 ponte; fim0x1f8556, economia24.576 bytes. Manual289/291/292. Não é console Win32 completo, driver real, Chromium nem ioctl geral.
+
+## Marco 136: renovação T1 estável
+
+DHCP i386 REQUEST unicast em T1 (opção58 válida ou metade), mesmo IPv4, ciaddr e MAC/IP do gateway virtual, timeout conserva lease, NAK válido reinicia descoberta. Testes host100 mil prazos, QEMU42 confirmações, PCAP duas renovações sem opções50/54; ajuda125 comandos e 63 elegíveis, 14 em SD/FHD. Manual290.
+
+## Marcos 140/142/143: statfs e mremap reais em VFS/memória
+
+statfs/fstatfs com magic específico e quota RAM temporária 8×4KiB; snapshot BRFS RO, catálogo fixo sem capacidade alocável. Mremap anônimo uniforme grupo completo, cresce/encolhe/move MAYMOVE, reserva antes da publicação, PTE W^X e proteção de thread viva; ENOMEM preserva origem e vizinho em prova de pressão física. Glibc223, máximo268 +10 ATA, 29 ponte, fim0x1f9556. Manual293/295. Não é VFS Linux geral, sem mapa de arquivo mremap, FIXED ou armazenamento de host.
+
+## Marco 145: entrada PS/2 estável
+
+Paridade/timeout descartam bytes, pacote parcial expira e sincroniza; Pause não cria Ctrl fictício, CapsLock não alterna no repeat. ACK auxiliar e RESEND limitado, roda preservada. Host100 mil pacotes, QEMU52 provas mouse/desktop/IDE/configuração. Manual297.
+
+Validação integrada 135–145: laboratório AMD64 na árvore principal 265 confirmações +10 ATA (275), árvore de fontes isolada idêntica 268 +10 ATA (278), ambas exit0. Testes estáveis i386 em árvore equivalente byte a byte: 478; focos rede42/entrada19/ajuda8 na principal. Imagem máxima do laboratório 0x1f9556.

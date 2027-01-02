@@ -11,7 +11,7 @@ typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO,REAL=
 typedef struct {char nome[24];tipo_p tipo;bool logico;int registro;unsigned offset;} campo_p;
 typedef struct {char nome[24];unsigned n,celulas;campo_p campos[P_CAMPOS_MAX];} registro_p;
 typedef struct {char nome[24];tipo_p tipo;unsigned base,comprimento,colunas;int registro,refinamento,origem_emprestimo;unsigned escopo,emprestimos,debug_ind,referencia;bool global,enderecado,vetor,constante,logico,movido,alias_leitura,campo_indexado;} simbolo_p;
-typedef struct {unsigned inicio,primeiro_pare;} laco_p;
+typedef pl_laco laco_p;
 typedef struct {uint8_t origem,destino;bool habilitada;} transicao_p;
 typedef struct {
     char nome[24],estados[P_ESTADOS_MAX][24];
@@ -434,7 +434,7 @@ static int termo_ler(void *p){return fator(p);}
 static int termo_operador(void *p){return operador_vm(p,0);}
 static int termo_combinar(void *p,int a,int b,int op){return binario(p,(tipo_p)a,(tipo_p)b,(p_operacao)op);}
 static tipo_p termo(compilador *c){
-    static const pl_parse_cadeia r={termo_ler,termo_operador,termo_combinar,expressao_continuar};
+    static const pl_parse_cadeia r={termo_ler,termo_operador,termo_combinar,expressao_continuar,0};
     return (tipo_p)p_parse_binarios(c,&r);
 }
 static int soma_ler(void *p){return termo(p);}
@@ -445,7 +445,7 @@ static int soma_combinar(void *p,int a,int b,int op){
     return binario(c,(tipo_p)a,(tipo_p)b,(p_operacao)op);
 }
 static tipo_p soma(compilador *c){
-    static const pl_parse_cadeia r={soma_ler,soma_operador,soma_combinar,expressao_continuar};
+    static const pl_parse_cadeia r={soma_ler,soma_operador,soma_combinar,expressao_continuar,0};
     return (tipo_p)p_parse_binarios(c,&r);
 }
 static tipo_p comparacao(compilador *c){
@@ -456,23 +456,30 @@ static tipo_p comparacao(compilador *c){
     else if(!numerico(t)||!numerico(b))erro(c,"Expressões comparáveis esperadas");
     emitir(c,op,reais(t,b));return INTEIRO;
 }
-static tipo_p logico_e(compilador *c){
-    tipo_p t=comparacao(c);
-    while(!c->erro&&operador_lex(c,3)){
-        exigir_tipo(c,t,INTEIRO);unsigned falso=emitir(c,P_SALTO_FALSO,0);
-        exigir_tipo(c,comparacao(c),INTEIRO);emitir(c,P_BOOL,0);
-        unsigned fim=emitir(c,P_SALTO,0);corrigir(c,falso,c->codigo->tamanho);
-        emitir(c,P_VALOR,0);corrigir(c,fim,c->codigo->tamanho);t=INTEIRO;
-    }return t;
+/* Fluxo de curto-circuito em ASM: preparar emite o salto ANTES
+ * da leitura/compilação do RHS. Semântica e alvos seguem no C. */
+static int logico_e_ler(void *p){return comparacao(p);}
+static int logico_e_op(void *p){return operador_lex(p,3)?P_SALTO_FALSO:-1;}
+static int logico_preparar(void *p,int t,int op){
+    compilador *c=p;exigir_tipo(c,(tipo_p)t,INTEIRO);
+    return (int)emitir(c,(p_operacao)op,0);
 }
+static int logico_concluir(compilador *c,int b,unsigned ramo,int constante){
+    exigir_tipo(c,(tipo_p)b,INTEIRO);emitir(c,P_BOOL,0);
+    unsigned fim=emitir(c,P_SALTO,0);corrigir(c,ramo,c->codigo->tamanho);
+    emitir(c,P_VALOR,constante);corrigir(c,fim,c->codigo->tamanho);return INTEIRO;
+}
+static int logico_e_combinar(void *p,int a,int b,int falso){(void)a;return logico_concluir(p,b,(unsigned)falso,0);}
+static tipo_p logico_e(compilador *c){
+    static const pl_parse_cadeia r={logico_e_ler,logico_e_op,logico_e_combinar,expressao_continuar,logico_preparar};
+    return (tipo_p)p_parse_binarios(c,&r);
+}
+static int logico_ou_ler(void *p){return logico_e(p);}
+static int logico_ou_op(void *p){return operador_lex(p,4)?P_SALTO_VERDADE:-1;}
+static int logico_ou_combinar(void *p,int a,int b,int verdadeiro){(void)a;return logico_concluir(p,b,(unsigned)verdadeiro,1);}
 static tipo_p expressao(compilador *c){
-    tipo_p t=logico_e(c);
-    while(!c->erro&&operador_lex(c,4)){
-        exigir_tipo(c,t,INTEIRO);unsigned verdadeiro=emitir(c,P_SALTO_VERDADE,0);
-        exigir_tipo(c,logico_e(c),INTEIRO);emitir(c,P_BOOL,0);
-        unsigned fim=emitir(c,P_SALTO,0);corrigir(c,verdadeiro,c->codigo->tamanho);
-        emitir(c,P_VALOR,1);corrigir(c,fim,c->codigo->tamanho);t=INTEIRO;
-    }return t;
+    static const pl_parse_cadeia r={logico_ou_ler,logico_ou_op,logico_ou_combinar,expressao_continuar,logico_preparar};
+    return (tipo_p)p_parse_binarios(c,&r);
 }
 static void bloco(compilador *c);
 static void comando(compilador *c);
@@ -598,24 +605,29 @@ static void condicional(compilador *c){
     }else corrigir(c,salto,c->codigo->tamanho);
     c->prof--;
 }
+static bool abrir_laco(compilador *c,unsigned inicio,unsigned primeiro){
+    if(p_front_laco_abrir(c->lacos,&c->total_lacos,inicio,primeiro))return true;
+    erro(c,"Laços profundos demais");return false;
+}
+static void finalizar_laco(compilador *c,unsigned primeiro,unsigned fim){
+    if(!c->erro&&(primeiro>c->total_pares||
+       !p_front_corrigir_lista(c->codigo->instrucoes,c->codigo->tamanho,c->pares+primeiro,c->total_pares-primeiro,fim)))
+        erro(c,"Saídas de laço inválidas");
+    if(!p_front_laco_fechar(c->lacos,&c->total_lacos,&c->total_pares,primeiro))
+        erro(c,"Estado de laço inválido");
+}
 static void enquanto(compilador *c){
-    if(c->total_lacos>=sizeof c->lacos/sizeof c->lacos[0]){erro(c,"Laços profundos demais");return;}
     unsigned inicio=c->codigo->tamanho,primeiro=c->total_pares;
-    c->lacos[c->total_lacos++]=(laco_p){inicio,primeiro};
+    if(!abrir_laco(c,inicio,primeiro))return;
     exigir(c,"(");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,")");unsigned salto=emitir(c,P_SALTO_FALSO,0);
     bloco(c);emitir(c,P_SALTO,(int32_t)inicio);
     unsigned fim=c->codigo->tamanho;corrigir(c,salto,fim);
-    for(unsigned i=primeiro;i<c->total_pares;i++)corrigir(c,c->pares[i],fim);
-    c->total_pares=primeiro;c->total_lacos--;
-}
-static void finalizar_laco(compilador *c,unsigned primeiro,unsigned fim){
-    for(unsigned i=primeiro;i<c->total_pares;i++)corrigir(c,c->pares[i],fim);
-    c->total_pares=primeiro;c->total_lacos--;
+    finalizar_laco(c,primeiro,fim);
 }
 static void sempre(compilador *c){
-    if(c->total_lacos>=sizeof c->lacos/sizeof c->lacos[0]){erro(c,"Laços profundos demais");return;}
     unsigned inicio=c->codigo->tamanho,primeiro=c->total_pares;
-    c->lacos[c->total_lacos++]=(laco_p){inicio,primeiro};bloco(c);emitir(c,P_SALTO,(int32_t)inicio);
+    if(!abrir_laco(c,inicio,primeiro))return;
+    bloco(c);emitir(c,P_SALTO,(int32_t)inicio);
     finalizar_laco(c,primeiro,c->codigo->tamanho);
 }
 static void atribuicao(compilador *c,simbolo_p *s){
@@ -664,7 +676,7 @@ static void para(compilador *c){
         incremento=c->codigo->tamanho;emitir(c,v->global?P_LER_GLOBAL:P_LER,(int32_t)v->base);emitir(c,P_LER,(int32_t)limite);
         emitir(c,P_MAIOR_IGUAL,0);unsigned fim_inc=emitir(c,P_SALTO_VERDADE,0);
         emitir(c,v->global?P_LER_GLOBAL:P_LER,(int32_t)v->base);emitir(c,P_VALOR,1);emitir(c,P_SOMAR,0);emitir(c,v->global?P_GUARDAR_GLOBAL:P_GUARDAR,(int32_t)v->base);emitir(c,P_SALTO,(int32_t)inicio);
-        corrigir(c,corpo,c->codigo->tamanho);c->lacos[c->total_lacos++]=(laco_p){incremento,primeiro};
+        corrigir(c,corpo,c->codigo->tamanho);if(!abrir_laco(c,incremento,primeiro))return;
         bloco(c);emitir(c,P_SALTO,(int32_t)incremento);unsigned fim=c->codigo->tamanho;
         corrigir(c,teste,fim);corrigir(c,fim_inc,fim);finalizar_laco(c,primeiro,fim);
     }else{
@@ -676,7 +688,7 @@ static void para(compilador *c){
         simbolo_p *destino=procurar(c,atual);
         if(!destino){erro(c,"Variável de incremento não declarada");return;}
         atribuicao(c,destino);exigir(c,")");emitir(c,P_SALTO,(int32_t)inicio);
-        corrigir(c,corpo,c->codigo->tamanho);c->lacos[c->total_lacos++]=(laco_p){incremento,primeiro};
+        corrigir(c,corpo,c->codigo->tamanho);if(!abrir_laco(c,incremento,primeiro))return;
         bloco(c);emitir(c,P_SALTO,(int32_t)incremento);unsigned fim=c->codigo->tamanho;
         corrigir(c,teste,fim);finalizar_laco(c,primeiro,fim);
     }
@@ -702,7 +714,7 @@ static void escolha(compilador *c){
     exigir(c,"(");exigir_tipo(c,expressao(c),INTEIRO);exigir(c,")");if(c->erro)return;
     unsigned seletor=c->celulas++;emitir(c,P_GUARDAR,(int32_t)seletor);
     exigir(c,"{");if(c->erro)return;
-    c->lacos[c->total_lacos++]=(laco_p){UINT32_MAX,primeiro};
+    if(!abrir_laco(c,UINT32_MAX,primeiro))return;
     int32_t valores[32];unsigned n=0;bool padrao=false;
     while(!c->erro&&!simbolo(c,"}")){
         unsigned falso=UINT32_MAX;
@@ -723,7 +735,7 @@ static void escolha(compilador *c){
         sair_escopo(c,vars,seletor+1);
         if(!padrao&&!c->erro){
             if(c->total_pares>=64){erro(c,"Limite de saídas de escolha");break;}
-            c->pares[c->total_pares++]=emitir(c,P_SALTO,0);
+            if(!p_front_pare_anexar(c->pares,&c->total_pares,emitir(c,P_SALTO,0)))erro(c,"Limite de saídas excedido");
             corrigir(c,falso,c->codigo->tamanho);
         }
     }
@@ -802,11 +814,13 @@ static void comando(compilador *c){
     else if(palavra(c,"se"))condicional(c);
     else if(palavra(c,"pare")){
         if(!c->total_lacos||c->total_pares==64){erro(c,"Pare fora de um laço ou escolha, ou limite excedido");return;}
-        c->pares[c->total_pares++]=emitir(c,P_SALTO,0);exigir(c,";");
+        if(!p_front_pare_anexar(c->pares,&c->total_pares,emitir(c,P_SALTO,0)))
+            erro(c,"Limite de saídas excedido");
+        exigir(c,";");
     }else if(palavra(c,"continue")){
-        unsigned i=c->total_lacos;while(i&&c->lacos[i-1].inicio==UINT32_MAX)i--;
-        if(!i){erro(c,"Continue fora de um laço");return;}
-        emitir(c,P_SALTO,(int32_t)c->lacos[i-1].inicio);exigir(c,";");
+        int inicio=p_front_laco_continue(c->lacos,c->total_lacos);
+        if(inicio<0){erro(c,"Continue fora de um laço");return;}
+        emitir(c,P_SALTO,inicio);exigir(c,";");
     }else if(simbolo(c,"*")){
         simbolo_p *s=ref_desreferenciar(c,ref_nivel(c));if(!s)return;
         exigir(c,"=");bool anterior=c->proibir_alias;c->proibir_alias=true;

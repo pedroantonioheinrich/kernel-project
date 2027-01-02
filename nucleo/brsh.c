@@ -482,7 +482,10 @@ static void executar_legado(char *comando,shell_palavras *palavras){
     else if(iguais_sem_caixa(nome,"REDE"))rede_status();
     else if(iguais_sem_caixa(nome,"DNS"))rede_dns(arg);
     else if(iguais_sem_caixa(nome,"PING"))rede_ping(arg);
-    else if(iguais_sem_caixa(nome,"DHCP"))rede_dhcp();
+    else if(iguais_sem_caixa(nome,"DHCP")){
+        if(!*arg)rede_dhcp();else if(iguais_sem_caixa(arg,"RENOVAR"))rede_dhcp_renovar();
+        else brsh_linha("Uso: DHCP [RENOVAR]");
+    }
     else if(iguais_sem_caixa(nome,"UDP"))rede_udp();
     else if(iguais_sem_caixa(nome,"BAIXAR"))rede_baixar(arg);
     else if(iguais_sem_caixa(nome,"TCP"))rede_tcp();

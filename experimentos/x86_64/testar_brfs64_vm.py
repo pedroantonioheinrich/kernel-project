@@ -38,7 +38,7 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_
             else:
                 assert "ELF EXTERNO BRFS EXECUTADO" not in txt and "PE EXTERNO BRFS EXECUTADO" not in txt,txt
             assert ("WIN64 VFS RAMFS LEITURA REAL OK" if ger is None else f"WIN64 VFS BRFS {tag} LEITURA REAL OK") in txt,txt
-            assert "WIN64 VFS 23 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in txt,txt
+            assert "WIN64 VFS 24 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in txt,txt
             if com_libc:
                 assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in txt,txt
                 assert "GLIBC TEMPORARIOS RAM CRIAR ESCREVER LER LIMITES OK" in txt,txt

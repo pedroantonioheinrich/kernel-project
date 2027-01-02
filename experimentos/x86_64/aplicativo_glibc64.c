@@ -16,12 +16,15 @@
 #include "prova_epoll64.h"
 #include "prova_timerfd64.h"
 #include "prova_espera64.h"
+#include <sys/ioctl.h>
 #include "prova_socketpair64.h"
 #ifdef NET64_COM_LIBC
 #include "prova_udp64.h"
 #endif
 #include <sys/utsname.h>
 #include <sys/mman.h>
+#include <sys/vfs.h>
+#include <sys/ioctl.h>
 #include <stdio.h>
 #include <sys/time.h>
 #include <time.h>
@@ -149,6 +152,68 @@ static int provar_residencia(void){
     static const char msg[]="FURYA64: GLIBC MINCORE MADVISE ANONIMO OK\n";
     return write(1,msg,sizeof msg-1)==sizeof msg-1?0:172;
 }
+static int provar_ioctl(void){
+    int fd=open("/usuarios/sessao/documentos/furya-fixture.txt",O_RDONLY);struct stat st;
+    int n=-1,sim=1,nao=0;
+    if(fd<0||fstat(fd,&st)||ioctl(fd,FIONREAD,&n)||n!=st.st_size)return 173;
+    if(lseek(fd,3,SEEK_SET)!=3||ioctl(fd,FIONREAD,&n)||n!=st.st_size-3)return 174;
+    int alias=dup(fd);if(alias<0||ioctl(fd,FIONBIO,&sim)||!(fcntl(alias,F_GETFL)&O_NONBLOCK))return 175;
+    if(ioctl(alias,FIONBIO,&nao)||(fcntl(fd,F_GETFL)&O_NONBLOCK))return 176;
+    n=99;errno=0;if(syscall(16,fd,FIONREAD,0x100000)!=-1||errno!=EFAULT||n!=99)return 177;
+    errno=0;if(ioctl(fd,0x12345678,&n)!=-1||errno!=ENOTTY||n!=99)return 178;
+    errno=0;if(ioctl(255,FIONREAD,&n)!=-1||errno!=EBADF||n!=99)return 179;
+    if(close(alias)||close(fd))return 180;
+    int pp[2];if(pipe2(pp,O_NONBLOCK)||write(pp[1],"abc",3)!=3||ioctl(pp[0],FIONREAD,&n)||n!=3)return 181;
+    if(ioctl(pp[1],FIONREAD,&n)||n!=3||ioctl(pp[0],FIONBIO,&sim))return 182;
+    errno=0;if(ioctl(pp[0],FIONBIO,&nao)!=-1||errno!=ENOSYS||!(fcntl(pp[0],F_GETFL)&O_NONBLOCK))return 183;
+    char c;if(read(pp[0],&c,1)!=1||c!='a'||ioctl(pp[0],FIONREAD,&n)||n!=2||close(pp[0])||close(pp[1]))return 184;
+    static const char msg[]="FURYA64: GLIBC IOCTL FIONREAD FIONBIO FD REAL OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:185;
+}
+static int provar_statfs(void){
+    _Static_assert(sizeof(struct statfs)==120,"ABI Linux statfs");
+    struct statfs s,t;memset(&s,0x55,sizeof s);
+    if(statfs("/",&s)||s.f_type!=0x46555259L||s.f_bsize!=4096||s.f_frsize!=4096||
+       s.f_blocks||s.f_bfree||s.f_bavail||s.f_ffree||!(s.f_flags&1)||s.f_files<15)return 186;
+    if(statfs("/tmp",&s)||s.f_type!=0x4652544dL||s.f_blocks!=8||s.f_bfree!=8||s.f_bavail!=8||s.f_files!=8||s.f_ffree!=8||s.f_namelen!=63||s.f_flags&1)return 187;
+    int fd=open("/tmp/statfs.txt",O_CREAT|O_RDWR,0600);if(fd<0)return 188;
+    if(fstatfs(fd,&t)||t.f_type!=s.f_type||t.f_bfree!=7||t.f_ffree!=7||
+       write(fd,"x",1)!=1||unlink("/tmp/statfs.txt")||fstatfs(fd,&t)||t.f_bfree!=7)return 189;
+    if(close(fd)||statfs("/temporarios",&t)||t.f_bfree!=8)return 190;
+    memset(&s,0x55,sizeof s);errno=0;
+    if(statfs("/ausente",&s)!=-1||errno!=ENOENT||s.f_type!=0x5555555555555555L)return 191;
+    errno=0;if(syscall(137,"/",0x100000)!=-1||errno!=EFAULT)return 192;
+    errno=0;if(fstatfs(255,&s)!=-1||errno!=EBADF||s.f_type!=0x5555555555555555L)return 193;
+    static const char msg[]="FURYA64: GLIBC STATFS VFS QUOTA TEMPORARIA REAL OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:194;
+}
+static int provar_mremap(void){
+    unsigned char *p=mmap(NULL,12288,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(p==MAP_FAILED||munmap(p+8192,4096))return 195;
+    memset(p,0x35,8192);
+    if(mremap(p,8192,12288,0)!=p||p[0]!=0x35||p[8191]!=0x35)return 196;
+    for(unsigned i=8192;i<12288;i++)if(p[i])return 197;
+    if(mremap(p,12288,4096,0)!=p||p[4095]!=0x35)return 198;
+    unsigned char v=0x55;errno=0;if(mincore(p+4096,1,&v)!=-1||errno!=ENOMEM||v!=0x55)return 199;
+    unsigned char *b=mmap(p+4096,4096,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0);
+    if(b!=p+4096)return 200;
+    b[0]=0x64;errno=0;if(mremap(p,4096,8192,0)!=MAP_FAILED||errno!=ENOMEM||p[0]!=0x35||b[0]!=0x64)return 201;
+    unsigned char *q=mremap(p,4096,8192,MREMAP_MAYMOVE);
+    if(q==MAP_FAILED||q==p||q[0]!=0x35||q[4095]!=0x35||b[0]!=0x64)return 202;
+    for(unsigned i=4096;i<8192;i++)if(q[i])return 203;
+    v=0x55;errno=0;if(mincore(p,1,&v)!=-1||errno!=ENOMEM||v!=0x55)return 204;
+    errno=0;if(mremap(q,4096,8192,MREMAP_MAYMOVE)!=MAP_FAILED||errno!=EINVAL)return 205;
+    if(mprotect(q+4096,4096,PROT_NONE))return 206;
+    errno=0;if(mremap(q,8192,4096,0)!=MAP_FAILED||errno!=EINVAL)return 207;
+    if(mprotect(q+4096,4096,PROT_READ|PROT_WRITE))return 208;
+    errno=0;if(syscall(25,q,8192,4096,2)!=-1||errno!=EINVAL)return 209;
+    if(munmap(q,8192)||munmap(b,4096))return 210;
+    int fd=open("/usuarios/sessao/documentos/furya-fixture.txt",O_RDONLY);if(fd<0)return 211;
+    p=mmap(NULL,4096,PROT_READ,MAP_PRIVATE,fd,0);if(p==MAP_FAILED||close(fd))return 212;
+    errno=0;if(mremap(p,4096,8192,MREMAP_MAYMOVE)!=MAP_FAILED||errno!=EINVAL||memcmp(p,"Furya",5)||munmap(p,4096))return 213;
+    static const char msg[]="FURYA64: GLIBC MREMAP CRESCER MOVER ENCOLHER OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:214;
+}
 static int provar_statx(void){
     char cwd[16]={0};if(!getcwd(cwd,sizeof cwd)||strcmp(cwd,"/"))return 184;
     errno=0;if(syscall(SYS_getcwd,cwd,1)!=-1||errno!=ERANGE)return 185;
@@ -187,6 +252,7 @@ static int provar_volume(void){
     if(fd<0)return 94;
     struct stat st;
     if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<1||st.st_size>=64)return 95;
+    struct statfs fs;if(fstatfs(fd,&fs)||fs.f_type!=0x42524633L||!fs.f_blocks||fs.f_bfree||!(fs.f_flags&1)||fs.f_namelen!=63)return 166;
     char buf[64]={0}, prefixo[5];
     if(pread(fd,prefixo,5,0)!=5||memcmp(prefixo,"FURYA",5)||lseek(fd,0,SEEK_CUR)!=0)return 96;
     if(read(fd,buf,sizeof buf)!=st.st_size||read(fd,prefixo,1)!=0)return 97;
@@ -232,7 +298,7 @@ int main(int argc,char **argv){
         errno=0;if(setrlimit(RLIMIT_NOFILE,&lim)!=-1||errno!=EINVAL)return 198;
         static const char ident[]="FURYA64: GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK\n";
         if(write(1,ident,sizeof ident-1)!=sizeof ident-1)return 199;
-        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;
+        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_mremap();if(r)return r;
     }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;

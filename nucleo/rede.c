@@ -1,6 +1,7 @@
 #include "rede.h"
 #include "tcp_http.h"
 #include "dns.h"
+#include "dhcp_prazos.h"
 #include "rtl8139.h"
 #include "arquitetura.h"
 #include "brsh.h"
@@ -17,7 +18,9 @@ static uint16_t dns_id,dns_porta;
 static unsigned dns_tentativas;
 static bool dns_ok;
 static dns_cache cache_dns;static unsigned cache_acertos;
-static uint32_t inicio,prazo,nonce,xid,dhcp_prazo,expira,concessao;
+static uint32_t inicio,prazo,nonce,xid,dhcp_prazo,expira,concessao,dhcp_proxima;
+static bool dhcp_renovando;
+static uint32_t dhcp_renovacoes;
 static uint16_t sequencia,id_ip,porta_tftp,porta_servidor,ultimo_bloco;
 static unsigned fase,dhcp_estado,dhcp_tentativas,tftp_tentativas,tftp_total;
 // fase: 0 ocioso; 1 ARP ping; 2 Echo; 3 ARP TFTP; 4 TFTP; 5 ARP HTTP; 6 TCP/HTTP; 7 ARP socket; 8 ARP DNS; 9 DNS.
@@ -80,18 +83,42 @@ static void ip_texto(const uint8_t *p){for(unsigned i=0;i<4;i++){if(i)brsh_escre
 static void falha(const char *msg){fase=0;resolvido=false;brsh_linha(msg);}
 static bool endereco_valido(const uint8_t *p){return p[0]==10&&p[1]==0&&p[2]==2&&p[3]>=4&&p[3]<255;}
 static bool dhcp_enviar(void){
-    uint8_t d[300]={0};d[0]=1;d[1]=1;d[2]=6;por32(d+4,xid);por16(d+10,0x8000);memcpy(d+28,rtl_mac(),6);
+    uint8_t d[300]={0};d[0]=1;d[1]=1;d[2]=6;por32(d+4,xid);memcpy(d+28,rtl_mac(),6);
+    if(dhcp_renovando)memcpy(d+12,ip,4);else por16(d+10,0x8000);
     por32(d+236,0x63825363);unsigned i=240;
     d[i++]=53;d[i++]=1;d[i++]=dhcp_estado==1?1:3;
     d[i++]=61;d[i++]=7;d[i++]=1;memcpy(d+i,rtl_mac(),6);i+=6;
     if(dhcp_estado==2){d[i++]=50;d[i++]=4;memcpy(d+i,oferta,4);i+=4;d[i++]=54;d[i++]=4;memcpy(d+i,roteador,4);i+=4;}
     d[i++]=55;d[i++]=3;d[i++]=1;d[i++]=3;d[i++]=51;d[i++]=255;
     dhcp_prazo=relogio_pulsos()+200;
+    if(dhcp_renovando)return udp_enviar(mac_gateway_qemu,ip,roteador,68,67,d,sizeof d);
     return udp_enviar(broadcast,zero,todos,68,67,d,sizeof d);
+}
+static void dhcp_programar(uint32_t segundos,uint32_t t1){
+    dhcp_prazos p=dhcp_agendar(relogio_pulsos(),segundos,t1);
+    concessao=segundos;expira=p.expira;dhcp_proxima=p.renova;
+}
+static void dhcp_falha_renovacao(void){
+    dhcp_renovando=false;dhcp_proxima=dhcp_repetir(relogio_pulsos(),expira);
+    brsh_linha("DHCP: renovação sem resposta; concessão mantida.");
+}
+static void dhcp_iniciar_renovacao(void){
+    dhcp_renovando=true;
+    xid+=0x9e3779b9u+relogio_pulsos()+((uint32_t)rtl_mac()[5]<<8);
+    brsh_linha("DHCP: REQUEST unicast de renovação.");
+    if(!dhcp_enviar())dhcp_falha_renovacao();
+}
+void rede_dhcp_renovar(void){
+    if(!rtl_ativo()||dhcp_estado!=3||dhcp_vencido(relogio_pulsos(),expira)){
+        brsh_linha("DHCP: sem concessão válida. Digite DHCP.");return;
+    }
+    if(dhcp_renovando){brsh_linha("DHCP: renovação em andamento.");return;}
+    if(fase||socket_dono>=0){brsh_linha("DHCP: aguarde a operação de rede.");return;}
+    dhcp_iniciar_renovacao();
 }
 static void dhcp_recomecar(void){
     if(socket_dono>=0)socket_falha=true;
-    fase=0;resolvido=false;resolvido_http=false;dns_ok=false;dns_cache_limpar(&cache_dns);cache_acertos=0;tcp_http_cancelar();tftp_final=0;memset(ip,0,4);memset(oferta,0,4);concessao=0;dhcp_estado=1;dhcp_tentativas=1;
+    fase=0;resolvido=false;resolvido_http=false;dns_ok=false;dns_cache_limpar(&cache_dns);cache_acertos=0;tcp_http_cancelar();tftp_final=0;memset(ip,0,4);memset(oferta,0,4);concessao=0;dhcp_renovando=false;dhcp_proxima=0;dhcp_estado=1;dhcp_tentativas=1;
     xid+=0x9e3779b9u+relogio_pulsos()+((uint32_t)rtl_mac()[5]<<8);
     brsh_linha("DHCP: DISCOVER enviado.");
     if(!dhcp_enviar())brsh_linha("DHCP: transmissão pendente.");
@@ -103,9 +130,9 @@ void rede_dhcp(void){
     dhcp_recomecar();
 }
 static void receber_dhcp(const uint8_t *d,unsigned n,const uint8_t *dest){
-    if((dhcp_estado!=1&&dhcp_estado!=2)||n<241||d[0]!=2||d[1]!=1||d[2]!=6||
+    if((dhcp_estado!=1&&dhcp_estado!=2&&!(dhcp_estado==3&&dhcp_renovando))||n<241||d[0]!=2||d[1]!=1||d[2]!=6||
        ler32(d+4)!=xid||!iguais(d+28,rtl_mac(),6)||ler32(d+236)!=0x63825363){ignorados++;return;}
-    unsigned tipo=0;bool fim=false,servidor=false,mascara=false,lease=false;uint32_t segundos=0;
+    unsigned tipo=0;bool fim=false,servidor=false,mascara=false,lease=false,t1_visto=false;uint32_t segundos=0,t1=0;
     for(unsigned i=240;i<n;){
         unsigned op=d[i++];if(op==0)continue;if(op==255){fim=true;break;}
         if(i>=n){ignorados++;return;}unsigned tam=d[i++];if(tam>n-i){ignorados++;return;}
@@ -114,9 +141,17 @@ static void receber_dhcp(const uint8_t *d,unsigned n,const uint8_t *dest){
         else if(op==1){if(tam!=4||mascara||ler32(d+i)!=0xffffff00u){ignorados++;return;}mascara=true;}
         else if(op==3){if(tam<4||tam%4||!iguais(d+i,roteador,4)){ignorados++;return;}}
         else if(op==51){if(tam!=4||lease){ignorados++;return;}lease=true;segundos=ler32(d+i);}
+        else if(op==58){if(tam!=4||t1_visto){ignorados++;return;}t1_visto=true;t1=ler32(d+i);}
         i+=tam;
     }
     if(!fim||!servidor){ignorados++;return;}
+    if(dhcp_renovando){
+        if(dhcp_vencido(relogio_pulsos(),expira)||(!iguais(dest,todos,4)&&!iguais(dest,ip,4))){ignorados++;return;}
+        if(tipo==6){brsh_linha("DHCP: renovação recusada; nova descoberta.");dhcp_recomecar();return;}
+        if(tipo!=5||!iguais(d+16,ip,4)||!mascara||!lease||!segundos){ignorados++;return;}
+        dhcp_renovando=false;dhcp_programar(segundos,t1);dhcp_renovacoes++;
+        brsh_linha("DHCP: renovação confirmada; endereço preservado.");return;
+    }
     if(tipo==6&&dhcp_estado==2){dhcp_estado=0;brsh_linha("DHCP: endereço recusado; digite DHCP para tentar novamente.");return;}
     if(!endereco_valido(d+16)||(!iguais(dest,todos,4)&&!iguais(dest,d+16,4))||!mascara||!lease||!segundos){ignorados++;return;}
     if(tipo==2&&dhcp_estado==1){
@@ -124,9 +159,7 @@ static void receber_dhcp(const uint8_t *d,unsigned n,const uint8_t *dest){
         brsh_escrever("DHCP: OFFER ");ip_texto(oferta);brsh_linha("");brsh_linha("DHCP: REQUEST enviado.");dhcp_enviar();return;
     }
     if(tipo==5&&dhcp_estado==2&&iguais(d+16,oferta,4)){
-        memcpy(ip,oferta,4);dhcp_estado=3;concessao=segundos;
-        // Prazo limitado para comparações de relógio de 32 bits; reconexão antecipada em leases longas.
-        uint32_t janela=segundos>86400u?86400u:segundos;expira=relogio_pulsos()+janela*100u;
+        memcpy(ip,oferta,4);dhcp_estado=3;dhcp_programar(segundos,t1);
         brsh_escrever("DHCP: ACK, IPv4 ");ip_texto(ip);brsh_linha("/24");return;
     }
     ignorados++;
@@ -183,7 +216,8 @@ void rede_status(void){
     brsh_linha("Ethernet RTL8139 | rede virtual QEMU");
     brsh_escrever("MAC: ");mac_texto(rtl_mac());
     if(dhcp_estado==3){brsh_escrever("IPv4 DHCP: ");ip_texto(ip);brsh_linha("/24 | Roteador virtual: 10.0.2.2");
-        brsh_escrever("Concessão anunciada: ");brsh_numero(concessao);brsh_linha(" s");}
+        brsh_escrever("Concessão anunciada: ");brsh_numero(concessao);brsh_linha(" s");
+        brsh_escrever("Renovações DHCP: ");brsh_numero(dhcp_renovacoes);brsh_linha("");}
     else brsh_linha(dhcp_estado?"DHCP: adquirindo endereço...":"DHCP: sem endereço. Digite DHCP.");
     if(resolvido){brsh_escrever("ARP do roteador: ");mac_texto(mac_roteador);}
     else brsh_linha("ARP do roteador: não resolvido");
@@ -353,7 +387,10 @@ static void receber_ip(const uint8_t *q,unsigned n){
     if(h[9]==17){
         if(bytes<8||ler16(p+4)!=bytes||(ler16(p+6)&&checksum_udp(h+12,h+16,p,bytes))){udp_invalidos++;return;}
         udp_rx++;uint16_t po=ler16(p),pd=ler16(p+2);
-        if(po==67&&pd==68){receber_dhcp(p+8,bytes-8,h+16);return;}
+        if(po==67&&pd==68){
+            if(!iguais(h+12,roteador,4)||!iguais(q+6,mac_gateway_qemu,6)){ignorados++;return;}
+            receber_dhcp(p+8,bytes-8,h+16);return;
+        }
         if(fase==9&&po==53&&pd==dns_porta&&iguais(h+12,servidor_dns,4)&&iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&
            (iguais(q+6,mac_dns,6)||iguais(q+6,mac_gateway_qemu,6))){
             uint32_t ttl;int r=dns_resposta_ttl(p+8,bytes-8,dns_id,nome_dns,ultimo_dns_ip,&ttl);
@@ -387,7 +424,11 @@ void rede_atualizar(void){
     if((dhcp_estado==1||dhcp_estado==2)&&(int32_t)(agora-dhcp_prazo)>=0){
         if(++dhcp_tentativas>3){dhcp_estado=0;brsh_linha("DHCP: tempo limite. Digite DHCP para tentar novamente.");}
         else dhcp_enviar();
-    }else if(dhcp_estado==3&&(int32_t)(agora-expira)>=0){brsh_linha("DHCP: concessão vencida; solicitando novamente.");dhcp_recomecar();}
+    }else if(dhcp_estado==3){
+        if(dhcp_vencido(agora,expira)){brsh_linha("DHCP: concessão vencida; solicitando novamente.");dhcp_recomecar();}
+        else if(dhcp_renovando){if(dhcp_vencido(agora,dhcp_prazo))dhcp_falha_renovacao();}
+        else if(!fase&&socket_dono<0&&dhcp_vencido(agora,dhcp_proxima))dhcp_iniciar_renovacao();
+    }
     if(fase==6){tcp_http_atualizar();if(!tcp_http_ativo())fase=0;}
     else if(fase&&(int32_t)(agora-prazo)>=0){
         if(fase==8)dns_erro("DNS: tempo limite ARP; use REDE=3.");

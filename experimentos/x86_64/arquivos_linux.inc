@@ -860,6 +860,181 @@ linux_fcntl:
     mov rax,-9
     ret
 
+; ioctl restrito: FIONREAD (0x541b) e FIONBIO (0x5421).
+; Nunca encaminha ioctl ao host; ponteiro int validado antes de I/O.
+linux_ioctl:
+    mov r13d,edi
+    mov r14,rsi
+    mov r15,rdx
+    cmp edi,3
+    jae .fd
+    bt dword [rel std_ativos],edi
+    jnc .ebadf
+    jmp .enotty
+.fd:
+    call fd_validar
+    jc .ebadf
+    cmp r14,0x5421
+    je .nonblock
+    cmp r14,0x541b
+    jne .enotty
+    lea rbx,[rel fd_tipo]
+    movzx r14d,byte [rbx+r12]
+    cmp r14d,2
+    je .validar
+    cmp r14d,3
+    je .validar
+    cmp r14d,VFS_REG
+    je .validar
+    cmp r14d,FD_SOCKET64
+    je .validar
+%ifdef NET64_LOCAL64
+    cmp r14d,FD_UDP64
+    je .validar
+%ifdef TCP64_LOCAL64
+    cmp r14d,FD_TCP64
+    je .validar
+%endif
+%endif
+    jmp .enotty
+.validar:
+    mov rdi,r15
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    cmp r14d,VFS_REG
+    je .arquivo
+    cmp r14d,FD_SOCKET64
+    je .socket
+%ifdef NET64_LOCAL64
+    cmp r14d,FD_UDP64
+    je .udp
+%ifdef TCP64_LOCAL64
+    cmp r14d,FD_TCP64
+    je .tcp
+%endif
+%endif
+    mov rax,[rel pipe_tamanho]
+    jmp .publicar
+.arquivo:
+    call ramfs_objeto
+    lea rbx,[rel fd_pos]
+    xor eax,eax
+    sub r11,[rbx+r12*8]
+    cmovae rax,r11
+    jmp .publicar
+.socket:
+    call socket_lado
+    lea rbx,[rel sock_tamanho]
+    mov rax,[rbx+rcx*8]
+    jmp .publicar
+%ifdef NET64_LOCAL64
+.udp:
+    call udp64_slot
+    mov edi,eax
+    call udp64_carregar
+    cmp rax,-11
+    jne .resultado
+    xor eax,eax
+    jmp .publicar
+%ifdef TCP64_LOCAL64
+.tcp:
+    mov edi,21
+    call rtl64_chamar
+    cdqe
+%endif
+.resultado:
+    test rax,rax
+    js .ret
+%endif
+.publicar:
+    mov [r15],eax
+    xor eax,eax
+.ret:
+    ret
+.nonblock:
+    mov rdi,r15
+    mov esi,4
+    mov edx,5
+    call linux_validar_buffer
+    jc .efault
+    lea rbx,[rel fd_flags]
+    mov edx,[rbx+r12*4]
+    and edx,0x8403 ; mantém modo/append, retira O_NONBLOCK
+    cmp dword [r15],0
+    je .atualizar
+    or edx,0x800
+.atualizar:
+    mov edi,r13d
+    mov esi,4 ; F_SETFL preserva as restrições e flags compartilhadas
+    jmp linux_fcntl
+.enotty:
+    mov rax,-25
+    ret
+.ebadf:
+    mov rax,-9
+    ret
+.efault:
+    mov rax,-14
+    ret
+
+; statfs(137) e fstatfs(138): estatística do VFS real, sem abrir host.
+linux_statfs:
+    mov r15,rsi
+    mov rsi,rdi
+    mov edi,-100
+    call vfs_resolver_at
+    test rax,rax
+    js .ret
+    jmp .objeto
+.ret:
+    ret
+.objeto:
+    mov r14,rax
+    mov rdi,r15
+    mov esi,120
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    mov edi,9
+    mov rsi,r14
+    xor edx,edx
+    xor ecx,ecx
+    mov r9d,VFS_RENAME64 ; buffer supervisor separado da fonte
+    call vfs_chamar
+    test rax,rax
+    js .ret
+    mov rsi,VFS_RENAME64
+    mov rdi,r15
+    mov ecx,15
+    cld
+    rep movsq
+    xor eax,eax
+    ret
+.efault:
+    mov rax,-14
+    ret
+linux_fstatfs:
+    mov r15,rsi
+    call fd_validar
+    jc .ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_REG
+    je .id
+    cmp byte [rbx+r12],VFS_DIR
+    jne .nao
+.id:
+    lea rbx,[rel fd_objeto]
+    movzx eax,byte [rbx+r12]
+    jmp linux_statfs.objeto
+.ebadf:
+    mov rax,-9
+    ret
+.nao:
+    mov rax,-95
+    ret
+
 linux_fadvise64:
     call fd_validar
     jc .ebadf

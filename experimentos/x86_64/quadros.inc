@@ -103,7 +103,7 @@ quadros_iniciar:
     mov eax,[rel multiboot_ptr]
     mov ecx,[rax+44]
     mov edx,[rax+48]
-    mov edi,13 ; VFS, PIE, plano PT_INTERP e relocações, sete páginas
+    mov edi,13 ; VFS/PIE/planos e três tabelas mmap, treze páginas
     call quadros_chamar
     test rax,rax
     jz .sem_mapa
@@ -154,6 +154,15 @@ quadros_iniciar:
     jmp parar64
 
 scratch_final64:
+    ; As tabelas mmap devem estar vazias ANTES de qualquer limpeza final.
+    mov edi,MMAP_GRUPOS64
+    mov ecx,24576/8
+    xor eax,eax
+    cld
+    repe scasq
+    jne falha64
+    lea rsi,[rel msg_mmap_pool_limpo64]
+    call texto64
     mov edi,VFS_SCRATCH64
     mov ecx,AUX_SCRATCH_BYTES/8
     xor eax,eax
@@ -385,6 +394,7 @@ msg_rtl64_pool db "FURYA64: REDE POOL SUPERVISOR RAM RW NX OK",10,0
 %endif
 msg_aux_scratch64 db "FURYA64: VFS PIE POOL SUPERVISOR RAM RW NX OK",10,0
 msg_aux_limpo64 db "FURYA64: VFS PIE POOL ZERADO OK",10,0
+msg_mmap_pool_limpo64 db "FURYA64: MMAP METADADOS SUPERVISOR 24 KIB LIMPOS OK",10,0
 msg_quadros_mapa db "FURYA64: MAPA MULTIBOOT RAM TIPO 1 16 MIB OK",10,0
 msg_quadros_sem_mapa db "FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA",10,0
 msg_quadros db "FURYA64: 4096 QUADROS FISICOS ALOCAR ZERAR REUSAR LIBERAR OK",10,0

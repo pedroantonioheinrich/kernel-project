@@ -103,7 +103,7 @@ win_virtual_free:
     shl rcx,4 ; índice da página inicial
     mov r8,rsi
     shr r8,12
-    lea rbx,[rel mmap_grupos]
+    mov ebx, MMAP_GRUPOS64
 .validar:
     cmp [rbx+rcx*8],rdx
     jne .endereco
@@ -208,7 +208,7 @@ win_virtual_protect:
     mov r11,[rel linux_pd_ativo]
     xor esi,esi ; proteção antiga da primeira página
 .validar:
-    lea rbx,[rel mmap_grupos]
+    mov ebx, MMAP_GRUPOS64
     cmp [rbx+r8*8],r9
     jne .falha
     mov rax,rdi
@@ -224,7 +224,7 @@ win_virtual_protect:
     jne .falha
     mov rdx,rax
     and edx,0xfffff000
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
     cmp rdx,[rbx+r8*8]
     jne .falha
     test esi,esi

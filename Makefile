@@ -191,12 +191,20 @@ testar-pci-topologia: | $(PASTA)
 	$(CC) -std=c11 -Wall -Wextra -Werror $(SANITIZADORES) -I nucleo ferramentas/testar_pci_topologia.c -o $(PASTA)/testar_pci_topologia
 	$(PASTA)/testar_pci_topologia
 
-.PHONY: testar-pci-topologia testar-rede-ponte
-testar-rede-ponte: iso testar-pci-topologia
-	python3 ferramentas/testar_rede.py $(PASTA)/kernel.iso --ponte --stress-rx
+testar-dhcp-prazos: | $(PASTA)
+	$(CC) -std=c11 -Wall -Wextra -Werror $(SANITIZADORES) -I nucleo ferramentas/testar_dhcp_prazos.c -o $(PASTA)/testar_dhcp_prazos
+	$(PASTA)/testar_dhcp_prazos
 
-testar-drivers: iso testar-rtl-fila testar-pci-topologia
+.PHONY: testar-dhcp-prazos testar-pci-topologia testar-rede-ponte
+testar-rede-ponte: iso testar-pci-topologia testar-dhcp-prazos
+	python3 ferramentas/testar_rede.py $(PASTA)/kernel.iso --ponte --stress-rx --renovar
+
+testar-drivers: iso testar-rtl-fila testar-pci-topologia testar-dhcp-prazos testar-ps2
 	python3 ferramentas/testar_drivers.py $(PASTA)/kernel.iso
+testar-ps2: | $(PASTA)
+	$(CC) -std=c11 -Wall -Wextra -Werror $(SANITIZADORES) -I nucleo ferramentas/testar_ps2.c -o $(PASTA)/testar_ps2
+	$(PASTA)/testar_ps2
+.PHONY: testar-ps2
 testar-manual:
 	python3 ferramentas/testar_manual.py
 testar-brfs3: iso sdk

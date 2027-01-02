@@ -66,3 +66,13 @@ Validação integrada: 467 linhas OK na suíte rápida i386 e 259 no perfil AMD6
 Host DNS UBSan 200 mil entradas, RTL RX 16.384 intervalos +65.536 status, ponte PCI com stress HTTP e contagem de voltas. Lexer/backend P dual ABI 1,1 milhão casos incluindo registros de relocalização, operadores e cadeias associativas; exemplos VM e BRX. AMD64 glibc faccessat2/AT_EMPTY_PATH, relógios, mincore/madvise com PROT_NONE e descarte anônimo transacional; 3 RELRO reais antes de uname, 2 mprotect da prova, perfil máximo e ATA/ponte separados.
 
 Validação integrada 127–134: 468 linhas OK i386 e 262 AMD64 (252 +10 ATA), exit0, manual288/28 exemplos e imagens padrão/HD.
+
+## Regressões dos marcos 135–138
+
+ioctl FIONREAD/FIONBIO em arquivo/pipe/socket e rede virtual; 24 imports PE32+ incluindo WriteConsoleW com UTF-16/UTF-8, falhas antes de emissão. Pool13 páginas e 24KiB metadados mmap zero antes da limpeza. DHCP T1 com host100 mil prazos, teste ponte stress/renovar e PCAP. Ajuda BRSH 125 comandos (SD/FHD), incluída no perfil rápido; validar manual292 e 28 exemplos.
+
+## Regressões dos marcos 140–145
+
+statfs real com quota/FD desvinculado e snapshot BRFS RO; mremap grow/shrink/move com ENOMEM sob pressão, grupo uniforme e guardas de clone3. P1,4 milhão de casos/ABI (curto-circuito, laços, saídas transacionais). Host PS/2 100 mil pacotes 3/4 bytes e prefixos; teste rápido inclui PS/2. QEMU mouse/desktop/IDE/configuração e rede restrita, manual297/28 exemplos.
+
+Validação integrada 135–145 (marco146): 478 linhas OK na suíte rápida i386 com fontes de cópia isolada idênticas por manifesto SHA-256 de 716 arquivos; ISO principal reconstruída, 19 provas host/PS2/scroll, 42 rede e 8 ajuda aprovadas diretamente. AMD64 máximo integrado na árvore principal 265 + 10 ATA = 275 linhas OK (incremental); cópia isolada 268 + 10 ATA = 278, todas exit0. Manual297/28 exemplos e ISO padrão/HD.

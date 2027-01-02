@@ -383,6 +383,7 @@ static int tcp_runtime(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ct
     if(op==12){int e=(int)t->erro;t->erro=0;return e;}
     if(rc<0)return rc;
     if(t->estado!=2)return -107;
+    if(op==21)return t->n; /* FIONREAD: bytes contíguos, sem consumo */
     if(op==13){
         if(t->fin_enviado)return 0;
         if(t->pendente)return -11;
@@ -626,7 +627,7 @@ int rtl_prova64(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,
     if(op==18)return lease_renovar(ticks,dma,s);
     if(op==19){if(!s->ativo)return -100;s->lease_renovar=*ticks;return 1;}
 #ifdef TCP64_TEST
-    if(op>=7&&op<=13)return tcp_runtime(op,ticks,dma,s,u);
+    if((op>=7&&op<=13)||op==21)return tcp_runtime(op,ticks,dma,s,u);
     if(op==17)return s->tcp_retry_provado;
     if(op==20){
         if(!s->ativo)return -100;

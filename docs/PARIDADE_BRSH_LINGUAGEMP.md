@@ -309,3 +309,9 @@ Validação integrada 111–126: 467 confirmações na suíte rápida i386 (saí
 Registro6 bytes pos/alvo/flag/reservado no backend com publicação transacional, capacidade4096, extensão de código e alvo16 bits validados em Assembly. Reconhecimento de operadores por família (lexema mais longo, fronteira de palavra), fluxo associativo de termo/soma em Assembly com callbacks semânticos C, comparação e curto-circuito reconhecidos pelo lexer ASM. Mantém tipo, escopo, concatenação, emissão e diagnóstico anteriores. Novo oráculo diferencial 300 mil (100 mil registros, 100 mil operadores, 100 mil cadeias); total1,1 milhão casos por ABI nativo. QEMU VM 59 confirmações e BRX ALU/módulos aprovados. Manual284/288. Ainda não substitui a gramática inteira nem depurador F7.
 
 Validação integrada 127–134: 468 confirmações i386, todos os testes rápidos exit0, incluindo compilação nativa, VM e diagnóstico. 288 capítulos e 28 exemplos verificados.
+
+## Marcos 141/144: controle lógico e pilha de laços em Assembly
+
+Callback preparar de p_parse_binarios chama emissão de salto antes do RHS em E/OU, preserva curto-circuito; pilha de8 laços/ESCOLHA, 64 PARE, busca reversa CONTINUE, fechamento e correção de saídas em lote transacional no código Assembly. Oráculo 300 mil casos adicionais, total1,4 milhão por ABI; VM fluxo/escolha/cadeias27, ALU4, Blood15 e módulos24 em provas isoladas. Semântica C e depurador F7 preservados. Manual294/296.
+
+Validação integrada 135–145: suíte rápida i386 exit0, 478 confirmações, executada na árvore de laboratório cujos 716 arquivos fonte foram verificados SHA-256 iguais à principal; manual297/28 exemplos e ISO padrão/HD reconstruídas.

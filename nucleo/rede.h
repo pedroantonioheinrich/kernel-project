@@ -15,6 +15,7 @@ void rede_informacoes(rede_info *saida);
 void rede_ping(const char *destino);
 void rede_dns(const char *nome);
 void rede_dhcp(void);
+void rede_dhcp_renovar(void);
 void rede_udp(void);
 void rede_baixar(const char *nome);
 void rede_http(const char *rota);

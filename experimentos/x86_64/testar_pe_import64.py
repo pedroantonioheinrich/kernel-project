@@ -89,19 +89,20 @@ if len(sys.argv)>4:
     tab={bytes(f[i:i+8]).rstrip(b"\0").decode():i for i in range(sections,sections+40*le(pe+6,"H"),40)}
     d=le(opt+112+8);a=le(opt+112+12*8);h=off(d)
     ilt=le(h);iat=le(h+16)
-    nomes=[le(off(ilt)+8*i) for i in range(23)]
+    nomes=[le(off(ilt)+8*i) for i in range(24)]
     p,r=call(f,True)
-    assert q(r,0)==24
-    for i,v in enumerate((0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240,0x4a0280,0x4a02c0,0x4a0300,0x4a0340,0x4a0380,0x4a03c0,0x4a0400,0x4a0440,0x4a0480,0x4a04c0,0x4a0500)):
+    assert q(r,0)==25
+    for i,v in enumerate((0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240,0x4a0280,0x4a02c0,0x4a0300,0x4a0340,0x4a0380,0x4a03c0,0x4a0400,0x4a0440,0x4a0480,0x4a04c0,0x4a0500,0x4a0540)):
         assert q(r,40+16*i)==base+iat+8*i and q(r,48+16*i)==v
     assert p[776+(base+iat-0x400000)//4096]==4
-    print("OK vinte e três imports reais incluindo VFS, relógio e IAT RO")
+    print("OK vinte e quatro imports reais incluindo VFS, relógio e IAT RO")
     mut("GetSystemTimeAsFileTime desconhecida",[(off(nomes[17])+2,"B",ord("X"))])
     mut("Sleep desconhecida",[(off(nomes[18])+2,"B",ord("X"))])
     mut("GetSystemInfo desconhecida",[(off(nomes[19])+2,"B",ord("X"))])
     mut("GetNativeSystemInfo desconhecida",[(off(nomes[20])+2,"B",ord("X"))])
     mut("GetFileType desconhecida",[(off(nomes[21])+2,"B",ord("X"))])
     mut("GetCurrentThreadId desconhecida",[(off(nomes[22])+2,"B",ord("X"))])
+    mut("WriteConsoleW desconhecida",[(off(nomes[23])+2,"B",ord("X"))])
     mut("GetLastError desconhecida",[(off(nomes[15])+2,"B",ord("X"))])
     mut("SetLastError desconhecida",[(off(nomes[16])+2,"B",ord("X"))])
     mut("QueryPerformanceCounter desconhecida",[(off(nomes[13])+2,"B",ord("X"))])
@@ -109,13 +110,13 @@ if len(sys.argv)>4:
     mut("VirtualProtect desconhecida",[(off(nomes[11])+2,"B",ord("X"))])
     mut("GetFileSizeEx desconhecida",[(off(nomes[8])+2,"B",ord("X"))])
     mut("CreateFileA desconhecida",[(off(nomes[4])+2,"B",ord("X"))])
-    mut("vinte e três imports duplicados",[(off(ilt)+56,"Q",nomes[6]),(off(iat)+56,"Q",nomes[6])])
-    mut("vinte e três ILT sem terminador",[(off(ilt)+184,"Q",nomes[22])])
-    mut("vinte e três IAT sem terminador",[(off(iat)+184,"Q",nomes[22])])
-    mut("IAT de vinte e três incompleta",[(opt+116+12*8,"I",184)])
+    mut("vinte e quatro imports duplicados",[(off(ilt)+56,"Q",nomes[6]),(off(iat)+56,"Q",nomes[6])])
+    mut("vinte e quatro ILT sem terminador",[(off(ilt)+192,"Q",nomes[22])])
+    mut("vinte e quatro IAT sem terminador",[(off(iat)+192,"Q",nomes[22])])
+    mut("IAT de vinte e quatro incompleta",[(opt+116+12*8,"I",192)])
 
     # Subconjuntos não contíguos, de um a doze, incluindo ordens diferentes.
-    for indices in ([22],[21,22],[19],[20,19,1],[11],[9,1,4],[8,3,11,1,0],[11,10,9,8,7,6,5,4,3,2,1,0]):
+    for indices in ([23],[23,22],[22],[21,22],[19],[20,19,1],[11],[9,1,4],[8,3,11,1,0],[11,10,9,8,7,6,5,4,3,2,1,0]):
         b=f[:]
         struct.pack_into("<I",b,opt+116+12*8,8*(len(indices)+1))
         for i,j in enumerate(indices):
@@ -125,8 +126,8 @@ if len(sys.argv)>4:
         struct.pack_into("<Q",b,off(iat)+8*len(indices),0)
         pp,rr=call(b,True)
         assert q(rr,0)==len(indices)+1
-        expected=(0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240,0x4a0280,0x4a02c0,0x4a0300,0x4a0340,0x4a0380,0x4a03c0,0x4a0400,0x4a0440,0x4a0480,0x4a04c0,0x4a0500)
+        expected=(0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240,0x4a0280,0x4a02c0,0x4a0300,0x4a0340,0x4a0380,0x4a03c0,0x4a0400,0x4a0440,0x4a0480,0x4a04c0,0x4a0500,0x4a0540)
         for i,j in enumerate(indices):
             assert q(rr,40+16*i)==base+iat+8*i and q(rr,48+16*i)==expected[j]
         print("OK subconjunto PE independente e ordem livre:",indices)
-    mut("IAT acima de vinte e três imports",[(opt+116+12*8,"I",200)])
+    mut("IAT acima de vinte e quatro imports",[(opt+116+12*8,"I",208)])

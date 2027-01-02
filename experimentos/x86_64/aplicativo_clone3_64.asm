@@ -102,6 +102,12 @@ _start:
     syscalln 11
     checar -16 ; stack/guard de thread viva não pode ser removida
     mov rdi,[rel guarda]
+    mov esi,12288
+    mov edx,16384
+    mov r10d,1
+    syscalln 25
+    checar -16 ; mremap também preserva stack/guard viva
+    mov rdi,[rel guarda]
     mov esi,4096
     mov edx,3
     syscalln 10

@@ -113,7 +113,7 @@ assert reserva(12,entrada(0x225000,0x1000,1))==0
 assert reserva(12,entrada(0x225000,0x2000,1)+entrada(0x226000,0x1000,2))==0
 print("OK reserva RAM rede supervisor: duas páginas completas sem sobreposição")
 
-assert reserva(13,entrada(0x227000,0x7000,1))==1
-assert reserva(13,entrada(0x227000,0x6000,1))==0
-assert reserva(13,entrada(0x227000,0x7000,1)+entrada(0x22d000,0x1000,2))==0
-print("OK reserva VFS PIE sete páginas supervisor")
+assert reserva(13,entrada(0x227000,0xd000,1))==1
+assert reserva(13,entrada(0x227000,0xc000,1))==0
+assert reserva(13,entrada(0x227000,0xd000,1)+entrada(0x233000,0x1000,2))==0
+print("OK reserva VFS PIE mmap treze páginas supervisor")

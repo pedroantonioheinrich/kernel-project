@@ -115,7 +115,7 @@ amplo_testar:
 .pe_contagem:
     cmp qword [rel amplo_passo],26
     jne .pe_contagem_final
-    mov eax,24
+    mov eax,25
 .pe_contagem_final:
     cmp [abs AMPLA_RELOC64],rax
     jne falha64
@@ -1049,9 +1049,9 @@ amplo_retorno:
     jne .pe_console
     cmp qword [rel linux_exit_status],43
     jne .pe_arq_falha
-    cmp qword [rel chamadas_linux],120
+    cmp qword [rel chamadas_linux],138
     je .pe_checar_iat
-    cmp qword [rel chamadas_linux],121
+    cmp qword [rel chamadas_linux],139
     je .pe_checar_iat
 .pe_arq_falha:
     lea rsi,[rel msg_pe_arq_falha]
@@ -1090,7 +1090,7 @@ amplo_retorno:
     cmp rax,[rel linux_falta_endereco]
     jne falha64
 .pe_checar_iat:
-    ; Os dois slots IAT preenchidos devem conter os endereços do módulo
+    ; Todos os slots IAT preenchidos devem conter os endereços do módulo
     ; próprio; a mesma verificação de PTE abaixo confirma IAT RO/NX.
     mov r14d,1
 .pe_iat:
@@ -2339,14 +2339,14 @@ amplo_rollback_grande:
     call linux_mmap
     cmp rax,[rel linux_mmap_base]
     jne falha64
-    lea rbx,[rel mmap_grupos]
+    mov ebx, MMAP_GRUPOS64
     mov rax,[rbx]
     test rax,rax
     jz falha64
     cmp [rbx+31*8],rax
     jne falha64
     mov [rel amplo_fixo_grupo],rax
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
     mov rax,[rbx]
     mov [rel amplo_fixo_primeiro],rax
     mov qword [rax],0x11223344
@@ -2366,13 +2366,66 @@ amplo_rollback_grande:
     call quadros_chamar
     cmp rax,8
     jne falha64
-    lea rbx,[rel mmap_grupos]
+    ; Sob pressão física, mremap não publica crescimento parcial.
+    mov rdi,[rel linux_mmap_base]
+    mov esi,32*4096
+    mov edx,48*4096
+    xor r10d,r10d
+    call linux_mremap
+    cmp rax,-12
+    jne falha64
+    mov edi,3
+    call quadros_chamar
+    cmp rax,8
+    jne falha64
+    ; Força MAYMOVE com um vizinho e somente sete quadros livres.
+    mov rdi,[rel linux_mmap_base]
+    add rdi,32*4096
+    mov esi,4096
+    mov edx,3
+    mov r10d,0x100022
+    mov r8,-1
+    xor r9d,r9d
+    call linux_mmap
+    mov rdx,[rel linux_mmap_base]
+    add rdx,32*4096
+    cmp rax,rdx
+    jne falha64
+    mov ebx,MMAP_FRAMES64
+    mov rax,[rbx+32*8]
+    mov qword [rax],0x19887766
+    mov rdi,[rel linux_mmap_base]
+    mov esi,32*4096
+    mov edx,48*4096
+    mov r10d,1
+    call linux_mremap
+    cmp rax,-12
+    jne falha64
+    mov edi,3
+    call quadros_chamar
+    cmp rax,7
+    jne falha64
+    mov ebx,MMAP_FRAMES64
+    mov rax,[rbx+32*8]
+    cmp qword [rax],0x19887766
+    jne falha64
+    mov rdi,[rel linux_mmap_base]
+    add rdi,32*4096
+    mov esi,4096
+    call linux_munmap
+    test rax,rax
+    jnz falha64
+    mov edi,3
+    call quadros_chamar
+    cmp rax,8
+    jne falha64
+    mov ebx, MMAP_GRUPOS64
     mov rax,[rel amplo_fixo_grupo]
     cmp [rbx],rax
     jne falha64
     cmp [rbx+31*8],rax
     jne falha64
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
     mov rax,[rbx]
     cmp rax,[rel amplo_fixo_primeiro]
     jne falha64
@@ -2393,6 +2446,8 @@ amplo_rollback_grande:
     and rdx,-4096
     cmp rdx,[rel amplo_fixo_primeiro]
     jne falha64
+    lea rsi,[rel msg_mremap_rollback]
+    call texto64
     ; Um FIXED fora do pool ou sobre vaga não toca a imagem ELF.
     mov edi,0x400000
     mov esi,4096
@@ -2644,7 +2699,7 @@ msg_pe_console db "FURYA64: WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QU
 align 16
 amplo_pe_arquivos: incbin ARQUIVO_PE_ARQUIVOS64
 amplo_pe_arquivos_fim:
-msg_pe_arquivos db "FURYA64: WIN64 VFS 23 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
+msg_pe_arquivos db "FURYA64: WIN64 VFS 24 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
 msg_pe_arq_falha db "FURYA64: WIN64 VFS FALHA STATUS CHAMADAS",10,0
 align 16
 amplo_win_shim:
@@ -2869,6 +2924,21 @@ amplo_win_shim:
     mov eax,186
     syscall
     ret
+    times 1344-($-amplo_win_shim) db 0xcc
+    ; WriteConsoleW: ABI MS x64, quinto argumento reservado.
+    mov rax,[rsp+40]
+    push rdi
+    push rsi
+    mov rdi,rcx
+    mov rsi,rdx
+    mov edx,r8d
+    mov r10,r9
+    mov r8,rax
+    mov eax,0x46590013
+    syscall
+    pop rsi
+    pop rdi
+    ret
 amplo_win_shim_fim:
 %ifdef BRFS_LOCAL64
 align 16
@@ -2982,6 +3052,7 @@ caminho_interp db CAMINHO_INTERP64,0
 caminho_interp_fim:
 msg_arquivo_rollback db "FURYA64: MMAP ARQUIVO EXAUSTAO EOF RWX E FD INTACTO OK",10,0
 msg_fixo_rollback db "FURYA64: MMAP FIXED ROLLBACK MAPA ORIGINAL INTACTO OK",10,0
+msg_mremap_rollback db "FURYA64: MREMAP PRESSAO RAM ORIGEM VIZINHO INTACTOS OK",10,0
 msg_grande_rollback db "FURYA64: MMAP GRANDE EXAUSTAO 40 DE 64 ROLLBACK SEM VAZAMENTO OK",10,0
 msg_grande_guard db "FURYA64: GUARDA 12 MIB PF NAO PRESENTE E 4096 LIVRES OK",10,0
 msg_grande_nx db "FURYA64: NX EM PDE ALTA PF EXECUCAO E 4096 LIVRES OK",10,0

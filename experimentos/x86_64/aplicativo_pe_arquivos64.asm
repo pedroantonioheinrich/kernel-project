@@ -40,6 +40,14 @@ global demo_arquivos
     cmp eax,%1
     jne falha
 %endmacro
+%macro console_args 2
+    mov ecx,0x100
+    lea rdx,[rel %1]
+    mov r8d,%2
+    lea r9,[rel lidos]
+    mov qword [rsp+32],0
+    mov dword [rel lidos],0xdeadbeef
+%endmacro
 section .text code align=16
 demo_arquivos:
     sub rsp,64
@@ -55,6 +63,67 @@ demo_arquivos:
     mov ecx,0x1234
     call [rel iat_seterr]
     erro_win 0x1234
+    ; UTF-16 válido (acentos, grego, par surrogate) -> UTF-8 real.
+    console_args wide_msg,(wide_msg_fim-wide_msg)/2
+    call [rel iat_consolew]
+    cmp eax,1
+    jne falha
+    cmp dword [rel lidos],(wide_msg_fim-wide_msg)/2
+    jne falha
+    erro_win 0x1234
+    console_args wide_op,(wide_op_fim-wide_op)/2
+    mov ecx,0x104
+    xor r9d,r9d
+    call [rel iat_consolew]
+    cmp eax,1
+    jne falha
+    erro_win 0x1234
+    console_args wide_invalido,(wide_invalido_fim-wide_invalido)/2
+    call [rel iat_consolew]
+    test eax,eax
+    jnz falha
+    cmp dword [rel lidos],0
+    jne falha
+    erro_win 1113
+    console_args wide_msg,1
+    mov qword [rsp+32],1
+    call [rel iat_consolew]
+    test eax,eax
+    jnz falha
+    erro_win 87
+    console_args wide_msg,1
+    xor ecx,ecx
+    call [rel iat_consolew]
+    test eax,eax
+    jnz falha
+    erro_win 6
+    console_args wide_msg,1
+    mov edx,0x100000
+    call [rel iat_consolew]
+    test eax,eax
+    jnz falha
+    erro_win 998
+    console_args wide_msg,1
+    mov r9d,0x100000
+    call [rel iat_consolew]
+    test eax,eax
+    jnz falha
+    erro_win 998
+    console_args wide_msg,4
+    lea r9,[rel wide_msg]
+    call [rel iat_consolew]
+    test eax,eax
+    jnz falha
+    cmp word [rel wide_msg],'W'
+    jne falha
+    erro_win 87
+    console_args wide_msg,0
+    xor edx,edx
+    xor r9d,r9d
+    call [rel iat_consolew]
+    cmp eax,1
+    jne falha
+    erro_win 87
     xor ecx,ecx
     call [rel iat_close]
     test eax,eax
@@ -686,6 +755,7 @@ ilt:
     dd nome_nativeinfo wrt ..imagebase,0
     dd nome_filetype wrt ..imagebase,0
     dd nome_tid wrt ..imagebase,0
+    dd nome_consolew wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -711,6 +781,7 @@ iat_sysinfo: dd nome_sysinfo wrt ..imagebase,0
 iat_nativeinfo: dd nome_nativeinfo wrt ..imagebase,0
 iat_filetype: dd nome_filetype wrt ..imagebase,0
 iat_tid: dd nome_tid wrt ..imagebase,0
+iat_consolew: dd nome_consolew wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -782,8 +853,18 @@ nome_filetype: dw 0
 nome_tid: dw 0
     db "GetCurrentThreadId",0
     align 2,db 0
+nome_consolew: dw 0
+    db "WriteConsoleW",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
+wide_msg: dw 'W','I','N','6','4',' ','U','T','F','1','6',':',' ','a',0xe7,0xe3,'o',' ',0x3a9,' ',0xd83d,0xde00,10
+wide_msg_fim:
+wide_op: dw 'W','I','N','6','4',' ','U','T','F','1','6',' ','o','p','c','i','o','n','a','l',10
+wide_op_fim:
+wide_invalido: dw 'W','I','N','6','4',' ','N','A','O',' ','E','M','I','T','I','R',0xd800,'x'
+wide_invalido_fim:
+    align 8,db 0
 ponteiro: dq demo_arquivos
 sysinfo: times 48 db 0x5a
 sysinfo_native: times 48 db 0x5a

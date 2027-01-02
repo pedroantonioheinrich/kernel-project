@@ -198,7 +198,7 @@ static int operar(const char **p,unsigned familia){
         if(r->familia==familia&&casar(p,r->tok,(int)r->palavra))return (int)r->codigo;
     }return 0;
 }
-typedef struct {int v[8],op[7];unsigned n,leu,operou,combinou,consultou,falha_leitura;int erro;} ctx_bin;
+typedef struct {int v[8],op[7];unsigned n,leu,operou,combinou,consultou,falha_leitura,preparou;int erro;} ctx_bin;
 static int cb_ler(void *p){
     ctx_bin *c=p;assert(c->leu<c->n);
     if(c->leu==c->falha_leitura)c->erro=1;
@@ -210,6 +210,10 @@ static int cb_combinar(void *p,int a,int b,int op){
     return (a*37+b*13+op*19)%10007;
 }
 static int cb_continuar(void *p){ctx_bin *c=p;c->consultou++;return !c->erro;}
+static int cb_preparar(void *p,int a,int op){
+    ctx_bin *c=p;assert(c->leu==c->combinou+1&&c->preparou==c->combinou);
+    c->preparou++;return (a*7+op*17)%10007;
+}
 static void testar_expressoes(void){
     const char alfabeto[]="*/%+-=!<>|&eEoOuU_123abc ";
     char s[12];
@@ -224,7 +228,7 @@ static void testar_expressoes(void){
         unsigned g=(rand32()>>12)%6;const char *a=s,*b=s;
         assert(p_lex_operador(&a,g)==operar(&b,g)&&a==b);
     }
-    const pl_parse_cadeia r={cb_ler,cb_op,cb_combinar,cb_continuar};
+    const pl_parse_cadeia r={cb_ler,cb_op,cb_combinar,cb_continuar,0};
     for(unsigned i=0;i<100000;i++){
         ctx_bin a={0};a.n=1+(rand32()>>8)%8;
         for(unsigned j=0;j<a.n;j++)a.v[j]=(int)((rand32()>>8)%10007);
@@ -235,11 +239,61 @@ static void testar_expressoes(void){
         assert(p_parse_binarios(&a,&r)==esperado);
         assert(a.leu==b.leu&&a.operou==b.operou&&a.combinou==b.combinou&&a.consultou==b.consultou&&a.erro==b.erro);
     }
+    const pl_parse_cadeia q={cb_ler,cb_op,cb_combinar,cb_continuar,cb_preparar};
+    for(unsigned i=0;i<100000;i++){
+        ctx_bin a={0};a.n=1+(rand32()>>8)%8;
+        for(unsigned j=0;j<a.n;j++)a.v[j]=(int)((rand32()>>8)%10007);
+        for(unsigned j=0;j+1<a.n;j++)a.op[j]=(int)((rand32()>>8)%11);
+        a.falha_leitura=(rand32()>>8)%10;ctx_bin b=a;
+        int esperado=cb_ler(&b);
+        while(cb_continuar(&b)){int op=cb_op(&b);if(op<0)break;op=cb_preparar(&b,esperado,op);int v=cb_ler(&b);esperado=cb_combinar(&b,esperado,v,op);}
+        assert(p_parse_binarios(&a,&q)==esperado);
+        assert(a.leu==b.leu&&a.operou==b.operou&&a.combinou==b.combinou&&a.consultou==b.consultou&&a.preparou==b.preparou&&a.erro==b.erro);
+    }
     ctx_bin a={0};pl_parse_cadeia sem={0};
     assert(!p_lex_operador(0,0)&&p_parse_binarios(0,&r)==-1&&p_parse_binarios(&a,0)==-1&&p_parse_binarios(&a,&sem)==-1);
 }
+static void testar_lacos(void){
+    pl_laco a[10],b[10];pl_u32 pa[66],pb[66];
+    for(unsigned i=0;i<100000;i++){
+        for(unsigned j=0;j<10;j++){pl_u32 inicio=(rand32()>>8)%4?rand32()%65537:(pl_u32)-1;a[j]=b[j]=(pl_laco){inicio,rand32()%65};}
+        pl_u32 n=rand32()%10,m=n,pares=rand32()%67,primeiro=rand32()%67,p=pares;
+        pl_u32 ini=(i%4)?rand32()%66000:(pl_u32)-1;
+        int ok=m<8&&primeiro<=64&&(ini<=65536||ini==(pl_u32)-1);
+        if(ok)b[1+m++]=(pl_laco){ini,primeiro};
+        assert(p_front_laco_abrir(a+1,&n,ini,primeiro)==ok&&n==m);
+        for(unsigned j=0;j<10;j++)assert(a[j].inicio==b[j].inicio&&a[j].primeiro==b[j].primeiro);
+        int cont=-1;
+        if(m<=8)for(unsigned j=m;j;j--){if(b[j].inicio!=(pl_u32)-1){cont=b[j].inicio<=65536?(int)b[j].inicio:-1;break;}}
+        assert(p_front_laco_continue(a+1,n)==cont);
+        if(i%2==0&&m&&m<=8)primeiro=b[m].primeiro;
+        ok=m>0&&m<=8&&p<=64&&primeiro<=p&&b[m].primeiro==primeiro;
+        if(ok){b[m--]=(pl_laco){0,0};p=primeiro;}
+        assert(p_front_laco_fechar(a+1,&n,&pares,primeiro)==ok&&n==m&&pares==p);
+        for(unsigned j=0;j<10;j++)assert(a[j].inicio==b[j].inicio&&a[j].primeiro==b[j].primeiro);
+        for(unsigned j=0;j<66;j++)pa[j]=pb[j]=rand32();
+        pl_u32 idx=rand32()%66000;ok=p<64&&idx<=65535;
+        if(ok)pb[1+p++]=idx;
+        assert(p_front_pare_anexar(pa+1,&pares,idx)==ok&&pares==p);
+        for(unsigned j=0;j<66;j++)assert(pa[j]==pb[j]);
+    }
+    assert(!p_front_laco_abrir(0,0,0,0)&&p_front_laco_continue(0,0)==-1&&!p_front_laco_fechar(0,0,0,0)&&!p_front_pare_anexar(0,0,0));
+}
+static void testar_corrigir_lista(void){
+    pl_u32 a[66],b[66],lista[64];
+    for(unsigned i=0;i<100000;i++){
+        for(unsigned k=0;k<66;k++)a[k]=b[k]=rand32();
+        pl_u32 usados=rand32()%17,n=rand32()%65,alvo=rand32()%18;
+        int ok=alvo<=usados;
+        for(unsigned j=0;j<n;j++){lista[j]=(i&1)&&usados?(rand32()>>8)%usados:(rand32()>>8)%18;if(lista[j]>=usados)ok=0;}
+        if(ok)for(unsigned j=0;j<n;j++)b[2+lista[j]*4]=alvo;
+        assert(p_front_corrigir_lista(a+1,usados,lista,n,alvo)==ok);
+        for(unsigned j=0;j<66;j++)assert(a[j]==b[j]);
+    }
+    assert(!p_front_corrigir_lista(a,16,0,1,1)&&!p_front_corrigir_lista(a,16,lista,65,1)&&p_front_corrigir_lista(a,16,0,0,16));
+}
 int main(void){
-    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();
+    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();
     for(int c=-128;c<256;c++){assert(p_lex_letra(c)==letra(c));assert(p_lex_digito(c)==digito(c));}
     const char *testes[]={""," ",";","//","/*","/*/","/**/","/*x*/","/*a*//*b*/  #c\n\r\t inicio","//a\n#b\nfuncao","/","*","9","0","00000000000000000000000","2147483647","2147483648","21474836470","99999999999999999999999999","inicioX","inicio_","inicio0","inicio(","inteiro ","a1234567890123456789012","a12345678901234567890123","_","1.0",".3","0.","0.1","\xc3\xa9",0};
     for(unsigned i=0;testes[i];i++)comparar(testes[i]);
@@ -264,7 +318,7 @@ int main(void){
     comparar_texto("a\"resto",1);comparar_texto("a\"resto",2);
     pl_u32 v=8;char nome_buf[24];assert(!p_lex_espaco(0)&&!p_lex_casar(0,"x",0)&&!p_lex_nome(0,nome_buf)&&!p_lex_numero(0,&v)&&v==8&&!p_lex_decimal(0));
     assert(!p_lex_texto(0,nome_buf,24,&v)&&v==8&&p_lex_posicao(0,0)==0x10001);
-    puts("OK Lexer Assembly: 300 mil fontes + 100 mil textos + 100 mil numéricos + 100 mil tabelas de nomes + 100 mil emissões + 100 mil blocos/correções + 100 mil registros de relocalização + 100 mil operadores + 100 mil cadeias associativas, escapes, posição e capacidade; comparação diferencial dual ABI.");
+    puts("OK Lexer Assembly: 300 mil fontes + 100 mil textos + 100 mil numéricos + 100 mil tabelas de nomes + 100 mil emissões + 100 mil blocos/correções + 100 mil registros de relocalização + 100 mil operadores + 100 mil cadeias associativas + 100 mil cadeias com preparação antes de RHS + 100 mil pilhas de laço + 100 mil correções de saídas, escapes, posição e capacidade; comparação diferencial dual ABI.");
     return 0;
 }
 #ifdef P_TESTE_I386

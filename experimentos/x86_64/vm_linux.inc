@@ -380,7 +380,7 @@ linux_recolher_recursos:
     mov qword [rel linux_child_tid],0
     xor r15d,r15d
 .mmap:
-    lea rbx,[rel mmap_frames]
+    mov ebx, MMAP_FRAMES64
     cmp qword [rbx+r15*8],0
     je .mmap_proximo
     mov rdi,r15

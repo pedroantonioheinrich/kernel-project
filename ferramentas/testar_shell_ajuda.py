@@ -6,14 +6,14 @@ root=pathlib.Path(__file__).resolve().parent.parent
 fonte=(root/"nucleo/brsh_ajuda.inc").read_text()
 categorias=re.findall(r'\[AJ_([A-Z]+)\]=\{"([^"]+)","([^"]+)"\}',fonte)
 linhas=re.findall(r'\{"([^"]+)","([^"]+)","([^"]+)",AJ_([A-Z]+),(true|false)\}',fonte)
-assert len(linhas)==124 and len(categorias)==12
+assert len(linhas)==125 and len(categorias)==12
 assert [n for n,*_ in linhas]==sorted({n for n,*_ in linhas})
-assert sum(eligible=="true" for *_,eligible in linhas)==62
+assert sum(eligible=="true" for *_,eligible in linhas)==63
 assert all(len(n)<=22 and len(d)<=25 for n,d,*_ in linhas)
 esperado={}
 for cat,chave,titulo in categorias:
     esperado[chave]=[(n,d) for n,d,uso,c,eligible in linhas if c==cat]
-assert sum(map(len,esperado.values()))==124
+assert sum(map(len,esperado.values()))==125
 with tempfile.TemporaryDirectory(prefix="furya-ajuda-") as tmp:
     pasta=pathlib.Path(tmp);qmp=str(pasta/"qmp");t.SERIAL=pasta/"serial.txt"
     vm=subprocess.Popen(["qemu-system-i386","-cdrom",str(t.ISO),"-boot","d","-m","64M","-accel","tcg",
@@ -29,12 +29,12 @@ with tempfile.TemporaryDirectory(prefix="furya-ajuda-") as tmp:
         def rows(bloco):
             return [(m.group(1),m.group(2)) for m in re.finditer(r"^([A-Z0-9-]+) +\| (.+)$",bloco,re.M) if m.group(1)!="COMANDO"]
         full=rodar("ajuda","AJUDA <comando>: detalhes e sintaxe.")
-        assert "124 comandos internos" in full and "== GRAMÁTICA E ATALHOS ==" in full and "PATH: /apps" in full
+        assert "125 comandos internos" in full and "== GRAMÁTICA E ATALHOS ==" in full and "PATH: /apps" in full
         for chave,entradas in esperado.items():
             bloco=full.split(f"== {chave} | ",1)[1].split("\n== ",1)[0]
             assert rows(bloco)==entradas,(chave,rows(bloco),entradas)
             assert all(l.index("|")==23 and len(l)<=50 for l in bloco.splitlines()[1:] if " | " in l and not l.startswith("== "))
-        print("OK AJUDA: 124 comandos, 12 categorias, ordem e colunas exatas")
+        print("OK AJUDA: 125 comandos, 12 categorias, ordem e colunas exatas")
         indice=rodar("ajuda --categorias","AJUDA <comando>: sintaxe e descrição.")
         assert [n for n,d in rows(indice)]==list(esperado)
         print("OK AJUDA: índice compacto")
@@ -46,6 +46,8 @@ with tempfile.TemporaryDirectory(prefix="furya-ajuda-") as tmp:
         assert "DATA - relógio RTC" in rodar("ajuda data","Descrição: Relógio RTC")
         assert "LISTAR [-A|--TODOS]" in rodar("ajuda listar","Descrição: Lista entradas")
         assert "IR-PARA [pasta|-]" in rodar("ajuda ir-para","Descrição: Muda de pasta")
+        assert "DHCP [RENOVAR]" in rodar("ajuda dhcp","Descrição: Solicita ou renova IPv4")
+        assert "COMPILAR-P arquivo.lp nome" in rodar("ajuda compilar-p","Descrição: Compila P nativo")
         detalhe=rodar("ajuda navegador","Descrição: Abre Furya Web")
         assert "--DIRETO" in detalhe
         assert all(len(l)<=48 for l in detalhe.splitlines()[1:] if l.strip()),detalhe

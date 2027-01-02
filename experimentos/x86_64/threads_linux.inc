@@ -294,7 +294,7 @@ thread_clone3:
     mov rdx,rax
     sub rdx,[rel linux_mmap_base]
     shr rdx,12
-    lea rbx,[rel mmap_grupos]
+    mov ebx, MMAP_GRUPOS64
     mov r8,[rbx+rdx*8]
     test r8,r8
     jz .efault

@@ -1,6 +1,7 @@
 #ifndef FURYA_SOCKETPAIR64_H
 #define FURYA_SOCKETPAIR64_H
 #include <sys/socket.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/epoll.h>
 #include <sys/syscall.h>
@@ -33,10 +34,13 @@ static int provar_socketpair(void){
     if(poll(p,2,0)!=2||p[0].revents!=POLLOUT||p[1].revents!=POLLOUT)return 79;
     for(unsigned i=0;i<sizeof dados;i++)dados[i]=(char)(i%251);
     if(write(s[0],dados,sizeof dados)!=sizeof dados)return 80;
+    int disponivel=-1;if(ioctl(s[1],FIONREAD,&disponivel)||disponivel!=sizeof dados)return 114;
+    if(ioctl(s[0],FIONREAD,&disponivel)||disponivel!=0)return 115;
     errno=0;if(write(s[0],"x",1)!=-1||errno!=EAGAIN)return 81;
     if(poll(p,2,0)!=1||p[0].revents||p[1].revents!=(POLLIN|POLLOUT))return 82;
     errno=0;if(syscall(SYS_read,s[1],0x100000,1)!=-1||errno!=EFAULT)return 83;
     if(read(s[1],buf,7)!=7||memcmp(buf,dados,7)||write(s[0],"abcdefghi",9)!=7)return 84;
+    if(ioctl(s[1],FIONREAD,&disponivel)||disponivel!=sizeof dados)return 116;
     if(read(s[1],buf,sizeof buf)!=sizeof buf||memcmp(buf,dados+7,sizeof dados-7)||memcmp(buf+sizeof dados-7,"abcdefg",7))return 85;
     if(write(s[1],"volta",5)!=5)return 86;
     int alias=dup(s[0]);if(alias<0||fstat(alias,&st2)||st2.st_ino!=st.st_ino||close(s[0]))return 87;
