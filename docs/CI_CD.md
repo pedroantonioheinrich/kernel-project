@@ -151,3 +151,5 @@ Candidato205 run53305835513: x64 padrão aprovado, preempt-ATA falhou no ld.bfd 
 - Marco209: 16 testes Python do gateway incluindo timeout real do worker sem rede, envelope binário limitado, resposta 504 e servidor guestfwd recusando IP privado. Integra o alvo testar-web-parser do CI rápido.
 
 - Marco210: perfil PE32+ arquivos com 29 imports/30 relocações e contagem de chamadas exata, GetFileAttributesA/W em consultas RO. Host 103 confirmações e suítes AMD64 padrão/glibc/BRFS; CI completo valida também preempção, ATA e rede.
+
+- Marco211: corrige referências a memset geradas pelo GCC Fedora na inicialização de tabelas PE29, preenchendo apenas prefixo consumido. Host UBSan e nm -u freestanding; repetir gate Fedora.

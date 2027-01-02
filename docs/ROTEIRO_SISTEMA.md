@@ -322,3 +322,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marco209: gateway de leitura usa worker descartável com orçamento único de até 9 s e watchdogs independentes, 504 em timeout e envelope limitado; testes de subprocess real sem rede e recusa de IP privado. Manual346. Próximo alternar kernel/ABI/drivers e otimização do navegador; TLS ainda no host.
 
 - Marco210: GetFileAttributesA Win64 no recorte ASCII, 29 imports próprios e IAT RO/NX, atributos VFS sem descritor novo; provas host e guest. Manual347. Continuar estabilidade e compatibilidade operacionais antes de qualquer lançamento.
+
+- Marco211: robustez de compilação freestanding no parser PE, sem libc externa. Próxima prioridade: catálogo de programas de referência reais e automatizados, conforme pedido de Pedro, com versão/hash, licença, instalação no volume virtual e execução verificável; separar programas já compatíveis e limitações.

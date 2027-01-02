@@ -93,8 +93,12 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
     const byte *nm=imp_ptr(f,off,dir,len,dll,13);
     if(!lt||!at||!nm||!igual_ascii(nm,"KERNEL32.dll",13,1)||
        ler(lt+quantidade*8,8)||ler(at+quantidade*8,8))return 0;
-    u64 region[4+MAX_IMPORT]={dir,ilt,iat,dll},tam[4+MAX_IMPORT]={40,iat_len,iat_len,13};
-    u64 alvos[MAX_IMPORT]={0};
+    /* Apenas o prefixo validado é usado: quatro regiões fixas e uma
+       por import. Inicializar a cauda inteira pode emitir memset no
+       ambiente freestanding em outras versões do GCC. */
+    u64 region[4+MAX_IMPORT],tam[4+MAX_IMPORT],alvos[MAX_IMPORT];
+    region[0]=dir;region[1]=ilt;region[2]=iat;region[3]=dll;
+    tam[0]=40;tam[1]=iat_len;tam[2]=iat_len;tam[3]=13;
     unsigned vistos=0;
     for(unsigned i=0;i<quantidade;++i){
         u64 v=ler(lt+i*8,8);
