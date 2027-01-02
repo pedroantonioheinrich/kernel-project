@@ -17,9 +17,14 @@ if len(sys.argv) in (4,5):
     original=pathlib.Path(sys.argv[3]).resolve()
     versao=subprocess.check_output([str(copia),"--version"],text=True).strip()
     assert versao==subprocess.check_output([str(original),"--version"],text=True).strip()
-    assert copia.read_bytes()==original.read_bytes()
-    # A mensagem de versão varia por distribuição. Exigir o loader
-    # original byte a byte e uma identificação real de glibc.
+    # O Makefile remove somente seções de debug do original. Validar a
+    # mesma transformação em arquivo temporário, sem alterar o original
+    # ou relaxar a igualdade binária (Fedora pode ter seções de debug).
+    with tempfile.TemporaryDirectory(prefix="furya-ld-so-referencia-") as tmp:
+        referencia=pathlib.Path(tmp)/"ld.so"
+        subprocess.run(["objcopy","--strip-debug",str(original),str(referencia)],check=True)
+        assert copia.read_bytes()==referencia.read_bytes()
+    # A mensagem de versão varia por distribuição.
     assert "GNU libc" in versao or re.search(r"\bGLIBC \d+\.\d+\b",versao)
     print("OK ld.so genuíno: cópia local e original têm a mesma saída --version")
     if len(sys.argv)==5:
