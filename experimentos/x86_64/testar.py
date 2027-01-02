@@ -17,7 +17,10 @@ if len(sys.argv) in (4,5):
     original=pathlib.Path(sys.argv[3]).resolve()
     versao=subprocess.check_output([str(copia),"--version"],text=True).strip()
     assert versao==subprocess.check_output([str(original),"--version"],text=True).strip()
-    assert "GNU libc" in versao
+    assert copia.read_bytes()==original.read_bytes()
+    # A mensagem de versão varia por distribuição. Exigir o loader
+    # original byte a byte e uma identificação real de glibc.
+    assert "GNU libc" in versao or re.search(r"\bGLIBC \d+\.\d+\b",versao)
     print("OK ld.so genuíno: cópia local e original têm a mesma saída --version")
     if len(sys.argv)==5:
         modulo=pathlib.Path(sys.argv[4]).resolve()
@@ -276,6 +279,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "BUFFER RO CONTIGUO ATRAVESSOU LIMITE PDE OK" in texto
                 assert "VM AMPLA 12 MIB BSS E MMAP CRUZAM PDE OK" in texto
                 assert "MMAP ARQUIVO PRIVADO OFFSET FIXED NOREPLACE CAUDA OK" in texto
+                assert "MMAP EOF RESERVA GUARDA FIXED ANONIMO OK" in texto
+                print("OK mmap arquivo: reserva além EOF guardada, mprotect, mincore e substituição fixa")
                 assert "SEIS PDE PRIVADAS BSS MMAP GRANDE E 4096 QUADROS LIVRES OK" in texto
                 assert "MMAP GRANDE EXAUSTAO 40 DE 64 ROLLBACK SEM VAZAMENTO OK" in texto
                 assert "MMAP FIXED ROLLBACK MAPA ORIGINAL INTACTO OK" in texto

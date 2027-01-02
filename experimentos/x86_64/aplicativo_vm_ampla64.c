@@ -21,7 +21,7 @@ static inline long sys(u64 n,u64 a,u64 b,u64 d){return sys6(n,a,b,d,0,0,0);}
 __attribute__((noinline,section(".text.alta"))) static u64 alta(u64 x){
     return sys(39,0,0,0)>0?x+1:0;
 }
-static int mmap_arquivo(void){
+static int mmap_arquivo(int convidado){
     const char nome[]="libfurya-demo.so";
     const char msg[]="FURYA64: MMAP ARQUIVO PRIVADO OFFSET FIXED NOREPLACE CAUDA OK\n";
     u64 st[18];
@@ -65,6 +65,25 @@ static int mmap_arquivo(void){
     if(sys6(9,b,4096,3,0x32,(u64)-1,0)!=b)return 47;
     for(unsigned j=0;j<4096;++j)if(q[j])return 48;
     if(sys6(9,0,4096,1,2,fd,1)!=-22)return 49;
+    if(convidado){
+        /* A reserva usada pelo ld.so pode exceder o EOF. O final
+         * parcial é legível e zero; página toda além continua inacessível. */
+        long c=sys6(9,0,8192,1,2,fd,arredondado-4096);
+        if(c<0)return 55;
+        volatile byte *g=(volatile byte*)c;
+        for(unsigned j=0;j<4096;++j)if(g[j]!=p[arredondado-4096+j])return 56;
+        byte resid[2]={9,9};
+        if(sys(27,c,8192,(u64)resid)||resid[0]!=1||resid[1]!=0||
+           sys(1,1,c+4096,1)!=-14||sys(10,c,8192,3)||
+           sys(1,1,c+4096,1)!=-14||sys(28,c+4096,4096,4)!=-22)return 57;
+        if(sys6(9,0,4096,1,2,fd,arredondado)!=-22||
+           sys6(9,c+4096,4096,3,0x100022,(u64)-1,0)!=-17||
+           sys6(9,c+4096,4096,3,0x32,(u64)-1,0)!=c+4096||
+           sys(27,c,8192,(u64)resid)||resid[0]!=1||resid[1]!=1||g[4096])return 57;
+        g[4096]=42;if(g[4096]!=42||sys(11,c,8192,0))return 57;
+        static const char cauda[]="FURYA64: MMAP EOF RESERVA GUARDA FIXED ANONIMO OK\n";
+        if(sys(1,1,(u64)cauda,sizeof cauda-1)!=(long)sizeof cauda-1)return 57;
+    }
     if(sys(3,fd,0,0))return 50;
     if(sys6(9,0,4096,1,2,fd,0)!=-9)return 51;
     if(q[4096]!=p[0])return 52; /* mapeamento sobrevive ao close */
@@ -75,7 +94,7 @@ static int mmap_arquivo(void){
     if(sys(1,1,(u64)msg,sizeof msg-1)!=(long)sizeof msg-1)return 54;
     return 0;
 }
-static int provar_modulo(void){
+static int provar_modulo(int convidado){
     const char nome[]="libc.so.6";
     long fd=sys(257,(u64)-100,(u64)nome,0);
     if(fd==-2)return 0;
@@ -102,8 +121,26 @@ static int provar_modulo(void){
     map[0]=0;
     const char alias[]="/usr/lib64/libc.so.6";
     fd=sys(257,(u64)-100,(u64)alias,0);
+    /* No host Debian a cópia original vem de multiarch; no guest
+     * o alias Fedora continua obrigatório, sem fallback. */
+    if(fd==-2&&!convidado)
+        fd=sys(257,(u64)-100,(u64)"/lib/x86_64-linux-gnu/libc.so.6",0);
     if(fd<0||sys(0,fd,(u64)buf,1)!=1||buf[0]!=0x7f)return 77;
-    if(sys(3,fd,0,0)||sys(11,m,n,0))return 78;
+    if(sys(3,fd,0,0))return 78;
+    if(convidado){
+        static const char *const caminhos[]={
+            "/lib/x86_64-linux-gnu/libc.so.6",
+            "/usr/lib/x86_64-linux-gnu/libc.so.6"};
+        for(unsigned i=0;i<2;++i){
+            u64 outro[18];
+            fd=sys(257,(u64)-100,(u64)caminhos[i],0);
+            if(fd<0||sys(5,fd,(u64)outro,0)||outro[1]!=st[1]||
+               outro[3]!=st[3]||outro[6]!=n||
+               sys(0,fd,(u64)buf,1)!=1||buf[0]!=0x7f||
+               sys(3,fd,0,0)||sys(257,(u64)-100,(u64)caminhos[i],1)!=-30)return 77;
+        }
+    }
+    if(sys(11,m,n,0))return 78;
     /* O endereço físico supervisor do módulo nunca é buffer de usuário. */
     if(sys(1,1,0x2000000,1)!=-14)return 79;
     char linha[]="FURYA64: LIBC PRIVADA READ MMAP FNV 0000000000000000\n";
@@ -157,6 +194,16 @@ static int provar_vfs(void){
     if(sys6(262,libs,(u64)"libfurya-demo.so",(u64)st,0,0,0)||
        sys6(262,base,(u64)"/usr/lib64/libfurya-demo.so",(u64)outro,0,0,0)||
        st[1]!=2||outro[1]!=st[1]||outro[6]!=st[6])return 114;
+    long lib=sys(257,raiz,(u64)"lib",0x10000);
+    if(lib<0||sys(5,lib,(u64)outro,0)||outro[1]!=4||
+       sys6(262,base,(u64)"/usr/lib",(u64)st,0,0,0)||st[1]!=outro[1])return 114;
+    long multi=sys(257,lib,(u64)"x86_64-linux-gnu",0x10000);
+    if(multi<0||sys(5,multi,(u64)outro,0)||outro[1]!=18||
+       sys6(262,multi,(u64)"libfurya-demo.so",(u64)st,0,0,0)||st[1]!=2||
+       sys6(262,base,(u64)"/usr/lib/x86_64-linux-gnu/libfurya-demo.so",(u64)outro,0,0,0)||
+       st[1]!=outro[1]||st[3]!=outro[3]||st[6]!=outro[6]||
+       sys(257,multi,(u64)"libfurya-demo.so",1)!=-30||
+       sys(3,multi,0,0)||sys(3,lib,0,0))return 114;
     long f=sys(257,libs,(u64)"./libfurya-demo.so",0);
     if(f<0||sys(0,f,(u64)buf,4)!=4||buf[0]!=0x7f||buf[1]!='E')return 115;
     if(sys(257,f,(u64)"inexistente",0)!=-20||sys(257,999,(u64)"sistema",0)!=-9||
@@ -278,16 +325,17 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     long tid=sys(186,0,0,0);u64 limites[2]={0,0};
     if(tid!=sys(39,0,0,0)||sys6(302,0,3,0,(u64)limites,0,0)||!limites[0]||limites[0]>limites[1])erro=88;
     if(sys(1,1,0x100000,1)!=-14)erro=89;
-    if(tid==55&&limites[0]==8192&&limites[1]==8192){
+    int convidado=tid==55&&limites[0]==8192&&limites[1]==8192;
+    if(convidado){
         int v=provar_vfs();if(v)erro=(u64)v;
         if(sys(0x46590002,0,0,0)!=-38||sys(0x46590003,0,0,0)!=-38||sys(0x46590004,0,0,0)!=-38||sys(0x46590005,0,0,0)!=-38)erro=155;
 #ifdef BRFS_PROVA
         int b=provar_brfs();if(b)erro=(u64)b;
 #endif
     }
-    int modulo=provar_modulo();
+    int modulo=provar_modulo(convidado);
     if(modulo)erro=(u64)modulo;
-    int arquivo=mmap_arquivo();
+    int arquivo=mmap_arquivo(convidado);
     if(arquivo)erro=(u64)arquivo;
     struct {u64 base,len;} iov[3]={{0x100000,0},{(u64)"FURYA64: WRITEV ",16},{(u64)"VETORES VALIDADOS OK\n",21}};
     if(sys(20,1,(u64)iov,3)!=37)erro=59;
@@ -298,7 +346,7 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     static const char fpu_ok[]="FURYA64: FPU SSE2 ESTADO PRESERVADO SYSCALL PIT OK\n";
     if(sys(1,1,(u64)fpu_ok,sizeof fpu_ok-1)!=(long)sizeof fpu_ok-1)erro=58;
     if(sys(1,1,(u64)aviso,sizeof aviso-1)!=(long)sizeof aviso-1)erro=21;
-    if(tid==55&&limites[0]==8192&&limites[1]==8192){
+    if(convidado){
         u64 st0[18],st1[18];byte b=0;
         if(sys(5,0,(u64)st0,0)||sys(5,1,(u64)st1,0)||st0[3]!=(1000ULL<<32|0x2124)||
            st1[3]!=(1000ULL<<32|0x2092)||(unsigned)st0[4]!=1000||(unsigned)st1[4]!=1000||st0[1]==st1[1]||sys(5,2,0x100000,0)!=-14||

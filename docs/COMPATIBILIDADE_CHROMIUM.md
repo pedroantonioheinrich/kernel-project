@@ -677,3 +677,5 @@ Marcos188/189: reforço de espera PIO AMD64 e teste EIO real; plano UDP IPv4 na 
 Marcos192/193: pwritev2 RWF_APPEND por chamada para VFS RAM AMD64, preservação de flags da descrição e prova glibc; parser DHCP TLV transacional da edição i386, rejeita truncamentos, duplicatas e overload não implementado. Manual333–334. Não disponibiliza TLS ou Chromium.
 
 Marco200: RWF_NOAPPEND Linux AMD64 e semântica de flags de leitura, DNS LDH por rótulo wire, interpretador ELF64 aceita LOAD vazio validado sem criar página. Manual335–338; inclui scratch PIE ampliado e validado. Compatibilidade incremental; não disponibiliza Chromium/TLS.
+
+Marcos201/202: VFS multiarch Debian, reserva de segmentos mmap privados com guardas além do EOF e validação de mprotect/mincore/MAP_FIXED, libc Debian 2.41 executada no guest AMD64. Manual339–340. O preflight de host e a prova guest verificam aliases e biblioteca real; não amplia suporte a sandbox Chromium, TLS ou backend gráfico.

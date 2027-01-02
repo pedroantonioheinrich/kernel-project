@@ -19,6 +19,18 @@ assert resolver("/ação-😀.txt")==1
 assert resolver("/lib64/libc.so.6")==resolver("/usr/lib64/libc.so.6")==resolver("/sistema/bibliotecas/libc.so.6")==3
 assert resolver("/compat/linux/lib64/libc.so.6")==resolver("libc.so.6")==3
 assert resolver("/lib64/libc.so.6",mod=0)==-2
+for prefixo in ("/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu"):
+    assert resolver(prefixo)==18
+    assert resolver(prefixo+"/libc.so.6")==3
+    assert resolver(prefixo+"/libfurya-demo.so")==2
+    assert resolver(prefixo+"/libc.so.6",mod=0)==-2
+    assert resolver(prefixo+"/libc.so.6/..")==-20
+    assert resolver(prefixo+"/../..")==16
+    assert resolver(prefixo+"/../../..")==-13
+    assert resolver(prefixo+"/ausente/../libc.so.6")==-2
+assert resolver("/lib")==resolver("/usr/lib")==4
+assert resolver("/lib/x86_64-linux-gnux/libc.so.6")==-2
+
 assert resolver("libfurya-demo.so",base=18)==2
 assert resolver("/sistema//bibliotecas/./libfurya-demo.so")==2
 assert resolver("../../sistema/bibliotecas/libfurya-demo.so",base=21)==2
@@ -49,6 +61,8 @@ root=listar(16)
 assert [x[0] for x in root]==[".","..","sistema","programas","usuarios","dados","config","temporarios","volumes","compat"]
 assert listar(18)==[(".",18,4),("..",17,4),("libfurya-demo.so",2,8),("libc.so.6",3,8)]
 assert listar(18,0)[-1]==("libfurya-demo.so",2,8)
+assert listar(4)==[(".",4,4),("..",16,4),("x86_64-linux-gnu",18,4)]
+assert listar(30)==[(".",30,4),("..",16,4),("lib64",18,4),("lib",4,4)]
 assert listar(19)==[(".",19,4),("..",16,4)]
 assert v(1,1,None,0,1,c.byref(Reg()),None)==-20
 assert v(1,16,None,999,1,c.byref(Reg()),None)==-22
@@ -90,7 +104,7 @@ def canon(id,esperado,vol=None,rec=1):
     assert n==len(esperado)+1 and buf.value==esperado.encode(),(id,n,buf.value)
     for i in range(8):buf[i]=b'X'
     assert v(8,id,None,len(esperado),rec,ptr,vol)==-34 and buf.raw[:8]==b'X'*8
-canon(16,"/");canon(18,"/sistema/bibliotecas");canon(25,"/temporarios");canon(30,"/usr")
+canon(4,"/lib");canon(16,"/");canon(18,"/sistema/bibliotecas");canon(25,"/temporarios");canon(30,"/usr")
 volume.quantidade=3;canon(33,"/volumes/brfs/usuarios/documentos",c.byref(volume),2)
 assert v(8,1,None,4096,1,c.cast(c.create_string_buffer(4096),c.POINTER(Reg)),None)==-20
 print("OK cwd canônico: raiz, aliases, BRFS, buffer insuficiente intacto")
@@ -141,6 +155,7 @@ def estat(id,rec=1,vol=None,temp=None):
     assert raw_v(9,id,None,0,rec,out,vol,temp)==0
     return q
 s=estat(16)
+assert s.arquivos==19 and estat(4).arquivos==s.arquivos and estat(18).arquivos==s.arquivos
 assert (s.tipo,s.bloco,s.blocos,s.livres,s.flags,s.nome_max)==(0x46555259,4096,0,0,7,31)
 tmpfs=Temp()
 s=estat(25,temp=c.byref(tmpfs));assert s.tipo==0x4652544d and s.blocos==s.livres==s.arquivos==s.arquivos_livres==8 and s.flags==6

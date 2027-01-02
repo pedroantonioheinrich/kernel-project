@@ -6,6 +6,7 @@
 #include "vfs_temporarios_ops64.h"
 #define N(a) (sizeof(a)/sizeof((a)[0]))
 enum {
+    LIB_COMPAT=4,
     SISTEMA=17, BIBLIOTECAS=18, PROGRAMAS=19, USUARIOS=20, SESSAO=21,
     DOCUMENTOS=22, DADOS=23, CONFIG=24, TEMPORARIOS=25, VOLUMES=26,
     COMPAT=27, COMPAT_LINUX=28, COMPAT_WINDOWS=29, USR=30
@@ -39,6 +40,11 @@ static const struct entrada entradas[]={
     {VFS_ROOT,TEMPORARIOS,VFS_DIR,0,0,"tmp"},
     {VFS_ROOT,USR,VFS_DIR,0,0,"usr"},
     {USR,BIBLIOTECAS,VFS_DIR,1,0,"lib64"},
+    /* Debian multiarch: diretório pai oculto na raiz, biblioteca canônica.
+     * Sem cópia de módulos nem alteração de propriedade/permissão. */
+    {VFS_ROOT,LIB_COMPAT,VFS_DIR,0,0,"lib"},
+    {USR,LIB_COMPAT,VFS_DIR,1,0,"lib"},
+    {LIB_COMPAT,BIBLIOTECAS,VFS_DIR,1,0,"x86_64-linux-gnu"},
     {COMPAT_LINUX,BIBLIOTECAS,VFS_DIR,1,0,"lib64"},
     {VFS_ROOT,1,VFS_REG,0,0,"furya-fixture.txt"},
     {VFS_ROOT,1,VFS_REG,0,0,"ação-😀.txt"}, /* alias sintético UTF-8, mesmo inode */

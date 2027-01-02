@@ -73,6 +73,7 @@ linux_mmap:
     mov [rel mmap_endereco],rdi
     mov qword [rel mmap_fonte],0
     mov qword [rel mmap_restante],0
+    mov [rel mmap_paginas_arquivo],r13 ; anônimo: nenhuma guarda EOF
     test r9,4095
     jnz mem_einval
     test r10,0x20
@@ -95,16 +96,18 @@ linux_mmap:
     cmp eax,1
     je .eacces
     call ramfs_objeto
-    ; Não simula SIGBUS: recusa páginas inteiramente além do EOF.
+    ; Reserva privada iniciada dentro do arquivo, inclusive quando
+    ; a extensão pedida pelo loader ultrapassa o EOF. Páginas totalmente
+    ; além do EOF ficam não presentes e não são expostas por mprotect.
+    ; Não há entrega Linux SIGBUS ainda; acesso direto gera #PF.
     cmp r9,r11
     jae mem_einval
     lea rax,[r11+4095]
-    and rax,-4096
     sub rax,r9
-    mov rcx,r13
-    shl rcx,12
-    cmp rcx,rax
-    ja mem_einval
+    shr rax,12
+    cmp rax,r13
+    cmova rax,r13
+    mov [rel mmap_paginas_arquivo],rax
     add r10,r9
     sub r11,r9
     mov [rel mmap_fonte],r10
@@ -206,11 +209,17 @@ linux_mmap:
     mov rdx,[rel mmap_grupo_seq]
     mov [rbx+rsi*8],rdx
     btr dword [rel mmap_anon],esi
+    btr dword [rel mmap_eof],esi
     test qword [rel mmap_flags],0x20
     jz .tipo_mapeado
     bts dword [rel mmap_anon],esi
 .tipo_mapeado:
     mov r10,r14
+    cmp r15,[rel mmap_paginas_arquivo]
+    jb .pte_mapeado
+    bts dword [rel mmap_eof],esi
+    xor r10d,r10d
+.pte_mapeado:
     call mem_pte
     cmp rsi,32
     jae .liberar_antigo
@@ -369,10 +378,15 @@ linux_mprotect:
     call mem_protecao
     cmp rax,-1
     je mem_einval
-    mov r10,rax
+    mov r14,rax
 .aplicar:
     mov ebx, MMAP_FRAMES64
     mov rax,[rbx+rsi*8]
+    mov r10,r14
+    bt dword [rel mmap_eof],esi
+    jnc .protecao_pagina
+    xor r10d,r10d ; guarda EOF não pode virar página acessível
+.protecao_pagina:
     call mem_pte
     inc rsi
     dec r9
@@ -402,6 +416,7 @@ linux_munmap:
     mov ebx, MMAP_GRUPOS64
     mov qword [rbx+r12*8],0
     btr dword [rel mmap_anon],r12d
+    btr dword [rel mmap_eof],r12d
     call quadros_liberar
     cmp rax,1
     jne falha64
@@ -629,7 +644,7 @@ linux_mremap:
     pop rbp
     ret
 
-; mincore(27): reservas do pool mmap são residentes mesmo PROT_NONE.
+; mincore(27): quadros do pool são residentes mesmo PROT_NONE, exceto guardas EOF.
 ; Valida toda a extensão e o vetor RW antes de publicar qualquer byte.
 linux_mincore:
     test edi,4095
@@ -640,15 +655,23 @@ linux_mincore:
     call mem_intervalo
     jc mem_enomem
     mov r15,r9
+    mov r12,rsi
     mov rdi,r14
     mov rsi,r15
     mov edx,7
     call linux_validar_buffer
     jc .efault
-    mov rcx,r15
-    mov al,1
     cld
-    rep stosb
+.residencia:
+    mov al,1
+    bt dword [rel mmap_eof],r12d
+    jnc .publicar_residencia
+    xor eax,eax
+.publicar_residencia:
+    stosb
+    inc r12
+    dec r15
+    jnz .residencia
 .ok:
     xor eax,eax
     ret
@@ -744,6 +767,8 @@ memoria_linux_final:
     jne falha64
     bt dword [rel mmap_anon],ecx
     jc falha64
+    bt dword [rel mmap_eof],ecx
+    jc falha64
     inc ecx
     cmp ecx,MMAP_MAX_PAGINAS
     jb .verificar_todos
@@ -759,6 +784,8 @@ mmap_ocupadas dd 0
 section .bss align=8
 mmap_grupo_seq: resq 1
 mmap_anon: resd MMAP_MAX_PAGINAS/32
+mmap_eof: resd MMAP_MAX_PAGINAS/32
+mmap_paginas_arquivo: resq 1
 mmap_flags: resq 1
 mmap_endereco: resq 1
 mmap_fonte: resq 1
