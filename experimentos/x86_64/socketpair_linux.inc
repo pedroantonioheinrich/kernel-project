@@ -261,6 +261,13 @@ socket_fd_validar:
     stc
     ret
 linux_sendto:
+%ifdef NET64_LOCAL64
+    call fd_validar
+    jc .udp_bad
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],FD_UDP64
+    je udp64_sendto
+%endif
     call socket_fd_validar
     jc .ret
     test r10d,~0x4040 ; MSG_DONTWAIT | MSG_NOSIGNAL
@@ -277,7 +284,19 @@ linux_sendto:
     mov rax,-95
 .ret:
     ret
+%ifdef NET64_LOCAL64
+.udp_bad:
+    mov rax,-9
+    ret
+%endif
 linux_recvfrom:
+%ifdef NET64_LOCAL64
+    call fd_validar
+    jc .udp_bad
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],FD_UDP64
+    je udp64_recvfrom
+%endif
     call socket_fd_validar
     jc .ret
     test r10d,~0x42 ; MSG_DONTWAIT | MSG_PEEK
@@ -292,6 +311,11 @@ linux_recvfrom:
     mov rax,-95
 .ret:
     ret
+%ifdef NET64_LOCAL64
+.udp_bad:
+    mov rax,-9
+    ret
+%endif
 linux_shutdown:
     call socket_fd_validar
     jc .ret

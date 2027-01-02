@@ -176,6 +176,10 @@ linux_syscall:
     je .getdents64
     cmp rax,7
     je .poll
+%ifdef NET64_LOCAL64
+    cmp rax,41
+    je .socket_ip
+%endif
     cmp rax,44
     je .sendto
     cmp rax,45
@@ -342,6 +346,11 @@ linux_syscall:
 .poll:
     call linux_poll
     jmp .retorno
+%ifdef NET64_LOCAL64
+.socket_ip:
+    call linux_socket_ip
+    jmp .retorno
+%endif
 .sendto:
     call linux_sendto
     jmp .retorno

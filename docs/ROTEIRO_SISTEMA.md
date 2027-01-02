@@ -207,3 +207,11 @@ DHCP DORA/ARP/ICMP real validados na rede virtual restrita, quatro TSD sequencia
 ## Reais P, margem de kernel e UDP virtual (Marcos 61–63)
 
 Runtime Assembly i386 compartilhado produz reais de quatro casas em BRX nativo, funções, promoção, matemática e erros; memória supervisor realocada e limpa sem relaxar limite do kernel; transferência TFTP de um bloco validada por UDP/PCAP. Próximo: integração de driver residente e UDP socket com restrição virtual, além de mais operações do compilador P/VM em Assembly.
+
+## Despacho e quadros P em Assembly (Marcos 64/65)
+
+Oito opcodes de memória e saltos despachados em Assembly, quadros de chamada/retorno geridos por Assembly, limites e diagnósticos preservados e testados em duas ABIs/QEMU. Próximo: agregados, acesso de campos e despacho restante gradualmente, sem remover funcionalidades antes de paridade.
+
+## Socket UDP IPv4 residente no x64 com poll/epoll (Marcos 66/67)
+
+Driver RTL8139 mantém estado em QEMU TCG opt-in; app glibc ring3 usa socket(AF_INET, DGRAM), sendto, recvfrom e espera poll/epoll para TFTP virtual, buffers validados, destino restrito, sem placa/TCG falha segura. Próximo: múltiplos sockets UDP, bind/connect, roteamento e temporizador de concessão, depois TCP e TLS; preservar isolamento e não abrir rede pública por padrão.

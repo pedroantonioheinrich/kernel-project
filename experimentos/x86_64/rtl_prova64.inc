@@ -3,15 +3,12 @@ section .text
 bits 64
 rtl64_testar:
     call relogio_iniciar
-    lea rdi,[rel ticks64]
-    mov esi,0x213000
-    lea rdx,[rel rtl64_resultado]
-    push rbp
-    mov rbp,rsp
-    and rsp,-16
-    call rtl64_c
-    mov rsp,rbp
-    pop rbp
+%ifdef NET64_LOCAL64
+    mov edi,1
+%else
+    xor edi,edi
+%endif
+    call rtl64_chamar
     push rax
     cli
     mov al,0xff
@@ -43,6 +40,28 @@ rtl64_testar:
     neg eax
     call tempo_decimal
     jmp falha64
+rtl64_chamar:
+    lea rsi,[rel ticks64]
+    mov edx,0x213000
+    lea rcx,[rel rtl64_resultado]
+    lea r8,[rel rtl64_req]
+    cmp edi,3
+    jne .req
+    lea r8,[rel rtl64_req_rx]
+.req:
+    push rbp
+    mov rbp,rsp
+    and rsp,-16
+    call rtl64_c
+    mov rsp,rbp
+    pop rbp
+    ret
+rtl64_final:
+    mov edi,4
+    call rtl64_chamar
+    test eax,eax
+    jnz falha64
+    ret
 align 16
 rtl64_c: incbin ARQUIVO_RTL64
 section .rodata
@@ -50,4 +69,6 @@ msg_rtl64 db "FURYA64: PCI RTL8139 DMA DHCP DORA ARP ICMP UDP TFTP GATEWAY VIRTU
 msg_rtl64_ausente db "FURYA64: PCI RTL8139 AUSENTE SEM DMA OK",10,0
 msg_rtl64_falha db "FURYA64: RTL8139 FALHA CODIGO ",0
 section .bss align=8
-rtl64_resultado: resb 40
+rtl64_resultado: resb 56
+rtl64_req: resb 520
+rtl64_req_rx: resb 520

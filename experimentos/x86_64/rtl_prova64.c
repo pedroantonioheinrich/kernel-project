@@ -10,6 +10,10 @@ typedef __UINT64_TYPE__ u64;
 #define DMA_BYTES 16384u
 struct rtl_result64 {u32 pci_count,pci_id,io,tx,rx;u8 mac[6],gateway[6],ip[4];u32 lease;};
 _Static_assert(sizeof(struct rtl_result64)==40,"ABI RTL64");
+struct rtl_ctx64 {struct rtl_result64 r;u32 pci_end,off;u16 base,anterior,porta_remota;u8 ativo;};
+_Static_assert(sizeof(struct rtl_ctx64)==56 && __builtin_offsetof(struct rtl_ctx64,ativo)==54,"ABI estado RTL64");
+struct udp_req64 {u16 porta,tamanho,origem,reservado;u8 dados[512];};
+_Static_assert(sizeof(struct udp_req64)==520,"ABI UDP64");
 static inline void out8(u16 p,u8 v){__asm__ volatile("outb %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline void out16(u16 p,u16 v){__asm__ volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline void out32(u16 p,u32 v){__asm__ volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
@@ -62,12 +66,12 @@ static int enviar(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_resul
     __asm__ volatile("":::"memory");out32(base+0x10+4*slot,n<60?60:n);r->tx++;return 1;
 }
 /* Retorna 0 quando vazio, -1 em erro DMA, ou comprimento Ethernet sem FCS. */
-static int receber(u16 base,volatile u8 *dma,struct rtl_result64 *r,u32 *off,u8 *q){
+static int receber(u16 base,volatile u8 *dma,struct rtl_result64 *r,u32 *off,u8 *q,u32 limite){
     if(in16(base+0x3e)&0x50)return -1;
     if(in8(base+0x37)&1)return 0;
     u16 st=rx16(dma,*off),n=rx16(dma,*off+2);
     if(n==0xfff0)return 0;
-    if(n<18||n>1518||r->rx>=32)return -1;
+    if(n<18||n>1518||(limite&&r->rx>=limite))return -1;
     for(u32 i=0;i<n-4u;i++)q[i]=rx8(dma,*off+4+i);
     *off=(*off+4+n+3)&~3u;*off&=RX_BYTES-1;
     out16(base+0x38,(u16)(*off-16));out16(base+0x3e,3);r->rx++;
@@ -129,8 +133,8 @@ static int icmp_rx(const u8 *q,u32 n,const struct rtl_result64 *r,u32 xid){
  * UDP válido, origem/destino amarrados ao mesmo gateway ARP/MAC. */
 static const u8 tftp_dados[]="FURYA-X64 UDP TFTP PROVA\n";
 static int udp_tx(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_result64 *r,u16 porta,u16 destino,const u8 *d,u32 n){
-    if(n>64)return 0;
-    u8 q[106];for(u32 j=0;j<42+n;j++)q[j]=0;
+    if(n>512)return 0;
+    u8 q[554];for(u32 j=0;j<42+n;j++)q[j]=0;
     eth(q,r,r->gateway,0x0800);u8 *h=q+14,*u=h+20;
     ip4(h,r->ip,gw,17,5,(u16)(8+n));p16(u,porta);p16(u+2,destino);p16(u+4,(u16)(8+n));copiar(u+8,d,n);
     u16 cs=chk(soma(h+12,8)+17u+8u+n+soma(u,8+n));p16(u+6,cs?cs:0xffff);
@@ -146,10 +150,18 @@ static u16 tftp_rx(const u8 *q,u32 n,const struct rtl_result64 *r,u16 porta){
     if(b16(u+8)!=3||b16(u+10)!=1||!iguais(u+12,tftp_dados,sizeof(tftp_dados)-1))return 0;
     return origem;
 }
-__attribute__((used,section(".text.entrada64")))
-int rtl_prova64(volatile u64 *ticks,volatile u8 *dma,struct rtl_result64 *r){
-    if(!ticks||!dma||!r||(u64)dma!=0x213000)return -1;
-    for(unsigned i=0;i<sizeof *r;i++)((u8*)r)[i]=0;
+static int plataforma_tcg(void){
+    u32 a=1,b,c=0,d;
+    __asm__ volatile("cpuid":"+a"(a),"=b"(b),"+c"(c),"=d"(d));
+    if(!(c&(1u<<31)))return 0;
+    a=0x40000000u;c=0;
+    __asm__ volatile("cpuid":"+a"(a),"=b"(b),"+c"(c),"=d"(d));
+    return a>=0x40000000u&&b==0x54474354u&&c==0x43544743u&&d==0x47435447u;
+}
+static int rtl_abrir(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,int keep){
+    for(unsigned i=0;i<sizeof *s;i++)((u8*)s)[i]=0;
+    struct rtl_result64 *r=&s->r;
+    if(!plataforma_tcg())return 0;
     u32 end=0;
     /* PCI bus 0. Consulta somente função presente e cabeçalho multifunção. */
     for(unsigned d=0;d<32;d++)for(unsigned f=0;f<8;f++){
@@ -188,7 +200,7 @@ int rtl_prova64(volatile u64 *ticks,volatile u8 *dma,struct rtl_result64 *r){
         rc=-7-(int)fase;
         if(!dhcp_tx(base,dma,ticks,r,xid,fase?3:1))goto fim_dma;
         u64 prazo=*ticks+200;int ok=0;
-        while(*ticks<prazo){int n=receber(base,dma,r,&off,q);if(n<0)goto fim_dma;
+        while(*ticks<prazo){int n=receber(base,dma,r,&off,q,32);if(n<0)goto fim_dma;
             if(n&&dhcp_rx(q,(u32)n,r,xid,fase?5:2)){ok=1;break;}if(!n)tick();}
         if(!ok)goto fim_dma;
     }
@@ -198,7 +210,7 @@ int rtl_prova64(volatile u64 *ticks,volatile u8 *dma,struct rtl_result64 *r){
     copiar(q+22,r->mac,6);copiar(q+28,r->ip,4);copiar(q+38,gw,4);
     rc=-9;if(!enviar(base,dma,ticks,r,q,42))goto fim_dma;
     u64 prazo=*ticks+200;int ok=0;
-    while(*ticks<prazo){int n=receber(base,dma,r,&off,q);if(n<0)goto fim_dma;
+    while(*ticks<prazo){int n=receber(base,dma,r,&off,q,32);if(n<0)goto fim_dma;
         if(n&&arp_rx(q,(u32)n,r)){ok=1;break;}if(!n)tick();}
     if(!ok)goto fim_dma;
     /* ICMP echo de 12 bytes, nonce/endereço/MAC/checksum conferidos. */
@@ -207,14 +219,14 @@ int rtl_prova64(volatile u64 *ticks,volatile u8 *dma,struct rtl_result64 *r){
     u8 *p=q+34;p[0]=8;p16(p+4,0x4252);p16(p+6,1);p32(p+8,xid);p16(p+2,chk(soma(p,12)));
     rc=-10;if(!enviar(base,dma,ticks,r,q,46))goto fim_dma;
     prazo=*ticks+200;
-    while(*ticks<prazo){int n=receber(base,dma,r,&off,q);if(n<0)goto fim_dma;
+    while(*ticks<prazo){int n=receber(base,dma,r,&off,q,32);if(n<0)goto fim_dma;
         if(n&&icmp_rx(q,(u32)n,r,xid)){rc=1;break;}if(!n)tick();}
     if(rc!=1)goto fim_dma;
     const u8 pedido[]={0,1,'p','r','o','v','a','6','4','.','t','x','t',0,'o','c','t','e','t',0};
     u16 porta=49152,origem=0;rc=-13;
     if(!udp_tx(base,dma,ticks,r,porta,69,pedido,sizeof pedido))goto fim_dma;
     prazo=*ticks+200;
-    while(*ticks<prazo){int n=receber(base,dma,r,&off,q);if(n<0)goto fim_dma;
+    while(*ticks<prazo){int n=receber(base,dma,r,&off,q,32);if(n<0)goto fim_dma;
         if(n&&(origem=tftp_rx(q,(u32)n,r,porta)))break;
         if(!n)tick();
     }
@@ -224,6 +236,10 @@ int rtl_prova64(volatile u64 *ticks,volatile u8 *dma,struct rtl_result64 *r){
     prazo=*ticks+100;unsigned slot=(r->tx-1)&3u;
     while(!(in32(base+0x10+4*slot)&(1u<<13))){if(*ticks>=prazo)goto fim_dma;tick();}
     rc=1;
+    if(keep){
+        s->pci_end=end;s->off=off;s->base=base;s->anterior=anterior;s->ativo=1;
+        return 1;
+    }
 fim_dma:
     out16(base+0x3c,0);
     out8(base+0x37,0);
@@ -236,4 +252,64 @@ fim_dma:
 fim_pci:
     pci_cmd_gravar(end,anterior);
     return rc;
+}
+
+/* Serviço residente opt-in: só o gateway da rede de laboratório.
+ * Dados do syscall são copiados/validados em buffer supervisor pela camada
+ * Assembly. Uma porta local para a prova, sem endereço público. */
+static int runtime_send(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u){
+    if(!s->ativo)return -100; /* ENETDOWN */
+    if(!u||u->tamanho>512||u->reservado<49153||u->reservado>49215)return -22;
+    if(u->porta!=69&&(!s->porta_remota||u->porta!=s->porta_remota))return -13;
+    unsigned slot=s->r.tx&3u;
+    if(!(in32(s->base+0x10+4*slot)&(1u<<13)))return -11;
+    if(s->r.tx&&!(in32(s->base+0x10+4*((slot+3)&3u))&(1u<<13)))return -11;
+    if(!udp_tx(s->base,dma,ticks,&s->r,u->reservado,u->porta,u->dados,u->tamanho))return -5;
+    return u->tamanho;
+}
+static int runtime_recv(volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u){
+    if(!s->ativo)return -100;
+    if(!u||u->reservado<49153||u->reservado>49215)return -22;
+    u8 q[1514];
+    for(unsigned i=0;i<8;i++){
+        int n=receber(s->base,dma,&s->r,&s->off,q,0);
+        if(n<0)return -5;
+        if(!n)return -11;
+        const u8 *p;u32 m;
+        if(!ipval(q,(u32)n,17,&p,&m)||m<8||m>520||
+           !iguais(q+26,gw,4)||!iguais(q+30,s->r.ip,4)||
+           !iguais(q,s->r.mac,6)||!iguais(q+6,s->r.gateway,6)||
+           b16(p+2)!=u->reservado||b16(p+4)!=m||!b16(p)||
+           (s->porta_remota&&s->porta_remota!=b16(p))||
+           (b16(p+6)&&chk(soma(q+26,8)+17u+m+soma(p,m))))continue;
+        s->porta_remota=b16(p);u->origem=s->porta_remota;u->tamanho=(u16)(m-8);
+        copiar(u->dados,p+8,m-8);return (int)(m-8);
+    }
+    return -11;
+}
+__attribute__((used,section(".text.entrada64")))
+int rtl_prova64(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u){
+    if(!ticks||!dma||!s||(u64)dma!=0x213000)return -1;
+    if(op<=1)return rtl_abrir(ticks,dma,s,op==1);
+    if(op==2)return runtime_send(ticks,dma,s,u);
+    if(op==3)return runtime_recv(dma,s,u);
+    if(op==5){
+        if(!s->ativo)return -100;
+        unsigned slot=s->r.tx&3u;
+        if(!(in32(s->base+0x10+4*slot)&(1u<<13)))return 0;
+        if(s->r.tx&&!(in32(s->base+0x10+4*((slot+3)&3u))&(1u<<13)))return 0;
+        return 1;
+    }
+    if(op==4){
+        if(!s->ativo)return 0;
+        u16 base=s->base;unsigned limite=1000000;
+        if(s->r.tx){unsigned slot=(s->r.tx-1)&3u;
+            while(!(in32(base+0x10+4*slot)&(1u<<13))&&--limite)__asm__ volatile("pause");}
+        out16(base+0x3c,0);out8(base+0x37,0);
+        int ok=reset(base);pci_cmd_gravar(s->pci_end,ok?s->anterior:(u16)(s->anterior&~4u));
+        for(unsigned i=0;i<DMA_BYTES;i++)dma[i]=0;
+        for(unsigned i=0;i<sizeof *s;i++)((u8*)s)[i]=0;
+        return ok&&limite?0:-5;
+    }
+    return -22;
 }

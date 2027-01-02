@@ -5,6 +5,10 @@
 #include "p_alu_op.h"
 #include "p_memoria.h"
 _Static_assert(P_CELULAS==PM_CELULAS && P_PILHA==PM_PILHA && P_COD_MAX==PM_COD,"Limites da VM Assembly");
+_Static_assert(P_QUADROS==PM_QUADROS&&sizeof(p_quadro)==PM_QUADRO_BYTES&&__builtin_offsetof(p_quadro,retorno)==PM_QUADRO_RETORNO&&__builtin_offsetof(p_quadro,base)==PM_QUADRO_BASE,"ABI quadro P Assembly");
+_Static_assert(__builtin_offsetof(pm_chamadas,pilha)==PMC_PILHA&&__builtin_offsetof(pm_chamadas,quadros)==PMC_QUADROS&&__builtin_offsetof(pm_chamadas,sp)==PMC_SP&&__builtin_offsetof(pm_chamadas,prof)==PMC_PROF&&__builtin_offsetof(pm_chamadas,pc)==PMC_PC&&__builtin_offsetof(pm_chamadas,total)==PMC_TOTAL,"ABI chamadas P Assembly");
+_Static_assert(P_VALOR==PM_OP_VALOR&&P_LER==PM_OP_LER&&P_GUARDAR==PM_OP_GUARDAR&&P_ZERAR==PM_OP_ZERAR&&P_SALTO==PM_OP_SALTO&&P_SALTO_FALSO==PM_OP_FALSO&&P_SALTO_VERDADE==PM_OP_VERDADE&&P_DESCARTAR==PM_OP_DESCARTAR,"IDs despacho da VM Assembly");
+_Static_assert(__builtin_offsetof(pm_contexto,locais)==PM_CTX_LOCAIS&&__builtin_offsetof(pm_contexto,pilha)==PM_CTX_PILHA&&__builtin_offsetof(pm_contexto,sp)==PM_CTX_SP&&__builtin_offsetof(pm_contexto,pc)==PM_CTX_PC&&__builtin_offsetof(pm_contexto,base)==PM_CTX_BASE&&__builtin_offsetof(pm_contexto,total)==PM_CTX_TOTAL,"ABI contexto Assembly");
 _Static_assert(P_SOMAR==PA_SOMA && P_SUBTRAIR==PA_SUB && P_MULTIPLICAR==PA_MUL && P_DIVIDIR==PA_DIV && P_RESTO==PA_MOD && P_NEGAR==PA_NEG && P_NAO==PA_NAO && P_BOOL==PA_BOOL && P_IGUAL==PA_EQ && P_DIFERENTE==PA_NE && P_MENOR==PA_LT && P_MAIOR==PA_GT && P_MENOR_IGUAL==PA_LE && P_MAIOR_IGUAL==PA_GE && P_ABSOLUTO==PA_ABS,"IDs da ALU em Assembly");
 
 void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid);brsh_escrever("] ");}
@@ -128,21 +132,21 @@ static void juntar(p_processo *p,int32_t a,int32_t b){
     // Copiar antes de coletar: operandos já foram retirados da pilha.
     char local[P_CADEIA_BYTES];memcpy(local,x,nx);memcpy(local+nx,y,ny+1);criar_cadeia(p,local);
 }
+static pm_chamadas contexto_chamadas(p_processo *p){
+    pm_chamadas c={p->pilha,(pm_quadro*)(void*)p->quadros,&p->sp,&p->profundidade,&p->pc,p->codigo.tamanho};return c;
+}
 static void chamar(p_processo *p,int32_t i){
     if(i<0||(unsigned)i>=p->codigo.total_funcoes){falha(p,"Função inválida");return;}
     const p_funcao *f=&p->codigo.funcoes[i];unsigned n=f->argumentos_celulas;
-    if(f->parametros>P_PARAMS||n>P_CELULAS||p->sp-quadro(p)->base<n){falha(p,"Argumentos insuficientes");return;}
-    if(p->profundidade+1>=P_QUADROS){falha(p,"Limite de profundidade de chamadas");return;}
-    unsigned base=p->sp-n;p_quadro *q=&p->quadros[++p->profundidade];memset(q,0,sizeof *q);
-    q->retorno=p->pc;q->base=base;
-    for(unsigned j=0;j<n;j++)q->locais[j]=p->pilha[base+j];
-    p->sp=base;salto(p,f->entrada);
+    if(f->parametros>P_PARAMS||n>P_CELULAS){falha(p,"Argumentos insuficientes");return;}
+    pm_chamadas ctx=contexto_chamadas(p);int r=p_vm_chamada(&ctx,n,f->entrada);
+    if(r!=PMC_OK)falha(p,r==PMC_ARGS?"Argumentos insuficientes":r==PMC_DEPTH?"Limite de profundidade de chamadas":r==PMC_PC_ERRO?"Salto inválido":"Estado da VM inválido");
 }
 static void retornar(p_processo *p){
     int32_t n;if(!retirar(p,&n))return;
     if(p->profundidade){
-        unsigned retorno=quadro(p)->retorno;p->sp=quadro(p)->base;p->profundidade--;
-        if(salto(p,(int32_t)retorno))empilhar(p,n);
+        pm_chamadas ctx=contexto_chamadas(p);int r=p_vm_retorno(&ctx,n);
+        if(r!=PMC_OK)falha(p,r==PMC_PC_ERRO?"Salto inválido":r==PMC_CHEIA?"Pilha de valores cheia":"Estado da VM inválido");
         return;
     }
     p_ipc_cancelar(p);p->info.retorno=n;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);
@@ -427,8 +431,13 @@ void p_passo(p_processo *p){
     if(p->info.passos++>=P_PASSOS_MAX||p->pc>=p->codigo.tamanho){falha(p,"Limite de execução");return;}
     p_instrucao i=p->codigo.instrucoes[p->pc++];int32_t a,b;char buf[12];unsigned cel;
     int32_t *v=quadro(p)->locais;
+    pm_contexto ctx={v,p->pilha,&p->sp,&p->pc,quadro(p)->base,p->codigo.tamanho};
+    int basico=p_vm_basico(&ctx,i.op,i.arg);
+    if(basico!=PMB_NAO_TRATADO){
+        if(basico!=PMB_OK)falha(p,basico==PMB_CHEIA?"Pilha de valores cheia":basico==PMB_VAZIA?"Pilha de valores vazia":basico==PMB_LOCAL?"Local inválido":basico==PMB_SALTO?"Salto inválido":basico==PMB_VETOR?"Vetor inválido":"Estado da VM inválido");
+        return;
+    }
     switch(i.op){
-        case P_VALOR:empilhar(p,i.arg);return;
         case P_MODELO_RELATORIO:
             if(i.arg<0||(unsigned)i.arg>=p->codigo.total_modelos){falha(p,"Relatório de modelo inválido");return;}
             p_prefixo(p);brsh_escrever("MODELO [VERIFICADO NA COMPILACAO]: ");brsh_escrever(p->codigo.modelos[i.arg].nome);
@@ -445,7 +454,6 @@ void p_passo(p_processo *p){
                 empilhar(p,a);
             }
             return;
-        case P_LER:if(local(p,i.arg))empilhar(p,v[i.arg]);return;
         case P_LER_GLOBAL:
             if(i.arg<0||(unsigned)i.arg>=p->codigo.total_globais||(unsigned)i.arg>=P_GLOBAIS_MAX||!(p->globais_definidas&(1u<<(unsigned)i.arg))){falha(p,"GLO002: global ainda não inicializada ou inválida");return;}
             if(p->codigo.globais[i.arg].flags&(P_DEP_VETOR|P_DEP_REGISTRO)){falha(p,"GLO002: use índice global");return;}
@@ -476,8 +484,6 @@ void p_passo(p_processo *p){
         case P_LER_CONSOLE:entrada_iniciar(p,(uint32_t)i.arg&255u,(uint32_t)i.arg>>8);return;
         case P_LER_CONSOLE_VETOR:if(retirar(p,&a)&&vetor(p,i.arg&0xffff,a,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>16);return;
         case P_LER_CONSOLE_MATRIZ:if(retirar(p,&b)&&retirar(p,&a)&&matriz(p,(uint32_t)i.arg&0xffffffu,a,b,&cel))entrada_iniciar(p,cel,(uint32_t)i.arg>>24);return;
-        case P_GUARDAR:if(local(p,i.arg)&&retirar(p,&a))v[i.arg]=a;return;
-        case P_ZERAR:if(vetor(p,i.arg,0,&cel))memset(v+cel,0,((uint32_t)i.arg&255)*sizeof *v);return;
         case P_INDICE_LIMITE:if(retirar(p,&a)){if(a<0||a>=i.arg)falha(p,"Índice fora do vetor");else empilhar(p,a);}return;
         case P_EMPILHAR_GLOBAL_REGISTRO:{
             unsigned g=(unsigned)i.arg>>8,n=(unsigned)i.arg&255u;
@@ -548,11 +554,7 @@ void p_passo(p_processo *p){
         case P_NEGAR:if(retirar(p,&a))alu_aplicar(p,i.op,a,0,i.arg!=0);return;
         case P_NAO:if(retirar(p,&a))alu_aplicar(p,i.op,a,0,false);return;
         case P_BOOL:if(retirar(p,&a))alu_aplicar(p,i.op,a,0,false);return;
-        case P_SALTO:salto(p,i.arg);return;
-        case P_SALTO_FALSO:if(retirar(p,&a)&&!a)salto(p,i.arg);return;
-        case P_SALTO_VERDADE:if(retirar(p,&a)&&a)salto(p,i.arg);return;
         case P_CHAMAR:chamar(p,i.arg);return;
-        case P_DESCARTAR:retirar(p,&a);return;
         case P_HTTP_GET:case P_HTTP_TRECHO:
             if(retirar(p,&a)){
                 if(p->em_teste){empilhar(p,p->prov_rede);return;}

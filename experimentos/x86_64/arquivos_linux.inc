@@ -559,8 +559,17 @@ linux_close:
     jmp .tipo_restaurar
 .ver_socket:
     cmp byte [rbx+r12],FD_SOCKET64
-    jne .limpar_tipo
+    jne .ver_udp
     call socket_fechar
+    jmp .tipo_restaurar
+.ver_udp:
+%ifdef NET64_LOCAL64
+    cmp byte [rbx+r12],FD_UDP64
+    jne .limpar_tipo
+    call udp64_fechar
+%else
+    jmp .limpar_tipo
+%endif
 .tipo_restaurar:
     lea rbx,[rel fd_tipo]
 .limpar_tipo:
@@ -620,6 +629,8 @@ linux_fstat:
     cmp byte [rbx+r12],FD_TIMER64
     je .evento
     cmp byte [rbx+r12],FD_SOCKET64
+    je .socket
+    cmp byte [rbx+r12],FD_UDP64
     je .socket
     cmp byte [rbx+r12],VFS_REG
     jne .ebadf
@@ -782,6 +793,8 @@ linux_fcntl:
     cmp byte [rbx+r12],FD_EVENT64
     je .pipe
     cmp byte [rbx+r12],FD_SOCKET64
+    je .pipe
+    cmp byte [rbx+r12],FD_UDP64
     je .pipe
     cmp byte [rbx+r12],FD_TIMER64
     jne .mudar_status

@@ -232,13 +232,23 @@ linux_poll:
     je .pipe_escrita
     cmp byte [rbx+r12],FD_EVENT64
     je .evento
+%ifdef NET64_LOCAL64
+    cmp byte [rbx+r12],FD_UDP64
+    je .udp
+%endif
     cmp byte [rbx+r12],FD_SOCKET64
     je .socket
     cmp byte [rbx+r12],FD_TIMER64
     je .timer
     jmp .invalido
+.udp:
+%ifdef NET64_LOCAL64
+    call udp64_ready
+    jmp .socket_mask
+%endif
 .socket:
     call socket_ready
+.socket_mask:
     movzx edx,word [r14+4]
     or edx,0x18
     and eax,edx
@@ -320,6 +330,9 @@ linux_poll:
 
 ipc_final:
     call socket_final
+%ifdef NET64_LOCAL64
+    call udp64_final
+%endif
     call eventfd_final
     call epoll_final
     call timerfd_final

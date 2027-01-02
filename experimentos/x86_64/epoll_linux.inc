@@ -49,6 +49,10 @@ linux_epoll_ctl:
     je .alvo_ok
     cmp byte [rbx+r12],FD_EVENT64
     je .alvo_ok
+%ifdef NET64_LOCAL64
+    cmp byte [rbx+r12],FD_UDP64
+    je .alvo_ok
+%endif
     cmp byte [rbx+r12],FD_SOCKET64
     je .alvo_ok
     cmp byte [rbx+r12],FD_TIMER64
@@ -208,6 +212,10 @@ ep_prontidao:
     je .pipe_rd
     cmp byte [rbx+r12],3
     je .pipe_wr
+%ifdef NET64_LOCAL64
+    cmp byte [rbx+r12],FD_UDP64
+    je udp64_ready
+%endif
     cmp byte [rbx+r12],FD_SOCKET64
     je socket_ready
     cmp byte [rbx+r12],FD_TIMER64

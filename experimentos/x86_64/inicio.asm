@@ -4,6 +4,7 @@
 %define FD_EPOLL64 6
 %define FD_TIMER64 7
 %define FD_SOCKET64 8
+%define FD_UDP64 9
 %define SOCK_BASE64 0x217000
 %define PIPE_BUFFER64 0x21d000
 %define PIPE_CAP 4096
@@ -245,10 +246,20 @@ modo64:
 %ifdef EXEC_BRFS64
     call externo_testar
 %endif
+%ifdef NET64_LOCAL64
+    call rtl64_final
+%endif
     lea rsi,[rel msg_final]
     call texto64
     jmp parar64
 falha64:
+%ifdef NET64_LOCAL64
+    cmp byte [rel rtl64_resultado+54],1
+    jne .sem_rede
+    mov edi,4
+    call rtl64_chamar
+.sem_rede:
+%endif
     lea rsi,[rel msg_falha]
     call texto64
 parar64:
@@ -402,6 +413,7 @@ pilha_topo:
 %include "memoria_win64.inc"
 %include "ipc_linux.inc"
 %include "socketpair_linux.inc"
+%include "udp_linux64.inc"
 %include "eventfd_linux.inc"
 %include "epoll_linux.inc"
 %include "timerfd_linux.inc"
