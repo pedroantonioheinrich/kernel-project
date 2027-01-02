@@ -2,6 +2,21 @@
 
 Direção aprovada por Pedro em 01/01/2027: evoluir o kernel primeiro, viabilizar Linux e Windows progressivamente, organizar o sistema de arquivos com uma identidade própria em português. Furya AI fica para depois.
 
+## Critérios de lançamento para uso diário (02/01/2027)
+
+O instalador de distribuição, sua ISO final e a landing page ficam **adiados** até cumprir os critérios abaixo. As ISOs atuais são artefatos de desenvolvimento para QEMU, não uma recomendação de instalação em hardware real.
+
+| Área | Critério verificável |
+| --- | --- |
+| Núcleo e drivers | Inicialização repetível, proteção de memória/processos, testes de concorrência, encerramento, persistência, recuperação e regressões em perfis documentados. Registrar hardware efetivamente testado. |
+| Internet | DNS, TCP, TLS com validação de certificado e horário, navegação real com HTML/CSS/JavaScript, isolamento de conteúdo não confiável e tratamento de falhas. HTTP de laboratório não comprova navegador de uso diário. |
+| Compatibilidade | Matriz de aplicativos Linux e Windows realmente executados, versões, arquitetura, dependências, operações aprovadas e limitações; não inferir compatibilidade universal a partir de fixtures. |
+| Interface | Desktop responsivo, mouse e teclado fluidos, navegação, configurações persistentes, acessibilidade básica e desligamento previsível; validar fluxos completos com capturas reais. |
+| Armazenamento | Separar sistema protegido, aplicativos e dados do usuário, preservar permissões, testar atualização interrompida, recuperação e restauração em volumes descartáveis. |
+| Qualidade | Regressões automatizadas aprovadas, cenários de uso prolongado, falhas conhecidas documentadas e revisão de segurança antes de recomendar uso real. |
+
+Depois dessa aceitação, implementar instalador gráfico com identificação inequívoca do disco, confirmação de operações destrutivas, preservação de dados e recuperação/rollback. Empacotar ISO híbrida verificável (SHA-256) e testar a opção UEFI por cópia dos arquivos de inicialização (EFI/BOOT/BOOTX64.EFI e dependências) e imagem para mídia FAT32/partição EFI, sem ferramenta especial de gravação quando o firmware permitir. Validar tamanho máximo de arquivo FAT32, Secure Boot e firmware/BIOS legado; documentar quando mídia especialmente preparada for indispensável. Copiar apenas uma ISO não garante boot. Exercitar instalação, atualização e recuperação em QEMU com discos descartáveis; jamais gravar disco físico sem autorização específica. Só então preparar landing page com identidade Furya, imagens do sistema executando, requisitos reais, documentação, download verificável e limitações; domínio e publicação dependem de decisão posterior do Pedro. Nenhum serviço pago adicional.
+
 ## Hierarquia nativa proposta
 
 Nomes internos previsíveis, minúsculos, sem espaços ou acentos; o explorador exibe rótulos em português.
@@ -291,4 +306,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos184–186: limites adicionais da ABI Linux v2, parser IPv4 com prova exaustiva de invariantes e caixa PT-BR da VM P em Assembly. Manual327–329; integração187 validada localmente: 518 i386 +297 AMD64/ATA confirmações, preservar CI candidato antes de publicar.
 
 - Marcos188–190: handshake e diagnóstico ATA AMD64 com EIO físico QEMU, plano UDP validado e repetir_texto P em Assembly. Manual330–332; integração191: 520 confirmações i386 e 299 AMD64 preempt-ATA; CI remoto em validação.
-- Marco196: RWF_APPEND Linux AMD64 com trace ampliado e RAM validada, opções DHCP TLV com plano transacional. Manual333–334; integração AMD64 local aprovada e CI Fedora em validação. Linguagem P preservada no estado do marco191.
+- Marco196: RWF_APPEND Linux AMD64 com trace ampliado e RAM validada, opções DHCP TLV com plano transacional. Manual333–334; integração AMD64 local aprovada e CI Fedora verde nos três jobs, master196 publicado 267107d. Linguagem P preservada no estado do marco191.
+- Marco200: RWF_NOAPPEND por chamada, endurecimento de rótulos DNS e suporte restrito a PT_LOAD vazio no interpretador próprio. Manual335–338, scratch PIE ampliado com mapa validado; AMD64 padrão aprovado na nuvem e CI Fedora pendente.

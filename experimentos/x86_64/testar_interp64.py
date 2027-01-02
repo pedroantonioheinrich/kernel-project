@@ -5,6 +5,7 @@ import pathlib
 import struct
 import subprocess
 import sys
+import tempfile
 base=pathlib.Path(sys.argv[1]).resolve()
 original=(base/"aplicativo_dinamico64.elf").read_bytes()
 def u64(blob,off):return struct.unpack_from("<Q",blob,off)[0]
@@ -37,6 +38,27 @@ n=off(tags[5]+tags[1])
 assert original[n:].startswith(b"libfurya-demo.so\0")
 b=bytearray(original);b[n]=ord("X")
 cases.append(("interp-necessaria-falta.elf",b,16))
+# GNU ld pode produzir PT_LOAD vazio. Use a posição de GNU_STACK na
+# biblioteca (não no executável) para prova independente da versão do linker.
+lib=base/"libfurya-demo.so"
+lib_original=lib.read_bytes()
+lph=u64(lib_original,32);ln=struct.unpack_from("<H",lib_original,56)[0]
+slot=next(lph+j*56 for j in range(ln) if u32(lib_original,lph+j*56)==0x6474e551)
+def testar_vazio(flags=4,arq=0,mem=0,va=0x2000,al=4096,esperado=0):
+    b=bytearray(lib_original)
+    struct.pack_into("<IIQQQQQQ",b,slot,1,flags,0x2000,va,va,arq,mem,al)
+    with tempfile.TemporaryDirectory(prefix="furya-interp-vazio-") as tmp:
+        (pathlib.Path(tmp)/lib.name).write_bytes(b)
+        r=subprocess.run([str(base/"aplicativo_dinamico64.elf")],cwd=tmp,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=5)
+    assert r.returncode==esperado,(flags,arq,mem,va,al,r.returncode,r.stdout,r.stderr)
+    assert (b"PT_INTERP EXECUTOU APLICATIVO" in r.stdout)==(esperado==0)
+testar_vazio()
+testar_vazio(7,esperado=18)
+testar_vazio(arq=1,esperado=18)
+testar_vazio(al=3,esperado=18)
+testar_vazio(va=0x10001,esperado=18)
+testar_vazio(va=0x2001,esperado=18)
+print("OK PT_INTERP LOAD vazio: sem páginas, W+X, extensão, alinhamento e limites recusados")
 for name,blob,expected in cases:
     target=base/name;target.write_bytes(blob);os.chmod(target,0o755)
     r=subprocess.run([str(target)],cwd=base,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=5)

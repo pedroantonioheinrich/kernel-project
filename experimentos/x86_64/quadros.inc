@@ -114,6 +114,13 @@ quadros_iniciar:
     call quadros_chamar
     test rax,rax
     jz .sem_mapa
+    mov eax,[rel multiboot_ptr]
+    mov ecx,[rax+44]
+    mov edx,[rax+48]
+    mov edi,15 ; scratch PIE: 4 páginas supervisor RW/NX
+    call quadros_chamar
+    test rax,rax
+    jz .sem_mapa
     ; Só após copiar e validar o módulo do boot, cuja fonte pode ocupar
     ; esta região temporária. Nenhum dado da fonte volta a ser usado.
     call temporarios_iniciar
@@ -147,6 +154,11 @@ quadros_iniciar:
     rep stosq
     lea rsi,[rel msg_aux_scratch64]
     call texto64
+    mov edi,PIE_SCRATCH64
+    mov ecx,PIE_SCRATCH_CAP/8
+    xor eax,eax
+    cld
+    rep stosq
     mov edi,SUP_SCRATCH64
     xor eax,eax
     mov ecx,SUP_SCRATCH_QWORDS
@@ -161,6 +173,12 @@ quadros_iniciar:
     jmp parar64
 
 scratch_final64:
+    mov edi,PIE_SCRATCH64
+    mov ecx,PIE_SCRATCH_CAP/8
+    xor eax,eax
+    cld
+    repe scasq
+    jne falha64
     ; As tabelas mmap devem estar vazias ANTES de qualquer limpeza final.
     mov edi,MMAP_GRUPOS64
     mov ecx,24576/8

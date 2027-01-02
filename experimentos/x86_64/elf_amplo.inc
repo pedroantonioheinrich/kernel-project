@@ -1849,6 +1849,11 @@ amplo_reloc_negativos:
     call quadros_chamar
     cmp rax,4096
     jne falha64
+    mov edi,PIE_SCRATCH64
+    mov ecx,PIE_SCRATCH_CAP/8
+    xor eax,eax
+    cld
+    rep stosq
     lea rsi,[rel msg_reloc_neg]
     call texto64
     ret

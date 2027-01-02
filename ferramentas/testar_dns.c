@@ -4,7 +4,44 @@
 #include <stdio.h>
 size_t comprimento(const char *s){return strlen(s);}
 void copiar_texto(char *d,const char *s,size_t cap){if(!cap)return;size_t n=strlen(s);if(n>=cap)n=cap-1;memcpy(d,s,n);d[n]=0;}
+/* Cada rótulo wire precisa corresponder a um rótulo do nome textual.
+ * Ponto/NUL embutidos não podem fabricar outra pergunta ou dono. */
+static unsigned pergunta_wire(uint8_t *d,const uint8_t *wire,unsigned nw){
+    memset(d,0,512);d[0]=0x12;d[1]=0x34;d[2]=0x81;d[3]=0x80;d[5]=1;d[7]=1;
+    memcpy(d+12,wire,nw);unsigned n=12+nw;
+    d[n++]=0;d[n++]=1;d[n++]=0;d[n++]=1;
+    return n;
+}
+static void testar_rotulos_wire(void){
+    uint8_t d[512],ip[4],a[]={0xc0,0x0c,0,1,0,1,0,0,0,60,0,4,93,184,215,14};
+    const uint8_t ponto[]={11,'e','x','a','m','p','l','e','.','c','o','m',0};
+    const uint8_t nul[]={7,'e','x','a','m','p','l','e',8,'c','o','m',0,'e','v','i','l',0};
+    const uint8_t *casos[]={ponto,nul};
+    const unsigned tamanhos[]={sizeof ponto,sizeof nul};
+    for(unsigned i=0;i<2;i++){
+        unsigned n=pergunta_wire(d,casos[i],tamanhos[i]);memcpy(d+n,a,sizeof a);
+        memset(ip,0x55,4);uint32_t ttl=99;
+        assert(dns_resposta_ttl(d,n+sizeof a,0x1234,"example.com",ip,&ttl)==-22&&ttl==0&&!memcmp(ip,"UUUU",4));
+        /* Pergunta legítima, nome dono da resposta com o rótulo falso. */
+        n=dns_pedido("example.com",0x1234,d,sizeof d);d[2]=0x81;d[3]=0x80;d[7]=1;
+        memcpy(d+n,casos[i],tamanhos[i]);memcpy(d+n+tamanhos[i],a+2,sizeof a-2);
+        ttl=99;assert(dns_resposta_ttl(d,n+tamanhos[i]+sizeof a-2,0x1234,"example.com",ip,&ttl)==-22&&ttl==0&&!memcmp(ip,"UUUU",4));
+    }
+    /* Todos os 256 octetos no interior do rótulo, com pergunta coerente
+       apenas para alfanumérico ou hífen; caixa ASCII permanece equivalente. */
+    for(unsigned x=0;x<256;x++){
+        uint8_t wire[]={3,'a',(uint8_t)x,'b',3,'c','o','m',0};
+        char nome[]={'a',(char)x,'b','.','c','o','m',0};
+        unsigned n=pergunta_wire(d,wire,sizeof wire);memcpy(d+n,a,sizeof a);
+        bool ok=(x>='a'&&x<='z')||(x>='A'&&x<='Z')||(x>='0'&&x<='9')||x=='-';
+        uint32_t ttl=99;memset(ip,0x55,4);
+        int r=dns_resposta_ttl(d,n+sizeof a,0x1234,ok?nome:"a-b.com",ip,&ttl);
+        assert(ok?(r==0&&ttl==60&&ip[0]==93):(r==-22&&ttl==0&&!memcmp(ip,"UUUU",4)));
+    }
+    puts("OK DNS rótulos wire: ponto/NUL embutidos, dono falso e todos 256 octetos.");
+}
 int main(void){
+    testar_rotulos_wire();
     uint32_t ttl;uint8_t d[512],ip[4];unsigned n=dns_pedido("example.com",0x1234,d,sizeof d);
     assert(n==29&&d[0]==0x12&&d[1]==0x34&&d[2]==1);
     assert(dns_nome_valido("WwW.Example.com")&&!dns_nome_valido("-bad.com")&&!dns_nome_valido("a..b")&&!dns_nome_valido("localhost")&&!dns_nome_valido("http://example.com"));

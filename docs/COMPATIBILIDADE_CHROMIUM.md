@@ -675,3 +675,5 @@ Marco184: testes de vetores v2 cobrem transferência parcial, ENOSPC, EOF, zero,
 Marcos188/189: reforço de espera PIO AMD64 e teste EIO real; plano UDP IPv4 na edição i386, comprimento/pseudoheader validados antes de DHCP/DNS/TFTP. Manual330–331. Não implica TLS/Chromium, permanência de limites de rede e VFS.
 
 Marcos192/193: pwritev2 RWF_APPEND por chamada para VFS RAM AMD64, preservação de flags da descrição e prova glibc; parser DHCP TLV transacional da edição i386, rejeita truncamentos, duplicatas e overload não implementado. Manual333–334. Não disponibiliza TLS ou Chromium.
+
+Marco200: RWF_NOAPPEND Linux AMD64 e semântica de flags de leitura, DNS LDH por rótulo wire, interpretador ELF64 aceita LOAD vazio validado sem criar página. Manual335–338; inclui scratch PIE ampliado e validado. Compatibilidade incremental; não disponibiliza Chromium/TLS.

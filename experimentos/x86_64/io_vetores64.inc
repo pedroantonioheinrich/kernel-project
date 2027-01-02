@@ -51,8 +51,9 @@ linux_pwritev:
     jmp linux_iov_posicional
 ; v2 usa R9D para flags e R10 para offset completo. Offset -1 usa
 ; posição compartilhada; outros offsets preservam posição, inclusive erros.
-; RWF_APPEND (0x10) somente pwritev2: append por chamada, sem alterar
-; F_GETFL/O_APPEND. Outras flags e I/O vetorial em pipe não suportados.
+; RWF_APPEND (0x10) / RWF_NOAPPEND (0x20) definem política da
+; escrita por chamada sem mudar F_GETFL. Na leitura são no-op.
+; Conflito 0x30 é EINVAL; demais flags EOPNOTSUPP.
 linux_preadv2:
     xor r11d,r11d
     jmp linux_iov_v2
@@ -61,10 +62,19 @@ linux_pwritev2:
 linux_iov_v2:
     test r9d,r9d
     jz .offset
+    cmp r9d,0x30
+    je mem_einval
     cmp r9d,0x10
+    je .append
+    cmp r9d,0x20
     jne .eopnotsupp
     test r11b,1
-    jz .eopnotsupp
+    jz .offset ; flags de append não alteram leitura
+    or r11d,8 ; noappend desta chamada
+    jmp .offset
+.append:
+    test r11b,1
+    jz .offset
     or r11d,4 ; append desta chamada
 .offset:
     cmp r10,-1
@@ -96,7 +106,12 @@ linux_iov_posicional:
     jne .espipe
     mov byte [rel iov_append],0
     test r11b,4
+    jnz .forcar_append
+    test r11b,8
     jz .modo
+    mov byte [rel iov_append],2
+    jmp .modo
+.forcar_append:
     mov byte [rel iov_append],1
 .modo:
     test r11b,2
@@ -267,10 +282,12 @@ iov_escrever:
     lea rbx,[rel fd_pos]
     mov r9,[rbx+r12*8]
     lea rbx,[rel fd_flags]
-    test dword [rbx+r12*4],0x400
-    jnz .append
-    cmp byte [rel iov_append],0
+    cmp byte [rel iov_append],2
     je .pos
+    cmp byte [rel iov_append],1
+    je .append
+    test dword [rbx+r12*4],0x400
+    jz .pos
 .append:
     mov r9,[r8]
 .pos:

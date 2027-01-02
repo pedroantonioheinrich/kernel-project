@@ -77,7 +77,14 @@ static bool ler_nome(const uint8_t *d,unsigned n,unsigned *pos,char *out){
         }
         if(w){if(w+1>=DNS_NOME_MAX)return false;out[w++]='.';}
         if(k>=DNS_NOME_MAX-w)return false;
-        for(unsigned i=0;i<k;i++)out[w++]=baixa((char)d[p++]);
+        /* Não permitir que caracteres de um rótulo alterem a estrutura
+         * textual: ponto e NUL wire não equivalem a separador/terminador.
+         * Política LDH já adotada no pedido, aplicada antes da cópia. */
+        for(unsigned i=0;i<k;i++){
+            char c=(char)d[p++];
+            if(!alnum(c)&&!(c=='-'&&i&&i+1<k))return false;
+            out[w++]=baixa(c);
+        }
     }
     return false;
 }

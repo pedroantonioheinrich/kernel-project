@@ -180,6 +180,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         print("OK glibc preadv2/pwritev2: posição corrente e explícita, flags recusadas e EFAULT")
                         assert "GLIBC RWF APPEND POR CHAMADA OK" in texto
                         print("OK glibc RWF_APPEND: posição explícita/corrente, alias, flags, EFAULT, ENOSPC, escrita parcial e isolamento writev")
+                        assert "GLIBC RWF NOAPPEND POR CHAMADA OK" in texto
+                        print("OK glibc RWF_NOAPPEND: O_APPEND preservado, read no-op, conflito EINVAL, parcial e isolamento writev")
                         assert "GLIBC DUP DESCRICAO COMPARTILHADA CLOEXEC PIPE OK" in texto
                         assert "GLIBC EVENTFD CONTADOR POLL SEMAFORO DUP OK" in texto
                         assert "GLIBC EPOLL EVENTFD PIPE PRONTIDAO ALIASES OK" in texto

@@ -63,8 +63,12 @@ static int imagem(const byte*f,u64 file_size,int main,struct img*i){
         if(t==2){if(i->dynlen||!m||m!=a||m>4096||m%16||!faixa(v,m,LIM))return 0;i->dyn=v;i->dynlen=m;continue;}
         if(t==0x6474e552){if(i->relrolen||!m||!faixa(v,m,LIM))return 0;i->relro=v;i->relrolen=m;continue;}
         if(t==4||t==6||t==0x6474e550||t==0x6474e553)continue;
-        if(t!=1||!m||!faixa(v,m,LIM)||i->nseg>=MAX_SEG||!(flags&4)||(flags&~7ULL)||(flags&3)==3||
+        if(t!=1||!faixa(v,m,LIM)||i->nseg>=MAX_SEG||!(flags&4)||(flags&~7ULL)||(flags&3)==3||
            (al>1&&(!pot2(al)||al>PAG||((v^o)&(al-1)))))return 0;
+        /* GNU ld pode emitir LOAD vazio (ex.: .eh_frame sem bytes).
+         * filesz=memsz=0, extensão/alinhamento/flags já verificados;
+         * não conta segmento, não reserva página e não confere permissão. */
+        if(!m)continue;
         for(u64 k=0;k<i->nseg;++k){const struct seg*s=&i->seg[k];if(v<s->va+s->mem&&v+m>s->va)return 0;}
         for(u64 k=v/PAG;k<=(v+m-1)/PAG;++k){if(i->perms[k]&&i->perms[k]!=flags)return 0;i->perms[k]=(byte)flags;}
         i->seg[i->nseg++]=(struct seg){v,o,a,m,flags};

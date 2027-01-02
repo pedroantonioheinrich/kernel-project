@@ -133,7 +133,7 @@ static int provar_vetores_v2(void){
     if(pwritev2(f,in,2,-1,RWF_APPEND)!=3||lseek(alias,0,SEEK_CUR)!=9||(fcntl(alias,F_GETFL)&O_APPEND))return 166;
     if(lseek(f,1,SEEK_SET)!=1||writev(alias,in,2)!=3||lseek(f,0,SEEK_CUR)!=4||
        preadv2(f,out,2,0,0)!=4||memcmp(a,"aX",2)||memcmp(b,"YZ",2))return 167;
-    errno=0;if(preadv2(f,out,2,-1,RWF_APPEND)!=-1||errno!=EOPNOTSUPP||lseek(f,0,SEEK_CUR)!=4)return 168;
+    if(preadv2(f,out,2,0,RWF_APPEND)!=4||lseek(f,0,SEEK_CUR)!=4||memcmp(a,"aX",2)||memcmp(b,"YZ",2))return 168;
     errno=0;if(pwritev2(f,ruim,2,-1,RWF_APPEND)!=-1||errno!=EFAULT||lseek(alias,0,SEEK_CUR)!=4)return 169;
     errno=0;if(pwritev2(f,in,2,-2,RWF_APPEND)!=-1||errno!=EINVAL||lseek(f,0,SEEK_CUR)!=4)return 174;
     if(pwritev2(f,zero,2,-1,RWF_APPEND)||lseek(alias,0,SEEK_CUR)!=4)return 175;
@@ -144,6 +144,25 @@ static int provar_vetores_v2(void){
     errno=0;if(pwritev2(ro,in,2,-1,RWF_APPEND)!=-1||errno!=EBADF)return 180;
     static const char append_msg[]="FURYA64: GLIBC RWF APPEND POR CHAMADA OK\n";
     if(write(1,append_msg,sizeof append_msg-1)!=(ssize_t)(sizeof append_msg-1))return 181;
+    /* Linux >=6.9: RWF_NOAPPEND (raw 0x20) suprime O_APPEND só nesta
+       chamada; RWF_APPEND/NOAPPEND são no-op na leitura, conflito EINVAL. */
+    if(ftruncate(f,0)||lseek(f,0,SEEK_SET)!=0||write(f,"abc",3)!=3||
+       fcntl(f,F_SETFL,fcntl(f,F_GETFL)|O_APPEND)||lseek(alias,1,SEEK_SET)!=1)return 182;
+    if(pwritev2(alias,in,2,0,0x20)!=3||lseek(f,0,SEEK_CUR)!=1||
+       !(fcntl(f,F_GETFL)&O_APPEND)||preadv2(f,out,2,0,0x20)!=3||memcmp(a,"XY",2)||b[0]!='Z')return 183;
+    if(pwritev2(f,in,2,-1,0x20)!=3||lseek(alias,0,SEEK_CUR)!=4||!(fcntl(alias,F_GETFL)&O_APPEND))return 184;
+    if(lseek(f,0,SEEK_SET)!=0||writev(alias,in,2)!=3||lseek(f,0,SEEK_CUR)!=7||!(fcntl(f,F_GETFL)&O_APPEND))return 185;
+    if(preadv2(f,out,2,0,RWF_APPEND)!=4||memcmp(a,"XX",2)||memcmp(b,"YZ",2)||lseek(f,0,SEEK_CUR)!=7)return 186;
+    errno=0;if(pwritev2(f,in,2,-1,0x30)!=-1||errno!=EINVAL||lseek(alias,0,SEEK_CUR)!=7)return 187;
+    errno=0;if(preadv2(alias,out,2,-1,0x30)!=-1||errno!=EINVAL||lseek(f,0,SEEK_CUR)!=7)return 188;
+    errno=0;if(pwritev2(alias,ruim,2,-1,0x20)!=-1||errno!=EFAULT||lseek(f,0,SEEK_CUR)!=7)return 189;
+    if(pwritev2(f,zero,2,-1,0x20)||lseek(alias,0,SEEK_CUR)!=7)return 190;
+    if(ftruncate(f,4096)||lseek(f,4095,SEEK_SET)!=4095||pwritev2(alias,in,2,-1,0x20)!=1||lseek(f,0,SEEK_CUR)!=4096)return 191;
+    errno=0;if(pwritev2(alias,in,2,-1,0x20)!=-1||errno!=ENOSPC||lseek(f,0,SEEK_CUR)!=4096)return 192;
+    if(preadv2(f,out,2,4095,0x20)!=1||a[0]!='X'||!(fcntl(f,F_GETFL)&O_APPEND))return 193;
+    errno=0;if(pwritev2(ro,in,2,-1,0x20)!=-1||errno!=EBADF)return 194;
+    static const char noappend_msg[]="FURYA64: GLIBC RWF NOAPPEND POR CHAMADA OK\n";
+    if(write(1,noappend_msg,sizeof noappend_msg-1)!=(ssize_t)(sizeof noappend_msg-1))return 195;
     if(close(ro)||close(alias)||close(f))return 154;
     static const char msg[]="FURYA64: GLIBC PREADV2 PWRITEV2 OFFSET CORRENTE FLAGS OK\n";
     return write(1,msg,sizeof msg-1)==(ssize_t)(sizeof msg-1)?0:155;
