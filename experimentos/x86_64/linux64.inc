@@ -188,6 +188,10 @@ linux_syscall:
     je .readv
     cmp rax,21
     je .access
+    cmp rax,269
+    je .faccessat
+    cmp rax,439
+    je .faccessat2
     cmp rax,262
     je .newfstatat
     cmp rax,332
@@ -272,6 +276,10 @@ linux_syscall:
     je .mprotect
     cmp rax,11
     je .munmap
+    cmp rax,27
+    je .mincore
+    cmp rax,28
+    je .madvise
     cmp rax,12
     je .brk
     cmp rax,13
@@ -390,6 +398,12 @@ linux_syscall:
     jmp .retorno
 .access:
     call linux_access
+    jmp .retorno
+.faccessat:
+    call linux_faccessat
+    jmp .retorno
+.faccessat2:
+    call linux_faccessat2
     jmp .retorno
 .newfstatat:
     call linux_newfstatat
@@ -520,6 +534,12 @@ linux_syscall:
     jmp .retorno
 .munmap:
     call linux_munmap
+    jmp .retorno
+.mincore:
+    call linux_mincore
+    jmp .retorno
+.madvise:
+    call linux_madvise
     jmp .retorno
 .brk:
     call linux_brk

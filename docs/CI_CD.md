@@ -60,3 +60,9 @@ Oráculo VFS para cwd e aliases/BRFS, glibc chdir/fchdir/arquivos relativos, Win
 ALU BRX real: nove erros controlados em dois programas Blood e operações normais; compara modelos host/i386. Host topologia PCI 65.536 combinações, teste opcional testar-rede-ponte por pci-bridge virtual e NIC RTL8139 secundária. Teste de topologia no CI rápido e testar-drivers.
 
 Validação integrada: 467 linhas OK na suíte rápida i386 e 259 no perfil AMD64 preempt-ata (249 +10 ATA), todas exit0; manual280/28 exemplos, imagens padrão/HD e checksum. O build incremental AMD64 não repete as três gerações de fixture PT_INTERP em cache.
+
+## Regressões dos marcos 127–134
+
+Host DNS UBSan 200 mil entradas, RTL RX 16.384 intervalos +65.536 status, ponte PCI com stress HTTP e contagem de voltas. Lexer/backend P dual ABI 1,1 milhão casos incluindo registros de relocalização, operadores e cadeias associativas; exemplos VM e BRX. AMD64 glibc faccessat2/AT_EMPTY_PATH, relógios, mincore/madvise com PROT_NONE e descarte anônimo transacional; 3 RELRO reais antes de uname, 2 mprotect da prova, perfil máximo e ATA/ponte separados.
+
+Validação integrada 127–134: 468 linhas OK i386 e 262 AMD64 (252 +10 ATA), exit0, manual288/28 exemplos e imagens padrão/HD.

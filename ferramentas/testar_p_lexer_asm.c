@@ -167,8 +167,79 @@ static void testar_backend(void){
     assert(!p_x86_anexar(a,&n,32769,fonte,1)&&!n);
     assert(!p_x86_anexar(a,&n,64,0,1)&&!n&&!p_x86_fix32(a,64,0xffffffffu,1));
 }
+static void testar_relocacoes(void){
+    pl_relocacao a[10],b[10];unsigned char *pa=(unsigned char *)a,*pb=(unsigned char *)b;
+    for(unsigned rodada=0;rodada<100000;rodada++){
+        for(unsigned k=0;k<sizeof a;k++)pa[k]=pb[k]=(unsigned char)rand32();
+        pl_u32 usados=rand32()%10,n=usados,cap=rand32()%9,codigo=rand32()%33000;
+        pl_relocacao_entrada r={rand32()%34000,rand32()%70000,rand32()%3};
+        int ok=n<cap&&codigo<=32768&&codigo>=4&&r.pos<=codigo-4&&r.alvo<=65535&&r.absoluto<=1;
+        if(ok)b[1+n++]=(pl_relocacao){(__UINT16_TYPE__)r.pos,(__UINT16_TYPE__)r.alvo,(unsigned char)r.absoluto,0};
+        assert(p_x86_registrar(a+1,&usados,cap,codigo,&r)==ok&&usados==n);
+        for(unsigned k=0;k<sizeof a;k++)assert(pa[k]==pb[k]);
+    }
+    pl_u32 n=0;pl_relocacao_entrada r={0,65535,1};
+    assert(p_x86_registrar(a,&n,1,4,&r)&&n==1&&a[0].alvo==65535&&a[0].absoluto==1&&!a[0].reservado);
+    assert(!p_x86_registrar(a,&n,1,4,&r)&&n==1);
+    n=0;assert(!p_x86_registrar(a,&n,4097,4,&r)&&!n);
+    assert(!p_x86_registrar(a,&n,1,3,&r)&&!n);
+    assert(!p_x86_registrar(a,&n,1,32769,&r)&&!n);
+    assert(!p_x86_registrar(a,&n,1,4,0)&&!n);
+}
+typedef struct {const char *tok;unsigned familia,codigo,palavra;} op_esperado;
+static const op_esperado ops_lex[]={
+    {"*",0,1,0},{"/",0,2,0},{"%",0,3,0},{"+",1,4,0},{"-",1,5,0},
+    {"==",2,6,0},{"!=",2,7,0},{"<=",2,8,0},{">=",2,9,0},{"<",2,10,0},{">",2,11,0},
+    {"&&",3,12,0},{"e",3,12,1},{"E",3,12,1},{"||",4,13,0},{"ou",4,13,1},{"OU",4,13,1}
+};
+static int operar(const char **p,unsigned familia){
+    for(unsigned i=0;i<sizeof ops_lex/sizeof ops_lex[0];i++){
+        const op_esperado *r=&ops_lex[i];
+        if(r->familia==familia&&casar(p,r->tok,(int)r->palavra))return (int)r->codigo;
+    }return 0;
+}
+typedef struct {int v[8],op[7];unsigned n,leu,operou,combinou,consultou,falha_leitura;int erro;} ctx_bin;
+static int cb_ler(void *p){
+    ctx_bin *c=p;assert(c->leu<c->n);
+    if(c->leu==c->falha_leitura)c->erro=1;
+    return c->v[c->leu++];
+}
+static int cb_op(void *p){ctx_bin *c=p;return c->operou+1<c->n?c->op[c->operou++]:-1;}
+static int cb_combinar(void *p,int a,int b,int op){
+    ctx_bin *c=p;c->combinou++;
+    return (a*37+b*13+op*19)%10007;
+}
+static int cb_continuar(void *p){ctx_bin *c=p;c->consultou++;return !c->erro;}
+static void testar_expressoes(void){
+    const char alfabeto[]="*/%+-=!<>|&eEoOuU_123abc ";
+    char s[12];
+    for(unsigned i=0;i<100000;i++){
+        unsigned n=rand32()%11;
+        for(unsigned j=0;j<n;j++)s[j]=alfabeto[(rand32()>>12)%(sizeof alfabeto-1)];
+        s[n]=0;
+        if(i&1){
+            const char *tok=ops_lex[(rand32()>>12)%(sizeof ops_lex/sizeof ops_lex[0])].tok;
+            unsigned j=0;while(tok[j]){s[j]=tok[j];j++;}if(j>n)s[j]=0;
+        }
+        unsigned g=(rand32()>>12)%6;const char *a=s,*b=s;
+        assert(p_lex_operador(&a,g)==operar(&b,g)&&a==b);
+    }
+    const pl_parse_cadeia r={cb_ler,cb_op,cb_combinar,cb_continuar};
+    for(unsigned i=0;i<100000;i++){
+        ctx_bin a={0};a.n=1+(rand32()>>8)%8;
+        for(unsigned j=0;j<a.n;j++)a.v[j]=(int)((rand32()>>8)%10007);
+        for(unsigned j=0;j+1<a.n;j++)a.op[j]=(int)((rand32()>>8)%11);
+        a.falha_leitura=(rand32()>>8)%10;ctx_bin b=a;
+        int esperado=cb_ler(&b);
+        while(cb_continuar(&b)){int op=cb_op(&b);if(op<0)break;int v=cb_ler(&b);esperado=cb_combinar(&b,esperado,v,op);}
+        assert(p_parse_binarios(&a,&r)==esperado);
+        assert(a.leu==b.leu&&a.operou==b.operou&&a.combinou==b.combinou&&a.consultou==b.consultou&&a.erro==b.erro);
+    }
+    ctx_bin a={0};pl_parse_cadeia sem={0};
+    assert(!p_lex_operador(0,0)&&p_parse_binarios(0,&r)==-1&&p_parse_binarios(&a,0)==-1&&p_parse_binarios(&a,&sem)==-1);
+}
 int main(void){
-    testar_tabelas();testar_emissao();testar_backend();
+    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();
     for(int c=-128;c<256;c++){assert(p_lex_letra(c)==letra(c));assert(p_lex_digito(c)==digito(c));}
     const char *testes[]={""," ",";","//","/*","/*/","/**/","/*x*/","/*a*//*b*/  #c\n\r\t inicio","//a\n#b\nfuncao","/","*","9","0","00000000000000000000000","2147483647","2147483648","21474836470","99999999999999999999999999","inicioX","inicio_","inicio0","inicio(","inteiro ","a1234567890123456789012","a12345678901234567890123","_","1.0",".3","0.","0.1","\xc3\xa9",0};
     for(unsigned i=0;testes[i];i++)comparar(testes[i]);
@@ -193,7 +264,7 @@ int main(void){
     comparar_texto("a\"resto",1);comparar_texto("a\"resto",2);
     pl_u32 v=8;char nome_buf[24];assert(!p_lex_espaco(0)&&!p_lex_casar(0,"x",0)&&!p_lex_nome(0,nome_buf)&&!p_lex_numero(0,&v)&&v==8&&!p_lex_decimal(0));
     assert(!p_lex_texto(0,nome_buf,24,&v)&&v==8&&p_lex_posicao(0,0)==0x10001);
-    puts("OK Lexer Assembly: 300 mil fontes + 100 mil textos + 100 mil numéricos + 100 mil tabelas de nomes + 100 mil emissões + 100 mil blocos/relocalizações, escapes, posição e capacidade; comparação diferencial dual ABI.");
+    puts("OK Lexer Assembly: 300 mil fontes + 100 mil textos + 100 mil numéricos + 100 mil tabelas de nomes + 100 mil emissões + 100 mil blocos/correções + 100 mil registros de relocalização + 100 mil operadores + 100 mil cadeias associativas, escapes, posição e capacidade; comparação diferencial dual ABI.");
     return 0;
 }
 #ifdef P_TESTE_I386

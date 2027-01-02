@@ -450,16 +450,31 @@ static int rtl_abrir(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,in
     struct rtl_result64 *r=&s->r;
     if(!plataforma_tcg())return 0;
     u32 end=0;
-    /* PCI bus 0. Consulta somente função presente e cabeçalho multifunção. */
-    for(unsigned d=0;d<32;d++)for(unsigned f=0;f<8;f++){
-        u32 a=0x80000000u|(d<<11)|(f<<8),id=pci_ler(a,0);
-        if((id&0xffffu)==0xffffu){if(!f)break;continue;}
-        ++r->pci_count;
-        if(id==0x813910ecu&&!end){end=a;r->pci_id=id;}
-        if(!f&&!(pci_ler(a,0x0c)&0x00800000u))break;
+    /* Enumeração limitada a barramentos configurados pelo firmware:
+     * fila/bitmap de256, ponte classe0604 tipo1, sem reprogramar portas. */
+    u8 fila[256];u32 vistos[8]={1,0,0,0,0,0,0,0};unsigned inicio=0,fim=1;
+    fila[0]=0;
+    while(inicio<fim){
+        unsigned bus=fila[inicio++];
+        for(unsigned d=0;d<32;d++)for(unsigned f=0;f<8;f++){
+            u32 a=0x80000000u|(bus<<16)|(d<<11)|(f<<8),id=pci_ler(a,0);
+            if((id&0xffffu)==0xffffu){if(!f)break;continue;}
+            ++r->pci_count;
+            u32 cab=(pci_ler(a,0x0c)>>16)&255u,classe=pci_ler(a,8)>>16;
+            if(id==0x813910ecu&&!end){end=a;r->pci_id=id;}
+            if(classe==0x0604u&&(cab&0x7fu)==1u){
+                u32 reg=pci_ler(a,0x18),prim=reg&255u,sec=(reg>>8)&255u,sub=(reg>>16)&255u;
+                if(prim==bus&&sec&&sec!=bus&&sec<=sub){
+                    u32 bit=1u<<(sec%32u);
+                    if(!(vistos[sec/32u]&bit)&&fim<sizeof fila){vistos[sec/32u]|=bit;fila[fim++]=(u8)sec;}
+                }
+            }
+            if(!f&&!(cab&0x80u))break;
+        }
     }
     if(!r->pci_count)return -2;
     if(!end)return 0;
+    s->pci_end=end; /* metadado BDF disponível na prova, mesmo sem manter NIC ativa */
     if((pci_ler(end,8)>>16)!=0x0200u)return -3;
     u32 bar=pci_ler(end,0x10);
     if(!(bar&1)||!(bar&0xfffcu)||(bar&~0xffffu)||(bar&0xfffcu)>0xff00u)return -4;

@@ -3,6 +3,7 @@
 import os,pathlib,subprocess,tempfile,sys,re,shutil
 import testar as t
 ponte="--ponte" in sys.argv[2:]
+stress="--stress-rx" in sys.argv[2:]
 
 with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
     pasta=pathlib.Path(tmp);qmp=str(pasta/"qmp");t.SERIAL=pasta/"serial.txt"
@@ -54,6 +55,18 @@ with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
                 t.exigir("TFTP: recebido ola.txt (623 bytes).")
                 q.comando("http");t.aguardar(lambda:t.ler_serial().count("Ola! Esta resposta HTTP chegou por TCP ao Furya OS.")==2)
                 q.comando("tcp");t.exigir("HTTP concluídos: 4");q.imagem("39-http-recuperado")
+                if stress:
+                    for i in range(8):
+                        antes=t.ler_serial().count("Texto abreviado na tela; resposta integral validada.")
+                        q.comando("http /longo")
+                        t.aguardar(lambda:t.ler_serial().count("Texto abreviado na tela; resposta integral validada.")>antes)
+                    q.comando("tcp");t.exigir("HTTP concluídos: 12")
+                    antes=len(t.ler_serial());q.comando("rede")
+                    t.aguardar(lambda:re.search(r"Voltas RX: (\d+)",t.ler_serial()[antes:]))
+                    voltas=int(re.search(r"Voltas RX: (\d+)",t.ler_serial()[antes:])[1])
+                    assert voltas>=2,voltas
+                    t.aguardar(lambda:"Erros do driver: 0" in t.ler_serial()[antes:])
+                    print("OK anel RX sob carga HTTP: voltas reais",voltas,"sem erro")
                 t.exigir("Erros do driver: 0")
             assert q.enviar("query-status")["running"]
         except Exception:

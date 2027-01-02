@@ -97,6 +97,7 @@ def captura(pcap,udp_socket,tcp_fixture):
     print("OK PCAP virtual: DORA 1/2/3/5, ARP request/reply, ICMP echo/reply, TFTP RRQ/DATA/ACK")
 udp_socket="--udp-socket" in sys.argv
 tcp_fixture="--tcp-fixture" in sys.argv
+ponte="--ponte" in sys.argv
 with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
     pathlib.Path(tmp,"prova64.txt").write_bytes(b"FURYA-X64 UDP TFTP PROVA\n")
     for rede,tcg in ((False,True),(True,True),(True,False)):
@@ -105,7 +106,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
         netarg="user,id=rede,restrict=on,tftp="+tmp
         if tcp_fixture:netarg+=",guestfwd=tcp:10.0.2.100:8080-cmd:python3 "+str(pathlib.Path(__file__).resolve().with_name("servidor_http64.py"))
         if "--dns-tcp" in sys.argv:netarg+=",guestfwd=tcp:10.0.2.100:53-cmd:python3 "+str(pathlib.Path(__file__).resolve().with_name("servidor_dns64.py"))
-        args=["-netdev",netarg,"-device","rtl8139,netdev=rede","-object","filter-dump,id=captura,netdev=rede,file="+str(pcap)] if rede else ["-nic","none"]
+        args=["-netdev",netarg,"-device","rtl8139,netdev=rede"+(",bus=ponte" if ponte else ""),"-object","filter-dump,id=captura,netdev=rede,file="+str(pcap)] if rede else ["-nic","none"]
+        if rede and ponte:args=["-device","pci-bridge,id=ponte,chassis_nr=1"]+args
         vm=subprocess.Popen(["qemu-system-x86_64","-cpu","qemu64,+rdrand"+("" if tcg else ",-hypervisor"),"-m","64M","-accel","tcg","-boot","d","-cdrom",str(iso),*args,"-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
             ate=time.monotonic()+30
@@ -117,6 +119,10 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
             else:raise AssertionError("tempo: "+txt)
             esperado="PCI RTL8139 DMA DHCP DORA ARP ICMP UDP TFTP GATEWAY VIRTUAL OK" if rede and tcg else "PCI RTL8139 AUSENTE SEM DMA OK"
             assert esperado in txt,txt
+            if rede and tcg:
+                import re
+                bus=re.search(r"RTL PCI BUS (\d+)",txt);assert bus and (int(bus[1])>0 if ponte else int(bus[1])==0),txt
+                if ponte:print("OK RTL64 PCI secundário: barramento",bus[1])
             assert "REDE POOL SUPERVISOR RAM RW NX OK" in txt and "REDE POOL SUPERVISOR LIMPO OK" in txt,txt
             print("OK pool rede supervisor validado e zerado")
             if rede and tcg and tcp_fixture:

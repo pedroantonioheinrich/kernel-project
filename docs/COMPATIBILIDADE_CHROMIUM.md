@@ -608,3 +608,13 @@ Diretório de trabalho por ID de VFS privada, chdir/fchdir/getcwd canônico incl
 Validação dos marcos 120–124 em laboratório: 252 confirmações x64 no máximo, 10 ATA/ponte, fim 0x1fc4d6; modelo PE 23 imports, cwd BRFS e UDP PEEK/TRUNC demonstrados.
 
 Validação integrada 111–126: 249 confirmações no perfil máximo AMD64 incremental +10 ATA/ponte (259 linhas OK), suite exit0; laboratório limpo 252+10 ATA, nove perfis 190/193/209/195/214/216/215/217/227 (este último inclui hardware), todos exit0. Fim máximo 0x1fc4d6.
+
+## Marcos 127/128/131/132: PCI, relógios, acesso VFS e residência
+
+BFS PCI AMD64 até256 barramentos já definidos pelo firmware, porta/TCG e DMA restritos; prova ponte barramento1. CLOCK_MONOTONIC_RAW/COARSE e CLOCK_BOOTTIME via PIT10ms (sem alta resolução ou suspensão). access/faccessat/faccessat2 com permissões coerentes do VFS, AT_EMPTY_PATH no cwd e descritores, flags restritas. mincore informa residência no pool privado (incl PROT_NONE); madvise dicas e DONTNEED apenas anônimo, mapa bitmap atualizado após commit, valida intervalo inteiro, protege thread viva, preserva cópia de arquivo, PTE e quota. Provas glibc209 e máximo255, 10 ATA e 29 ponte isoladas, fim0x1fc556. Manual281/282/285/286. Não representa ABI Linux completa, Chromium nem TLS público.
+
+## Marcos 129/133: DNS e RX estáveis
+
+Consulta DNS sem publicação parcial, TC só após pergunta, conjunto A/CNAME contraditório recusado, TTL mínimo, 200 mil pacotes fuzz/mutados. RX RTL8139: estado/CRC/runt/capacidade, anel8KiB, contagem Voltas RX; host 81.920 casos RX e 64 TX, QEMU ponte 12 HTTP, três voltas, zero erro; regressão rede35. Manual283/287.
+
+Validação integrada 127–134: 252 confirmações AMD64 no perfil máximo incremental e 10 ATA (262 total), exit0; laboratório limpo 255+10 ATA e 29 ponte. Imagem máxima 0x1fc556.

@@ -205,6 +205,11 @@ linux_mmap:
     lea rbx,[rel mmap_grupos]
     mov rdx,[rel mmap_grupo_seq]
     mov [rbx+rsi*8],rdx
+    btr dword [rel mmap_anon],esi
+    test qword [rel mmap_flags],0x20
+    jz .tipo_mapeado
+    bts dword [rel mmap_anon],esi
+.tipo_mapeado:
     mov r10,r14
     call mem_pte
     cmp rsi,32
@@ -396,12 +401,83 @@ linux_munmap:
     mov qword [rbx+r12*8],0
     lea rbx,[rel mmap_grupos]
     mov qword [rbx+r12*8],0
+    btr dword [rel mmap_anon],r12d
     call quadros_liberar
     cmp rax,1
     jne falha64
     inc r12
     dec r13
     jnz .limpar
+    xor eax,eax
+    ret
+
+; mincore(27): reservas do pool mmap são residentes mesmo PROT_NONE.
+; Valida toda a extensão e o vetor RW antes de publicar qualquer byte.
+linux_mincore:
+    test edi,4095
+    jnz mem_einval
+    test rsi,rsi
+    jz .ok
+    mov r14,rdx
+    call mem_intervalo
+    jc mem_enomem
+    mov r15,r9
+    mov rdi,r14
+    mov rsi,r15
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    mov rcx,r15
+    mov al,1
+    cld
+    rep stosb
+.ok:
+    xor eax,eax
+    ret
+.efault:
+    mov rax,-14
+    ret
+
+; madvise(28): NORMAL/RANDOM/SEQUENTIAL/WILLNEED são dicas sobre
+; memória já residente. DONTNEED zera somente quadros anônimos privados.
+; Nunca descarta cópia de arquivo ou áreas de threads vivas.
+linux_madvise:
+    test edi,4095
+    jnz mem_einval
+    cmp edx,4
+    ja mem_einval
+    test rsi,rsi
+    jz .ok
+    cmp edx,4
+    jne .intervalo
+    call thread_mem_proteger
+    jc mem_ebusy
+.intervalo:
+    mov r14d,edx
+    call mem_intervalo
+    jc mem_enomem
+    cmp r14d,4
+    jne .ok
+    mov rcx,rsi
+    lea r15,[rsi+r9]
+.validar_anon:
+    bt dword [rel mmap_anon],ecx
+    jnc mem_einval
+    inc rcx
+    cmp rcx,r15
+    jb .validar_anon
+    ; Todo intervalo validado; mantém quadros, grupos e PTEs inalterados.
+.zerar:
+    lea rbx,[rel mmap_frames]
+    mov rdi,[rbx+rsi*8]
+    xor eax,eax
+    mov ecx,512
+    cld
+    rep stosq
+    inc rsi
+    cmp rsi,r15
+    jb .zerar
+.ok:
     xor eax,eax
     ret
 
@@ -448,6 +524,8 @@ memoria_linux_final:
     lea r9,[rel mmap_grupos]
     cmp qword [r9+rcx*8],0
     jne falha64
+    bt dword [rel mmap_anon],ecx
+    jc falha64
     inc ecx
     cmp ecx,MMAP_MAX_PAGINAS
     jb .verificar_todos
@@ -464,6 +542,7 @@ section .bss align=8
 mmap_grupo_seq: resq 1
 mmap_grupos: resq MMAP_MAX_PAGINAS
 mmap_frames: resq MMAP_MAX_PAGINAS
+mmap_anon: resd MMAP_MAX_PAGINAS/32
 mmap_novos: resq MMAP_MAX_PAGINAS
 mmap_flags: resq 1
 mmap_endereco: resq 1

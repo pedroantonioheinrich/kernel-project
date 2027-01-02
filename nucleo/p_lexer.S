@@ -826,4 +826,307 @@ inicio p_x86_fix32
     xor eax,eax
     volta
 fim p_x86_fix32
+/* Registro transacional de relocalizações do backend. */
+inicio p_x86_registrar
+    a3
+#ifdef __x86_64__
+    mov BX,r8
+#else
+    mov ecx,[ebp+20]
+    mov ebx,[ebp+24]
+#endif
+    test DI,DI
+    jz .x86_reg_nao
+    test SI,SI
+    jz .x86_reg_nao
+    test BX,BX
+    jz .x86_reg_nao
+    cmp edx,4096
+    ja .x86_reg_nao
+    mov eax,[SI]
+    cmp eax,edx
+    jae .x86_reg_nao
+    cmp ecx,32768
+    ja .x86_reg_nao
+    cmp ecx,4
+    jb .x86_reg_nao
+    sub ecx,4
+    cmp [BX],ecx
+    ja .x86_reg_nao
+    cmp dword ptr [BX+4],65535
+    ja .x86_reg_nao
+    cmp dword ptr [BX+8],1
+    ja .x86_reg_nao
+    imul eax,eax,6
+    add DI,AX
+    mov eax,[BX]
+    mov [DI],ax
+    mov eax,[BX+4]
+    mov [DI+2],ax
+    mov eax,[BX+8]
+    mov [DI+4],ax
+    inc dword ptr [SI]
+    mov eax,1
+    volta
+.x86_reg_nao:
+    xor eax,eax
+    volta
+fim p_x86_registrar
+/* Operadores da gramática de expressão. Não consome espaços;
+ * lexer p_lex_espaco preserva diagnóstico de comentário. */
+inicio p_lex_operador
+    a2
+    test DI,DI
+    jz .op_nao
+    mov ecx,esi
+    mov SI,[DI]
+    test SI,SI
+    jz .op_nao
+    movzx eax,byte ptr [SI]
+    test eax,eax
+    jz .op_nao
+    cmp ecx,0
+    je .op_mul
+    cmp ecx,1
+    je .op_soma
+    cmp ecx,2
+    je .op_cmp
+    cmp ecx,3
+    je .op_e
+    cmp ecx,4
+    jne .op_nao
+    cmp al,'|'
+    je .op_or_duplo
+    cmp al,'o'
+    je .op_ou_min
+    cmp al,'O'
+    jne .op_nao
+    cmp byte ptr [SI+1],'U'
+    jne .op_nao
+    jmp .op_ou_palavra
+.op_ou_min:
+    cmp byte ptr [SI+1],'u'
+    jne .op_nao
+.op_ou_palavra:
+    movzx eax,byte ptr [SI+2]
+    letra .op_nao,.op_oudig
+.op_oudig:
+    digito .op_nao,.op_ou_ok
+.op_or_duplo:
+    cmp byte ptr [SI+1],'|'
+    jne .op_nao
+.op_ou_ok:
+    mov eax,13
+    jmp .op_dois
+.op_e:
+    cmp al,'&'
+    je .op_and_duplo
+    cmp al,'e'
+    je .op_e_palavra
+    cmp al,'E'
+    jne .op_nao
+.op_e_palavra:
+    movzx eax,byte ptr [SI+1]
+    letra .op_nao,.op_edig
+.op_edig:
+    digito .op_nao,.op_e_ok
+.op_e_ok:
+    mov eax,12
+    jmp .op_um
+.op_and_duplo:
+    cmp byte ptr [SI+1],'&'
+    jne .op_nao
+    mov eax,12
+    jmp .op_dois
+.op_mul:
+    cmp al,'*'
+    je .op_m
+    cmp al,'/'
+    je .op_d
+    cmp al,'%'
+    jne .op_nao
+    mov eax,3
+    jmp .op_um
+.op_m:
+    mov eax,1
+    jmp .op_um
+.op_d:
+    mov eax,2
+    jmp .op_um
+.op_soma:
+    cmp al,'+'
+    je .op_add
+    cmp al,'-'
+    jne .op_nao
+    mov eax,5
+    jmp .op_um
+.op_add:
+    mov eax,4
+    jmp .op_um
+.op_cmp:
+    cmp al,'='
+    je .op_eq
+    cmp al,'!'
+    je .op_ne
+    cmp al,'<'
+    je .op_lt
+    cmp al,'>'
+    jne .op_nao
+    cmp byte ptr [SI+1],'='
+    je .op_ge
+    mov eax,11
+    jmp .op_um
+.op_ge:
+    mov eax,9
+    jmp .op_dois
+.op_lt:
+    cmp byte ptr [SI+1],'='
+    je .op_le
+    mov eax,10
+    jmp .op_um
+.op_le:
+    mov eax,8
+    jmp .op_dois
+.op_eq:
+    cmp byte ptr [SI+1],'='
+    jne .op_nao
+    mov eax,6
+    jmp .op_dois
+.op_ne:
+    cmp byte ptr [SI+1],'='
+    jne .op_nao
+    mov eax,7
+.op_dois:
+    inc SI
+.op_um:
+    inc SI
+    mov [DI],SI
+    volta
+.op_nao:
+    xor eax,eax
+    volta
+fim p_lex_operador
+
+/* Fluxo associativo à esquerda em código real, chamando semântica opaca.
+ * AMD64 SysV: pilha 16B antes de call; i386 cdecl: pilha 4B kernel. */
+.globl p_parse_binarios
+.type p_parse_binarios,@function
+p_parse_binarios:
+#ifdef __x86_64__
+    push rbp
+    mov rbp,rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp,8
+    mov r12,rdi
+    mov r13,rsi
+    test r12,r12
+    jz .pb64_erro
+    test r13,r13
+    jz .pb64_erro
+    cmp qword ptr [r13],0
+    je .pb64_erro
+    cmp qword ptr [r13+8],0
+    je .pb64_erro
+    cmp qword ptr [r13+16],0
+    je .pb64_erro
+    cmp qword ptr [r13+24],0
+    je .pb64_erro
+    mov rdi,r12
+    call qword ptr [r13]
+    mov r14d,eax
+.pb64_loop:
+    mov rdi,r12
+    call qword ptr [r13+24]
+    test eax,eax
+    jz .pb64_ok
+    mov rdi,r12
+    call qword ptr [r13+8]
+    test eax,eax
+    js .pb64_ok
+    mov r15d,eax
+    mov rdi,r12
+    call qword ptr [r13]
+    mov edx,eax
+    mov rdi,r12
+    mov esi,r14d
+    mov ecx,r15d
+    call qword ptr [r13+16]
+    mov r14d,eax
+    jmp .pb64_loop
+.pb64_erro:
+    mov r14d,-1
+.pb64_ok:
+    mov eax,r14d
+    add rsp,8
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+#else
+    push ebp
+    mov ebp,esp
+    push ebx
+    push esi
+    push edi
+    sub esp,4
+    mov edi,[ebp+8]
+    mov esi,[ebp+12]
+    test edi,edi
+    jz .pb32_erro
+    test esi,esi
+    jz .pb32_erro
+    cmp dword ptr [esi],0
+    je .pb32_erro
+    cmp dword ptr [esi+4],0
+    je .pb32_erro
+    cmp dword ptr [esi+8],0
+    je .pb32_erro
+    cmp dword ptr [esi+12],0
+    je .pb32_erro
+    push edi
+    call dword ptr [esi]
+    add esp,4
+    mov ebx,eax
+.pb32_loop:
+    push edi
+    call dword ptr [esi+12]
+    add esp,4
+    test eax,eax
+    jz .pb32_ok
+    push edi
+    call dword ptr [esi+4]
+    add esp,4
+    test eax,eax
+    js .pb32_ok
+    mov [ebp-16],eax
+    push edi
+    call dword ptr [esi]
+    add esp,4
+    push dword ptr [ebp-16]
+    push eax
+    push ebx
+    push edi
+    call dword ptr [esi+8]
+    add esp,16
+    mov ebx,eax
+    jmp .pb32_loop
+.pb32_erro:
+    mov ebx,-1
+.pb32_ok:
+    mov eax,ebx
+    add esp,4
+    pop edi
+    pop esi
+    pop ebx
+    pop ebp
+    ret
+#endif
+.size p_parse_binarios,.-p_parse_binarios
 .section .note.GNU-stack,"",@progbits

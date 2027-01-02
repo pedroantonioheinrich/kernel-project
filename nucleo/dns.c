@@ -41,7 +41,11 @@ bool dns_ipv4_literal(const char *s,uint8_t ip[4]){
     memcpy(ip,b,4);return true;
 }
 unsigned dns_pedido(const char *nome,uint16_t id,uint8_t *saida,unsigned cap){
-    if(!dns_nome_valido(nome)||!saida||cap<18)return 0;
+    if(!dns_nome_valido(nome)||!saida)return 0;
+    /* QNAME: um byte adicional para comprimento, outro para raiz;
+       o texto contém um ponto por separador. Cabeçalho12 e tipo/classe4. */
+    unsigned tamanho=18u+(unsigned)comprimento(nome);
+    if(cap<tamanho)return 0;
     memset(saida,0,12);w16(saida,id);w16(saida+2,0x0100);w16(saida+4,1);
     unsigned w=12;
     const char *p=nome;
@@ -83,11 +87,14 @@ int dns_resposta_ttl(const uint8_t *d,unsigned n,uint16_t id,const char *nome,ui
     if(!d||!ip||!dns_nome_valido(nome)||n<12||n>DNS_PACOTE_MAX||r16(d)!=id)return -22;
     unsigned flags=r16(d+2),qtd=r16(d+6);
     if(!(flags&0x8000)||(flags&0x7800)||r16(d+4)!=1||qtd>32)return -22;
-    if(flags&0x0200)return -11;
     unsigned rcode=flags&15;
     unsigned p=12;char q[DNS_NOME_MAX];
     if(!ler_nome(d,n,&p,q)||!nome_igual(q,nome)||p+4>n||r16(d+p)!=1||r16(d+p+2)!=1)return -22;
-    p+=4;if(rcode==3)return -2;if(rcode)return -22;
+    p+=4;
+    /* TC só é significativo depois de validar a pergunta inteira. */
+    if(flags&0x0200)return -11;
+    if(rcode==3)return -2;
+    if(rcode)return -22;
     registro_dns reg[16];unsigned usados=0;
     for(unsigned i=0;i<qtd;i++){
         char a[DNS_NOME_MAX];
@@ -105,13 +112,24 @@ int dns_resposta_ttl(const uint8_t *d,unsigned n,uint16_t id,const char *nome,ui
     }
     copiar_texto(q,nome,sizeof q);uint32_t menor=UINT32_MAX;
     for(unsigned passo=0;passo<8;passo++){
-        const char *alias=0;uint32_t ttl_alias=UINT32_MAX;
+        const char *alias=0;const uint8_t *publico=0;
+        uint32_t ttl_conjunto=UINT32_MAX;bool tem_a=false;
         for(unsigned i=0;i<usados;i++)if(nome_igual(reg[i].nome,q)){
-            if(reg[i].a&&dns_ipv4_publico(reg[i].ip)){memcpy(ip,reg[i].ip,4);if(ttl)*ttl=reg[i].ttl<menor?reg[i].ttl:menor;return 0;}
-            if(!reg[i].a){if(alias&&!nome_igual(alias,reg[i].alias))return -22;alias=reg[i].alias;if(reg[i].ttl<ttl_alias)ttl_alias=reg[i].ttl;}
+            if(reg[i].ttl<ttl_conjunto)ttl_conjunto=reg[i].ttl;
+            if(reg[i].a){
+                tem_a=true;
+                if(!publico&&dns_ipv4_publico(reg[i].ip))publico=reg[i].ip;
+            }else{
+                if(alias&&!nome_igual(alias,reg[i].alias))return -22;
+                alias=reg[i].alias;
+            }
         }
+        /* A e CNAME não podem coexistir no mesmo nome. Não publicar um A
+           antes de verificar todo o conjunto; a ordem do pacote é irrelevante. */
+        if(tem_a&&alias)return -22;
+        if(ttl_conjunto<menor)menor=ttl_conjunto;
+        if(publico){memcpy(ip,publico,4);if(ttl)*ttl=menor;return 0;}
         if(!alias)return -2;
-        if(ttl_alias<menor)menor=ttl_alias;
         copiar_texto(q,alias,sizeof q);
     }
     return -22;

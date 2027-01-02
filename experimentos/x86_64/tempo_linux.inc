@@ -75,20 +75,36 @@ tempo_iniciar:
     ret
 
 linux_clock_gettime:
+    xor r12d,r12d ; realtime / realtime_coarse
+    cmp rdi,0
+    je .rtc
+    cmp rdi,5
+    je .rtc
+    mov r12d,1 ; monotonic / raw / coarse do contexto
     cmp rdi,1
     je .id_ok
-    cmp rdi,0
+    cmp rdi,4
+    je .id_ok
+    cmp rdi,6
+    je .id_ok
+    cmp rdi,7 ; boottime: contador não reiniciado desde boot
     jne mem_einval
+    mov r12d,7
+    jmp .id_ok
+.rtc:
     cmp qword [rel rtc_disponivel],1
     jne .eio
 .id_ok:
-    mov r12,rdi
     mov rdi,rsi
     mov esi,16
     mov edx,7
     call linux_validar_buffer
     jc .efault
     mov rax,[rel ticks64]
+    cmp r12d,7
+    jne .fonte_tempo
+    mov rax,[rel boot_ticks64]
+.fonte_tempo:
     xor edx,edx
     mov ecx,100
     div rcx
@@ -110,9 +126,17 @@ linux_clock_gettime:
 
 ; Resolução real: 100 Hz PIT. NULL consulta apenas ID.
 linux_clock_getres:
+    cmp rdi,0
+    je .id_ok
     cmp rdi,1
     je .id_ok
-    cmp rdi,0
+    cmp rdi,4
+    je .id_ok
+    cmp rdi,5
+    je .id_ok
+    cmp rdi,6
+    je .id_ok
+    cmp rdi,7
     jne mem_einval
 .id_ok:
     test rsi,rsi

@@ -21,6 +21,7 @@
 #include "prova_udp64.h"
 #endif
 #include <sys/utsname.h>
+#include <sys/mman.h>
 #include <stdio.h>
 #include <sys/time.h>
 #include <time.h>
@@ -40,6 +41,26 @@ static int provar_tempo_cpu(void){
        syscall(SYS_clock_getres,CLOCK_REALTIME,NULL))return 200;
     errno=0;if(syscall(SYS_clock_getres,99,&res)!=-1||errno!=EINVAL)return 201;
     errno=0;if(syscall(SYS_clock_getres,CLOCK_REALTIME,0x100000)!=-1||errno!=EFAULT)return 202;
+    struct timespec raw,coarse,boot,wall;
+    if(syscall(SYS_clock_gettime,CLOCK_MONOTONIC,&a)||
+       syscall(SYS_clock_gettime,CLOCK_MONOTONIC_RAW,&raw)||
+       syscall(SYS_clock_gettime,CLOCK_MONOTONIC_COARSE,&coarse)||
+       syscall(SYS_clock_gettime,CLOCK_BOOTTIME,&boot)||
+       syscall(SYS_clock_gettime,CLOCK_MONOTONIC,&b))return 229;
+    int64_t ans=(int64_t)a.tv_sec*1000000000+a.tv_nsec,bns=(int64_t)b.tv_sec*1000000000+b.tv_nsec;
+    int64_t rns=(int64_t)raw.tv_sec*1000000000+raw.tv_nsec,cns=(int64_t)coarse.tv_sec*1000000000+coarse.tv_nsec;
+    if(rns<ans||rns>bns||cns<rns||cns>bns||(int64_t)boot.tv_sec*1000000000+boot.tv_nsec<cns)return 230;
+    if(syscall(SYS_clock_getres,CLOCK_BOOTTIME,&res)||res.tv_sec||res.tv_nsec!=10000000||
+       syscall(SYS_clock_getres,CLOCK_MONOTONIC_RAW,&res)||res.tv_sec||res.tv_nsec!=10000000||
+       syscall(SYS_clock_getres,CLOCK_MONOTONIC_COARSE,&res)||res.tv_nsec!=10000000||
+       syscall(SYS_clock_getres,CLOCK_REALTIME_COARSE,&res)||res.tv_nsec!=10000000)return 231;
+    if(syscall(SYS_clock_gettime,CLOCK_REALTIME,&a)||
+       syscall(SYS_clock_gettime,CLOCK_REALTIME_COARSE,&wall)||
+       syscall(SYS_clock_gettime,CLOCK_REALTIME,&b)||
+       wall.tv_sec<a.tv_sec||wall.tv_sec>b.tv_sec||
+       (wall.tv_sec==a.tv_sec&&wall.tv_nsec<a.tv_nsec)||(wall.tv_sec==b.tv_sec&&wall.tv_nsec>b.tv_nsec))return 232;
+    static const char clocks[]="FURYA64: GLIBC CLOCK RAW COARSE BOOTTIME PIT OK\n";
+    if(write(1,clocks,sizeof clocks-1)!=sizeof clocks-1)return 233;
     struct timeval tv={0};struct timezone tz={-1,-1};
     if(syscall(SYS_clock_gettime,CLOCK_REALTIME,&a)||syscall(SYS_gettimeofday,&tv,&tz)||
        syscall(SYS_clock_gettime,CLOCK_REALTIME,&b)||tz.tz_minuteswest||tz.tz_dsttime||
@@ -81,6 +102,52 @@ static int provar_cwd(void){
     errno=0;if(fchdir(255)!=-1||errno!=EBADF)return 162;
     static const char msg[]="FURYA64: GLIBC CHDIR FCHDIR GETCWD CANONICO OK\n";
     return write(1,msg,sizeof msg-1)==sizeof msg-1?0:163;
+}
+static int provar_access_at(void){
+    struct stat a,b;
+    if(fstatat(AT_FDCWD,"", &a,AT_EMPTY_PATH)||stat(".",&b)||a.st_ino!=b.st_ino||a.st_mode!=b.st_mode)return 234;
+    if(syscall(269,255,"/usuarios/sessao/documentos/furya-fixture.txt",R_OK)||
+       syscall(439,AT_FDCWD,"/tmp",W_OK|X_OK,AT_EACCESS|AT_SYMLINK_NOFOLLOW))return 235;
+    errno=0;if(syscall(439,AT_FDCWD,"/usuarios/sessao/documentos/furya-fixture.txt",W_OK,0)!=-1||errno!=EACCES)return 236;
+    int dir=open("/usuarios/sessao/documentos",O_DIRECTORY|O_RDONLY);
+    if(dir<0||syscall(269,dir,"furya-fixture.txt",R_OK)||syscall(439,dir,"",X_OK,AT_EMPTY_PATH))return 237;
+    int fd=openat(dir,"furya-fixture.txt",O_RDONLY);if(fd<0||syscall(439,fd,"",R_OK,AT_EMPTY_PATH))return 238;
+    errno=0;if(syscall(439,fd,"",X_OK,AT_EMPTY_PATH)!=-1||errno!=EACCES)return 239;
+    errno=0;if(syscall(439,fd,"furya-fixture.txt",F_OK,0)!=-1||errno!=ENOTDIR)return 240;
+    errno=0;if(syscall(439,255,"",F_OK,AT_EMPTY_PATH)!=-1||errno!=EBADF)return 241;
+    errno=0;if(syscall(439,dir,"",F_OK,0)!=-1||errno!=ENOENT)return 242;
+    errno=0;if(syscall(439,dir,0x100000,F_OK,0)!=-1||errno!=EFAULT)return 243;
+    errno=0;if(syscall(439,dir,".",8,0)!=-1||errno!=EINVAL)return 244;
+    errno=0;if(syscall(439,dir,".",F_OK,0x8000)!=-1||errno!=EINVAL)return 245;
+    if(close(dir)||close(fd)||chdir("/tmp")||syscall(439,AT_FDCWD,"",W_OK,AT_EMPTY_PATH)||
+       fstatat(AT_FDCWD,"",&a,AT_EMPTY_PATH)||stat(".",&b)||a.st_ino!=b.st_ino||chdir("/"))return 246;
+    static const char msg[]="FURYA64: GLIBC FACCESSAT2 CWD EMPTY PATH OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:247;
+}
+static int provar_residencia(void){
+    unsigned char *mem=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(mem==MAP_FAILED)return 248;
+    memset(mem,0x5a,8192);unsigned char v[3]={0x55,0x55,0x55};
+    if(mincore(mem,4097,v)||v[0]!=1||v[1]!=1||v[2]!=0x55)return 249;
+    if(mprotect(mem+4096,4096,PROT_NONE)||mincore(mem,8192,v)||v[1]!=1)return 250;
+    if(madvise(mem,4096,MADV_NORMAL)||madvise(mem,4096,MADV_RANDOM)||
+       madvise(mem,4096,MADV_SEQUENTIAL)||madvise(mem,4096,MADV_WILLNEED)||mem[0]!=0x5a)return 251;
+    if(madvise(mem+4096,4096,MADV_DONTNEED)||mprotect(mem+4096,4096,PROT_READ|PROT_WRITE))return 252;
+    for(unsigned i=4096;i<8192;i++)if(mem[i])return 253;
+    if(mem[4095]!=0x5a)return 254;
+    int fd=open("/usuarios/sessao/documentos/furya-fixture.txt",O_RDONLY);
+    if(fd<0||mmap(mem+4096,4096,PROT_READ,MAP_FIXED|MAP_PRIVATE,fd,0)!=mem+4096||close(fd))return 148;
+    errno=0;if(madvise(mem,8192,MADV_DONTNEED)!=-1||errno!=EINVAL||mem[0]!=0x5a||memcmp(mem+4096,"Furya",5))return 149;
+    if(madvise(mem,1,MADV_DONTNEED)||mem[0]||mem[4095]||memcmp(mem+4096,"Furya",5))return 150;
+    errno=0;if(mincore(mem+1,1,v)!=-1||errno!=EINVAL)return 166;
+    errno=0;if(syscall(27,mem,8192,0x100000)!=-1||errno!=EFAULT)return 167;
+    errno=0;if(madvise(mem,4096,99)!=-1||errno!=EINVAL)return 168;
+    if(munmap(mem+4096,4096))return 169;
+    v[0]=v[1]=0x55;errno=0;
+    if(mincore(mem,8192,v)!=-1||errno!=ENOMEM||v[0]!=0x55||v[1]!=0x55)return 170;
+    if(munmap(mem,4096))return 171;
+    static const char msg[]="FURYA64: GLIBC MINCORE MADVISE ANONIMO OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:172;
 }
 static int provar_statx(void){
     char cwd[16]={0};if(!getcwd(cwd,sizeof cwd)||strcmp(cwd,"/"))return 184;
@@ -165,7 +232,7 @@ int main(int argc,char **argv){
         errno=0;if(setrlimit(RLIMIT_NOFILE,&lim)!=-1||errno!=EINVAL)return 198;
         static const char ident[]="FURYA64: GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK\n";
         if(write(1,ident,sizeof ident-1)!=sizeof ident-1)return 199;
-        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;
+        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;
     }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;

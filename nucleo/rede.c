@@ -190,6 +190,7 @@ void rede_status(void){
     brsh_escrever("Cache DNS: ");brsh_numero(dns_cache_total(&cache_dns,relogio_pulsos()));brsh_escrever(" entradas | acertos: ");brsh_numero(cache_acertos);brsh_linha("");
     if(dns_ok){brsh_escrever("DNS: ");brsh_escrever(nome_dns);brsh_escrever(" = ");ip_texto(ultimo_dns_ip);brsh_linha("");}
     brsh_escrever("Quadros TX: ");brsh_numero(rtl_tx());brsh_escrever(" | RX: ");brsh_numero(rtl_rx());brsh_linha("");
+    brsh_escrever("Voltas RX: ");brsh_numero(rtl_rx_voltas());brsh_linha("");
     brsh_escrever("Erros do driver: ");brsh_numero(rtl_erros());brsh_escrever(" | Ignorados: ");brsh_numero(ignorados);brsh_linha("");
     brsh_escrever("Respostas ICMP: ");brsh_numero(respostas);brsh_linha("");rede_udp();tcp_http_status();
 }
@@ -377,7 +378,7 @@ static void receber_ip(const uint8_t *q,unsigned n){
 }
 void rede_atualizar(void){
     if(rtl_ativo())for(unsigned i=0;i<8;i++){
-        unsigned n=rtl_receber(quadro);if(!n)break;
+        unsigned n=rtl_receber(quadro,sizeof quadro);if(!n)break;
         if(n<14){ignorados++;continue;}
         uint16_t tipo=ler16(quadro+12);
         if(tipo==0x0806)receber_arp(quadro,n);else if(tipo==0x0800)receber_ip(quadro,n);else ignorados++;

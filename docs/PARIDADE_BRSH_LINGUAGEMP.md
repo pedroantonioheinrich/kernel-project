@@ -303,3 +303,9 @@ Anexação de bytes integral com limite32KiB e correção DWORD little-endian va
 15 modelos de código real i386 para aritmética, divisão/resto protegidos, neg/abs, bool e comparações. Saltos internos resolvidos pelo assembler, externos rel32 explícitos com validação de limites no backend. Host/i386 objetos de modelos iguais byte a byte, geração host -Werror, QEMU ALU nove erros independentes e recuperação, Blood serviços preservados. Manual279; parser semântico ainda C.
 
 Validação integrada 111–126: 467 confirmações na suíte rápida i386 (saída completa, exit0), 28 exemplos técnicos, 280 capítulos, imagens padrão e HD reconstruídas. Provas de módulos, Blood, Unicode, ALU, bytecode/relocações e comparações diferenciais dual ABI concluídas sem regressão.
+
+## Marcos 130/134: registros de relocalização e fluxo de expressão nativos
+
+Registro6 bytes pos/alvo/flag/reservado no backend com publicação transacional, capacidade4096, extensão de código e alvo16 bits validados em Assembly. Reconhecimento de operadores por família (lexema mais longo, fronteira de palavra), fluxo associativo de termo/soma em Assembly com callbacks semânticos C, comparação e curto-circuito reconhecidos pelo lexer ASM. Mantém tipo, escopo, concatenação, emissão e diagnóstico anteriores. Novo oráculo diferencial 300 mil (100 mil registros, 100 mil operadores, 100 mil cadeias); total1,1 milhão casos por ABI nativo. QEMU VM 59 confirmações e BRX ALU/módulos aprovados. Manual284/288. Ainda não substitui a gramática inteira nem depurador F7.
+
+Validação integrada 127–134: 468 confirmações i386, todos os testes rápidos exit0, incluindo compilação nativa, VM e diagnóstico. 288 capítulos e 28 exemplos verificados.

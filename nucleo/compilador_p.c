@@ -420,26 +420,37 @@ static tipo_p fator(compilador *c){
     }
     c->prof--;return t;
 }
+/* Reconhecimento de operadores e laços multiplicativo/aditivo em ASM.
+ * Callbacks permanecem donos de tipos, diagnósticos e emissão. */
+static int operador_lex(compilador *c,unsigned familia){espaco(c);return p_lex_operador(&c->p,familia);}
+static int operador_vm(compilador *c,unsigned familia){
+    static const p_operacao mapa[]={P_VALOR,P_MULTIPLICAR,P_DIVIDIR,P_RESTO,P_SOMAR,P_SUBTRAIR,
+        P_IGUAL,P_DIFERENTE,P_MENOR_IGUAL,P_MAIOR_IGUAL,P_MENOR,P_MAIOR};
+    int x=operador_lex(c,familia);
+    return x>0&&x<(int)(sizeof mapa/sizeof mapa[0])?(int)mapa[x]:-1;
+}
+static int expressao_continuar(void *p){return !((compilador *)p)->erro;}
+static int termo_ler(void *p){return fator(p);}
+static int termo_operador(void *p){return operador_vm(p,0);}
+static int termo_combinar(void *p,int a,int b,int op){return binario(p,(tipo_p)a,(tipo_p)b,(p_operacao)op);}
 static tipo_p termo(compilador *c){
-    tipo_p t=fator(c);
-    while(!c->erro){
-        p_operacao op;
-        if(simbolo(c,"*"))op=P_MULTIPLICAR;else if(simbolo(c,"/"))op=P_DIVIDIR;else if(simbolo(c,"%"))op=P_RESTO;else break;
-        t=binario(c,t,fator(c),op);
-    }return t;
+    static const pl_parse_cadeia r={termo_ler,termo_operador,termo_combinar,expressao_continuar};
+    return (tipo_p)p_parse_binarios(c,&r);
+}
+static int soma_ler(void *p){return termo(p);}
+static int soma_operador(void *p){return operador_vm(p,1);}
+static int soma_combinar(void *p,int a,int b,int op){
+    compilador *c=p;
+    if(a==TEXTO&&op==P_SOMAR){exigir_tipo(c,(tipo_p)b,TEXTO);emitir(c,P_JUNTAR,0);return TEXTO;}
+    return binario(c,(tipo_p)a,(tipo_p)b,(p_operacao)op);
 }
 static tipo_p soma(compilador *c){
-    tipo_p t=termo(c);
-    while(!c->erro){
-        p_operacao op;if(simbolo(c,"+"))op=P_SOMAR;else if(simbolo(c,"-"))op=P_SUBTRAIR;else break;
-        tipo_p b=termo(c);
-        if(t==TEXTO&&op==P_SOMAR){exigir_tipo(c,b,TEXTO);emitir(c,P_JUNTAR,0);}
-        else t=binario(c,t,b,op);
-    }return t;
+    static const pl_parse_cadeia r={soma_ler,soma_operador,soma_combinar,expressao_continuar};
+    return (tipo_p)p_parse_binarios(c,&r);
 }
 static tipo_p comparacao(compilador *c){
-    tipo_p t=soma(c);p_operacao op;
-    if(simbolo(c,"=="))op=P_IGUAL;else if(simbolo(c,"!="))op=P_DIFERENTE;else if(simbolo(c,"<="))op=P_MENOR_IGUAL;else if(simbolo(c,">="))op=P_MAIOR_IGUAL;else if(simbolo(c,"<"))op=P_MENOR;else if(simbolo(c,">"))op=P_MAIOR;else return t;
+    tipo_p t=soma(c);int o=operador_vm(c,2);if(o<0)return t;
+    p_operacao op=(p_operacao)o;
     tipo_p b=soma(c);
     if(t==TEXTO&&(op==P_IGUAL||op==P_DIFERENTE)){exigir_tipo(c,b,TEXTO);op=op==P_IGUAL?P_TEXTO_IGUAL:P_TEXTO_DIFERENTE;}
     else if(!numerico(t)||!numerico(b))erro(c,"Expressões comparáveis esperadas");
@@ -447,7 +458,7 @@ static tipo_p comparacao(compilador *c){
 }
 static tipo_p logico_e(compilador *c){
     tipo_p t=comparacao(c);
-    while(!c->erro&&(simbolo(c,"&&")||palavra(c,"e")||palavra(c,"E"))){
+    while(!c->erro&&operador_lex(c,3)){
         exigir_tipo(c,t,INTEIRO);unsigned falso=emitir(c,P_SALTO_FALSO,0);
         exigir_tipo(c,comparacao(c),INTEIRO);emitir(c,P_BOOL,0);
         unsigned fim=emitir(c,P_SALTO,0);corrigir(c,falso,c->codigo->tamanho);
@@ -456,7 +467,7 @@ static tipo_p logico_e(compilador *c){
 }
 static tipo_p expressao(compilador *c){
     tipo_p t=logico_e(c);
-    while(!c->erro&&(simbolo(c,"||")||palavra(c,"ou")||palavra(c,"OU"))){
+    while(!c->erro&&operador_lex(c,4)){
         exigir_tipo(c,t,INTEIRO);unsigned verdadeiro=emitir(c,P_SALTO_VERDADE,0);
         exigir_tipo(c,logico_e(c),INTEIRO);emitir(c,P_BOOL,0);
         unsigned fim=emitir(c,P_SALTO,0);corrigir(c,verdadeiro,c->codigo->tamanho);

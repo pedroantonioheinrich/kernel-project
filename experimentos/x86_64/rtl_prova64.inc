@@ -1,4 +1,4 @@
-; PCI bus 0 / RTL8139 real em QEMU, DHCP, ARP e ICMP do gateway virtual.
+; PCI configurado / RTL8139 real em QEMU, DHCP, ARP e ICMP do gateway virtual.
 section .text
 bits 64
 rtl64_testar:
@@ -29,6 +29,12 @@ rtl64_testar:
     jne falha64
     cmp dword [abs RTL64_ESTADO+36],0
     je falha64
+    lea rsi,[rel msg_rtl64_bus]
+    call texto64
+    mov eax,[abs RTL64_ESTADO+40]
+    shr eax,16
+    and eax,255
+    call tempo_decimal
     lea rsi,[rel msg_rtl64]
     call texto64
 %ifdef TCP64_LOCAL64
@@ -142,6 +148,7 @@ rtl64_final:
 align 16
 rtl64_c: incbin ARQUIVO_RTL64
 section .rodata
+msg_rtl64_bus db "FURYA64: RTL PCI BUS ",0
 msg_rtl64 db "FURYA64: PCI RTL8139 DMA DHCP DORA ARP ICMP UDP TFTP GATEWAY VIRTUAL OK",10,0
 msg_rtl64_ausente db "FURYA64: PCI RTL8139 AUSENTE SEM DMA OK",10,0
 %ifdef TCP64_LOCAL64

@@ -193,7 +193,7 @@ testar-pci-topologia: | $(PASTA)
 
 .PHONY: testar-pci-topologia testar-rede-ponte
 testar-rede-ponte: iso testar-pci-topologia
-	python3 ferramentas/testar_rede.py $(PASTA)/kernel.iso --ponte
+	python3 ferramentas/testar_rede.py $(PASTA)/kernel.iso --ponte --stress-rx
 
 testar-drivers: iso testar-rtl-fila testar-pci-topologia
 	python3 ferramentas/testar_drivers.py $(PASTA)/kernel.iso

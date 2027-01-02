@@ -250,3 +250,8 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos 125/126: modelos ALU inteiros em Assembly real, 15 operações, erros e relocações protegidos; descoberta PCI atrás de pontes firmware com fila/bitmap associados ao driver RTL8139. Manual279/280. Manter estabilidade e evolução incremental de backend/driver.
 
 - Validação integrada 111–126: 467 confirmações i386, 249+10 AMD64/ATA no checkout efetivo, nove perfis adicionais de laboratório, 280 capítulos e 28 exemplos verificados. Próximo: continuar rede, memória e permissões VFS, e migrar o fluxo semântico P de forma incremental. Não confundir Chrome, Linux/Windows completos ou conexão pública AMD64 com provas virtuais.
+
+- Marcos 127–132: PCI AMD64 atrás de ponte, relógios RAW/COARSE/BOOTTIME, DNS A/CNAME transacional, registros de relocalização P em Assembly, faccessat2/cwd vazio e mincore/madvise anônimo; recortes explícitos e testes restritos. Manual281–286.
+- Marcos 133/134: validação RX/CRC/capacidade e voltas de anel sob carga, operadores P e fluxo associativo ASM. Manual287/288. Próximos: memória/driver, ampliação de APIs Linux e Win64 e migração semântica do frontend P preservando F7.
+
+- Validação integrada 127–134: 468 confirmações i386 e 252+10 AMD64/ATA, 288 capítulos técnicos e 28 exemplos. A migração P inclui agora controle associativo em Assembly, sem remover a VM F7.

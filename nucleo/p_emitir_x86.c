@@ -11,7 +11,11 @@ enum {DEST_FUNCAO=0xff00,DEST_OVER=0xffa0,DEST_ZERO,DEST_TEXTO,DEST_PILHA,DEST_I
       DEST_INDICE,DEST_MSG_INDICE,DEST_REGISTRO,DEST_MSG_REGISTRO,DEST_REAL_ERRO,DEST_MSG_REAL,DEST_REAL_INT,DEST_REAL_CALC,DEST_REAL_TEXTO,DEST_REAL_RAIZ,DEST_REAL_POT,DEST_REAL_ARRED,DEST_MISTO,DEST_REAL_LER,DEST_SEM_RETORNO,DEST_MSG_SEM_RETORNO,DEST_REF,DEST_MSG_REF,DEST_GLOBAL,DEST_MSG_GLOBAL,DEST_REFINADO,DEST_MSG_REFINADO,DEST_SEM_REFINADO,DEST_MSG_SEM_REFINADO,DEST_TEXTO_OP,DEST_CADEIA,DEST_MSG_CADEIA,DEST_CONVERTER,DEST_MSG_CONVERTER,DEST_UNICODE,DEST_RESOLVER,DEST_ALOCAR,DEST_UNICODE_ERRO,DEST_MSG_UNICODE,DEST_SERVICO,DEST_MSG_SERVICO,DEST_FS,DEST_FS_ERRO,DEST_MSG_FS,DEST_IPC,DEST_UTF8_CONTAR,DEST_ARGS,DEST_ARGS_ERRO,DEST_MSG_ARGS,DEST_JSON,DEST_JSON_ERRO,DEST_MSG_JSON,DEST_JSON_TIPO,DEST_MSG_JSON_TIPO,DEST_JSON_AUSENTE,DEST_MSG_JSON_AUSENTE,DEST_JSON_DUP,DEST_MSG_JSON_DUP,DEST_JSON_TEXTO,DEST_MSG_JSON_TEXTO,DEST_GRAF,DEST_GRAF_ERRO,DEST_MSG_GRAF,DEST_CONSOLE,DEST_CONSOLE_ERRO,DEST_MSG_CONSOLE,DEST_MSG_CONSOLE_RETRY,DEST_HTTP,DEST_TEST_NOMES,DEST_MODELO_NOMES,DEST_TEST_OK,DEST_TEST_FALHA,DEST_TEST_ASSERT,DEST_TEST_FALSO,DEST_TEST_RESUMO,DEST_TEST_PASSARAM,DEST_TEST_FALHARAM,DEST_TEST_BLOQUEIO,DEST_MODELO_PREFIXO,DEST_MODELO_BARRA,DEST_MODELO_SEP,DEST_MODELO_ESTADOS,DEST_NOVA_LINHA,DEST_FIM};
 _Static_assert(DEST_FIM<=0xffff, "Destinos especiais cabem na relocalização");
 #define MAX_PATCH 4096
-typedef struct {uint16_t pos,alvo;bool absoluto;} patch;
+typedef pl_relocacao patch;
+_Static_assert(sizeof(patch)==6 && __builtin_offsetof(patch,alvo)==2 &&
+               __builtin_offsetof(patch,absoluto)==4 && __builtin_offsetof(patch,reservado)==5,
+               "layout ASM relocalização");
+_Static_assert(BRX_COD_MAX_P<=32768 && MAX_PATCH<=4096,"limites ASM relocalização");
 typedef struct {
     uint8_t bytes[BRX_COD_MAX_P];unsigned n,cap,patches;
     uint16_t offsets[P_COD_MAX],fila[P_COD_MAX],especiais[DEST_FIM-DEST_OVER];
@@ -388,8 +392,8 @@ static void ajustar(unsigned pos,unsigned alvo){
 static unsigned curto(uint8_t cond){B(0x0f,cond);unsigned pos=g.n;u32(0);return pos;}
 static unsigned pular(void){byte(0xe9);unsigned pos=g.n;u32(0);return pos;}
 static void reg(unsigned loc,unsigned alvo,bool absoluto){
-    if(g.patches>=MAX_PATCH||loc>g.n||g.n-loc<4||loc>UINT16_MAX||alvo>UINT16_MAX){g.falhou=true;return;}
-    g.rel[g.patches++]=(patch){(uint16_t)loc,(uint16_t)alvo,absoluto};
+    pl_relocacao_entrada r={loc,alvo,absoluto};
+    if(!g.falhou&&!p_x86_registrar(g.rel,&g.patches,MAX_PATCH,g.n,&r))g.falhou=true;
 }
 static void jcc(uint8_t op,unsigned alvo){reg(curto(op),alvo,false);}
 static void call(unsigned alvo){byte(0xe8);unsigned pos=g.n;u32(0);reg(pos,alvo,false);}

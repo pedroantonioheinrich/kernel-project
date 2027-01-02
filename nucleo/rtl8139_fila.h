@@ -8,4 +8,25 @@ static inline int rtl_slot_tx(const uint32_t estado[4],unsigned inicio){
     for(unsigned i=0;i<4;i++){unsigned j=(inicio+i)&3u;if(estado[j]&(1u<<13))return (int)j;}
     return -1;
 }
+/* RX: anel padrão 8KiB. O comprimento informado inclui CRC de 4 bytes. */
+#define RTL_ANEL_BYTES 8192u
+#define RTL_FILA_QUADRO_MAX 1514u
+typedef struct {unsigned inicio,tamanho,proximo;int volta;} rtl_rx_plano;
+enum {RTL_RX_AGUARDAR=0,RTL_RX_OK=1,RTL_RX_DESCARTAR=2,RTL_RX_REINICIAR=-1};
+static inline int rtl_rx_planejar(unsigned off,uint16_t status,uint16_t n,rtl_rx_plano *p){
+    if(!p||off>=RTL_ANEL_BYTES||(off&3u))return RTL_RX_REINICIAR;
+    if(n==0xfff0)return RTL_RX_AGUARDAR;
+    if(n<18u||n>RTL_FILA_QUADRO_MAX+4u)return RTL_RX_REINICIAR;
+    unsigned fim=(off+4u+n+3u)&~3u;
+    *p=(rtl_rx_plano){(off+4u)&(RTL_ANEL_BYTES-1u),n-4u,fim&(RTL_ANEL_BYTES-1u),fim>=RTL_ANEL_BYTES};
+    /* ROK deve ser exclusivo entre bits de estado RX 0..5. CRC, FAE,
+       LONG, RUNT, ISE ou tamanho abaixo de 64 bytes não são entregues. */
+    return (status&0x3fu)==1u&&n>=64u?RTL_RX_OK:RTL_RX_DESCARTAR;
+}
+static inline int rtl_rx_copiar(const volatile uint8_t *anel,uint8_t *q,unsigned cap,const rtl_rx_plano *p){
+    if(!anel||!q||!p||p->inicio>=RTL_ANEL_BYTES||p->tamanho<60u||
+       p->tamanho>RTL_FILA_QUADRO_MAX||p->tamanho>cap)return 0;
+    for(unsigned i=0;i<p->tamanho;i++)q[i]=anel[(p->inicio+i)&(RTL_ANEL_BYTES-1u)];
+    return 1;
+}
 #endif

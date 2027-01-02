@@ -138,9 +138,15 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK" in texto
                         print("OK glibc statx/getcwd, identidade FuryaOS e limites reais")
                         assert "GLIBC CHDIR FCHDIR GETCWD CANONICO OK" in texto
+                        assert "GLIBC FACCESSAT2 CWD EMPTY PATH OK" in texto
+                        assert "GLIBC MINCORE MADVISE ANONIMO OK" in texto
+                        print("OK glibc mincore/madvise: residência real e descarte anônimo transacional")
+                        print("OK glibc faccessat/faccessat2, AT_EMPTY_PATH e permissões VFS reais")
                         print("OK glibc chdir/fchdir, cwd canônico e caminhos relativos")
                         assert "GLIBC TEMPO PIT E CPU0 REAIS OK" in texto
                         print("OK glibc resolução PIT, time/gettimeofday e afinidade CPU0")
+                        assert "GLIBC CLOCK RAW COARSE BOOTTIME PIT OK" in texto
+                        print("OK glibc clocks RAW/COARSE/BOOTTIME com fonte PIT real")
                         assert "GLIBC TEMPORARIOS RAM CRIAR ESCREVER LER LIMITES OK" in texto
                         assert "GLIBC TEMPORARIOS RENAME UNLINK TRUNCATE FD VIVO OK" in texto
                         assert "GLIBC PWRITE READV WRITEV VALIDACAO E POSICAO OK" in texto
@@ -164,7 +170,11 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "APP SYSCALL 11\nFURYA64: APP RET 0" in texto
                         print("OK alocador glibc genuíno: brk expandido RW/NX, mmap/munmap, calloc overflow, realloc e free")
                         print("OK brk 1 MiB: limites, falta física parcial e dados preservados")
-                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==3
+                        # Três RELRO do loader antecedem uname do aplicativo;
+                        # mais duas chamadas mprotect são da prova mincore/PROT_NONE.
+                        assert calls[:calls.index(63)].count(10)==3
+                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==5
+                        assert 27 in calls and 28 in calls
                         if cat_local:
                             cat_texto=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",1)[1]
                             assert "Furya OS: arquivo de teste.\n" in cat_texto and "CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in cat_texto,cat_texto

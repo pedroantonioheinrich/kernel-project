@@ -2,9 +2,10 @@
 #include "pci.h"
 #include "rtl8139_fila.h"
 #include "ram_mapa.h"
-// Driver educacional: PCI bus 0, E/S por portas, DMA na zona identitária supervisor abaixo de 32 MiB.
+// Driver educacional: PCI por pontes configuradas, E/S por portas, DMA na zona identitária supervisor abaixo de 32 MiB.
 // Não usa interrupções da placa; o laço principal consulta poucos quadros por vez.
-#define ANEL 8192u
+#define ANEL RTL_ANEL_BYTES
+_Static_assert(RTL_QUADRO_MAX==RTL_FILA_QUADRO_MAX,"limite RX/TX");
 // Margem física para cabeçalhos/CRC e final de quadro na fronteira DMA.
 static volatile uint8_t recepcao[ANEL+16u+RTL_QUADRO_MAX+4u] __attribute__((aligned(256)));
 static uint8_t transmissao[4][1536] __attribute__((aligned(256)));
@@ -13,7 +14,7 @@ static unsigned descritor;
 static uint8_t mac[6];
 static bool ativo;
 static pci_dispositivo controladora;
-static uint32_t enviados,recebidos,erros;
+static uint32_t enviados,recebidos,erros,voltas_rx;
 static inline void out16(uint16_t p,uint16_t v){__asm__ volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline void out32(uint16_t p,uint32_t v){__asm__ volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline uint16_t in16(uint16_t p){uint16_t v;__asm__ volatile("inw %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
@@ -65,6 +66,7 @@ const uint8_t *rtl_mac(void){return mac;}
 uint32_t rtl_tx(void){return enviados;}
 uint32_t rtl_rx(void){return recebidos;}
 uint32_t rtl_erros(void){return erros;}
+uint32_t rtl_rx_voltas(void){return voltas_rx;}
 bool rtl_enviar(const uint8_t *q,unsigned n){
     if(!ativo||!q||n<14||n>RTL_QUADRO_MAX)return false;
     uint32_t estado[4];for(unsigned i=0;i<4;i++)estado[i]=in32(base+0x10+4*i);
@@ -81,20 +83,22 @@ bool rtl_enviar(const uint8_t *q,unsigned n){
 static uint16_t anel16(unsigned off){
     return (uint16_t)(recepcao[off&(ANEL-1)]|((uint16_t)recepcao[(off+1)&(ANEL-1)]<<8));
 }
-unsigned rtl_receber(uint8_t *q){
-    if(!ativo||!q)return 0;
+unsigned rtl_receber(uint8_t *q,unsigned cap){
+    if(!ativo||!q||cap<RTL_QUADRO_MAX)return 0;
     uint16_t irq=in16(base+0x3e);
     if(irq&0x50){erros++;ativo=configurar();return 0;} // overflow RX/FIFO: recuperar.
     if(porta_ler(base+0x37)&1)return 0;
     unsigned off=deslocamento;
     uint16_t status=anel16(off),n=anel16(off+2);
-    if(n==0xfff0)return 0; // dispositivo ainda escrevendo.
-    if(n<18||n>RTL_QUADRO_MAX+4){erros++;ativo=configurar();return 0;}
-    unsigned tamanho=n-4; // CRC no final do quadro não é entregue à pilha.
-    if(status&1)for(unsigned i=0;i<tamanho;i++)q[i]=recepcao[(off+4+i)&(ANEL-1)];
-    deslocamento=(uint16_t)(((off+4+n+3)&~3u)&(ANEL-1));
+    rtl_rx_plano p;
+    int r=rtl_rx_planejar(off,status,n,&p);
+    if(r==RTL_RX_AGUARDAR)return 0;
+    if(r==RTL_RX_REINICIAR){erros++;ativo=configurar();return 0;}
+    bool entregue=r==RTL_RX_OK&&rtl_rx_copiar(recepcao,q,cap,&p);
+    if(p.volta)voltas_rx++;
+    deslocamento=(uint16_t)p.proximo;
     out16(base+0x38,(uint16_t)(deslocamento-16));
     out16(base+0x3e,0x0003);
-    if(!(status&1)){erros++;return 0;}
-    recebidos++;return tamanho;
+    if(!entregue){erros++;return 0;}
+    recebidos++;return p.tamanho;
 }

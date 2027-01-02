@@ -237,32 +237,29 @@ vfs_chamar:
     ret
 
 linux_access:
-    cmp esi,7
-    ja mem_einval
-    mov r15d,esi
+    mov edx,esi
     mov rsi,rdi
     mov edi,-100
-    call vfs_resolver_at
+linux_faccessat:
+    xor r10d,r10d ; ABI bruto 269 não recebe flags
+linux_faccessat2:
+    cmp edx,7
+    ja mem_einval
+    test r10d,~0x1300 ; NOFOLLOW, EACCESS, EMPTY_PATH
+    jnz mem_einval
+    mov r15d,edx
+    and r10d,0x1100 ; IDs efetivo/real equivalentes no perfil privado
+    call linux_stat_meta_at
     test rax,rax
     js .fim
-    ; Escrita somente no diretório temporário e seus arquivos.
-    test r15d,2
-    jz .exec
-    cmp eax,TMP_DIR
-    je .exec
-    cmp eax,TMP_ID
-    jb .negado
-    cmp eax,TMP_END
-    jae .negado
-.exec:
-    test r15d,1
-    jz .ok
-    mov rsi,rax
-    mov edi,2
-    call vfs_chamar
-    cmp eax,VFS_DIR
-    jne .negado
-.ok:
+    ; Mesma política de permissões que stat: bits do dono, sem bypass
+    ; de root. No VFS privado não existe proprietário externo.
+    mov eax,r14d
+    shr eax,6
+    and eax,7
+    not eax
+    test eax,r15d
+    jnz .negado
     xor eax,eax
 .fim:
     ret
@@ -720,6 +717,11 @@ linux_stat_meta_at:
     jne .nome
     test r10d,0x1000
     jz .enoent
+    cmp r14d,-100
+    jne .descritor
+    mov eax,[rel linux_cwd64]
+    jmp .objeto
+.descritor:
     mov rdi,r14
     jmp linux_stat_meta_fd
 .nome:
@@ -728,6 +730,7 @@ linux_stat_meta_at:
     call vfs_resolver_at
     test rax,rax
     js .fim
+.objeto:
     mov r13,rax
     mov rsi,rax
     mov edi,2
