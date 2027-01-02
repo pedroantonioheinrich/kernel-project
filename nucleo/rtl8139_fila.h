@@ -34,6 +34,14 @@ static inline int rtl_mac_valido(const uint8_t mac[6]){
     for(unsigned i=0;i<6;i++)algum|=mac[i];
     return algum!=0;
 }
+/* Perfil Ethernet local IPv4/ARP: nenhuma entrega promíscua ou multicast.
+ * Rejeita origem zero/grupo antes de o quadro chegar ao protocolo. */
+static inline int rtl_ethernet_local(const uint8_t *quadro,unsigned n,const uint8_t mac[6]){
+    if(!quadro||n<14u||n>1514u||!rtl_mac_valido(mac)||!rtl_mac_valido(quadro+6))return 0;
+    unsigned dif=0,bc=0;
+    for(unsigned i=0;i<6;i++){dif|=quadro[i]^mac[i];bc|=quadro[i]^255u;}
+    return dif==0||bc==0;
+}
 static inline int rtl_dma_confere(const uint32_t esperado[5],const uint32_t lido[5]){
     if(!esperado||!lido)return 0;
     for(unsigned i=0;i<5;i++)if(esperado[i]!=lido[i]||!esperado[i]||(esperado[i]&255u))return 0;

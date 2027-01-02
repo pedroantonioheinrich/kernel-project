@@ -32,6 +32,23 @@ int main(void){
     assert(!rtl_mac_valido(NULL)&&!rtl_mac_valido(mac));
     for(unsigned i=0;i<256;i++){mac[0]=(uint8_t)i;mac[5]=1;assert(rtl_mac_valido(mac)==!(i&1));}
     memset(mac,0xff,sizeof mac);assert(!rtl_mac_valido(mac));
+    uint8_t frame[14]={0};const uint8_t local[6]={0x52,0x54,0,0x12,0x34,0x56};
+    memcpy(frame,local,6);frame[6]=0x52;frame[11]=1;
+    assert(rtl_ethernet_local(frame,14,local));
+    for(unsigned n=0;n<14;n++)assert(!rtl_ethernet_local(frame,n,local));
+    assert(!rtl_ethernet_local(frame,1515,local)&&!rtl_ethernet_local(NULL,14,local)&&!rtl_ethernet_local(frame,14,NULL));
+    for(unsigned tipo=0;tipo<3;tipo++){
+        if(tipo==0)memcpy(frame,local,6);
+        if(tipo==1)memset(frame,0xff,6);
+        if(tipo==2){memcpy(frame,local,6);frame[5]^=1;}
+        for(unsigned i=0;i<256;i++){
+            frame[6]=(uint8_t)i;
+            assert(rtl_ethernet_local(frame,14,local)==(tipo!=2&&!(i&1)));
+        }
+        memset(frame+6,0,6);assert(!rtl_ethernet_local(frame,14,local));
+        frame[11]=1;
+    }
+    puts("OK Ethernet RX: 768 combinações de origem/destino, truncamento e MAC zero/grupo recusados.");
     uint32_t esperado[5]={0x110000,0x120000,0x120600,0x120c00,0x121200},lido[5];
     memcpy(lido,esperado,sizeof lido);assert(rtl_dma_confere(esperado,lido));
     for(unsigned i=0;i<5;i++){lido[i]^=0x100;assert(!rtl_dma_confere(esperado,lido));lido[i]^=0x100;}

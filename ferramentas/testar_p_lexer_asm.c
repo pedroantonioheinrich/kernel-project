@@ -622,8 +622,53 @@ static void testar_substituir_bytes(void){
 #endif
     puts("OK substituição P Assembly: 100 mil casos/ABI, expansão/remoção/overlap e saída transacional com guard pages.");
 }
+static int aparar_branco(char c){return c==' '||c==9||c==10||c==13;}
+static int aparar_ref(const char *s,unsigned n,char *out,unsigned cap){
+    if(!s||!out||n>0x7fffffff||!cap||cap>0x7fffffff)return -1;
+    unsigned a=0,b=n;while(a<b&&aparar_branco(s[a]))a++;while(b>a&&aparar_branco(s[b-1]))b--;
+    unsigned k=b-a;if(k>=cap)return -1;
+    for(unsigned i=0;i<k;i++)out[i]=s[a+i];
+    out[k]=0;return (int)k;
+}
+static void testar_aparar_bytes(void){
+    char s[128],a[130],b[130];
+    for(unsigned i=0;i<100000;i++){
+        unsigned n=rand32()%129,cap=rand32()%130;
+        for(unsigned j=0;j<n;j++){
+            unsigned c=(rand32()>>16)%8;s[j]=c<4?" \t\r\n"[c]:(char)(rand32()>>24);
+        }
+        if(i%4==0)for(unsigned j=0;j<n;j++)s[j]=' ';
+        for(unsigned j=0;j<130;j++)a[j]=b[j]=0x5a;
+        assert(p_vm_aparar_bytes(s,n,a,cap)==aparar_ref(s,n,b,cap));
+        for(unsigned j=0;j<130;j++)assert(a[j]==b[j]);
+    }
+    a[0]=0x55;a[1]=0x66;
+    assert(p_vm_aparar_bytes(" a ",3,a,1)==-1&&a[0]==0x55&&a[1]==0x66);
+    assert(p_vm_aparar_bytes(" a ",3,a,2)==1&&a[0]=='a'&&!a[1]);
+    assert(p_vm_aparar_bytes("",0,a,1)==0&&!a[0]);
+    assert(p_vm_aparar_bytes(0,0,a,1)==-1&&p_vm_aparar_bytes("a",1,0,2)==-1);
+    assert(p_vm_aparar_bytes("a",0xffffffffu,a,2)==-1&&p_vm_aparar_bytes("a",1,a,0xffffffffu)==-1);
+#ifndef P_TESTE_I386
+    long pg=sysconf(_SC_PAGESIZE);assert(pg>0);
+    char *x=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    char *y=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    assert(x!=MAP_FAILED&&y!=MAP_FAILED&&mprotect(x+pg,(size_t)pg,PROT_NONE)==0&&mprotect(y+pg,(size_t)pg,PROT_NONE)==0);
+    for(unsigned n=0;n<=32;n++){
+        char *src=x+pg-n;
+        for(unsigned j=0;j<n;j++)src[j]=j%2?'x':' ';
+        for(unsigned cap=0;cap<=33;cap++){
+            char *dst=y+pg-cap;
+            for(unsigned j=0;j<cap;j++)dst[j]=b[j]=0x5a;
+            assert(p_vm_aparar_bytes(src,n,dst,cap)==aparar_ref(src,n,b,cap));
+            for(unsigned j=0;j<cap;j++)assert(dst[j]==b[j]);
+        }
+    }
+    assert(munmap(x,(size_t)pg*2)==0&&munmap(y,(size_t)pg*2)==0);
+#endif
+    puts("OK aparar P Assembly: 100 mil casos/ABI, somente quatro brancos ASCII, capacidade transacional e guard pages.");
+}
 int main(void){
-    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();testar_busca_bytes();testar_recorte_utf8();testar_marcas_utf8();testar_substituir_bytes();
+    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();testar_busca_bytes();testar_recorte_utf8();testar_marcas_utf8();testar_substituir_bytes();testar_aparar_bytes();
     for(int c=-128;c<256;c++){assert(p_lex_letra(c)==letra(c));assert(p_lex_digito(c)==digito(c));}
     const char *testes[]={""," ",";","//","/*","/*/","/**/","/*x*/","/*a*//*b*/  #c\n\r\t inicio","//a\n#b\nfuncao","/","*","9","0","00000000000000000000000","2147483647","2147483648","21474836470","99999999999999999999999999","inicioX","inicio_","inicio0","inicio(","inteiro ","a1234567890123456789012","a12345678901234567890123","_","1.0",".3","0.","0.1","\xc3\xa9",0};
     for(unsigned i=0;testes[i];i++)comparar(testes[i]);

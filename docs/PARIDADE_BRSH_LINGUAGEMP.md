@@ -348,3 +348,5 @@ p_vm_utf8_marcas dual ABI: primeira passagem valida extensão/capacidade, segund
 ## Marco178: substituição de texto da VM integralmente em Assembly
 
 p_vm_substituir_bytes dual ABI 8 argumentos; primeira passagem mede e valida capacidade, segunda publica trechos/repõe e NUL. Mesmo limite511 e diagnóstico no wrapper; oráculo100 mil por ABI e guard pages. Mantém F7/BRX. Manual323.
+
+Marco182: aparar_texto da VM delega a p_vm_aparar_bytes Assembly, dual ABI; UTF-8 validado antes, quatro brancos ASCII, comprimento explícito e capacidade transacional. Teste diferencial e guard pages; nativo existente preservado. Manual326.

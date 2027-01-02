@@ -47,6 +47,25 @@ linux_preadv:
     jmp linux_iov_posicional
 linux_pwritev:
     mov r11d,1
+    jmp linux_iov_posicional
+; v2 usa R9D para flags e R10 para offset completo. Offset -1 usa
+; posição compartilhada; outros offsets preservam posição, inclusive erros.
+; Recorte: somente arquivos regulares, sem RWF_* nem I/O vetorial em pipe.
+linux_preadv2:
+    xor r11d,r11d
+    jmp linux_iov_v2
+linux_pwritev2:
+    mov r11d,1
+linux_iov_v2:
+    test r9d,r9d
+    jnz .eopnotsupp
+    cmp r10,-1
+    jne linux_iov_posicional
+    or r11d,2 ; posição corrente, preservar bit de direção
+    jmp linux_iov_posicional
+.eopnotsupp:
+    mov rax,-95
+    ret
 linux_iov_posicional:
     mov edi,edi
     cmp edi,3
@@ -61,12 +80,14 @@ linux_iov_posicional:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],VFS_DIR
     jne .regular
-    test r11d,r11d
+    test r11b,1
     jz iov_eisdir
     jmp iov_ebadf
 .regular:
     cmp byte [rbx+r12],VFS_REG
     jne .espipe
+    test r11b,2
+    jnz .corrente
     test r10,r10
     js mem_einval
     lea rbx,[rel fd_pos]
@@ -85,6 +106,10 @@ linux_iov_posicional:
     lea rbx,[rel fd_pos]
     mov [rbx+r12*8],rcx
     ret
+.corrente:
+    test r11b,1
+    jnz linux_writev_arquivo
+    jmp linux_readv
 .espipe:
     mov rax,-29
     ret

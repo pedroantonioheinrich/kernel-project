@@ -38,6 +38,9 @@ __INT32_TYPE__ p_vm_utf8_recorte(const char *s,pl_u32 n,pl_u32 off,pl_u32 max);
  * de publicar, exige NUL final dentro de cap. Retorna bytes ou -1.
  * Origem/padrão/reposição legíveis, destino disjunto; não altera fontes. */
 __INT32_TYPE__ p_vm_substituir_bytes(const char *s,pl_u32 n,const char *antes,pl_u32 m,const char *depois,pl_u32 k,char *saida,pl_u32 cap);
+/* Apara espaço/TAB/CR/LF, extensão explícita; destino disjunto,
+ * cap inclui NUL; erro -1 sem escrever. */
+__INT32_TYPE__ p_vm_aparar_bytes(const char *s,pl_u32 n,char *saida,pl_u32 cap);
 /* Busca por bytes de extensões explícitas (n <= INT32_MAX).
  * Retorna primeiro offset, 0 para termo vazio válido, -1 ausente/inválido.
  * Ponteiros não nulos e extents válidos pelo caller; não escreve memória. */

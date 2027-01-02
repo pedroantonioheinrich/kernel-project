@@ -1571,6 +1571,67 @@ inicio p_vm_utf8_passo
     xor eax,eax
     volta
 fim p_vm_utf8_passo
+/* Apara apenas espaço ASCII, TAB, CR e LF nas extremidades.
+ * Origem validada pelo caller; mede antes de escrever, cap inclui NUL. */
+inicio p_vm_aparar_bytes
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .aparar_erro
+    test DX,DX
+    jz .aparar_erro
+    test esi,esi
+    js .aparar_erro
+    test ecx,ecx
+    jle .aparar_erro
+.aparar_frente:
+    test esi,esi
+    jz .aparar_copiar
+    movzx eax,byte ptr [DI]
+    cmp eax,32
+    je .aparar_frente_avancar
+    cmp eax,9
+    je .aparar_frente_avancar
+    cmp eax,10
+    je .aparar_frente_avancar
+    cmp eax,13
+    jne .aparar_tras
+.aparar_frente_avancar:
+    inc DI
+    dec esi
+    jmp .aparar_frente
+.aparar_tras:
+    test esi,esi
+    jz .aparar_copiar
+    movzx eax,byte ptr [DI+SI-1]
+    cmp eax,32
+    je .aparar_tras_recuar
+    cmp eax,9
+    je .aparar_tras_recuar
+    cmp eax,10
+    je .aparar_tras_recuar
+    cmp eax,13
+    jne .aparar_copiar
+.aparar_tras_recuar:
+    dec esi
+    jmp .aparar_tras
+.aparar_copiar:
+    cmp esi,ecx
+    jae .aparar_erro
+    mov eax,esi
+    mov ecx,esi
+    mov SI,DI
+    mov DI,DX
+    cld
+    rep movsb
+    mov byte ptr [DI],0
+    volta
+.aparar_erro:
+    mov eax,-1
+    volta
+fim p_vm_aparar_bytes
 /* Primeira ocorrência byte a byte em extensões explícitas.
  * Retorna offset assinado ou -1. Não lê além de n/m. */
 inicio p_vm_buscar_bytes

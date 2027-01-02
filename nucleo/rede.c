@@ -3,6 +3,7 @@
 #include "dns.h"
 #include "dhcp_prazos.h"
 #include "rtl8139.h"
+#include "rtl8139_fila.h"
 #include "arquitetura.h"
 #include "brsh.h"
 // Laboratório QEMU restrito: DHCPv4, Ethernet, ARP, IPv4, ICMP e UDP/TFTP.
@@ -377,7 +378,7 @@ static void receber_ip(const uint8_t *q,unsigned n){
     if(n<14+20||(!iguais(q,rtl_mac(),6)&&!iguais(q,broadcast,6))){ignorados++;return;}
     const uint8_t *h=q+14;unsigned ihl=(h[0]&15u)*4u,total=ler16(h+2);
     if((h[0]>>4)!=4||ihl<20||ihl>n-14||total<ihl||total>n-14||
-       (ler16(h+6)&0x3fffu)||(h[9]==6?!iguais(h+12,tcp_destino,4):(!iguais(h+12,roteador,4)&&!(h[9]==17&&iguais(h+12,servidor_dns,4))))||checksum(h,ihl)){ignorados++;return;}
+       (!h[8])||(ler16(h+6)&0xbfffu)||(h[9]==6?!iguais(h+12,tcp_destino,4):(!iguais(h+12,roteador,4)&&!(h[9]==17&&iguais(h+12,servidor_dns,4))))||checksum(h,ihl)){ignorados++;return;}
     const uint8_t *p=h+ihl;unsigned bytes=total-ihl;
     if(h[9]==6){
         // O SLIRP anuncia o MAC virtual .100 por ARP, mas entrega TCP pelo MAC do gateway.
@@ -424,7 +425,7 @@ void rede_atualizar(void){
     }
     if(rtl_ativo())for(unsigned i=0;i<8;i++){
         unsigned n=rtl_receber(quadro,sizeof quadro);if(!n)break;
-        if(n<14){ignorados++;continue;}
+        if(!rtl_ethernet_local(quadro,n,rtl_mac())){ignorados++;continue;}
         uint16_t tipo=ler16(quadro+12);
         if(tipo==0x0806)receber_arp(quadro,n);else if(tipo==0x0800)receber_ip(quadro,n);else ignorados++;
     }

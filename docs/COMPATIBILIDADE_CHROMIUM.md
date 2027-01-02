@@ -667,3 +667,5 @@ Marco173: driver RTL8139 i386 distingue submissão, TOK local, falha, pendência
 Marco176: openat2 Linux AMD64, struct open_how validada integralmente, flags conhecidas, modo privado e resolve NO_MAGICLINKS/NO_SYMLINKS (VFS sem symlinks). 14 syscalls glibc, falha sem criação parcial; não implementa todas as políticas resolve Linux. Manual321.
 
 Marco177: RTL8139 i386, desativa bus mastering antes de programar endereços, confirma reset/readback/MAC antes de permitir DMA e RX/TX. Driver de laboratório QEMU, sem garantia de hardware real. Manual322.
+
+Marco180: preadv2/pwritev2 AMD64 (327/328) restritos a flags0 e arquivo regular, offset -1 avança posição compartilhada; explícito preserva posição. RWF_* recusado, sem I/O real fora do VFS. Manual324. Marco181: Ethernet de origem unicast válida e destino local/broadcast antes dos protocolos, IPv4 TTL/flag reservada verificados. Manual325. Nenhuma mudança na disponibilidade de Chromium/TLS.

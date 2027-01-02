@@ -285,3 +285,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 
 
 - Marcos176–178: openat2 Linux com validação transacional, confirmação da inicialização DMA RTL8139 i386 e substituição de cadeias P em Assembly. Manual321–323. 514 confirmações i386 e 296 AMD64/ATA, 74 rede; validar CI remoto antes de publicar.
+
+- Marcos180–182: preadv2/pwritev2 Linux com posição corrente compartilhada e flags limitadas; filtro Ethernet/IPv4 anterior a ARP e demais protocolos; aparar_texto P em Assembly transacional e validado. Manual324–326. Integração183 validada localmente: 516 i386 +297 AMD64/ATA confirmações, 79 rede e 44 P focais; preservar CI candidato antes de publicar.

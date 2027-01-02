@@ -234,7 +234,6 @@ static bool texto_marcas(p_processo *p,const char *s,unsigned *marcas,unsigned *
     if(num<0){falha(p,"Cadeia UTF-8 inválida");return false;}
     *total=(unsigned)num;return true;
 }
-static bool texto_branco(char c){return c==' '||c=='\t'||c=='\r'||c=='\n';}
 static bool texto_igual_n(const char *a,const char *b,unsigned n){
     return p_vm_buscar_bytes(a,n,b,n)==0;
 }
@@ -611,8 +610,9 @@ void p_passo(p_processo *p){
             if(retirar(p,&a)){
                 const char *s=texto(p,a);if(!s)return;unsigned v;
                 if(!texto_marcas(p,s,0,&v))return;
-                unsigned ini=0,fim=(unsigned)comprimento(s);while(ini<fim&&texto_branco(s[ini]))ini++;while(fim>ini&&texto_branco(s[fim-1]))fim--;
-                char dados[P_CADEIA_BYTES];memcpy(dados,s+ini,fim-ini);dados[fim-ini]=0;criar_cadeia(p,dados);
+                char dados[P_CADEIA_BYTES];
+                if(p_vm_aparar_bytes(s,(unsigned)comprimento(s),dados,sizeof dados)<0){falha(p,"Cadeia excede 511 bytes");return;}
+                criar_cadeia(p,dados);
             }return;
         case P_TEXTO_COMECA:case P_TEXTO_TERMINA:
             if(retirar(p,&b)&&retirar(p,&a)){

@@ -87,4 +87,34 @@ static int provar_vetores_posicionais(void){
     static const char msg[]="FURYA64: GLIBC PREADV PWRITEV POSICAO ALIASES OK\n";
     return write(1,msg,sizeof msg-1)==(ssize_t)(sizeof msg-1)?0:134;
 }
+/* ABI v2: offset -1 atualiza a descrição compartilhada, flags não suportadas
+   não modificam dados nem posição, inclusive chamadas brutas. */
+static int provar_vetores_v2(void){
+    int f=open("/tmp/reuso",O_RDWR|O_TRUNC);
+    if(f<0||write(f,"abcdefgh",8)!=8||lseek(f,2,SEEK_SET)!=2)return 135;
+    int alias=dup(f);if(alias<0)return 136;
+    char a[2]={0},b[2]={0};struct iovec out[2]={{a,2},{b,2}};
+    struct iovec in[2]={{"XY",2},{"Z",1}};
+    if(preadv2(alias,out,2,-1,0)!=4||memcmp(a,"cd",2)||memcmp(b,"ef",2)||lseek(f,0,SEEK_CUR)!=6)return 137;
+    if(pwritev2(f,in,2,-1,0)!=3||lseek(alias,0,SEEK_CUR)!=9)return 138;
+    if(preadv2(f,out,2,5,0)!=4||memcmp(a,"fX",2)||memcmp(b,"YZ",2)||lseek(alias,0,SEEK_CUR)!=9)return 139;
+    if(pwritev2(alias,in,2,0,0)!=3||lseek(f,0,SEEK_CUR)!=9||preadv2(f,out,2,0,0)!=4||memcmp(a,"XY",2)||memcmp(b,"Zd",2))return 140;
+    if(syscall(SYS_preadv2,f,out,2,0L,1L,0L)!=4||memcmp(a,"XY",2)||lseek(f,0,SEEK_CUR)!=9)return 141;
+    if(lseek(f,1,SEEK_SET)!=1)return 142;
+    errno=0;if(pwritev2(alias,in,2,-1,0x40000000)!=-1||errno!=EOPNOTSUPP||lseek(f,0,SEEK_CUR)!=1)return 143;
+    errno=0;if(preadv2(f,out,2,-1,0x40000000)!=-1||errno!=EOPNOTSUPP||lseek(alias,0,SEEK_CUR)!=1)return 144;
+    struct iovec ruim[2]={{a,2},{(void*)0x1000,1}};a[0]=a[1]='q';
+    errno=0;if(preadv2(f,ruim,2,-1,0)!=-1||errno!=EFAULT||memcmp(a,"qq",2)||lseek(alias,0,SEEK_CUR)!=1)return 145;
+    errno=0;if(pwritev2(alias,ruim,2,-1,0)!=-1||errno!=EFAULT||lseek(f,0,SEEK_CUR)!=1)return 146;
+    if(preadv2(f,out,2,0,0)!=4||memcmp(a,"XY",2)||memcmp(b,"Zd",2))return 147;
+    errno=0;if(preadv2(f,out,2,-2,0)!=-1||errno!=EINVAL||lseek(f,0,SEEK_CUR)!=1)return 148;
+    if(preadv2(f,out,2,1LL<<32,0)||lseek(alias,0,SEEK_CUR)!=1)return 149;
+    int ap=open("/tmp/reuso",O_WRONLY|O_APPEND);if(ap<0||pwritev2(ap,in,2,-1,0)!=3||lseek(ap,0,SEEK_CUR)!=12||pwritev2(ap,in,2,0,0)!=3||lseek(ap,0,SEEK_CUR)!=12||close(ap))return 150;
+    if(preadv2(f,out,2,11,0)!=4||memcmp(a,"ZX",2)||memcmp(b,"YZ",2))return 151;
+    int ro=open("/furya-fixture.txt",O_RDONLY);if(ro<0||preadv2(ro,out,2,-1,0)!=4||memcmp(a,"Fu",2)||memcmp(b,"ry",2)||lseek(ro,0,SEEK_CUR)!=4)return 152;
+    errno=0;if(pwritev2(ro,in,2,-1,0)!=-1||errno!=EBADF||lseek(ro,0,SEEK_CUR)!=4)return 153;
+    if(close(ro)||close(alias)||close(f))return 154;
+    static const char msg[]="FURYA64: GLIBC PREADV2 PWRITEV2 OFFSET CORRENTE FLAGS OK\n";
+    return write(1,msg,sizeof msg-1)==(ssize_t)(sizeof msg-1)?0:155;
+}
 #endif
