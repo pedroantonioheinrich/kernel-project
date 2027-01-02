@@ -17,6 +17,8 @@
 #include "console_usuario.h"
 #include "aplicativos.h"
 #include "rtc.h"
+#include "p_rede.h"
+#include "web.h"
 #define FATIAS_MAX 3000u
 #define CHAMADAS_MAX 1000000u
 #define FILHOS_MAX 4u
@@ -53,6 +55,7 @@ static void liberar_recursos(unsigned slot){
     }
     memset(p->filhos,0,sizeof p->filhos);p->filho_espera=0;memset(&p->ambiente,0,sizeof p->ambiente);
     console_usuario_liberar(CONSOLE_DONO_NATIVO,slot);
+    p_http_cancelar(P_HTTP_DONO_BRX|p->info.pid);
     rede_socket_liberar(slot);arquivo_fd_resetar(slot);ipc_resetar(slot);fpu_limpar(slot);paginacao_encerrar(slot);
 }
 
@@ -456,6 +459,10 @@ static uint32_t win_chamada(processo *p,contexto_usuario *ctx){
     return win_falha(p,ctx,120,0);
 }
 
+static void nativo_http_erro(const processo *p,int32_t r){
+    char b[12];inteiro_texto(r,b);brsh_linha("");prefixo(p);
+    brsh_escrever("P REDE: solicitação indisponível (");brsh_escrever(b);brsh_linha(")");
+}
 uint32_t nativo_chamada(contexto_usuario *ctx){
     if(atual<0){ctx->eax=(uint32_t)-38;return 0;}
     processo *p=&lista[atual];
@@ -465,6 +472,8 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
         case 0:finalizar(p,NAT_FINALIZADO,(int32_t)ctx->ebx);return 1;
         case 1:{
             uint32_t e=ctx->ebx,n=ctx->ecx;
+            if(n>256){ctx->eax=(uint32_t)-22;return 0;}
+            if(!n){ctx->eax=0;return 0;}
             if(!paginacao_leitura_usuario(e,n)){ctx->eax=(uint32_t)-14;return 0;}
             char texto[257];memcpy(texto,(const void*)(uintptr_t)e,n);texto[n]=0;
             for(uint32_t i=0;i<n;i++)if(!texto[i]){ctx->eax=(uint32_t)-22;return 0;}
@@ -622,6 +631,35 @@ uint32_t nativo_chamada(contexto_usuario *ctx){
             rtc_formatar(&d,b);memcpy((void*)(uintptr_t)ctx->ebx,b,sizeof b);ctx->eax=19;return 0;
         }
         case 89:ctx->eax=(uint32_t)grafico_ler_ponteiro((unsigned)atual);return 0;
+        case 90:{ /* GET: URL copiada e validada antes de abrir recurso. */
+            char url[WEB_URL_MAX];uint32_t n=ctx->ecx,e=ctx->ebx;int32_t r=-22;
+            if(n&&n<sizeof url){
+                if(!paginacao_leitura_usuario(e,n))r=-14;
+                else{
+                    memcpy(url,(const void*)(uintptr_t)e,n);url[n]=0;
+                    if(comprimento(url)==n)r=p_http_iniciar(P_HTTP_DONO_BRX|p->info.pid,url);
+                }
+            }
+            if(r<0)nativo_http_erro(p,r);
+            ctx->eax=(uint32_t)r;return 0;
+        }
+        case 91:{
+            uint32_t cap=ctx->ecx,e=ctx->ebx,trecho=ctx->edx;
+            if(cap!=512||trecho>1){ctx->eax=(uint32_t)-22;return 0;}
+            if(!dados_intervalo(e,cap,true)){ctx->eax=(uint32_t)-14;return 0;}
+            char dados[512];bool parcial=false;
+            int32_t r=p_http_atualizar(P_HTTP_DONO_BRX|p->info.pid,dados,sizeof dados,trecho!=0,&parcial);
+            if(r>=0){
+                if((unsigned)r>=sizeof dados){p_http_cancelar(P_HTTP_DONO_BRX|p->info.pid);r=-75;}
+                else{
+                    memcpy((void*)(uintptr_t)e,dados,(size_t)r+1);
+                    if(parcial){brsh_linha("");prefixo(p);brsh_linha("P REDE: trecho parcial (limite de 511 bytes)");}
+                }
+            }
+            if(r<0&&r!=-11)nativo_http_erro(p,r);
+            ctx->eax=(uint32_t)r;return 0;
+        }
+        case 92:p_http_cancelar(P_HTTP_DONO_BRX|p->info.pid);ctx->eax=0;return 0;
         default:ctx->eax=(uint32_t)-38;return 0;
     }
 }

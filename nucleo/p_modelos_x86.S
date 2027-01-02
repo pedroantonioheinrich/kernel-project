@@ -1563,18 +1563,17 @@ p_modelo_args_inicio:
     pop ebp
     ret
 p_modelo_args_fim:
-/* JSON validar/tamanho, gramática RFC 8259 limitada como VM P:
- * UTF-8 estrito, 511 bytes, 16 níveis, sem alocação nem libc.
- * cdecl op,doc,base,n,resolver,contar,saida. Retorna 0/-1/-2.
- * ESI cursor; EBP-4 fim; EBP-24 reservado ao validador UTF8.
- * Recursão em pilha privada: cada nível preserva EBX/EDI e
- * guarda tipo/delimitador em 8 bytes, profundidade verificada. */
+/* JSON validar/tamanho/existe/obter/indice: UTF-8 estrito, 511 bytes,
+ * 16 níveis, procura por chave decodificada e duplicata recusada.
+ * cdecl op,doc,key/idx,base,n,resolver,contar,alocar,saida.
+ * Retorna 0 ou -1..-6; EBP-4 fim, -24 UTF8, -44/-40 GC.
+ * Buffer privado 512 para chave decodificada, sem ponteiro host. */
 .globl p_modelo_json_inicio,p_modelo_json_fim
 p_modelo_json_inicio:
     push ebp
     mov ebp,esp
-    sub esp,48
-    mov edi,[ebp+32]
+    sub esp,640
+    mov edi,[ebp+40]
     cmp edi,0x40003000
     jb .j_erro
     cmp edi,0x40003ffc
@@ -1582,18 +1581,25 @@ p_modelo_json_inicio:
     test edi,3
     jnz .j_erro
     mov eax,[ebp+12]
-    mov edx,[ebp+16]
-    mov ecx,[ebp+20]
-    call dword ptr [ebp+24]
+    mov edx,[ebp+20]
+    mov ecx,[ebp+24]
+    call dword ptr [ebp+28]
     jc .j_erro
+    cmp dword ptr [ebp+8],4
+    jne .j_tam_doc
+    cmp dword ptr [ebp+16],0
+    jl .j_ausente
+.j_tam_doc:
     cmp ecx,511
     ja .j_invalido
     mov [ebp-8],esi
     lea eax,[esi+ecx]
     mov [ebp-4],eax
-    call dword ptr [ebp+28]
+    call dword ptr [ebp+32]
     jc .j_invalido
     mov esi,[ebp-8]
+    call .j_branco
+    mov [ebp-8],esi
     xor eax,eax
     call .j_valor
     jc .j_invalido
@@ -1602,11 +1608,127 @@ p_modelo_json_inicio:
     pop eax
     cmp esi,[ebp-4]
     jne .j_invalido
+    mov [ebp-12],ecx
     cmp dword ptr [ebp+8],0
     je .j_sim
+    cmp dword ptr [ebp+8],1
+    jne .j_busca
     test eax,eax
     jz .j_tipo
     mov eax,ecx
+    jmp .j_resultado
+.j_busca:
+    cmp dword ptr [ebp+8],4
+    je .j_array
+    cmp eax,1
+    jne .j_tipo
+    mov eax,[ebp+16]
+    mov edx,[ebp+20]
+    mov ecx,[ebp+24]
+    call dword ptr [ebp+28]
+    jc .j_erro
+    mov [ebp-48],esi
+    mov [ebp-52],ecx
+    mov esi,[ebp-8]
+    inc esi
+    mov dword ptr [ebp-20],0
+    mov dword ptr [ebp-28],0
+.j_campo_loop:
+    mov eax,[ebp-20]
+    cmp eax,[ebp-12]
+    jae .j_campo_fim
+    call .j_branco
+    lea edi,[ebp-640]
+    call .j_decode
+    jc .j_erro
+    mov dword ptr [ebp-76],0
+    cmp dword ptr [ebp-64],0
+    jne .j_campo_valor
+    lea eax,[ebp-640]
+    mov ecx,edi
+    sub ecx,eax
+    cmp ecx,[ebp-52]
+    jne .j_campo_valor
+    push esi
+    mov esi,eax
+    mov edi,[ebp-48]
+    cld
+    repe cmpsb
+    pop esi
+    jne .j_campo_valor
+    mov dword ptr [ebp-76],1
+.j_campo_valor:
+    call .j_branco
+    inc esi /* dois-pontos validado */
+    call .j_branco
+    mov [ebp-56],esi
+    mov eax,1
+    call .j_valor
+    jc .j_erro
+    cmp dword ptr [ebp-76],0
+    je .j_campo_prox
+    inc dword ptr [ebp-28]
+    cmp dword ptr [ebp-28],1
+    ja .j_dup
+    mov eax,[ebp-56]
+    mov [ebp-32],eax
+    mov [ebp-36],esi
+.j_campo_prox:
+    inc dword ptr [ebp-20]
+    call .j_branco
+    inc esi /* vírgula ou fechamento; contagem termina laço */
+    jmp .j_campo_loop
+.j_campo_fim:
+    cmp dword ptr [ebp-28],0
+    je .j_ausente
+    cmp dword ptr [ebp+8],2
+    je .j_sim
+    jmp .j_copiar_valor
+.j_array:
+    cmp eax,2
+    jne .j_tipo
+    mov eax,[ebp+16]
+    cmp eax,[ebp-12]
+    jae .j_ausente
+    mov esi,[ebp-8]
+    inc esi
+    mov dword ptr [ebp-20],0
+.j_array_loop:
+    call .j_branco
+    mov [ebp-32],esi
+    mov eax,1
+    call .j_valor
+    jc .j_erro
+    mov [ebp-36],esi
+    mov eax,[ebp-20]
+    cmp eax,[ebp+16]
+    je .j_copiar_valor
+    inc dword ptr [ebp-20]
+    call .j_branco
+    inc esi
+    jmp .j_array_loop
+.j_copiar_valor:
+    call dword ptr [ebp+36]
+    jc .j_arena
+    mov [ebp-72],eax
+    mov esi,[ebp-32]
+    cmp byte ptr [esi],34
+    je .j_valor_string
+    mov ecx,[ebp-36]
+    sub ecx,esi
+    cmp ecx,511
+    ja .j_texto
+    cld
+    rep movsb
+    mov byte ptr [edi],0
+    jmp .j_handle
+.j_valor_string:
+    call .j_decode
+    jc .j_texto
+    cmp dword ptr [ebp-64],0
+    jne .j_texto
+.j_handle:
+    mov eax,[ebp-72]
     jmp .j_resultado
 .j_sim:
     mov eax,1
@@ -1616,18 +1738,164 @@ p_modelo_json_inicio:
     jne .j_erro
     xor eax,eax
 .j_resultado:
-    mov edi,[ebp+32]
+    mov edi,[ebp+40]
     mov [edi],eax
     xor eax,eax
     jmp .j_fim
 .j_tipo:
     mov eax,-2
     jmp .j_fim
+.j_ausente:
+    cmp dword ptr [ebp+8],2
+    jne .j_ausente_erro
+    xor eax,eax
+    jmp .j_resultado
+.j_ausente_erro:
+    mov eax,-3
+    jmp .j_fim
+.j_dup:
+    mov eax,-4
+    jmp .j_fim
+.j_texto:
+    mov eax,-5
+    jmp .j_fim
+.j_arena:
+    mov eax,-6
+    jmp .j_fim
 .j_erro:
     mov eax,-1
 .j_fim:
     mov esp,ebp
     pop ebp
+    ret
+/* Decodifica cadeia JSON já validada, em buffer de 512 bytes.
+ * ESI cursor, EDI saída, -64 marca NUL escapado, -68 limite.
+ * O byte NUL terminador não faz parte do comprimento. */
+.j_decode:
+    mov dword ptr [ebp-64],0
+    lea eax,[edi+511]
+    mov [ebp-68],eax
+    cmp esi,[ebp-4]
+    jae .j_dec_bad
+    cmp byte ptr [esi],34
+    jne .j_dec_bad
+    inc esi
+.j_dec_loop:
+    cmp esi,[ebp-4]
+    jae .j_dec_bad
+    lodsb
+    cmp al,34
+    je .j_dec_fim
+    cmp al,92
+    jne .j_dec_byte
+    cmp esi,[ebp-4]
+    jae .j_dec_bad
+    lodsb
+    cmp al,'u'
+    je .j_dec_unicode
+    cmp al,'b'
+    jne .j_dec_f
+    mov al,8
+    jmp .j_dec_byte
+.j_dec_f:
+    cmp al,'f'
+    jne .j_dec_n
+    mov al,12
+    jmp .j_dec_byte
+.j_dec_n:
+    cmp al,'n'
+    jne .j_dec_r
+    mov al,10
+    jmp .j_dec_byte
+.j_dec_r:
+    cmp al,'r'
+    jne .j_dec_t
+    mov al,13
+    jmp .j_dec_byte
+.j_dec_t:
+    cmp al,'t'
+    jne .j_dec_byte /* escape simples validado */
+    mov al,9
+.j_dec_byte:
+    call .j_byte
+    jc .j_dec_bad
+    jmp .j_dec_loop
+.j_dec_unicode:
+    call .j_unicode4
+    jc .j_dec_bad
+    cmp edx,0xd800
+    jb .j_dec_utf
+    cmp edx,0xdbff
+    ja .j_dec_utf
+    sub edx,0xd800
+    shl edx,10
+    mov ebx,edx
+    add esi,2 /* escape Unicode já validado */
+    call .j_unicode4
+    jc .j_dec_bad
+    lea edx,[ebx+edx+0x2400] /* +0x10000-0xdc00 */
+.j_dec_utf:
+    cmp edx,128
+    jb .j_dec_ultimo
+    cmp edx,2048
+    jb .j_dec_dois
+    cmp edx,65536
+    jb .j_dec_tres
+    mov eax,edx
+    shr eax,18
+    or al,0xf0
+    call .j_byte
+    jc .j_dec_bad
+    mov eax,edx
+    shr eax,12
+    and al,63
+    or al,0x80
+    call .j_byte
+    jc .j_dec_bad
+    jmp .j_dec_cont6
+.j_dec_tres:
+    mov eax,edx
+    shr eax,12
+    or al,0xe0
+    call .j_byte
+    jc .j_dec_bad
+    jmp .j_dec_cont6
+.j_dec_dois:
+    mov eax,edx
+    shr eax,6
+    or al,0xc0
+    call .j_byte
+    jc .j_dec_bad
+    jmp .j_dec_ultimo_cont
+.j_dec_cont6:
+    mov eax,edx
+    shr eax,6
+    and al,63
+    or al,0x80
+    call .j_byte
+    jc .j_dec_bad
+.j_dec_ultimo_cont:
+    and dl,63
+    or dl,0x80
+.j_dec_ultimo:
+    mov al,dl
+    jmp .j_dec_byte
+.j_dec_fim:
+    mov byte ptr [edi],0
+    clc
+    ret
+.j_dec_bad:
+    stc
+    ret
+.j_byte:
+    cmp edi,[ebp-68]
+    jae .j_dec_bad
+    test al,al
+    jnz .j_byte_ok
+    mov dword ptr [ebp-64],1
+.j_byte_ok:
+    stosb
+    clc
     ret
 /* Consome espaço JSON, preserva ECX e EAX. */
 .j_branco:
@@ -1921,4 +2189,422 @@ p_modelo_json_inicio:
 .j_dret:
     ret
 p_modelo_json_fim:
+/* Gráficos P: cdecl op, operandos reversos da pilha, base,n,resolver.
+ * Valida inteiros antes de empacotar 16 bits e cor RGB 24 bits.
+ * Usa exclusivamente superfície privada do BRX via syscalls7..11/77..89.
+ * Para argumentos geométricos inválidos, envia posição impossível ao
+ * kernel para preservar -13 se não há superfície, -22 se há.
+ * EAX devolve resultado real (inclusive -errno); INT_MIN = erro P. */
+.globl p_modelo_graf_inicio,p_modelo_graf_fim
+p_modelo_graf_inicio:
+    push ebp
+    mov ebp,esp
+    sub esp,40
+    mov esi,[ebp+12]
+    cmp dword ptr [ebp+8],0
+    je .gr_rgb
+    cmp dword ptr [ebp+8],1
+    je .gr_limpar
+    cmp dword ptr [ebp+8],5
+    je .gr_texto
+    mov edx,[esi]
+    cmp edx,0xffffff
+    ja .gr_invalido
+    cmp dword ptr [ebp+8],4
+    je .gr_circulo
+    mov ebx,[esi+16]
+    mov eax,[esi+12]
+    cmp ebx,320
+    jae .gr_invalido
+    cmp eax,200
+    jae .gr_invalido
+    shl eax,16
+    or ebx,eax
+    mov ecx,[esi+8]
+    mov eax,[esi+4]
+    cmp dword ptr [ebp+8],3
+    je .gr_linha
+    test ecx,ecx
+    jle .gr_invalido
+    test eax,eax
+    jle .gr_invalido
+    cmp ecx,320
+    jbe .gr_alt
+    mov ecx,320
+.gr_alt:
+    cmp eax,200
+    jbe .gr_dim
+    mov eax,200
+.gr_dim:
+    shl eax,16
+    or ecx,eax
+    mov eax,8
+    jmp .gr_sys
+.gr_linha:
+    cmp ecx,320
+    jae .gr_invalido
+    cmp eax,200
+    jae .gr_invalido
+    shl eax,16
+    or ecx,eax
+    mov eax,79
+    jmp .gr_sys
+.gr_circulo:
+    mov ebx,[esi+12]
+    mov eax,[esi+8]
+    mov ecx,[esi+4]
+    cmp ebx,320
+    jae .gr_invalido
+    cmp eax,200
+    jae .gr_invalido
+    cmp ecx,320
+    ja .gr_invalido
+    shl eax,16
+    or ebx,eax
+    mov eax,80
+    jmp .gr_sys
+.gr_limpar:
+    mov edx,[esi]
+    cmp edx,0xffffff
+    ja .gr_invalido
+    xor ebx,ebx
+    mov ecx,0x00c80140
+    mov eax,8
+    jmp .gr_sys
+.gr_texto:
+    mov ebx,[esi+12]
+    mov eax,[esi+8]
+    mov edx,[esi+4]
+    mov dword ptr [ebp-16],0xffffffff
+    mov dword ptr [ebp-12],0
+    mov dword ptr [ebp-8],0
+    mov dword ptr [ebp-4],0
+    cmp ebx,320
+    jae .gr_texto_sys
+    cmp eax,200
+    jae .gr_texto_sys
+    cmp edx,0xffffff
+    ja .gr_texto_sys
+    shl eax,16
+    or ebx,eax
+    mov [ebp-16],ebx
+    mov [ebp-12],edx
+    mov eax,[esi]
+    mov edx,[ebp+16]
+    mov ecx,[ebp+20]
+    call dword ptr [ebp+24]
+    jc .gr_erro
+    cmp ecx,64
+    ja .gr_texto_sys
+    test ecx,ecx
+    jnz .gr_texto_req
+    inc ecx /* terminador NUL válido; texto vazio não desenha */
+.gr_texto_req:
+    mov [ebp-8],esi
+    mov [ebp-4],ecx
+.gr_texto_sys:
+    lea ebx,[ebp-16]
+    mov eax,11
+    jmp .gr_sys
+.gr_rgb:
+    mov eax,[esi+8]
+    mov ebx,[esi+4]
+    mov ecx,[esi]
+    cmp eax,255
+    ja .gr_erro
+    cmp ebx,255
+    ja .gr_erro
+    cmp ecx,255
+    ja .gr_erro
+    shl eax,16
+    shl ebx,8
+    or eax,ebx
+    or eax,ecx
+    jmp .gr_fim
+.gr_invalido:
+    mov eax,8
+    mov ebx,0xffffffff
+    xor ecx,ecx
+    xor edx,edx
+.gr_sys:
+    int 0x80
+    jmp .gr_fim
+.gr_erro:
+    mov eax,0x80000000
+.gr_fim:
+    mov esp,ebp
+    pop ebp
+    ret
+p_modelo_graf_fim:
+/* Entrada P: cdecl tipo,dest,alocar,real_ler,retry,bytes.
+ * Syscalls73/74/75 console privado; espera cooperativa syscall12.
+ * Buffer 256 bytes; destino célula de pilha validada; EBP-44/-40 GC.
+ * Valor inválido nunca grava destino, reabre console. Esc sai130. */
+.globl p_modelo_console_inicio,p_modelo_console_fim
+p_modelo_console_inicio:
+    push ebp
+    mov ebp,esp
+    sub esp,320
+    mov edi,[ebp+12]
+    cmp edi,0x40003000
+    jb .co_erro
+    cmp edi,0x40003ffc
+    ja .co_erro
+    test edi,3
+    jnz .co_erro
+.co_abrir:
+    mov eax,73
+    int 0x80
+    cmp eax,-16
+    jne .co_abriu
+    call .co_dormir
+    jmp .co_abrir
+.co_abriu:
+    test eax,eax
+    js .co_erro
+.co_ler:
+    lea ebx,[ebp-320]
+    mov ecx,256
+    mov eax,74
+    int 0x80
+    cmp eax,-11
+    jne .co_recebeu
+    call .co_dormir
+    jmp .co_ler
+.co_recebeu:
+    cmp eax,-125
+    je .co_cancelar
+    cmp eax,255
+    ja .co_abortar
+    mov [ebp-8],eax
+    cmp dword ptr [ebp+8],1
+    je .co_texto
+    cmp dword ptr [ebp+8],3
+    je .co_real
+    lea esi,[ebp-320]
+    call .co_brancos
+    cmp dword ptr [ebp+8],2
+    je .co_logico
+    xor ebx,ebx
+    mov dl,[esi]
+    cmp dl,'-'
+    jne .co_mais
+    mov ebx,1
+    inc esi
+    jmp .co_digitos
+.co_mais:
+    cmp dl,'+'
+    jne .co_digitos
+    inc esi
+.co_digitos:
+    xor eax,eax
+    xor ecx,ecx
+.co_int_loop:
+    movzx edx,byte ptr [esi]
+    sub edx,'0'
+    cmp edx,9
+    ja .co_int_fim
+    cmp eax,214748364
+    ja .co_retry
+    jb .co_int_acum
+    lea edi,[ebx+7]
+    cmp edx,edi
+    ja .co_retry
+.co_int_acum:
+    imul eax,eax,10
+    add eax,edx
+    inc esi
+    inc ecx
+    jmp .co_int_loop
+.co_int_fim:
+    test ecx,ecx
+    jz .co_retry
+    call .co_brancos
+    cmp byte ptr [esi],0
+    jne .co_retry
+    test ebx,ebx
+    jz .co_grava
+    neg eax
+    jmp .co_grava
+.co_logico:
+    lea edi,[ebp-320]
+    add edi,[ebp-8]
+.co_trim:
+    cmp edi,esi
+    jbe .co_retry
+    mov al,[edi-1]
+    cmp al,32
+    je .co_trim_p
+    cmp al,9
+    jne .co_log_cmp
+.co_trim_p:
+    dec edi
+    jmp .co_trim
+.co_log_cmp:
+    mov ecx,edi
+    sub ecx,esi
+    cmp ecx,1
+    jne .co_log_palavra
+    cmp byte ptr [esi],'0'
+    je .co_falso
+    cmp byte ptr [esi],'1'
+    je .co_verdade
+    jmp .co_retry
+.co_log_palavra:
+    cmp ecx,5
+    jne .co_log_v
+    mov eax,[esi]
+    or eax,0x20202020
+    cmp eax,0x736c6166
+    jne .co_retry
+    mov al,[esi+4]
+    or al,32
+    cmp al,'o'
+    jne .co_retry
+.co_falso:
+    xor eax,eax
+    jmp .co_grava
+.co_log_v:
+    cmp ecx,10
+    jne .co_retry
+    mov eax,[esi]
+    or eax,0x20202020
+    cmp eax,0x64726576
+    jne .co_retry
+    mov eax,[esi+4]
+    or eax,0x20202020
+    cmp eax,0x69656461
+    jne .co_retry
+    mov ax,[esi+8]
+    or ax,0x2020
+    cmp ax,0x6f72
+    jne .co_retry
+.co_verdade:
+    mov eax,1
+    jmp .co_grava
+.co_real:
+    lea eax,[ebp-4]
+    push eax
+    lea eax,[ebp-320]
+    push eax
+    call dword ptr [ebp+20]
+    add esp,8
+    test eax,eax
+    jz .co_retry
+    mov eax,[ebp-4]
+    jmp .co_grava
+.co_texto:
+    call dword ptr [ebp+16]
+    jc .co_arena
+    lea esi,[ebp-320]
+    mov ecx,[ebp-8]
+    cld
+    rep movsb
+    mov byte ptr [edi],0
+.co_grava:
+    mov edi,[ebp+12]
+    mov [edi],eax
+    xor eax,eax
+    jmp .co_fim
+.co_brancos:
+    cmp byte ptr [esi],32
+    je .co_avanca
+    cmp byte ptr [esi],9
+    jne .co_bret
+.co_avanca:
+    inc esi
+    jmp .co_brancos
+.co_bret:
+    ret
+.co_retry:
+    mov ebx,[ebp+24]
+    mov ecx,[ebp+28]
+    mov eax,1
+    int 0x80
+    cmp eax,ecx
+    jne .co_erro
+    jmp .co_abrir
+.co_dormir:
+    mov ebx,5
+    mov eax,12
+    int 0x80
+    ret
+.co_cancelar:
+    mov ebx,130
+    xor eax,eax
+    int 0x80
+    ud2
+.co_abortar:
+    mov eax,75
+    int 0x80
+.co_erro:
+    mov eax,-1
+    jmp .co_fim
+.co_arena:
+    mov eax,-2
+.co_fim:
+    mov esp,ebp
+    pop ebp
+    ret
+p_modelo_console_fim:
+/* GET P cooperativo: cdecl trecho,handle,base,n,resolver,alocar.
+ * Syscalls90/91/92, política compartilhada do gateway Furya.
+ * Slot privado512 reservado antes de abrir; falha de rede produz vazio
+ * como VM, diagnóstico pelo kernel; espera por ticks, sem busy-loop.
+ * Identidade BRX distinta de VM; cancelamento no encerramento nativo. */
+.globl p_modelo_http_inicio,p_modelo_http_fim
+p_modelo_http_inicio:
+    push ebp
+    mov ebp,esp
+    sub esp,80
+    mov eax,[ebp+12]
+    mov edx,[ebp+16]
+    mov ecx,[ebp+20]
+    call dword ptr [ebp+24]
+    jc .ht_erro
+    mov [ebp-4],esi
+    mov [ebp-8],ecx
+    call dword ptr [ebp+28]
+    jc .ht_arena
+    mov [ebp-12],eax
+    mov [ebp-16],edi
+    mov ebx,[ebp-4]
+    mov ecx,[ebp-8]
+    mov eax,90
+    int 0x80
+    test eax,eax
+    js .ht_vazio
+.ht_pedir:
+    mov ebx,[ebp-16]
+    mov ecx,512
+    mov edx,[ebp+8]
+    mov eax,91
+    int 0x80
+    cmp eax,-11
+    jne .ht_resposta
+    mov ebx,5
+    mov eax,12
+    int 0x80
+    jmp .ht_pedir
+.ht_resposta:
+    cmp eax,511
+    jbe .ht_ok
+    mov eax,92
+    int 0x80
+.ht_vazio:
+    mov edi,[ebp-16]
+    mov byte ptr [edi],0
+.ht_ok:
+    mov eax,[ebp-12]
+    jmp .ht_fim
+.ht_erro:
+    mov eax,-1
+    jmp .ht_fim
+.ht_arena:
+    mov eax,-2
+.ht_fim:
+    mov esp,ebp
+    pop ebp
+    ret
+p_modelo_http_fim:
 .section .note.GNU-stack,"",@progbits

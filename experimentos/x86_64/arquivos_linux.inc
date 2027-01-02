@@ -1,6 +1,5 @@
 ; Ramfs/VFS de laboratório e temporários privados; 8 descritores (fd 3..10).
 ; Nenhum acesso a arquivos do host, dispositivos, rede ou disco físico.
-%define FD_MAX 8
 section .text
 bits 64
 fd_validar:
@@ -613,6 +612,17 @@ linux_close:
     ret
 
 linux_fstat:
+    call linux_stat_meta_fd
+    test rax,rax
+    js .fim
+    mov rdi,rsi
+    jmp ramfs_stat_objeto
+.fim:
+    ret
+
+; Metadados comuns ao stat legado e statx: R13 inode, R14 modo, R11 tamanho.
+; RAX=0 ou errno; não escreve memória de usuário.
+linux_stat_meta_fd:
     mov edi,edi
     cmp edi,3
     jae .arquivo
@@ -625,8 +635,8 @@ linux_fstat:
     mov r14d,0x2124 ; S_IFCHR|0444
 .stat_console:
     xor r11d,r11d
-    mov rdi,rsi
-    jmp ramfs_stat_objeto
+    xor eax,eax
+    ret
 .arquivo:
     call fd_validar
     jc .ebadf
@@ -657,20 +667,20 @@ linux_fstat:
     jae .modo_reg
     mov r14d,0x8180 ; S_IFREG | 0600
 .modo_reg:
-    mov rdi,rsi
-    jmp ramfs_stat_objeto
+    xor eax,eax
+    ret
 .socket:
     lea r13d,[r12+0x30000]
     mov r14d,0xc180 ; S_IFSOCK | 0600
     xor r11d,r11d
-    mov rdi,rsi
-    jmp ramfs_stat_objeto
+    xor eax,eax
+    ret
 .evento:
     lea r13d,[r12+0x20000] ; inode anônimo, sem tipo de VFS.
     mov r14d,0x180 ; permissões 0600
     xor r11d,r11d
-    mov rdi,rsi
-    jmp ramfs_stat_objeto
+    xor eax,eax
+    ret
 .diretorio:
     xor r11d,r11d
     mov r14d,0x416d ; S_IFDIR | 0555
@@ -678,16 +688,24 @@ linux_fstat:
     jne .modo_dir
     mov r14d,0x41c0 ; S_IFDIR | 0700
 .modo_dir:
-    mov rdi,rsi
-    jmp ramfs_stat_objeto
+    xor eax,eax
+    ret
 .ebadf:
     mov rax,-9
     ret
 
 linux_newfstatat:
+    mov r15,rdx
+    call linux_stat_meta_at
+    test rax,rax
+    js .fim
+    mov rdi,r15
+    jmp ramfs_stat_objeto
+.fim:
+    ret
+linux_stat_meta_at:
     test r10d,~0x1100
     jnz mem_einval
-    mov r15,rdx
     mov r14,rdi
     mov r13,rsi
     mov rdi,rsi
@@ -700,8 +718,7 @@ linux_newfstatat:
     test r10d,0x1000
     jz .enoent
     mov rdi,r14
-    mov rsi,r15
-    jmp linux_fstat
+    jmp linux_stat_meta_fd
 .nome:
     mov rdi,r14
     mov rsi,r13
@@ -725,8 +742,8 @@ linux_newfstatat:
     jae .modo_reg
     mov r14d,0x8180
 .modo_reg:
-    mov rdi,r15
-    jmp ramfs_stat_objeto
+    xor eax,eax
+    ret
 .diretorio:
     xor r11d,r11d
     mov r14d,0x416d
@@ -734,8 +751,8 @@ linux_newfstatat:
     jne .modo_dir
     mov r14d,0x41c0
 .modo_dir:
-    mov rdi,r15
-    jmp ramfs_stat_objeto
+    xor eax,eax
+    ret
 .enoent:
     mov rax,-2
 .fim:
@@ -856,6 +873,75 @@ linux_fadvise64:
     ret
 .espipe:
     mov rax,-29
+    ret
+
+; statx(dirfd,path,flags,mask,buf), estrutura Linux de 256 bytes.
+; Atributos sem suporte (timestamps reais, mount id, btime etc.) ficam
+; zerados e máscara não os anuncia. Nlink de temporário removido=0.
+linux_statx:
+    test r10d,0x80000000
+    jnz mem_einval
+    test edx,~0x7900 ; NOFOLLOW, NO_AUTOMOUNT, EMPTY_PATH e sync
+    jnz mem_einval
+    mov eax,edx
+    and eax,0x6000
+    cmp eax,0x6000
+    je mem_einval
+    mov r15,r8
+    mov r10d,edx
+    and r10d,0x1100
+    call linux_stat_meta_at
+    test rax,rax
+    js .fim
+    mov rdi,r15
+    mov esi,256
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    mov r12,rdi
+    xor eax,eax
+    mov ecx,32
+    cld
+    rep stosq
+    mov dword [r12],0x71f ; TYPE MODE NLINK UID GID INO SIZE BLOCKS
+    mov dword [r12+4],4096
+    mov dword [r12+16],1
+    mov [r12+28],r14w
+    mov eax,r14d
+    and eax,0xf000
+    cmp eax,0x4000
+    jne .nlink
+    mov dword [r12+16],2
+.nlink:
+    call temporario_nlink
+    mov [r12+32],r13
+    mov [r12+40],r11
+    lea rax,[r11+511]
+    shr rax,9
+    mov [r12+48],rax
+    xor eax,eax
+.fim:
+    ret
+.efault:
+    mov rax,-14
+    ret
+
+; cwd virtual é raiz; chdir ainda não implementado. Retorna 2 com NUL.
+linux_getcwd:
+    cmp rsi,2
+    jb .range
+    mov esi,2
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    mov word [rdi],0x002f
+    mov eax,2
+    ret
+.range:
+    mov rax,-34
+    ret
+.efault:
+    mov rax,-14
     ret
 
 ramfs_stat_objeto:

@@ -3231,7 +3231,7 @@ GetSystemTimeAsFileTime devolve FILETIME de 64 bits: segundos UTC desde 1970 (am
 
 ## 253 | Validação JSON nativa P
 
-json_valido(cadeia) retorna 1 ou 0; json_tamanho(cadeia) conta elementos imediatos de vetor ou campos de objeto (duplicatas contam como campos nesta operação), JSON001 para documento inválido e JSON003 para tipo escalar. Modelo Assembly i386 valida documento completo, bytes UTF-8, whitespace, escapes, par surrogate alto/baixo, literais true/false/null, inteiro/fração/expoente sem avaliar valor numérico, vírgulas, chaves/colchetes e ausência de lixo após o documento. Máximo511 bytes, profundidade16 e recursão com guarda de pilha. NUL escapado é permitido em JSON válido, não NUL literal. Ainda não implementa json_obter/json_existe/json_indice nativos; esses permanecem disponíveis na VM P. Reproduzir make testar-p-nativo; QEMU testa casos válidos/inválidos, acentos, escapes, profundidade limite, tipo e quadros recuperados.
+json_valido(cadeia) retorna 1 ou 0; json_tamanho(cadeia) conta elementos imediatos de vetor ou campos de objeto (duplicatas contam como campos nesta operação), JSON001 para documento inválido e JSON003 para tipo escalar. Modelo Assembly i386 valida documento completo, bytes UTF-8, whitespace, escapes, par surrogate alto/baixo, literais true/false/null, inteiro/fração/expoente sem avaliar valor numérico, vírgulas, chaves/colchetes e ausência de lixo após o documento. Máximo511 bytes, profundidade16 e recursão com guarda de pilha. NUL escapado é permitido em JSON válido, não NUL literal. As operações de extração de campo/índice e existência estão no capítulo254. Reproduzir make testar-p-nativo; QEMU testa casos válidos/inválidos, acentos, escapes, profundidade limite, tipo e quadros recuperados.
 
 ~~~lp
 inicio(){
@@ -3242,3 +3242,55 @@ inicio(){
 ~~~
 
 Salve json.lp, COMPILAR-P /json.lp json, EXECUTAR-APP /apps/json.brx: 1 4 0.
+
+## 254 | Extração de JSON em BRX P nativo
+
+json_existe(doc,chave) retorna 0/1; json_obter(doc,chave) e json_indice(doc,índice) devolvem cadeia. Documento validado integralmente antes da busca. Campos do objeto são comparados por chave UTF-8 decodificada (inclusive escapes Unicode e pares surrogate), não somente bytes literais; duplicata equivalente produz JSON004, nunca seleciona arbitrariamente. Chave ausente em existe retorna0; campo/índice ausente em obter/indice produz JSON002; tipo incompatível JSON003. Índice zero-based. Valores cadeia são decodificados com escapes e UTF-8; NUL escapado no Valor obtido produz JSON005. Objeto/vetor/booleano/número/nulo retornam trecho original do documento sem whitespace exterior. Parser i386 usa buffer temporário de512 bytes e guarda de pilha adicional; profundidade16 e entrada511 bytes. Alocação após seleção compartilha arena e coleta de cadeias. QEMU prova chave literal/escapada, emoji de par surrogate, valor vazio, duplicata, ausência, NUL, índice negativo, 130 extrações e raízes GC.
+
+~~~lp
+inicio(){
+    cadeia d="{\"a\":\"ação\",\"b\":[1,2]}";
+    exibir(json_obter(d,"a"));exibir(" ");
+    exibir(json_existe(d,"ausente"));exibir(" ");
+    exibir(json_indice(json_obter(d,"b"),1));retorne 0;
+}
+~~~
+
+Salve consulta.lp, COMPILAR-P /consulta.lp consulta, EXECUTAR-APP /apps/consulta.brx: ação 0 2.
+
+## 255 | Aplicativos gráficos P compilados em código de máquina
+
+cor_rgb(r,g,b) valida componentes 0..255 antes de combinar RGB24; inválido termina status1. grafico_abrir/apresentar/tecla/fechar/clique/ponteiro usam diretamente syscalls7,9,10,78,77,89 e superfície privada 320×200 do processo BRX. grafico_limpar, retangulo(x,y,l,a,cor), linha(x,y,fx,fy,cor), circulo(x,y,raio,cor), texto(x,y,cor,cadeia) empacotam coordenadas após verificar limites; dimensões do retângulo positivas são cortadas ao canvas; raio0..320, texto até64 bytes, vazio permitido. Cor inválida ou geometria fora da tela devolve -22 quando superfície aberta; sem superfície, -13. Apresentar copia quadro privado ao compositor. Tecla/clique sem evento retornam zero, use esperar(10) para aguardar sem busy-loop. O fechamento e a saída limpam superfície; não acessa framebuffer ou eventos host diretamente.
+
+Exemplo: inicio(){grafico_abrir();grafico_limpar(cor_rgb(10,20,30));grafico_retangulo(20,20,100,80,cor_rgb(95,241,190));grafico_texto(5,5,16777215,"Furya P");grafico_apresentar();enquanto(grafico_tecla()==0){esperar(10);}grafico_fechar();retorne 0;} QEMU comprova pixels de retângulo/linha/círculo, texto, clique, ponteiro, tecla Enter10, coordenadas grandes recusadas e recuperação de quadros.
+
+## 256 | Entrada de console P nativa e limite de escrita
+
+ler(variável) aceita escalar cadeia/inteiro/lógico/real, vetor, matriz e globais mutáveis pelo temporário do frontend. O emissor calcula endereço da célula no frame, índices unsigned conferidos antes de abrir console. Modelo Assembly usa syscalls73/74/75, espera cooperativa5 ticks em caso de console ocupado ou leitura pendente, buffer privado256. Inteiro aceita espaço/TAB, sinal e INT_MIN; lógico 0/1 ou falso/verdadeiro sem distinguir caso; real usa modelo fixo de quatro casas; cadeia aloca slot. Valor inválido não altera destino e reabre a entrada; Esc termina retorno130, libera console no kernel. Console APP> mantém foco independente das outras janelas. Teste QEMU digita cadeia, número inválido, INT_MIN, lógico inválido/verdadeiro, real inválido/2.5, matriz, global, cancelamento e nova abertura.
+
+Exemplo: inicio(){inteiro idade;exibir("Idade: ");ler(idade);exibir(idade);retorne 0;} Compilar e executar, digitar no campo APP> e confirmar Enter.
+
+A syscall1 de impressão possui agora validação explícita de n<=256 antes da cópia para buffer kernel257, além do limite já existente na validação de páginas; n=0 retorna0 sem acessar ponteiro, n>256 retorna -22 e endereço inválido retorna -14. Prova BRX1 em CPL3 envia 257 e 1024 (recusados), zero com endereço supervisor (sem leitura), 1 com endereço inválido e 256 válidos; kernel e quadros preservados. É defesa em profundidade, não evidência de exploração anterior.
+
+## 257 | HTTP cooperativo da Linguagem P em BRX
+
+requisitar(url) e requisitar_trecho(url) são compilados em instruções x86 reais. Modelo residente usa syscalls90 (copiar URL até255 bytes e iniciar GET validado), 91 (poll, buffer512 RW conferido em blocos256 antes de qualquer cópia) e92 (cancelar), espera5 ticks entre EAGAIN. Identidade BRX = 0x80000000|PID, separada dos programas VM P; uma solicitação compartilhada no serviço GET, sem socket arbitrário nem conflito de PID. Saída do processo cancela sua própria solicitação; outro processo recebe -16 enquanto ocupada. Tempo limite15s, até3 redirecionamentos locais conforme serviço existente. Resposta textual até511 bytes; grande em requisitar produz cadeia vazia (-75), requisitar_trecho permite 511 bytes e informa parcial, erro offline/URL/imagem/HTTP mantém vazio e diagnóstico. A política de gateway é a mesma do navegador Furya Web estável: local virtual e, somente quando o usuário inicia explicitamente gateway de internet, HTTP/HTTPS com TLS no host. Não é TLS nativo, nem Chromium ou internet x64 livre.
+
+Exemplo local em make executar REDE=1: inicio(){cadeia resposta=requisitar("/");exibir(resposta);retorne 0;} COMPILAR-P /rede.lp rede e EXECUTAR-APP /apps/rede.brx. Teste usa somente QEMU restrict=on/servidor virtual stdio, GET, limite, trecho, redirect, concorrência VM↔BRX, encerramento e offline.
+
+## 258 | Compilação P com módulos BRFS
+
+COMPILAR-P resolve usar "relativo.lp" a partir da árvore do fonte principal, no máximo8 fontes e 64 KiB totais, recusa travessia ../, caminhos absolutos, fonte ausente ou dependência circular. Deduplica dependências, declara registros/assinaturas/globais antes da emissão e compila o conjunto em uma imagem BRX2; funções, globais e tipos são resolvidos pelo frontend, sem módulos carregados dinamicamente em runtime. O backend valida unidade de origem de cada instrução e pode informar nome do arquivo e linha/coluna em erro de compilação. Falha não substitui BRX anterior. Executável continua isolado e usa namespace privado do nome BRX. Não há mapeamento de linha de runtime ou depurador nativo; Blood tests puros e relatórios de modelos verificados estão no capítulo259; provedores/efeitos de teste completos e depuração F7 permanecem na VM P.
+
+Exemplo: base.lp contém funcao inteiro dobro(inteiro n){retorne n*2;}; main.lp contém usar "base.lp";inicio(){exibir(dobro(21));retorne 0;}. COMPILAR-P /main.lp main, EXECUTAR-APP /apps/main.brx: 42. QEMU testa três fontes, deduplicação de usar repetido, ciclo, confinamento, falta e erro em módulo, preservação do BRX e divisão zero em runtime.
+
+## 259 | Blood tests puros e modelos verificados em BRX
+
+A versão inicial de Blood test nativo permite cálculo, tipos, cadeias, JSON, chamadas transitivamente puras, mudanças de dados globais privadas, condicionais e laços. O backend verifica metadados de início/fim/resumo, pilha equilibrada, sequência e saltos confinados à faixa do teste, e percorre funções chamadas para recusar efeitos externos independentemente do caminho executado. Prover, rede, arquivos, relógio, aleatório, entrada/saída externas, gráficos e IPC em testes ainda permanecem no executor VM P; COMPILAR-P recusa antes de publicar BRX nesses casos. No modo nativo, aloca snapshot privado de uma página ou nove páginas com arena (syscall27), copia estado global, bitmap/raiz e 32 KiB de cadeias, zera locais e restaura integralmente após cada teste. Erros controlados de runtime saltam para o fim do Blood test restaurando ESP/EBP, registram falha, permitem os seguintes; afirmar falso imprime diagnóstico; resumo com falhas termina status1 antes de inicio. Não é recuperação de page fault de hardware, nem sandbox para executar código BRX arbitrário. Os relatórios de modelos finitos já verificados na compilação exibem nome e razão de estados alcançáveis/total; o código nativo não recalcula o modelo.
+
+Exemplo: inteiro g=5;blood test muda{g=7;afirmar(g==7);}blood test restaura{afirmar(g==5);}inicio(){exibir(g);retorne 0;}
+COMPILAR-P /blood.lp blood e EXECUTAR-APP /apps/blood.brx: dois Blood tests passam, resumo 2 passaram, 0 falharam, inicio exibe 5. QEMU prova GC, restauração de globais/arena, asserção falsa, divisão por zero e índice encerrando apenas o teste, continua próximo, bloqueia inicio, recusa provedor e modelo catraca 2/3.
+
+## 260 | statx, getcwd, uname e limites Linux AMD64
+
+statx(332) usa a mesma resolução e metadados privados de fstat/newfstatat; valida flags/máscara reservada, buffer de 256 bytes RW antes de gravar. Máscara devolvida 0x71f (tipo/modo/links/UID/GID/inode/tamanho/blocos); timestamps reais, btime, mount ID e atributos não implementados ficam zerados sem anunciar suporte. Blocos de512 são cálculo lógico do tamanho, bloco preferido4096, nlink1 (diretórios2), temporário aberto após unlink tem nlink0. AT_EMPTY_PATH consulta descritor, caminho relativo usa dirfd; sem symlink ou montagem real host. getcwd(79) devolve "/" + NUL (2 bytes), ERANGE para buffer pequeno e EFAULT para região inacessível. Ainda não há chdir. uname(63) escreve seis campos de65 bytes em buffer validado: FuryaOS, furya-lab, x64-lab, versão experimental, x86_64 e (none); não falsifica identidade Linux. prlimit64(302) e getrlimit(97) consultam STACK real do contexto, NOFILE11 (3 padrão +8 privados) e CORE0; não alteram limites. QEMU glibc compara statx com stat legado, unlink/fstat, máscaras/erros, getcwd, identidade e limites reais. Não torna o laboratório uma distribuição Linux completa.

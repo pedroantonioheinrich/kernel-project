@@ -580,3 +580,9 @@ DNS64_LOCAL=1 exige TCP64_LOCAL=1, opt-in. Destinos autorizados no driver/kernel
 getsockopt SO_TYPE/DOMAIN/PROTOCOL/ERROR com AF_UNIX e IPv4; getname/getpeername, sockaddr truncado, PTEs e len conferidos, TCP state via op20 com porta/IP DHCP reais. UDP tem porta reservada antes do envio, getpeername sem connect ENOTCONN; sem bind público. GetSystemTimeAsFileTime UTC RTC+PIT e Sleep0..2000 ms, 19 imports próprios, LastError preservado nos sucessos/998/1117/87 nas falhas selecionadas. PE real106/107 syscalls, IAT RO/NX, status43 e 4096 quadros. Perfil máximo experimental 235 confirmações +10 ATA, padrão178; DNS/PCAP e rede restrita. Manual251/252.
 
 Validação integrada 93–97: 235 confirmações no perfil máximo +10 ATA/ponte, kernel fim 0x1fe07e abaixo de 2 MiB. Nove perfis regressivos padrão175, loader181, glibc193, BRFS183, combinado198, cat200, pthread199, tudo201, ATA211 incluindo hardware, todos exit0.
+
+## Marcos 104/105: metadados VFS e identificação do sistema
+
+statx syscall332 com metadados comuns a fstat/newfstatat, flags e máscara verificados, cópia256 RW; retorna máscara0x71f, campos não suportados sem flags, inode/modo/tamanho/links reais do VFS privado, temporário aberto após unlink com nlink0. getcwd syscall79 raiz virtual "/", sem chdir. uname63 devolve FuryaOS/x86_64, sem fingir Linux; getrlimit97/prlimit302 consultas STACK, NOFILE11 e CORE0, sem set. glibc prova real com EFAULT/ERANGE/máscara reservada, diferenças explícitas. Perfis experimentais padrão178, máximo236 +10 ATA/ponte aprovados; manual260. Não declara ABI Linux completa.
+
+Validação integrada 104–106: 233 confirmações x64 no perfil máximo +10 ATA/ponte (243 linhas OK em build incremental; três provas PT_INTERP de geração de fixture já estavam em cache). Nove perfis regressivos 175/178/191/180/196/198/197/199/209, todos exit0. Fim da imagem 0x1ff07e, abaixo de 2 MiB; a margem restante exige novos pools supervisor antes de ampliar o kernel.

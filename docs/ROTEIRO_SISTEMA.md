@@ -234,3 +234,7 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos 93–95: DNS/TCP em fixture virtual, IPC P nativo entre BRX/ELF, argumentos e ambiente privados. Manual248–250. Próximos: metadados de sockets, compatibilidade de APIs, serviços P e revisão de segurança. Não anunciar Chromium, TLS público ou substituição completa da VM P.
 
 - Marcos 96–98: metadados de sockets reais, getpeername/getsockname, tempo UTC e Sleep Win64, parser JSON P nativo de validação/contagem. Manual251–253; próximos JSON extração, IO/console, revisão de kernel e mais APIs, preservando recortes e testes.
+
+- Marcos 99–103: JSON consulta e extração completa, GUI e entrada de console P compiladas em código real, paridade GET via gateway estável, módulos compilados no guest e validação explícita da escrita do console. Manual254–258. Próximos: Blood test/modelos, depuração nativa, conversão progressiva do frontend e reforço de compatibilidade de kernel, drivers e rede x64.
+
+- Marcos 104–106: statx/getcwd/identidade/limites x64, Blood tests puros e relato de modelos P nativos. Manual259/260. Próximos: provedores simulados P em código real com isolamento, mais APIs de kernel e VFS, testes de drivers e melhoria da separação das edições.

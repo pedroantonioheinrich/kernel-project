@@ -391,6 +391,7 @@ pilha_topo:
 %include "processos_preempt64.inc"
 %endif
 %include "elf64.inc"
+%define FD_MAX 8 ; descritores privados, além de stdin/stdout/stderr
 %include "linux64.inc"
 %include "threads_linux.inc"
 %include "sinais_linux.inc"

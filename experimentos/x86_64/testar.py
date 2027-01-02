@@ -131,6 +131,9 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "APP GLIBC PT_INTERP REAL ENTRADA RING3" in texto
                         assert "APP GLIBC BRK LIMITE 256 PAGINAS ROLLBACK PRESSAO E DADOS OK" in texto
                         assert saida_app in texto
+                        assert "GLIBC STATX GETCWD VFS REAL OK" in texto
+                        assert "GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK" in texto
+                        print("OK glibc statx/getcwd, identidade FuryaOS e limites reais")
                         assert "GLIBC TEMPORARIOS RAM CRIAR ESCREVER LER LIMITES OK" in texto
                         assert "GLIBC TEMPORARIOS RENAME UNLINK TRUNCATE FD VIVO OK" in texto
                         assert "GLIBC PWRITE READV WRITEV VALIDACAO E POSICAO OK" in texto

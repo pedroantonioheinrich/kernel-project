@@ -91,9 +91,7 @@ uint32_t p_tempo_pulsos(void);
 bool p_data_hora(char saida[20]);
 /* O único transporte TCP é compartilhado; a posse é vinculada ao PID P.
  * Atualizar retorna -11 enquanto pendente e tamanho ou erro ao concluir. */
-int32_t p_http_iniciar(uint32_t pid,const char *url);
-int32_t p_http_atualizar(uint32_t pid,char *saida,unsigned cap,bool permitir_trecho,bool *parcial);
-void p_http_cancelar(uint32_t pid);
+#include "p_rede.h"
 void p_ipc_preparar(p_processo *p,unsigned indice);
 void p_ipc_cancelar(p_processo *p);
 int32_t p_ipc_publicar(p_processo *p,const char *nome,unsigned n);

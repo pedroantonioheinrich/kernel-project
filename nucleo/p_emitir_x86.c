@@ -5,9 +5,9 @@
 #include "brx.h"
 #include "paginacao.h"
 
-enum {DEST_FUNCAO=0xff00,DEST_OVER=0xffc0,DEST_ZERO,DEST_TEXTO,DEST_PILHA,DEST_IMPRIMIR,DEST_LITERAL,
+enum {DEST_FUNCAO=0xff00,DEST_OVER=0xffa0,DEST_ZERO,DEST_TEXTO,DEST_PILHA,DEST_IMPRIMIR,DEST_LITERAL,
       DEST_BASE_TEXTO,DEST_ADDR_ERRO_TEXTO,DEST_MSG_OVER,DEST_MSG_ZERO,DEST_MSG_TEXTO,DEST_MSG_PILHA,
-      DEST_INDICE,DEST_MSG_INDICE,DEST_REGISTRO,DEST_MSG_REGISTRO,DEST_REAL_ERRO,DEST_MSG_REAL,DEST_REAL_INT,DEST_REAL_CALC,DEST_REAL_TEXTO,DEST_REAL_RAIZ,DEST_REAL_POT,DEST_REAL_ARRED,DEST_MISTO,DEST_REAL_LER,DEST_SEM_RETORNO,DEST_MSG_SEM_RETORNO,DEST_REF,DEST_MSG_REF,DEST_GLOBAL,DEST_MSG_GLOBAL,DEST_REFINADO,DEST_MSG_REFINADO,DEST_SEM_REFINADO,DEST_MSG_SEM_REFINADO,DEST_TEXTO_OP,DEST_CADEIA,DEST_MSG_CADEIA,DEST_CONVERTER,DEST_MSG_CONVERTER,DEST_UNICODE,DEST_RESOLVER,DEST_ALOCAR,DEST_UNICODE_ERRO,DEST_MSG_UNICODE,DEST_SERVICO,DEST_MSG_SERVICO,DEST_FS,DEST_FS_ERRO,DEST_MSG_FS,DEST_IPC,DEST_UTF8_CONTAR,DEST_ARGS,DEST_ARGS_ERRO,DEST_MSG_ARGS,DEST_JSON,DEST_JSON_ERRO,DEST_MSG_JSON,DEST_JSON_TIPO,DEST_MSG_JSON_TIPO,DEST_FIM};
+      DEST_INDICE,DEST_MSG_INDICE,DEST_REGISTRO,DEST_MSG_REGISTRO,DEST_REAL_ERRO,DEST_MSG_REAL,DEST_REAL_INT,DEST_REAL_CALC,DEST_REAL_TEXTO,DEST_REAL_RAIZ,DEST_REAL_POT,DEST_REAL_ARRED,DEST_MISTO,DEST_REAL_LER,DEST_SEM_RETORNO,DEST_MSG_SEM_RETORNO,DEST_REF,DEST_MSG_REF,DEST_GLOBAL,DEST_MSG_GLOBAL,DEST_REFINADO,DEST_MSG_REFINADO,DEST_SEM_REFINADO,DEST_MSG_SEM_REFINADO,DEST_TEXTO_OP,DEST_CADEIA,DEST_MSG_CADEIA,DEST_CONVERTER,DEST_MSG_CONVERTER,DEST_UNICODE,DEST_RESOLVER,DEST_ALOCAR,DEST_UNICODE_ERRO,DEST_MSG_UNICODE,DEST_SERVICO,DEST_MSG_SERVICO,DEST_FS,DEST_FS_ERRO,DEST_MSG_FS,DEST_IPC,DEST_UTF8_CONTAR,DEST_ARGS,DEST_ARGS_ERRO,DEST_MSG_ARGS,DEST_JSON,DEST_JSON_ERRO,DEST_MSG_JSON,DEST_JSON_TIPO,DEST_MSG_JSON_TIPO,DEST_JSON_AUSENTE,DEST_MSG_JSON_AUSENTE,DEST_JSON_DUP,DEST_MSG_JSON_DUP,DEST_JSON_TEXTO,DEST_MSG_JSON_TEXTO,DEST_GRAF,DEST_GRAF_ERRO,DEST_MSG_GRAF,DEST_CONSOLE,DEST_CONSOLE_ERRO,DEST_MSG_CONSOLE,DEST_MSG_CONSOLE_RETRY,DEST_HTTP,DEST_TEST_NOMES,DEST_MODELO_NOMES,DEST_TEST_OK,DEST_TEST_FALHA,DEST_TEST_ASSERT,DEST_TEST_FALSO,DEST_TEST_RESUMO,DEST_TEST_PASSARAM,DEST_TEST_FALHARAM,DEST_TEST_BLOQUEIO,DEST_MODELO_PREFIXO,DEST_MODELO_BARRA,DEST_MODELO_SEP,DEST_MODELO_ESTADOS,DEST_NOVA_LINHA,DEST_FIM};
 _Static_assert(DEST_FIM<=0xffff, "Destinos especiais cabem na relocalização");
 #define MAX_PATCH 4096
 typedef struct {uint16_t pos,alvo;bool absoluto;} patch;
@@ -15,23 +15,27 @@ typedef struct {
     uint8_t bytes[BRX_COD_MAX_P];unsigned n,cap,patches;
     uint16_t offsets[P_COD_MAX],fila[P_COD_MAX],especiais[DEST_FIM-DEST_OVER];
     int16_t alturas[P_COD_MAX];
-    uint8_t donos[P_COD_MAX];
+    uint8_t donos[P_COD_MAX],teste_dono[P_COD_MAX];
     uint16_t funcoes[P_FUNCOES+1],entradas[P_FUNCOES+1],picos[P_FUNCOES+1],retornos[P_FUNCOES+1];
     uint32_t globais[P_GLOBAIS_MAX];
     patch rel[MAX_PATCH];
-    bool falhou,usa_real,usa_indice,usa_registro,usa_ref,usa_global,usa_refinado,usa_texto_op,usa_cadeia,usa_conversao,usa_unicode,usa_servico,usa_aleatorio,usa_fs,usa_ipc,usa_args,usa_json;
+    bool falhou,usa_real,usa_indice,usa_registro,usa_ref,usa_global,usa_refinado,usa_texto_op,usa_cadeia,usa_conversao,usa_unicode,usa_servico,usa_aleatorio,usa_fs,usa_ipc,usa_args,usa_json,usa_graf,usa_console,usa_http,usa_testes,usa_modelos;
 } gerador;
 static gerador g;
+enum {TEST_SNAPSHOT=4036,TEST_FIM=4040,TEST_ESP=4044,TEST_EBP=4048,TEST_ERROS=4052,TEST_OK=4056,TEST_FALHAS=4060};
+static const char st_ok[]="BLOOD TEST [PASSOU]: ",st_falha[]="BLOOD TEST [FALHOU]: ",st_assert[]="BLOOD ASSERT: ",st_falso[]="Condição falsa\n";
+static const char st_resumo[]="Blood tests: ",st_passaram[]=" passaram, ",st_falharam[]=" falharam.\n",st_bloqueio[]="Inicio bloqueado por testes; Retorno: 1\n";
+static const char sm_prefixo[]="MODELO [VERIFICADO NA COMPILACAO]: ",sm_barra[]="/",sm_sep[]=" | ",sm_estados[]=" estados\n",sn_linha[]="\n";
 extern const uint8_t p_modelo_inteiro_inicio[],p_modelo_inteiro_fim[];
 extern const uint8_t p_modelo_texto_inicio[],p_modelo_texto_fim[];
 extern const uint8_t p_modelo_texto_op_inicio[],p_modelo_texto_op_fim[],p_modelo_texto_resolver[],p_modelo_texto_alocar[];
-extern const uint8_t p_modelo_unicode_inicio[],p_modelo_unicode_fim[],p_modelo_fs_inicio[],p_modelo_fs_fim[],p_modelo_ipc_inicio[],p_modelo_ipc_fim[],p_modelo_unicode_contar[],p_modelo_args_inicio[],p_modelo_args_fim[],p_modelo_json_inicio[],p_modelo_json_fim[];
+extern const uint8_t p_modelo_unicode_inicio[],p_modelo_unicode_fim[],p_modelo_fs_inicio[],p_modelo_fs_fim[],p_modelo_ipc_inicio[],p_modelo_ipc_fim[],p_modelo_unicode_contar[],p_modelo_args_inicio[],p_modelo_args_fim[],p_modelo_json_inicio[],p_modelo_json_fim[],p_modelo_graf_inicio[],p_modelo_graf_fim[],p_modelo_console_inicio[],p_modelo_console_fim[],p_modelo_http_inicio[],p_modelo_http_fim[];
 extern const uint8_t p_modelo_real_inicio[],p_modelo_real_fim[];
 extern const uint8_t modelo_real_de_inteiro[],modelo_real_calcular[],modelo_real_texto[];
 extern const uint8_t modelo_real_raiz[],modelo_real_potencia[],modelo_real_arredondar[],modelo_alu_comparar_misto[],modelo_real_ler[];
 
 static bool erro_em(p_erro_nativo *e,const p_instrucao *i,const char *s){
-    if(e){e->mensagem=s;e->linha=i?i->linha:0;e->coluna=i?i->coluna:0;}
+    if(e){e->mensagem=s;e->linha=i?i->linha:0;e->coluna=i?i->coluna:0;e->unidade=i?i->unidade:UINT32_MAX;}
     return false;
 }
 static bool descritor_vetor(uint32_t a){
@@ -69,7 +73,29 @@ static bool efeito(const p_codigo *p,const p_instrucao *i,int *pop,int *push){
         case P_LER_GLOBAL_INDICE:case P_GUARDAR_GLOBAL_INDICE:
         case P_EMPILHAR_GLOBAL_REGISTRO:case P_GUARDAR_GLOBAL_REGISTRO:
             return global_efx(p,i,pop,push);
+        case P_TESTE_INICIO:case P_TESTE_FIM:g.usa_testes=true;return i->arg>=0&&(unsigned)i->arg<p->total_testes;
+        case P_TESTE_RESUMO:g.usa_testes=true;return i->arg==0&&p->total_testes;
+        case P_AFIRMAR:g.usa_testes=true;if(i->arg<0||i->arg>1)return false;*pop=i->arg+1;if(i->arg)g.usa_texto_op=true;return true;
+        case P_MODELO_RELATORIO:g.usa_modelos=true;return i->arg>=0&&(unsigned)i->arg<p->total_modelos;
+        case P_PROVER:*pop=1;return true; /* verificador rejeita efeitos no recorte inicial */
+        case P_HTTP_GET:case P_HTTP_TRECHO:g.usa_http=g.usa_cadeia=g.usa_texto_op=true;*pop=*push=1;return i->arg==0;
+        case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:{
+            uint32_t a=(uint32_t)i->arg;unsigned tipo=i->op==P_LER_CONSOLE?a>>8:i->op==P_LER_CONSOLE_VETOR?a>>16:a>>24;
+            if(tipo>3)return false;
+            g.usa_console=true;if(tipo==1)g.usa_cadeia=g.usa_texto_op=true;else if(tipo==3)g.usa_real=true;
+            if(i->op==P_LER_CONSOLE)return (a&255u)<P_CELULAS;
+            g.usa_indice=true;
+            if(i->op==P_LER_CONSOLE_VETOR){*pop=1;return descritor_vetor(a&0xffffu);}
+            *pop=2;return descritor_matriz(a&0xffffffu);
+        }
+        case P_GRAF_ABRIR:case P_GRAF_APRES:case P_GRAF_TECLA:case P_GRAF_FECHAR:case P_GRAF_CLIQUE:case P_GRAF_PONTEIRO:*push=1;return i->arg==0;
+        case P_COR_RGB:g.usa_graf=g.usa_texto_op=true;*pop=3;*push=1;return i->arg==0;
+        case P_GRAF_LIMPAR:g.usa_graf=g.usa_texto_op=true;*pop=*push=1;return i->arg==0;
+        case P_GRAF_RET:case P_GRAF_LINHA:g.usa_graf=g.usa_texto_op=true;*pop=5;*push=1;return i->arg==0;
+        case P_GRAF_CIRCULO:case P_GRAF_TEXTO:g.usa_graf=g.usa_texto_op=true;*pop=4;*push=1;return i->arg==0;
         case P_JSON_VALIDAR:case P_JSON_CONTAR:g.usa_json=g.usa_unicode=g.usa_texto_op=true;*pop=*push=1;return i->arg==0;
+        case P_JSON_EXISTE:g.usa_json=g.usa_unicode=g.usa_texto_op=true;*pop=2;*push=1;return i->arg==0;
+        case P_JSON_OBTER:case P_JSON_INDICE:g.usa_json=g.usa_unicode=g.usa_texto_op=g.usa_cadeia=true;*pop=2;*push=1;return i->arg==0;
         case P_ARG_CONTAR:g.usa_args=g.usa_texto_op=true;*push=1;return i->arg==0;
         case P_ARG_OBTER:case P_AMBIENTE:g.usa_args=g.usa_texto_op=g.usa_cadeia=true;*pop=*push=1;return i->arg==0;
         case P_IPC_PUBLICAR:case P_IPC_LOCALIZAR:g.usa_ipc=g.usa_texto_op=g.usa_unicode=true;*pop=*push=1;return i->arg==0;
@@ -137,13 +163,81 @@ static bool efeito(const p_codigo *p,const p_instrucao *i,int *pop,int *push){
         default:return false;
     }
 }
+/* Blood test nativo inicial: somente operações sem efeitos externos.
+ * A análise inclui funções transitivamente chamadas; a política não
+ * depende de declarações de efeitos, nem do caminho tomado em runtime. */
+static bool puro_teste(p_operacao op){
+    switch(op){
+        case P_VALOR:case P_LER:case P_GUARDAR:case P_ZERAR:case P_LER_VETOR:case P_GUARDAR_VETOR:
+        case P_LER_MATRIZ:case P_GUARDAR_MATRIZ:case P_LER_REF:case P_GUARDAR_REF:
+        case P_LER_GLOBAL:case P_GUARDAR_GLOBAL:case P_ZERAR_GLOBAL:case P_LER_GLOBAL_INDICE:case P_GUARDAR_GLOBAL_INDICE:
+        case P_EMPILHAR_GLOBAL_REGISTRO:case P_GUARDAR_GLOBAL_REGISTRO:case P_COPIAR_REGISTRO:case P_EMPILHAR_REGISTRO:case P_GUARDAR_REGISTRO:
+        case P_RETORNAR:case P_RETORNAR_REGISTRO:case P_FALHA_RETORNO:case P_FALHA_RETORNO_REFINADO:case P_CHAMAR:case P_DESCARTAR:
+        case P_SOMAR:case P_SUBTRAIR:case P_MULTIPLICAR:case P_DIVIDIR:case P_RESTO:case P_NEGAR:case P_NAO:case P_BOOL:case P_ABSOLUTO:
+        case P_IGUAL:case P_DIFERENTE:case P_MENOR:case P_MAIOR:case P_MENOR_IGUAL:case P_MAIOR_IGUAL:
+        case P_SALTO:case P_SALTO_FALSO:case P_SALTO_VERDADE:case P_INDICE_LIMITE:case P_GUARDA_REFINAMENTO:
+        case P_REAL_CONVERTER:case P_REAL_TEXTO:case P_REAL_RAIZ:case P_REAL_POTENCIA:case P_REAL_ARREDONDAR:
+        case P_TEXTO_IGUAL:case P_TEXTO_DIFERENTE:case P_JUNTAR:case P_TAMANHO_TEXTO:case P_INTEIRO_TEXTO:case P_TEXTO_INT:case P_TEXTO_REAL:
+        case P_TEXTO_CONTEM:case P_TEXTO_CARACTERES:case P_TEXTO_TRECHO:case P_TEXTO_MAIUSC:case P_TEXTO_MINUSC:case P_TEXTO_TROCAR:
+        case P_TEXTO_APARAR:case P_TEXTO_COMECA:case P_TEXTO_TERMINA:case P_TEXTO_REPETIR:case P_TEXTO_PARTES:case P_TEXTO_PARTE:
+        case P_JSON_VALIDAR:case P_JSON_CONTAR:case P_JSON_EXISTE:case P_JSON_OBTER:case P_JSON_INDICE:case P_COR_RGB:return true;
+        default:return false;
+    }
+}
+static bool nome_curto(const char *s){for(unsigned n=0;n<24;n++)if(!s[n])return n>0;return false;}
+static bool testes_validar(const p_codigo *p,p_erro_nativo *e){
+    unsigned t=0,modelos=0,resumos=0,primeiro=p->tamanho,ultimo=0,resumo=p->tamanho;uint32_t chamadas=0;
+    for(unsigned j=0;j<p->total_modelos;j++)if(!nome_curto(p->modelos[j].nome)||!p->modelos[j].total||p->modelos[j].alcancaveis>p->modelos[j].total)
+        return erro_em(e,0,"P nativo: metadado de modelo inválido");
+    for(unsigned pc=0;pc<p->tamanho;pc++){
+        const p_instrucao *i=&p->instrucoes[pc];
+        if(i->op==P_MODELO_RELATORIO){
+            if(g.donos[pc]!=p->total_funcoes||g.teste_dono[pc]||i->arg!=(int32_t)modelos++||modelos>p->total_modelos)return erro_em(e,i,"P nativo: relatório de modelo inválido");
+        }
+        if(i->op==P_TESTE_INICIO){
+            if(g.donos[pc]!=p->total_funcoes||g.teste_dono[pc]||t>=p->total_testes||i->arg!=(int32_t)t||!nome_curto(p->testes[t].nome))return erro_em(e,i,"P nativo: metadado de teste inválido");
+            if(t&&pc!=ultimo+1)return erro_em(e,i,"P nativo: sequência de testes descontínua");
+            if(!t)primeiro=pc;
+            unsigned fim=p->testes[t].fim;
+            if(fim<=pc||fim>=p->tamanho||p->instrucoes[fim].op!=P_TESTE_FIM||p->instrucoes[fim].arg!=(int32_t)t)return erro_em(e,i,"P nativo: limite de teste inválido");
+            for(unsigned k=pc;k<=fim;k++){if(g.teste_dono[k])return erro_em(e,i,"P nativo: testes sobrepostos");g.teste_dono[k]=(uint8_t)(t+1);}
+            ultimo=fim;t++;
+        }else if(i->op==P_TESTE_FIM){if(!g.teste_dono[pc]||i->arg!=(int32_t)(g.teste_dono[pc]-1)||p->testes[i->arg].fim!=pc)return erro_em(e,i,"P nativo: fim de teste inválido");}
+        else if(i->op==P_TESTE_RESUMO){if(g.donos[pc]!=p->total_funcoes||t!=p->total_testes||g.teste_dono[pc]||pc!=ultimo+1||resumos++)return erro_em(e,i,"P nativo: resumo de teste inválido");resumo=pc;}
+        else if(i->op==P_AFIRMAR){if(!g.teste_dono[pc])return erro_em(e,i,"P nativo: afirmar fora de teste");}
+        else if(g.teste_dono[pc]){
+            if(!puro_teste(i->op)||i->op==P_RETORNAR||i->op==P_RETORNAR_REGISTRO)return erro_em(e,i,"P nativo: Blood test inicial aceita apenas operações puras, sem provedores ou IO");
+            if(i->op==P_CHAMAR)chamadas|=1u<<(unsigned)i->arg;
+        }else if(i->op==P_PROVER)return erro_em(e,i,"P nativo: provedor de teste fora do recorte");
+    }
+    if(t!=p->total_testes||modelos!=p->total_modelos||resumos!=(p->total_testes?1u:0u))return erro_em(e,0,"P nativo: metadados de testes/modelos incompletos");
+    for(unsigned pc=0;pc<p->tamanho;pc++){
+        const p_instrucao *i=&p->instrucoes[pc];
+        if(i->op==P_SALTO||i->op==P_SALTO_FALSO||i->op==P_SALTO_VERDADE){
+            if(g.teste_dono[pc]!=g.teste_dono[i->arg]||p->instrucoes[i->arg].op==P_TESTE_INICIO||
+               (t&&g.donos[pc]==p->total_funcoes&&((pc<primeiro&&(unsigned)i->arg>=primeiro)||(pc>resumo&&(unsigned)i->arg<=resumo))))return erro_em(e,i,"P nativo: salto atravessa fronteira de teste");
+        }
+    }
+    uint32_t vistos=0;
+    while(chamadas&~vistos){
+        for(unsigned f=0;f<p->total_funcoes;f++)if((chamadas&~vistos)&(1u<<f)){
+            vistos|=1u<<f;
+            for(unsigned k=g.entradas[f];k<g.entradas[f+1];k++){
+                const p_instrucao *i=&p->instrucoes[k];
+                if(!puro_teste(i->op))return erro_em(e,i,"P nativo: função chamada por Blood test tem efeitos não suportados");
+                if(i->op==P_CHAMAR)chamadas|=1u<<(unsigned)i->arg;
+            }
+        }
+    }
+    return true;
+}
 /* Cada domínio tem sua entrada e pilha de operandos próprias; chamadas
  * são a única maneira de cruzar domínios. Alvos de laço não repetem o prólogo. */
 static bool validar(const p_codigo *p,p_erro_nativo *e){
     if(!p||!p->tamanho||p->tamanho>P_COD_MAX||p->entrada>=p->tamanho||p->total_funcoes>P_FUNCOES||
-       p->total_globais>P_GLOBAIS_MAX||p->total_refinamentos>P_REFINAMENTOS||p->total_testes||p->total_modelos||p->total_unidades>1||
+       p->total_globais>P_GLOBAIS_MAX||p->total_refinamentos>P_REFINAMENTOS||p->total_testes>P_TESTES_MAX||p->total_modelos>P_MODELOS_MAX||!p->total_unidades||p->total_unidades>P_UNIDADES_MAX||
        p->texto_usado>P_TEXTOS||p->debug_incompleto||p->total_debug_vars>P_DEBUG_VARS_MAX)
-        return erro_em(e,0,"P nativo: recorte não suporta globais, testes ou módulos");
+        return erro_em(e,0,"P nativo: metadados inválidos ou capacidade excedida");
     for(unsigned j=0;j<p->total_refinamentos;j++)if(p->refinamentos[j].min>p->refinamentos[j].max)return erro_em(e,0,"P nativo: intervalo refinado invertido");
     unsigned alocado=8;
     for(unsigned j=0;j<p->total_globais;j++){
@@ -213,13 +307,15 @@ static bool validar(const p_codigo *p,p_erro_nativo *e){
     }
     for(unsigned pc=0;pc<p->tamanho;pc++){
         int a,b;const p_instrucao *i=&p->instrucoes[pc];
+        if(i->unidade>=p->total_unidades)return erro_em(e,i,"P nativo: unidade de origem inválida");
         if(!efeito(p,i,&a,&b))return erro_em(e,i,"P nativo: instrução fora do recorte x86");
         if((i->op==P_SALTO||i->op==P_SALTO_FALSO||i->op==P_SALTO_VERDADE)&&
            (i->arg<0||(unsigned)i->arg>=p->tamanho||g.donos[i->arg]!=g.donos[pc]))
             return erro_em(e,i,"P nativo: salto fora do domínio de função");
         g.alturas[pc]=-1;
     }
-    if((g.usa_ipc&&alocado>4072)||(g.usa_texto_op&&alocado>4080)||(g.usa_aleatorio&&alocado>4092))return erro_em(e,0,"P nativo: globais e estado de runtime excedem página");
+    if(!testes_validar(p,e))return false;
+    if((g.usa_testes&&alocado>TEST_SNAPSHOT)||(g.usa_ipc&&alocado>4072)||(g.usa_texto_op&&alocado>4080)||(g.usa_aleatorio&&alocado>4092))return erro_em(e,0,"P nativo: globais e estado de runtime excedem página");
     for(unsigned d=0;d<=total;d++){
         unsigned ini=0,fim=1;g.fila[0]=g.entradas[d];g.alturas[g.entradas[d]]=0;bool saiu=false;
         while(ini<fim){
@@ -227,6 +323,7 @@ static bool validar(const p_codigo *p,p_erro_nativo *e){
             int a,b;(void)efeito(p,i,&a,&b);int h=g.alturas[pc];
             if(h<a||h-a+b>P_PILHA)return erro_em(e,i,"P nativo: pilha fora do limite");
             h=h-a+b;
+            if((i->op==P_TESTE_INICIO||i->op==P_TESTE_FIM||i->op==P_TESTE_RESUMO)&&h)return erro_em(e,i,"P nativo: pilha desequilibrada na fronteira de teste");
             int pico=h+(i->op==P_COPIAR_REGISTRO?i->arg+1:0);
             if(pico>P_PILHA)return erro_em(e,i,"P nativo: cópia excede pilha");
             if(pico>g.picos[d])g.picos[d]=(uint16_t)pico;
@@ -266,15 +363,29 @@ static void mov_abs(uint8_t op,unsigned alvo){byte(op);unsigned pos=g.n;u32(0);r
 static void binario(void){B(0x5b,0x58);}
 static void empilhar_eax(void){byte(0x50);}
 static void comparar(uint8_t cond){binario();B(0x39,0xd8,0x0f,cond,0xc0,0x0f,0xb6,0xc0);empilhar_eax();}
+static void imprimir_msg(unsigned msg,unsigned len){
+    byte(0xb8);u32(1);mov_abs(0xbb,msg);byte(0xb9);u32(len);B(0xcd,0x80);
+}
+static void sair_erro(void){B(0x31,0xc0,0xbb);u32(1);B(0xcd,0x80,0x0f,0x0b);}
 static void erro_stub(unsigned msg,unsigned len){
-    byte(0xb8);u32(1);mov_abs(0xbb,msg);byte(0xb9);u32(len);B(0xcd,0x80,0x31,0xc0,0xbb);u32(1);B(0xcd,0x80,0x0f,0x0b);
+    imprimir_msg(msg,len);
+    if(g.usa_testes){
+        B(0x83,0x3d);u32(USUARIO_DADOS+TEST_FIM);byte(0);
+        unsigned fora=curto(0x84);
+        B(0xff,0x05);u32(USUARIO_DADOS+TEST_ERROS);
+        B(0x8b,0x25);u32(USUARIO_DADOS+TEST_ESP);
+        B(0x8b,0x2d);u32(USUARIO_DADOS+TEST_EBP);
+        B(0xff,0x25);u32(USUARIO_DADOS+TEST_FIM);
+        ajustar(fora,g.n);
+    }
+    sair_erro();
 }
 /* ABI interna: argumentos empilhados da esquerda para a direita, EAX
  * retorno, EBP preservado. Proteger limite antes de escrever o frame. */
 static void prologo(const p_codigo *p,unsigned d){
     unsigned n=d==p->total_funcoes?0:p->funcoes[d].argumentos_celulas;
     g.funcoes[d]=(uint16_t)g.n;
-    B(0x81,0xfc);u32(USUARIO_PILHA+4+4*P_CELULAS+4*g.picos[d]+(g.usa_json?640:g.usa_args?384:g.usa_ipc?320:g.usa_fs?256:g.usa_unicode||(g.usa_real&&g.usa_texto_op)?192:g.usa_real||g.usa_cadeia?128:g.usa_texto_op?96:32));
+    B(0x81,0xfc);u32(USUARIO_PILHA+4+4*P_CELULAS+4*g.picos[d]+(g.usa_json?1152:g.usa_console?448:g.usa_args?384:g.usa_ipc?320:g.usa_fs?256:g.usa_unicode||(g.usa_real&&g.usa_texto_op)?192:g.usa_real||g.usa_cadeia||g.usa_graf?128:g.usa_texto_op?96:32));
     jcc(0x82,DEST_PILHA);
     B(0x83,0x3d);u32(USUARIO_DADOS);byte(P_QUADROS);
     jcc(0x83,DEST_PILHA);
@@ -492,11 +603,110 @@ static void args_nativos(const p_codigo *p,const p_instrucao *i){
     B(0x85,0xc0);jcc(0x88,DEST_ARGS_ERRO);
 }
 static void json_nativo(const p_codigo *p,const p_instrucao *i){
-    byte(0x58);B(0x83,0xec,4,0x89,0xe6,0x56);
-    mov_abs(0xb9,DEST_UTF8_CONTAR);byte(0x51);mov_abs(0xb9,DEST_RESOLVER);byte(0x51);
+    unsigned op=i->op==P_JSON_VALIDAR?0:i->op==P_JSON_CONTAR?1:i->op==P_JSON_EXISTE?2:i->op==P_JSON_OBTER?3:4;
+    if(op<2)B(0x58,0x31,0xdb);else binario();
+    B(0x83,0xec,4,0x89,0xe6,0x56);
+    mov_abs(0xb9,DEST_ALOCAR);byte(0x51);mov_abs(0xb9,DEST_UTF8_CONTAR);byte(0x51);mov_abs(0xb9,DEST_RESOLVER);byte(0x51);
     byte(0x68);u32(p->texto_usado);mov_abs(0xb9,DEST_BASE_TEXTO);
-    B(0x51,0x50,0x6a,(uint8_t)(i->op==P_JSON_CONTAR));call(DEST_JSON);B(0x83,0xc4,28);
-    B(0x83,0xf8,0xfe);jcc(0x84,DEST_JSON_TIPO);B(0x85,0xc0);jcc(0x88,DEST_JSON_ERRO);
+    B(0x51,0x53,0x50,0x6a,(uint8_t)op);call(DEST_JSON);B(0x83,0xc4,36);
+    if(g.usa_cadeia){B(0x83,0xf8,0xfa);jcc(0x84,DEST_CADEIA);}
+    B(0x83,0xf8,0xfe);jcc(0x84,DEST_JSON_TIPO);
+    B(0x83,0xf8,0xfd);jcc(0x84,DEST_JSON_AUSENTE);
+    B(0x83,0xf8,0xfc);jcc(0x84,DEST_JSON_DUP);
+    B(0x83,0xf8,0xfb);jcc(0x84,DEST_JSON_TEXTO);
+    B(0x85,0xc0);jcc(0x88,DEST_JSON_ERRO);
+}
+static void grafico_nativo(const p_codigo *p,const p_instrucao *i){
+    unsigned sc=i->op==P_GRAF_ABRIR?7:i->op==P_GRAF_APRES?9:i->op==P_GRAF_TECLA?10:i->op==P_GRAF_FECHAR?78:i->op==P_GRAF_CLIQUE?77:i->op==P_GRAF_PONTEIRO?89:0;
+    if(sc){byte(0xb8);u32(sc);B(0xcd,0x80);empilhar_eax();return;}
+    unsigned op=i->op==P_COR_RGB?0:i->op==P_GRAF_LIMPAR?1:i->op==P_GRAF_RET?2:i->op==P_GRAF_LINHA?3:i->op==P_GRAF_CIRCULO?4:5;
+    unsigned n=op==0?3:op==1?1:op==2||op==3?5:4;
+    B(0x89,0xe0);
+    mov_abs(0xb9,DEST_RESOLVER);byte(0x51);byte(0x68);u32(p->texto_usado);mov_abs(0xb9,DEST_BASE_TEXTO);
+    B(0x51,0x50,0x6a,(uint8_t)op);call(DEST_GRAF);B(0x83,0xc4,(uint8_t)(20+n*4));
+    byte(0x3d);u32(0x80000000u);jcc(0x84,DEST_GRAF_ERRO);empilhar_eax();
+}
+static void console_nativo(const p_instrucao *i){
+    uint32_t a=(uint32_t)i->arg;unsigned tipo;
+    if(i->op==P_LER_CONSOLE){tipo=a>>8;B(0x8d,0x9d);u32(0u-4*((a&255u)+1));}
+    else if(i->op==P_LER_CONSOLE_VETOR){
+        tipo=a>>16;byte(0x58);limite_eax(a&255u);B(0xf7,0xd8,0x8d,0x9c,0x85);u32(0u-4*(((a>>8)&255u)+1));
+    }else{
+        tipo=a>>24;B(0x5b,0x58);limite_eax((a>>8)&255u);
+        B(0x81,0xfb);u32(a&255u);jcc(0x83,DEST_INDICE);
+        B(0x69,0xc0);u32(a&255u);B(0x01,0xd8,0xf7,0xd8,0x8d,0x9c,0x85);u32(0u-4*(((a>>16)&255u)+1));
+    }
+    /* Mensagem RX, tamanho em bytes; ponteiros só quando necessários. */
+    byte(0x68);u32(sizeof("Valor inválido. Digite novamente.\n")-1);
+    mov_abs(0xb9,DEST_MSG_CONSOLE_RETRY);byte(0x51);
+    if(tipo==3){mov_abs(0xb9,DEST_REAL_LER);byte(0x51);}else B(0x6a,0);
+    if(tipo==1){mov_abs(0xb9,DEST_ALOCAR);byte(0x51);}else B(0x6a,0);
+    B(0x53,0x6a,(uint8_t)tipo);call(DEST_CONSOLE);B(0x83,0xc4,24);
+    if(g.usa_cadeia){B(0x83,0xf8,0xfe);jcc(0x84,DEST_CADEIA);}
+    B(0x85,0xc0);jcc(0x88,DEST_CONSOLE_ERRO);
+}
+static void http_nativo(const p_codigo *p,const p_instrucao *i){
+    byte(0x58);mov_abs(0xb9,DEST_ALOCAR);byte(0x51);mov_abs(0xb9,DEST_RESOLVER);byte(0x51);
+    byte(0x68);u32(p->texto_usado);mov_abs(0xb9,DEST_BASE_TEXTO);
+    B(0x51,0x50,0x6a,(uint8_t)(i->op==P_HTTP_TRECHO));call(DEST_HTTP);B(0x83,0xc4,24);
+    B(0x83,0xf8,0xfe);jcc(0x84,DEST_CADEIA);B(0x85,0xc0);jcc(0x88,DEST_TEXTO);empilhar_eax();
+}
+static void escrever_nome(unsigned dest,unsigned indice,const char *nome){
+    unsigned n=0;while(n<24&&nome[n])n++;
+    byte(0xb8);u32(1);mov_abs(0xbb,dest);B(0x81,0xc3);u32(indice*24);byte(0xb9);u32(n);B(0xcd,0x80);
+}
+static void imprimir_numero(uint32_t n){byte(0xb8);u32(n);call(DEST_IMPRIMIR);}
+static void teste_copiar(bool restaurar){
+    if(restaurar){B(0x8b,0x35);u32(USUARIO_DADOS+TEST_SNAPSHOT);byte(0xbf);u32(USUARIO_DADOS);}
+    else{byte(0xbe);u32(USUARIO_DADOS);B(0x8b,0x3d);u32(USUARIO_DADOS+TEST_SNAPSHOT);}
+    byte(0xb9);u32(TEST_SNAPSHOT/4);B(0xfc,0xf3,0xa5);
+    if(g.usa_cadeia){
+        if(restaurar){B(0x81,0xc6);u32(4080-TEST_SNAPSHOT);byte(0xbf);u32(USUARIO_DADOS+4080);}
+        else{byte(0xbe);u32(USUARIO_DADOS+4080);B(0x81,0xc7);u32(4080-TEST_SNAPSHOT);}
+        B(0xb9);u32(4);B(0xf3,0xa5);
+        if(restaurar){B(0x8b,0x3d);u32(USUARIO_DADOS+4080);}
+        else{B(0x8b,0x35);u32(USUARIO_DADOS+4080);}
+        byte(0xb9);u32(8192);B(0xf3,0xa5);
+    }
+    B(0x8d,0xbd);u32(0u-4*P_CELULAS);B(0x31,0xc0,0xb9);u32(P_CELULAS);B(0xf3,0xab);
+}
+static void teste_inicio_nativo(const p_codigo *p,unsigned u){
+    B(0x89,0x25);u32(USUARIO_DADOS+TEST_ESP);
+    B(0x89,0x2d);u32(USUARIO_DADOS+TEST_EBP);
+    mov_abs(0xb8,p->testes[u].fim);byte(0xa3);u32(USUARIO_DADOS+TEST_FIM);
+    B(0xc7,0x05);u32(USUARIO_DADOS+TEST_ERROS);u32(0);
+    teste_copiar(false);
+}
+static void teste_fim_nativo(const p_codigo *p,unsigned u){
+    B(0x83,0x3d);u32(USUARIO_DADOS+TEST_ERROS);byte(0);
+    unsigned falhou=curto(0x85);
+    B(0xff,0x05);u32(USUARIO_DADOS+TEST_OK);imprimir_msg(DEST_TEST_OK,sizeof st_ok-1);unsigned nome=pular();
+    ajustar(falhou,g.n);B(0xff,0x05);u32(USUARIO_DADOS+TEST_FALHAS);imprimir_msg(DEST_TEST_FALHA,sizeof st_falha-1);
+    ajustar(nome,g.n);escrever_nome(DEST_TEST_NOMES,u,p->testes[u].nome);imprimir_msg(DEST_NOVA_LINHA,1);
+    B(0xc7,0x05);u32(USUARIO_DADOS+TEST_FIM);u32(0);
+    teste_copiar(true);
+}
+static void afirmar_nativo(const p_codigo *p,bool msg){
+    if(msg)binario();else byte(0x58);
+    B(0x85,0xc0);unsigned ok=curto(0x85);
+    B(0xff,0x05);u32(USUARIO_DADOS+TEST_ERROS);
+    if(msg)byte(0x53);
+    imprimir_msg(DEST_TEST_ASSERT,sizeof st_assert-1);
+    if(msg){B(0x58,0x31,0xdb);texto_chamada(p,6);texto_resultado(20);imprimir_msg(DEST_NOVA_LINHA,1);}
+    else imprimir_msg(DEST_TEST_FALSO,sizeof st_falso-1);
+    ajustar(ok,g.n);
+}
+static void resumo_nativo(void){
+    imprimir_msg(DEST_TEST_RESUMO,sizeof st_resumo-1);
+    byte(0xa1);u32(USUARIO_DADOS+TEST_OK);call(DEST_IMPRIMIR);imprimir_msg(DEST_TEST_PASSARAM,sizeof st_passaram-1);
+    byte(0xa1);u32(USUARIO_DADOS+TEST_FALHAS);call(DEST_IMPRIMIR);imprimir_msg(DEST_TEST_FALHARAM,sizeof st_falharam-1);
+    B(0x83,0x3d);u32(USUARIO_DADOS+TEST_FALHAS);byte(0);unsigned ok=curto(0x84);
+    imprimir_msg(DEST_TEST_BLOQUEIO,sizeof st_bloqueio-1);sair_erro();ajustar(ok,g.n);
+}
+static void modelo_nativo(const p_codigo *p,unsigned u){
+    imprimir_msg(DEST_MODELO_PREFIXO,sizeof sm_prefixo-1);escrever_nome(DEST_MODELO_NOMES,u,p->modelos[u].nome);
+    imprimir_msg(DEST_MODELO_SEP,sizeof sm_sep-1);imprimir_numero(p->modelos[u].alcancaveis);
+    imprimir_msg(DEST_MODELO_BARRA,1);imprimir_numero(p->modelos[u].total);imprimir_msg(DEST_MODELO_ESTADOS,sizeof sm_estados-1);
 }
 static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
     unsigned textos=p->texto_usado;
@@ -553,7 +763,15 @@ static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
         case P_REAL_ARREDONDAR:B(0x58,0x50);call(DEST_REAL_ARRED);B(0x83,0xc4,4,0x50);return;
         case P_EXIBIR_REAL:real_exibir();return;
         case P_EXIBIR:byte(0x58);call(DEST_IMPRIMIR);return;
-        case P_JSON_VALIDAR:case P_JSON_CONTAR:json_nativo(p,i);return;
+        case P_TESTE_INICIO:teste_inicio_nativo(p,u);return;
+        case P_TESTE_FIM:teste_fim_nativo(p,u);return;
+        case P_AFIRMAR:afirmar_nativo(p,u!=0);return;
+        case P_TESTE_RESUMO:resumo_nativo();return;
+        case P_MODELO_RELATORIO:modelo_nativo(p,u);return;
+        case P_HTTP_GET:case P_HTTP_TRECHO:http_nativo(p,i);return;
+        case P_LER_CONSOLE:case P_LER_CONSOLE_VETOR:case P_LER_CONSOLE_MATRIZ:console_nativo(i);return;
+        case P_GRAF_ABRIR:case P_GRAF_APRES:case P_GRAF_TECLA:case P_GRAF_FECHAR:case P_GRAF_CLIQUE:case P_GRAF_PONTEIRO:case P_COR_RGB:case P_GRAF_LIMPAR:case P_GRAF_RET:case P_GRAF_LINHA:case P_GRAF_CIRCULO:case P_GRAF_TEXTO:grafico_nativo(p,i);return;
+        case P_JSON_VALIDAR:case P_JSON_CONTAR:case P_JSON_EXISTE:case P_JSON_OBTER:case P_JSON_INDICE:json_nativo(p,i);return;
         case P_ARG_CONTAR:case P_ARG_OBTER:case P_AMBIENTE:args_nativos(p,i);return;
         case P_IPC_PUBLICAR:case P_IPC_LOCALIZAR:case P_IPC_ENVIAR:case P_IPC_ENVIAR_HEX:case P_IPC_RECEBER:case P_IPC_RECEBER_HEX:case P_IPC_STATUS:case P_IPC_ORIGEM:case P_IPC_FECHAR:ipc_nativo(p,i);return;
         case P_FS_EXISTE:case P_FS_TAMANHO:case P_FS_LER:case P_FS_ESCREVER:case P_FS_LISTAR:case P_FS_REMOVER:
@@ -600,6 +818,12 @@ bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned 
         byte(0xa9);u32(PAGINA-1);jcc(0x85,DEST_CADEIA);
         byte(0xa3);u32(USUARIO_DADOS+4080);B(0xc7,0x05);u32(USUARIO_DADOS+4084);u32(0);B(0xc7,0x05);u32(USUARIO_DADOS+4088);u32(0);
     }
+    if(g.usa_testes){
+        unsigned paginas=g.usa_cadeia?9:1;byte(0xb8);u32(27);byte(0xbb);u32(paginas);B(0xcd,0x80);
+        byte(0x3d);u32(USUARIO_HEAP_GRANDE);jcc(0x82,DEST_PILHA);
+        byte(0x3d);u32(USUARIO_GRANDE_FIM-paginas*PAGINA);jcc(0x87,DEST_PILHA);
+        byte(0xa9);u32(PAGINA-1);jcc(0x85,DEST_PILHA);byte(0xa3);u32(USUARIO_DADOS+TEST_SNAPSHOT);
+    }
     if(p->total_funcoes)reg(pular(),DEST_FUNCAO+p->total_funcoes,false);
     for(unsigned pc=0;pc<p->tamanho;pc++){
         unsigned d=g.donos[pc];
@@ -614,8 +838,14 @@ bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned 
     static const char pilha[]="P nativo: limite de pilha de chamadas\n";
     static const char real[]="P nativo: real inválido ou fora do limite\n";
     static const char indice[]="P nativo: índice fora do vetor ou matriz\n";
+    static const char console[]="P nativo: console indisponível\n";
+    static const char console_retry[]="Valor inválido. Digite novamente.\n";
+    static const char graf[]="P nativo: componente RGB ou handle de texto inválido\n";
     static const char json[]="P nativo JSON001: documento inválido\n";
     static const char json_tipo[]="P nativo JSON003: tipo de recipiente incompatível\n";
+    static const char json_ausente[]="P nativo JSON002: campo ou índice ausente\n";
+    static const char json_dup[]="P nativo JSON004: chave ambígua duplicada\n";
+    static const char json_texto[]="P nativo JSON005: texto contém NUL ou excede limite\n";
     static const char args[]="P nativo: argumentos inválidos ou índice fora do limite\n";
     static const char fs[]="P nativo: operação de arquivo privado recusada ou indisponível\n";
     static const char servico[]="P nativo: serviço de tempo inválido ou indisponível\n";
@@ -632,7 +862,12 @@ bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned 
     marca(DEST_ZERO);erro_stub(DEST_MSG_ZERO,sizeof zero-1);
     marca(DEST_TEXTO);marca(DEST_ADDR_ERRO_TEXTO);erro_stub(DEST_MSG_TEXTO,sizeof texto-1);
     marca(DEST_PILHA);erro_stub(DEST_MSG_PILHA,sizeof pilha-1);
-    if(g.usa_json){marca(DEST_JSON_ERRO);erro_stub(DEST_MSG_JSON,sizeof json-1);marca(DEST_JSON_TIPO);erro_stub(DEST_MSG_JSON_TIPO,sizeof json_tipo-1);}
+    if(g.usa_console){marca(DEST_CONSOLE_ERRO);erro_stub(DEST_MSG_CONSOLE,sizeof console-1);}
+    if(g.usa_graf){marca(DEST_GRAF_ERRO);erro_stub(DEST_MSG_GRAF,sizeof graf-1);}
+    if(g.usa_json){marca(DEST_JSON_ERRO);erro_stub(DEST_MSG_JSON,sizeof json-1);marca(DEST_JSON_TIPO);erro_stub(DEST_MSG_JSON_TIPO,sizeof json_tipo-1);
+        marca(DEST_JSON_AUSENTE);erro_stub(DEST_MSG_JSON_AUSENTE,sizeof json_ausente-1);
+        marca(DEST_JSON_DUP);erro_stub(DEST_MSG_JSON_DUP,sizeof json_dup-1);
+        marca(DEST_JSON_TEXTO);erro_stub(DEST_MSG_JSON_TEXTO,sizeof json_texto-1);}
     if(g.usa_args){marca(DEST_ARGS_ERRO);erro_stub(DEST_MSG_ARGS,sizeof args-1);}
     if(g.usa_fs){marca(DEST_FS_ERRO);erro_stub(DEST_MSG_FS,sizeof fs-1);}
     if(g.usa_servico){marca(DEST_SERVICO);erro_stub(DEST_MSG_SERVICO,sizeof servico-1);}
@@ -649,7 +884,7 @@ bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned 
     marca(DEST_LITERAL);bloco(p_modelo_texto_inicio,(unsigned)((uintptr_t)p_modelo_texto_fim-(uintptr_t)p_modelo_texto_inicio));
     if(g.usa_texto_op){
         marca(DEST_TEXTO_OP);unsigned base=g.n,n=(unsigned)((uintptr_t)p_modelo_texto_op_fim-(uintptr_t)p_modelo_texto_op_inicio);
-        if(g.usa_unicode||g.usa_fs||g.usa_ipc||g.usa_args){
+        if(g.usa_unicode||g.usa_fs||g.usa_ipc||g.usa_args||g.usa_graf||g.usa_console||g.usa_http){
             uintptr_t r=(uintptr_t)p_modelo_texto_resolver-(uintptr_t)p_modelo_texto_op_inicio,a=(uintptr_t)p_modelo_texto_alocar-(uintptr_t)p_modelo_texto_op_inicio;
             if(r>=n||a>=n)return erro_em(e,0,"P nativo: modelo texto inválido");
             g.especiais[DEST_RESOLVER-DEST_OVER]=(uint16_t)(base+r);g.especiais[DEST_ALOCAR-DEST_OVER]=(uint16_t)(base+a);
@@ -665,12 +900,33 @@ bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned 
     if(g.usa_fs){marca(DEST_FS);bloco(p_modelo_fs_inicio,(unsigned)((uintptr_t)p_modelo_fs_fim-(uintptr_t)p_modelo_fs_inicio));}
     if(g.usa_args){marca(DEST_ARGS);bloco(p_modelo_args_inicio,(unsigned)((uintptr_t)p_modelo_args_fim-(uintptr_t)p_modelo_args_inicio));}
     if(g.usa_json){marca(DEST_JSON);bloco(p_modelo_json_inicio,(unsigned)((uintptr_t)p_modelo_json_fim-(uintptr_t)p_modelo_json_inicio));}
+    if(g.usa_graf){marca(DEST_GRAF);bloco(p_modelo_graf_inicio,(unsigned)((uintptr_t)p_modelo_graf_fim-(uintptr_t)p_modelo_graf_inicio));}
+    if(g.usa_console){marca(DEST_CONSOLE);bloco(p_modelo_console_inicio,(unsigned)((uintptr_t)p_modelo_console_fim-(uintptr_t)p_modelo_console_inicio));}
+    if(g.usa_http){marca(DEST_HTTP);bloco(p_modelo_http_inicio,(unsigned)((uintptr_t)p_modelo_http_fim-(uintptr_t)p_modelo_http_inicio));}
+    if(g.usa_testes){
+        marca(DEST_TEST_NOMES);for(unsigned i=0;i<p->total_testes;i++)bloco((const uint8_t*)p->testes[i].nome,24);
+        marca(DEST_TEST_OK);bloco((const uint8_t*)st_ok,sizeof st_ok-1);marca(DEST_TEST_FALHA);bloco((const uint8_t*)st_falha,sizeof st_falha-1);
+        marca(DEST_TEST_ASSERT);bloco((const uint8_t*)st_assert,sizeof st_assert-1);marca(DEST_TEST_FALSO);bloco((const uint8_t*)st_falso,sizeof st_falso-1);
+        marca(DEST_TEST_RESUMO);bloco((const uint8_t*)st_resumo,sizeof st_resumo-1);marca(DEST_TEST_PASSARAM);bloco((const uint8_t*)st_passaram,sizeof st_passaram-1);
+        marca(DEST_TEST_FALHARAM);bloco((const uint8_t*)st_falharam,sizeof st_falharam-1);marca(DEST_TEST_BLOQUEIO);bloco((const uint8_t*)st_bloqueio,sizeof st_bloqueio-1);
+        marca(DEST_NOVA_LINHA);byte(sn_linha[0]);
+    }
+    if(g.usa_modelos){
+        marca(DEST_MODELO_NOMES);for(unsigned i=0;i<p->total_modelos;i++)bloco((const uint8_t*)p->modelos[i].nome,24);
+        marca(DEST_MODELO_PREFIXO);bloco((const uint8_t*)sm_prefixo,sizeof sm_prefixo-1);marca(DEST_MODELO_BARRA);byte(sm_barra[0]);
+        marca(DEST_MODELO_SEP);bloco((const uint8_t*)sm_sep,sizeof sm_sep-1);marca(DEST_MODELO_ESTADOS);bloco((const uint8_t*)sm_estados,sizeof sm_estados-1);
+    }
     marca(DEST_BASE_TEXTO);bloco((const uint8_t*)p->textos,p->texto_usado);
     marca(DEST_MSG_OVER);bloco((const uint8_t*)over,sizeof over-1);
     marca(DEST_MSG_ZERO);bloco((const uint8_t*)zero,sizeof zero-1);
     marca(DEST_MSG_TEXTO);bloco((const uint8_t*)texto,sizeof texto-1);
     marca(DEST_MSG_PILHA);bloco((const uint8_t*)pilha,sizeof pilha-1);
-    if(g.usa_json){marca(DEST_MSG_JSON);bloco((const uint8_t*)json,sizeof json-1);marca(DEST_MSG_JSON_TIPO);bloco((const uint8_t*)json_tipo,sizeof json_tipo-1);}
+    if(g.usa_console){marca(DEST_MSG_CONSOLE);bloco((const uint8_t*)console,sizeof console-1);marca(DEST_MSG_CONSOLE_RETRY);bloco((const uint8_t*)console_retry,sizeof console_retry-1);}
+    if(g.usa_graf){marca(DEST_MSG_GRAF);bloco((const uint8_t*)graf,sizeof graf-1);}
+    if(g.usa_json){marca(DEST_MSG_JSON);bloco((const uint8_t*)json,sizeof json-1);marca(DEST_MSG_JSON_TIPO);bloco((const uint8_t*)json_tipo,sizeof json_tipo-1);
+        marca(DEST_MSG_JSON_AUSENTE);bloco((const uint8_t*)json_ausente,sizeof json_ausente-1);
+        marca(DEST_MSG_JSON_DUP);bloco((const uint8_t*)json_dup,sizeof json_dup-1);
+        marca(DEST_MSG_JSON_TEXTO);bloco((const uint8_t*)json_texto,sizeof json_texto-1);}
     if(g.usa_args){marca(DEST_MSG_ARGS);bloco((const uint8_t*)args,sizeof args-1);}
     if(g.usa_fs){marca(DEST_MSG_FS);bloco((const uint8_t*)fs,sizeof fs-1);}
     if(g.usa_servico){marca(DEST_MSG_SERVICO);bloco((const uint8_t*)servico,sizeof servico-1);}

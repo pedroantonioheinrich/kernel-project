@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 /* Prova genuína da ABI Linux e do alocador dinâmico da libc local. */
 #include <errno.h>
 #include <malloc.h>
@@ -18,12 +21,35 @@
 #include "prova_udp64.h"
 #endif
 #include <sys/utsname.h>
+#include <sys/resource.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #ifdef BRFS_COM_LIBC
 #include <fcntl.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #endif
 
+static int provar_statx(void){
+    char cwd[16]={0};if(!getcwd(cwd,sizeof cwd)||strcmp(cwd,"/"))return 184;
+    errno=0;if(syscall(SYS_getcwd,cwd,1)!=-1||errno!=ERANGE)return 185;
+    errno=0;if(syscall(SYS_getcwd,0x100000,16)!=-1||errno!=EFAULT)return 186;
+    struct statx sx;struct stat st;
+    if(statx(AT_FDCWD,"/usuarios/sessao/documentos/furya-fixture.txt",0,STATX_ALL,&sx)||
+       stat("/usuarios/sessao/documentos/furya-fixture.txt",&st)||
+       sx.stx_mask!=0x71f||sx.stx_ino!=st.st_ino||sx.stx_mode!=st.st_mode||
+       sx.stx_size!=(uint64_t)st.st_size||sx.stx_blocks!=(uint64_t)st.st_blocks||sx.stx_blksize!=4096)return 187;
+    if(statx(AT_FDCWD,"/",0,STATX_BASIC_STATS,&sx)||!S_ISDIR(sx.stx_mode)||sx.stx_nlink!=2)return 188;
+    int fd=open("/tmp/statx.txt",O_CREAT|O_RDWR,0600);if(fd<0||write(fd,"furya",5)!=5)return 189;
+    if(statx(fd,"",AT_EMPTY_PATH,STATX_ALL,&sx)||sx.stx_size!=5||sx.stx_nlink!=1||
+       unlink("/tmp/statx.txt")||statx(fd,"",AT_EMPTY_PATH,STATX_ALL,&sx)||sx.stx_nlink!=0)return 190;
+    memset(&sx,0x5a,sizeof sx);errno=0;
+    if(statx(AT_FDCWD,"/inexistente",0,STATX_BASIC_STATS,&sx)!=-1||errno!=ENOENT||sx.stx_mask!=0x5a5a5a5a)return 191;
+    errno=0;if(syscall(SYS_statx,fd,"",AT_EMPTY_PATH,STATX_BASIC_STATS,0x100000)!=-1||errno!=EFAULT)return 192;
+    errno=0;if(statx(fd,"",AT_EMPTY_PATH,0x80000000,&sx)!=-1||errno!=EINVAL||close(fd))return 193;
+    static const char msg[]="FURYA64: GLIBC STATX GETCWD VFS REAL OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:194;
+}
 static int zeros(const unsigned char *p,size_t n){
     for(size_t i=0;i<n;i++)if(p[i])return 0;
     return 1;
@@ -71,7 +97,17 @@ int main(int argc,char **argv){
         struct utsname u;
         errno=0;
         if(strcmp(argv[0],"aplicativo_glibc64.elf")||
-           syscall(SYS_uname,&u)!=-1||errno!=ENOSYS)return 100;
+           uname(&u)||strcmp(u.sysname,"FuryaOS")||strcmp(u.machine,"x86_64"))return 100;
+        struct rlimit lim;
+        if(getrlimit(RLIMIT_NOFILE,&lim)||lim.rlim_cur!=11||lim.rlim_max!=11||
+           getrlimit(RLIMIT_CORE,&lim)||lim.rlim_cur||lim.rlim_max||
+           getrlimit(RLIMIT_STACK,&lim)||!lim.rlim_cur||lim.rlim_cur!=lim.rlim_max)return 195;
+        errno=0;if(syscall(SYS_getrlimit,RLIMIT_NOFILE,0x100000)!=-1||errno!=EFAULT)return 196;
+        errno=0;if(syscall(SYS_uname,0x100000)!=-1||errno!=EFAULT)return 197;
+        errno=0;if(setrlimit(RLIMIT_NOFILE,&lim)!=-1||errno!=EINVAL)return 198;
+        static const char ident[]="FURYA64: GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK\n";
+        if(write(1,ident,sizeof ident-1)!=sizeof ident-1)return 199;
+        int r=provar_statx();if(r)return r;
     }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;

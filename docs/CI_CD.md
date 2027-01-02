@@ -30,3 +30,11 @@ O perfil preempt-ata usa TCP64_RETRY_LOCAL=1 para descarte inicial de SYN antes 
 ## Regressões dos marcos 88–98
 
 O alvo x86-32 testar-p-nativo inclui validação BRX1/BRX2, escrita negada na segunda página, modelos Assembly byte a byte host/i386, guest P sem dependência de compilador host, Unicode, tempo, arquivo privado, IPC, argumentos/ambiente e JSON. O perfil x64 preempt-ata ativa DNS64_LOCAL=1 e confirma DNS/TCP sintético em PCAP, metadados de sockets e 19 imports Win64; rede sempre restrict=on, disco físico não acessado.
+
+## Regressões dos marcos 99–103
+
+A prova guest P mantém edição/recompilação e preservação do BRX pelo teclado QEMU; fontes adicionais fixas entram por FAT com imagem snapshot, para evitar minutos de digitação sem reduzir a cobertura. Acrescenta JSON consulta/Unicode/GC, gráfico com verificação de pixels e eventos, console com dados fictícios/retry/Esc, syscall1 limites, GET virtual exclusivo e módulos BRFS confinados. O disco de prova BRFS3 da consulta JSON é descartável, jamais o disco do usuário. Provas isoladas de tempo/arquivos também usam FAT snapshot, preservando a espera de10.01s e os casos transacionais.
+
+## Regressões dos marcos 104–106
+
+Perfil glibc x64 confirma statx/getcwd/uname/getrlimit/prlimit; caso sem glibc também inicializa. P nativo acrescenta Blood test puro, snapshot de globals e arena, asserção/erros controlados e bloqueio de início, verificação transitiva de efeitos e relato de modelo. Provedores/efeitos externos são recusados no recorte nativo, F7 permanece.

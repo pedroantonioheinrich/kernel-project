@@ -415,6 +415,12 @@ testar-p-nativo: iso
 	python3 ferramentas/testar_p_nativo_ipc.py $(PASTA)/kernel.iso
 	python3 ferramentas/testar_p_nativo_args.py $(PASTA)/kernel.iso
 	python3 ferramentas/testar_p_nativo_json.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_grafico.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_console.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_console_limite.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_rede.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_modulos.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_blood.py $(PASTA)/kernel.iso
 testar-p-numerico: | $(PASTA)
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_numerico_asm.c ferramentas/p_real_referencia.c nucleo/p_numerico.S -o $(PASTA)/teste_p_numerico
 	$(PASTA)/teste_p_numerico

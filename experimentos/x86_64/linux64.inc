@@ -186,6 +186,10 @@ linux_syscall:
     je .access
     cmp rax,262
     je .newfstatat
+    cmp rax,332
+    je .statx
+    cmp rax,79
+    je .getcwd
     cmp rax,217
     je .getdents64
     cmp rax,7
@@ -296,6 +300,10 @@ linux_syscall:
     je .set_tid
     cmp rax,302
     je .prlimit
+    cmp rax,97
+    je .getrlimit
+    cmp rax,63
+    je .uname
     cmp rax,102 ; getuid
     je .uid
     cmp rax,107 ; geteuid
@@ -363,6 +371,12 @@ linux_syscall:
     jmp .retorno
 .newfstatat:
     call linux_newfstatat
+    jmp .retorno
+.statx:
+    call linux_statx
+    jmp .retorno
+.getcwd:
+    call linux_getcwd
     jmp .retorno
 .getdents64:
     call linux_getdents64
@@ -523,17 +537,47 @@ linux_syscall:
     mov [rel linux_child_tid],rdi
     call thread_tid
     jmp .retorno
+.uname:
+    mov esi,390 ; new_utsname Linux: 6 campos de65 bytes
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    lea rsi,[rel linux_uts64]
+    mov ecx,390
+    cld
+    rep movsb
+    jmp .zero
+.getrlimit:
+    test rsi,rsi
+    jz .efault
+    mov r10,rsi
+    mov esi,edi
+    xor edi,edi
+    xor edx,edx
 .prlimit:
-    ; Perfil de uma thread: consulta RLIMIT_STACK do próprio processo.
+    ; Limites estáticos reais do perfil, somente consulta.
     test edi,edi
     jz .prlimit_pid
     cmp edi,[rel linux_pid]
     jne .esrch
 .prlimit_pid:
-    cmp esi,3
-    jne .einval
     test rdx,rdx
-    jnz .einval ; nenhuma alteração de limites neste laboratório
+    jnz .einval
+    cmp esi,3 ; RLIMIT_STACK
+    je .prlimit_stack
+    cmp esi,7 ; RLIMIT_NOFILE
+    je .prlimit_fd
+    cmp esi,4 ; RLIMIT_CORE (não há core dump)
+    jne .einval
+    xor r14d,r14d
+    jmp .prlimit_saida
+.prlimit_fd:
+    mov r14d,FD_MAX+3
+    jmp .prlimit_saida
+.prlimit_stack:
+    mov r14,[rel linux_stack_sup]
+    sub r14,[rel linux_stack_inf]
+.prlimit_saida:
     test r10,r10
     jz .zero
     mov rdi,r10
@@ -541,10 +585,8 @@ linux_syscall:
     mov edx,7
     call linux_validar_buffer
     jc .efault
-    mov rax,[rel linux_stack_sup]
-    sub rax,[rel linux_stack_inf]
-    mov [rdi],rax
-    mov [rdi+8],rax
+    mov [rdi],r14
+    mov [rdi+8],r14
     jmp .zero
 .esrch:
     mov rax,-3
@@ -986,6 +1028,19 @@ msg_quadros_runtime db "FURYA64: MMAP E BRK DEVOLVERAM TODOS OS 4096 QUADROS OK"
 msg_auxv db "FURYA64: PILHA ELF ARGC ARGV ENVP AUXV OK",10,"FURYA64: AUXV IDENTIDADE HWCAP EXECFN E RANDOM VERIFICADOS OK",10,0
 linux_argv0 db "furya-linux-demo",0
 linux_argv0_fim:
+linux_uts64:
+    db "FuryaOS",0
+    times 65-($-linux_uts64) db 0
+    db "furya-lab",0
+    times 130-($-linux_uts64) db 0
+    db "x64-lab",0
+    times 195-($-linux_uts64) db 0
+    db "Furya OS AMD64 ABI experimental",0
+    times 260-($-linux_uts64) db 0
+    db "x86_64",0
+    times 325-($-linux_uts64) db 0
+    db "(none)",0
+    times 390-($-linux_uts64) db 0
 %ifdef ARQUIVO_GLIBC64
 linux_argv_glibc db "ld-linux-x86-64.so.2",0
 linux_argv_glibc_fim:
