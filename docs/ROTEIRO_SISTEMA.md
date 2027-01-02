@@ -203,3 +203,7 @@ Sete rotinas de pilha, saltos e endereçamento validadas por oráculo e execuç�
 ## Conectividade e IPC Linux/Windows x64 (Marcos 57–60)
 
 DHCP DORA/ARP/ICMP real validados na rede virtual restrita, quatro TSD sequenciais e PCAP. Socketpair AF_UNIX privado, buffers supervisor, read/write/send/recv/peek/shutdown, aliases, poll/epoll RDHUP; trace 1024 entradas. Win64 VirtualProtect RO/RW NX com grupo privado, 12 APIs importadas. Próximo: driver residente e socket UDP real, política de portas e descritores de rede, evolução TCP e segurança; ampliar parser/backend P nativo. Não confundir compatibilidade de provas com Chrome/Windows/Linux completos.
+
+## Reais P, margem de kernel e UDP virtual (Marcos 61–63)
+
+Runtime Assembly i386 compartilhado produz reais de quatro casas em BRX nativo, funções, promoção, matemática e erros; memória supervisor realocada e limpa sem relaxar limite do kernel; transferência TFTP de um bloco validada por UDP/PCAP. Próximo: integração de driver residente e UDP socket com restrição virtual, além de mais operações do compilador P/VM em Assembly.

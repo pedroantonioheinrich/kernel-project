@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RTL8139 virtual: DHCP DORA, ARP e ICMP ao gateway QEMU em rede restrita."""
+"""RTL8139 virtual: DHCP DORA, ARP, ICMP e UDP/TFTP ao gateway QEMU em rede restrita."""
 import pathlib,struct,subprocess,sys,tempfile,time
 iso=pathlib.Path(sys.argv[1]).resolve()
 def captura(pcap):
@@ -7,7 +7,7 @@ def captura(pcap):
     assert len(data)>24 and data[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\xc3\xd4",b"\xa1\xb2\x3c\x4d"),"PCAP inválido"
     endian="<" if data[:1] in (b"\xd4",b"\x4d") else ">"
     assert struct.unpack_from(endian+"I",data,20)[0]==1,"Ethernet esperado"
-    off=24;dhcp=[];arps=[];icmp=[]
+    off=24;dhcp=[];arps=[];icmp=[];tftp=[]
     while off<len(data):
         assert len(data)-off>=16
         _,_,cap,orig=struct.unpack_from(endian+"IIII",data,off);off+=16
@@ -20,8 +20,16 @@ def captura(pcap):
         if eth!=0x800 or len(q)<34:continue
         ih=(q[14]&15)*4;payload=q[14+ih:14+int.from_bytes(q[16:18],"big")]
         if q[23]==1 and len(payload)>=8:icmp.append(payload[0])
-        if q[23]!=17 or len(payload)<249:continue
-        if (int.from_bytes(payload[:2],"big"),int.from_bytes(payload[2:4],"big")) not in ((67,68),(68,67)):continue
+        if q[23]!=17 or len(payload)<8:continue
+        sp=int.from_bytes(payload[:2],"big");dp=int.from_bytes(payload[2:4],"big")
+        if sp==49152 or dp==49152:
+            d=payload[8:];op=int.from_bytes(d[:2],"big")
+            if op==1:assert dp==69 and d==b"\0\1prova64.txt\0octet\0"
+            elif op==3:assert dp==49152 and d==b"\0\3\0\1FURYA-X64 UDP TFTP PROVA\n"
+            elif op==4:assert sp==49152 and d==b"\0\4\0\1"
+            else:raise AssertionError(op)
+            tftp.append(op)
+        if len(payload)<249 or (sp,dp) not in ((67,68),(68,67)):continue
         d=payload[8:];i=240
         assert d[236:240]==b"\x63\x82\x53\x63"
         while i<len(d):
@@ -36,12 +44,14 @@ def captura(pcap):
     assert dhcp==[1,2,3,5],dhcp
     assert 1 in arps and 2 in arps,arps
     assert 8 in icmp and 0 in icmp,icmp
-    print("OK PCAP virtual: DORA 1/2/3/5, ARP request/reply, ICMP echo/reply")
+    assert tftp==[1,3,4],tftp
+    print("OK PCAP virtual: DORA 1/2/3/5, ARP request/reply, ICMP echo/reply, TFTP RRQ/DATA/ACK")
 with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
+    pathlib.Path(tmp,"prova64.txt").write_bytes(b"FURYA-X64 UDP TFTP PROVA\n")
     for rede in (False,True):
         log=pathlib.Path(tmp)/("rede.txt" if rede else "sem.txt")
         pcap=pathlib.Path(tmp)/"rede.pcap"
-        args=["-netdev","user,id=rede,restrict=on","-device","rtl8139,netdev=rede","-object","filter-dump,id=captura,netdev=rede,file="+str(pcap)] if rede else ["-nic","none"]
+        args=["-netdev","user,id=rede,restrict=on,tftp="+tmp,"-device","rtl8139,netdev=rede","-object","filter-dump,id=captura,netdev=rede,file="+str(pcap)] if rede else ["-nic","none"]
         vm=subprocess.Popen(["qemu-system-x86_64","-cpu","qemu64,+rdrand","-m","64M","-accel","tcg","-boot","d","-cdrom",str(iso),*args,"-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
             ate=time.monotonic()+30
@@ -51,7 +61,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
                 if "falha na validacao" in txt or vm.poll() is not None:raise AssertionError(txt)
                 time.sleep(.1)
             else:raise AssertionError("tempo: "+txt)
-            esperado="PCI RTL8139 DMA DHCP DORA ARP ICMP GATEWAY VIRTUAL OK" if rede else "PCI RTL8139 AUSENTE SEM DMA OK"
+            esperado="PCI RTL8139 DMA DHCP DORA ARP ICMP UDP TFTP GATEWAY VIRTUAL OK" if rede else "PCI RTL8139 AUSENTE SEM DMA OK"
             assert esperado in txt,txt
             print("OK RTL64:",esperado)
         finally:

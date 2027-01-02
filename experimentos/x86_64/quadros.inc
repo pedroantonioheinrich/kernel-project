@@ -84,10 +84,22 @@ quadros_iniciar:
     call quadros_chamar
     test rax,rax
     jz .sem_mapa
+    mov eax,[rel multiboot_ptr]
+    mov ecx,[rax+44]
+    mov edx,[rax+48]
+    mov edi,11 ; pipe 1p, snapshot 1p e tabela de frames 6p
+    call quadros_chamar
+    test rax,rax
+    jz .sem_mapa
     ; Só após copiar e validar o módulo do boot, cuja fonte pode ocupar
     ; esta região temporária. Nenhum dado da fonte volta a ser usado.
     call temporarios_iniciar
     call socketpair_iniciar
+    mov edi,PIPE_BUFFER64
+    mov ecx,32768/8
+    xor eax,eax
+    cld
+    rep stosq
     ; Scratch dos testes de pressão: mapa validado, módulo já copiado,
     ; supervisor RW/NX e fora do pool de quadros.
     mov rax,[rel pd+8]

@@ -1,5 +1,4 @@
 ; Pipe anônimo não bloqueante de laboratório, 4 KiB, sem threads/escalonador.
-%define PIPE_CAP 4096
 section .text
 bits 64
 linux_pipe2:
@@ -95,7 +94,7 @@ pipe_read:
     call linux_validar_buffer
     jc .efault
     mov r12,[rel pipe_inicio]
-    lea rbx,[rel pipe_buffer]
+    mov ebx,PIPE_BUFFER64
     mov rcx,r14
 .copiar:
     mov al,[rbx+r12]
@@ -140,7 +139,7 @@ pipe_write:
     mov r12,[rel pipe_inicio]
     add r12,[rel pipe_tamanho]
     and r12,PIPE_CAP-1
-    lea rbx,[rel pipe_buffer]
+    mov ebx,PIPE_BUFFER64
     mov rcx,r14
 .copiar:
     lodsb
@@ -330,6 +329,12 @@ ipc_final:
     jne falha64
     cmp qword [rel pipe_tamanho],0
     jne falha64
+    mov edi,PIPE_BUFFER64
+    mov ecx,PIPE_CAP/8
+    xor eax,eax
+    cld
+    repe scasq
+    jne falha64
     lea rsi,[rel msg_ipc]
     call texto64
     ret
@@ -341,6 +346,3 @@ pipe_inicio dq 0
 pipe_tamanho dq 0
 pipe_leitor db 0
 pipe_escritor db 0
-section .bss align=4096
-alignb 4096
-pipe_buffer: resb PIPE_CAP

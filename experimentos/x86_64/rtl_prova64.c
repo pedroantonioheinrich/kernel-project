@@ -1,4 +1,4 @@
-/* Prova x64 RTL8139: DHCPv4, ARP, ICMP ao gateway QEMU restrict=on.
+/* Prova x64 RTL8139: DHCPv4, ARP, ICMP e UDP/TFTP ao gateway QEMU restrict=on.
  * Sem DNS/TCP, sem rede externa.
  * DMA em quatro páginas supervisor já validadas, sem alterar disco real. */
 typedef __UINT8_TYPE__ u8;
@@ -125,6 +125,27 @@ static int icmp_rx(const u8 *q,u32 n,const struct rtl_result64 *r,u32 xid){
        iguais(q,r->mac,6)&&iguais(q+6,r->gateway,6)&&!p[0]&&!p[1]&&
        b16(p+4)==0x4252&&b16(p+6)==1&&b32(p+8)==xid&&!chk(soma(p,m));
 }
+/* TFTP de um bloco sintético, sem escrita em disco e sem servidor externo.
+ * UDP válido, origem/destino amarrados ao mesmo gateway ARP/MAC. */
+static const u8 tftp_dados[]="FURYA-X64 UDP TFTP PROVA\n";
+static int udp_tx(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_result64 *r,u16 porta,u16 destino,const u8 *d,u32 n){
+    if(n>64)return 0;
+    u8 q[106];for(u32 j=0;j<42+n;j++)q[j]=0;
+    eth(q,r,r->gateway,0x0800);u8 *h=q+14,*u=h+20;
+    ip4(h,r->ip,gw,17,5,(u16)(8+n));p16(u,porta);p16(u+2,destino);p16(u+4,(u16)(8+n));copiar(u+8,d,n);
+    u16 cs=chk(soma(h+12,8)+17u+8u+n+soma(u,8+n));p16(u+6,cs?cs:0xffff);
+    return enviar(base,dma,ticks,r,q,42+n);
+}
+static u16 tftp_rx(const u8 *q,u32 n,const struct rtl_result64 *r,u16 porta){
+    const u8 *u;u32 m;
+    if(!ipval(q,n,17,&u,&m)||m!=12+sizeof(tftp_dados)-1||
+       !iguais(q+26,gw,4)||!iguais(q+30,r->ip,4)||!iguais(q,r->mac,6)||!iguais(q+6,r->gateway,6))return 0;
+    u16 origem=b16(u);
+    if(!origem||b16(u+2)!=porta||b16(u+4)!=m||
+       (b16(u+6)&&chk(soma(q+26,8)+17u+m+soma(u,m))))return 0;
+    if(b16(u+8)!=3||b16(u+10)!=1||!iguais(u+12,tftp_dados,sizeof(tftp_dados)-1))return 0;
+    return origem;
+}
 __attribute__((used,section(".text.entrada64")))
 int rtl_prova64(volatile u64 *ticks,volatile u8 *dma,struct rtl_result64 *r){
     if(!ticks||!dma||!r||(u64)dma!=0x213000)return -1;
@@ -188,6 +209,21 @@ int rtl_prova64(volatile u64 *ticks,volatile u8 *dma,struct rtl_result64 *r){
     prazo=*ticks+200;
     while(*ticks<prazo){int n=receber(base,dma,r,&off,q);if(n<0)goto fim_dma;
         if(n&&icmp_rx(q,(u32)n,r,xid)){rc=1;break;}if(!n)tick();}
+    if(rc!=1)goto fim_dma;
+    const u8 pedido[]={0,1,'p','r','o','v','a','6','4','.','t','x','t',0,'o','c','t','e','t',0};
+    u16 porta=49152,origem=0;rc=-13;
+    if(!udp_tx(base,dma,ticks,r,porta,69,pedido,sizeof pedido))goto fim_dma;
+    prazo=*ticks+200;
+    while(*ticks<prazo){int n=receber(base,dma,r,&off,q);if(n<0)goto fim_dma;
+        if(n&&(origem=tftp_rx(q,(u32)n,r,porta)))break;
+        if(!n)tick();
+    }
+    if(!origem)goto fim_dma;
+    const u8 ack[]={0,4,0,1};rc=-14;
+    if(!udp_tx(base,dma,ticks,r,porta,origem,ack,sizeof ack))goto fim_dma;
+    prazo=*ticks+100;unsigned slot=(r->tx-1)&3u;
+    while(!(in32(base+0x10+4*slot)&(1u<<13))){if(*ticks>=prazo)goto fim_dma;tick();}
+    rc=1;
 fim_dma:
     out16(base+0x3c,0);
     out8(base+0x37,0);

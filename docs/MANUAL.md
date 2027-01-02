@@ -2858,7 +2858,7 @@ inicio(){
 }
 ~~~
 
-Para recompilar um aplicativo existente: COMPILAR-P /soma.lp soma --SUBSTITUIR. A gravação só acontece após frontend e backend validarem a fonte completa; erro de compilação preserva o pacote anterior. O backend suporta inicio() simples, locais inteiros/lógicos/constantes, + - * / %, negação, comparações, controle de fluxo e laços, exibir inteiro ou texto literal e retorne. Erros aritméticos imprimem diagnóstico português e retornam 1. Máximo 4 KiB de código e textos por BRX, 64 células locais e pilha de operandos 128. Textos são enviados em blocos de até 256 bytes conforme ABI; cadeias vazias não geram chamada de saída. Ainda não gera código nativo para reais, funções do usuário, agregados, módulos, objetos dinâmicos e serviços gráficos/rede/IPC. Nestes casos use F7. Este backend produz instruções x86 diretas (sem interpretação) e inclui rotinas de impressão em Assembly; o frontend residente ainda é C enquanto avança a migração. Teste técnico: make testar-p-nativo, em QEMU offline com disco descartável.
+Para recompilar um aplicativo existente: COMPILAR-P /soma.lp soma --SUBSTITUIR. A gravação só acontece após frontend e backend validarem a fonte completa; erro de compilação preserva o pacote anterior. O backend suporta inicio() simples, locais inteiros/lógicos/constantes, + - * / %, negação, comparações, controle de fluxo e laços, exibir inteiro ou texto literal e retorne. Erros aritméticos imprimem diagnóstico português e retornam 1. Máximo 4 KiB de código e textos por BRX, 64 células locais e pilha de operandos 128. Textos são enviados em blocos de até 256 bytes conforme ABI; cadeias vazias não geram chamada de saída. No marco inicial ainda não gerava reais ou funções; as extensões são descritas nos capítulos 211 e 218. Agregados, módulos, objetos dinâmicos e serviços gráficos/rede/IPC continuam na VM F7. Este backend produz instruções x86 diretas (sem interpretação) e inclui rotinas de impressão em Assembly; o frontend residente ainda é C enquanto avança a migração. Teste técnico: make testar-p-nativo, em QEMU offline com disco descartável.
 
 ## 209 | Laboratório x64: executáveis vindos do volume BRFS
 
@@ -2885,7 +2885,7 @@ inicio(){
 }
 ~~~
 
-ABI interna i386: argumentos da esquerda para a direita na pilha, CALL/RET reais, frame EBP privado de 64 células (256 bytes) zeradas, retorno EAX e descarte dos argumentos pelo chamador. A entrada principal é separada; salto nunca atravessa função, chamada entra no prólogo, laço vai ao corpo. O compilador analisa a altura de pilha de cada domínio e o maior uso de operandos; antes de alocar frame checa a página de pilha de 4 KiB e a profundidade máxima de 12 (contando inicio). Recursão excedente termina com diagnóstico e retorno 1, não com page fault. A capacidade efetiva pode ser menor conforme a expressão; o executável permanece limitado a 4 KiB incluindo runtime e textos. Reais, registros, parâmetros agregados/refinados, referências e módulos ainda ficam na VM F7. Teste: make testar-p-nativo, QEMU offline.
+ABI interna i386: argumentos da esquerda para a direita na pilha, CALL/RET reais, frame EBP privado de 64 células (256 bytes) zeradas, retorno EAX e descarte dos argumentos pelo chamador. A entrada principal é separada; salto nunca atravessa função, chamada entra no prólogo, laço vai ao corpo. O compilador analisa a altura de pilha de cada domínio e o maior uso de operandos; antes de alocar frame checa a página de pilha de 4 KiB e a profundidade máxima de 12 (contando inicio). Recursão excedente termina com diagnóstico e retorno 1, não com page fault. A capacidade efetiva pode ser menor conforme a expressão; o executável permanece limitado a 4 KiB incluindo runtime e textos. Este marco suportava inteiros/lógicos; reais foram adicionados no capítulo 218. Registros, parâmetros agregados/refinados, referências e módulos ainda ficam na VM F7. Teste: make testar-p-nativo, QEMU offline.
 
 ## 212 | Memória da máquina virtual P em Assembly
 
@@ -2910,3 +2910,34 @@ O carregador aceita agora 1–12 imports próprios KERNEL32.dll por nome, inclui
 ## 217 | Send, recv e shutdown em socketpair
 
 No par AF_UNIX privado, send usa syscall 44 (sendto com destino NULL e tamanho 0), flags MSG_DONTWAIT e MSG_NOSIGNAL; recv syscall 45 aceita MSG_DONTWAIT e MSG_PEEK, com origem NULL. PEEK copia sem consumir. shutdown (48) aceita SHUT_RD/WR/RDWR: bytes já recebidos continuam legíveis, EOF após drenagem, direção oposta usa EPIPE quando encerrada. Poll e epoll suportam RDHUP (0x2000), disponibilidade e HUP; saída de erro não confunde estado da fila. Sem sendmsg/recvmsg/SCM_RIGHTS, AF_INET, bloqueio de processos ou rede externa. A prova glibc confirma DONTWAIT, PEEK, troca nos dois sentidos, shutdown parcial, RDHUP, EOF e EPIPE; todos descritores e filas recolhidos no fim.
+
+## 218 | Reais no código de máquina P compilado
+
+COMPILAR-P agora aceita decimal fixo de quatro casas (escala 10000), faixa -214748.3648..214748.3647, promoções de inteiro verificadas, + - * /, negação, comparações mistas, raiz, potencia, arredondar, exibir real, parâmetros e retorno reais. A representação é a mesma da VM F7; não usa ponto flutuante x87 ou SSE. Modelo i386 de 1536 bytes montado a partir de p_numerico.S, independente de posição, sem relocação externa e byte a byte idêntico no host AMD64/alvo i386. É copiado para RX do BRX somente se o programa usa operações reais; chamadas cdecl e resultado na pilha privada, com reserva de runtime de 128 bytes no prólogo. Limite total ainda 4 KiB. Overflow, divisão zero, raiz negativa e potência inválida terminam com diagnóstico e retorno 1. Conversões para cadeia dinâmica e agregados permanecem na VM.
+
+~~~lp
+funcao real dobro(real x){retorne x*2;}
+inicio(){
+    real x=dobro(1.25);
+    exibir("real ");
+    exibir(x);
+    exibir(" raiz ");
+    exibir(raiz(4));
+    exibir(" pot ");
+    exibir(potencia(2.0,3));
+    exibir(" arred ");
+    exibir(arredondar(-1.5));
+    se(x>2){exibir(" ok");}
+    retorne 0;
+}
+~~~
+
+Salve /reais.lp, COMPILAR-P /reais.lp reais, EXECUTAR-APP /apps/reais.brx. Resultado: real 2.5 raiz 2.0 pot 8.0 arred -2 ok. make testar-p-nativo comprova compilação e execução ring3 real, comparação mista, promoção, erros controlados e preservação de pacote anterior.
+
+## 219 | Reserva supervisor e margem do kernel x64
+
+O mapa Multiboot RAM tipo 1 agora valida op11, oito páginas 0x21d000–0x225000: pipe 4 KiB, snapshot de pressão 4 KiB e tabela de quadros ampla 24 KiB (3072 entradas de 64 bits). O módulo de boot é copiado antes de limpar a região, mapeada supervisor RW/NX, sem sobreposição com DMA, socketpair/trace, pool de usuário ou kernel. O fechamento final de pipe zera a fila física; a liberação de VM apaga snapshot e entradas. A checagem do kernel abaixo de 2 MiB não foi relaxada; a relocação recupera margem para os próximos serviços. make -C experimentos/x86_64 testar valida mapa, recursos, PTEs e recolhimento.
+
+## 220 | Transferência UDP/TFTP no laboratório x64
+
+RTL64_LOCAL=1 estende DHCP/ARP/ICMP com UDP real para servidor TFTP virtual 10.0.2.2: RRQ de prova64.txt, valida DATA bloco 1 e bytes da fixture, responde ACK, verifica posse do descritor TX antes de resetar. UDP com checksum, IP/MAC/portas validados e payload pequeno, sem gravar arquivo; ordem RRQ/DATA/ACK verificada na captura PCAP temporária. QEMU restrict=on, diretório TFTP descartável, nenhum arquivo pessoal ou internet pública. A placa ainda é resetada no fim; o próximo passo é driver residente e sockets UDP. Teste make -C experimentos/x86_64 RTL64_LOCAL=1 testar.

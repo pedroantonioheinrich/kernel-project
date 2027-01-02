@@ -102,3 +102,8 @@ assert reserva(10,valido)==1
 assert reserva(10,entrada(0x217000,0x5000,1))==0
 assert reserva(10,valido+entrada(0x21c000,4096,2))==0
 print("OK reserva socketpair e trace seis páginas supervisor")
+
+assert reserva(11,valido)==1
+assert reserva(11,entrada(0x21d000,0x7000,1))==0
+assert reserva(11,valido+entrada(0x224000,4096,2))==0
+print("OK reserva pipe snapshot tabela de frames oito páginas supervisor")

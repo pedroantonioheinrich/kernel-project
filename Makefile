@@ -25,7 +25,7 @@ FONTES_NATIVAS_C = $(wildcard programas/nativos/*.c)
 BINARIOS_NATIVOS = $(patsubst programas/nativos/%.asm,$(PASTA)/nativos/%.bin,$(FONTES_NATIVAS)) $(patsubst programas/nativos/%.c,$(PASTA)/nativos/%.bin,$(FONTES_NATIVAS_C))
 FONTES_DRIVERS = $(wildcard drivers/*.c)
 OBJETOS_DRIVERS = $(patsubst drivers/%.c,$(PASTA)/drivers/%.o,$(FONTES_DRIVERS))
-OBJETOS = $(OBJETOS_DRIVERS) $(patsubst nucleo/%.c,$(PASTA)/%.o,$(FONTES)) $(PASTA)/inicio.o $(PASTA)/interrupcoes.o $(PASTA)/exemplo_p.o $(PASTA)/p_numerico.o $(PASTA)/p_modelos_x86.o $(PASTA)/p_memoria.o $(PASTA)/p_lexer.o
+OBJETOS = $(OBJETOS_DRIVERS) $(patsubst nucleo/%.c,$(PASTA)/%.o,$(FONTES)) $(PASTA)/inicio.o $(PASTA)/interrupcoes.o $(PASTA)/exemplo_p.o $(PASTA)/p_numerico.o $(PASTA)/p_modelos_x86.o $(PASTA)/p_modelos_real_x86.o $(PASTA)/p_memoria.o $(PASTA)/p_lexer.o
 
 .PHONY: all construir iso executar run testar testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers executar-drivers novo-driver sdk aplicativo aplicativo-win novo-app testar-executaveis testar-formatos testar-reloc testar-brfs3 testar-desktop ampliar-disco clean limpar disco apps midia
 all: construir
@@ -54,6 +54,8 @@ $(PASTA)/manual_dados.h: docs/MANUAL.md ferramentas/gerar_manual.py | $(PASTA)
 $(PASTA)/manual.o: nucleo/manual.c $(PASTA)/manual_dados.h Makefile | $(PASTA)
 	$(CC) $(CFLAGS_NUCLEO) -MMD -MP -c $< -o $@
 $(PASTA)/p_modelos_x86.o: nucleo/p_modelos_x86.S Makefile | $(PASTA)
+	$(CC) $(CFLAGS_NUCLEO) -c $< -o $@
+$(PASTA)/p_modelos_real_x86.o: nucleo/p_modelos_real_x86.S nucleo/p_numerico.S nucleo/p_alu_op.h Makefile | $(PASTA)
 	$(CC) $(CFLAGS_NUCLEO) -c $< -o $@
 $(PASTA)/p_numerico.o: nucleo/p_numerico.S nucleo/p_alu_op.h Makefile | $(PASTA)
 	$(CC) $(CFLAGS_NUCLEO) -c $< -o $@
@@ -389,7 +391,13 @@ testar-p-rede-publica: iso p-host
 	python3 ferramentas/testar_p_rede.py $(PASTA)/kernel.iso --internet
 .PHONY: testar-p-nativo testar-p-numerico testar-p-reais
 testar-p-nativo: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_emitir_x86.c nucleo/p_emitir_x86.c nucleo/p_modelos_x86.S nucleo/compilador_p.c nucleo/p_lexer.S nucleo/p_numerico.S -o $(PASTA)/teste_p_emitir_x86
+	$(CC) -c -I nucleo nucleo/p_modelos_real_x86.S -o $(PASTA)/modelo_real_host.o
+	$(CC) -m32 -c -I nucleo nucleo/p_modelos_real_x86.S -o $(PASTA)/modelo_real_i386.o
+	objcopy -O binary --only-section=.rodata $(PASTA)/modelo_real_host.o $(PASTA)/modelo_real_host.bin
+	objcopy -O binary --only-section=.rodata $(PASTA)/modelo_real_i386.o $(PASTA)/modelo_real_i386.bin
+	cmp $(PASTA)/modelo_real_host.bin $(PASTA)/modelo_real_i386.bin
+	@echo "OK modelo real x86 byte a byte idêntico no host e alvo"
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_emitir_x86.c nucleo/p_emitir_x86.c nucleo/p_modelos_x86.S nucleo/p_modelos_real_x86.S nucleo/compilador_p.c nucleo/p_lexer.S nucleo/p_numerico.S -o $(PASTA)/teste_p_emitir_x86
 	$(PASTA)/teste_p_emitir_x86
 	python3 ferramentas/testar_p_nativo_guest.py $(PASTA)/kernel.iso
 testar-p-numerico: | $(PASTA)

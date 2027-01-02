@@ -20,9 +20,9 @@ rtl64_testar:
     test eax,eax
     js .falhou
     jz .ausente
-    cmp dword [rel rtl64_resultado+12],4
+    cmp dword [rel rtl64_resultado+12],6
     jne falha64
-    cmp dword [rel rtl64_resultado+16],4
+    cmp dword [rel rtl64_resultado+16],5
     jb falha64
     cmp dword [rel rtl64_resultado+32],0x0f02000a
     jne falha64
@@ -46,7 +46,7 @@ rtl64_testar:
 align 16
 rtl64_c: incbin ARQUIVO_RTL64
 section .rodata
-msg_rtl64 db "FURYA64: PCI RTL8139 DMA DHCP DORA ARP ICMP GATEWAY VIRTUAL OK",10,0
+msg_rtl64 db "FURYA64: PCI RTL8139 DMA DHCP DORA ARP ICMP UDP TFTP GATEWAY VIRTUAL OK",10,0
 msg_rtl64_ausente db "FURYA64: PCI RTL8139 AUSENTE SEM DMA OK",10,0
 msg_rtl64_falha db "FURYA64: RTL8139 FALHA CODIGO ",0
 section .bss align=8

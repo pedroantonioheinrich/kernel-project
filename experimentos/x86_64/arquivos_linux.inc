@@ -571,6 +571,11 @@ linux_close:
     jne .limpar_pos
     mov qword [rel pipe_tamanho],0
     mov qword [rel pipe_inicio],0
+    mov edi,PIPE_BUFFER64
+    mov ecx,PIPE_CAP/8
+    xor eax,eax
+    cld
+    rep stosq
 .limpar_pos:
     lea rbx,[rel fd_objeto]
     mov byte [rbx+r12],0

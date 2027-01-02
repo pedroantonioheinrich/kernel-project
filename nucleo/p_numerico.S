@@ -28,7 +28,13 @@
 #define L5 (3*W+20)
 #define LBUF (3*W+32)
 #define ESCALA 10000
+#ifdef P_NUM_MODELO
+.section .rodata
+.globl p_modelo_real_inicio,p_modelo_real_fim
+p_modelo_real_inicio:
+#else
 .text
+#endif
 .macro prologo
     push BP
     mov BP,SP
@@ -717,4 +723,7 @@ fn p_alu_comparar_misto
     retorno
 fim p_alu_comparar_misto
 
+#ifdef P_NUM_MODELO
+p_modelo_real_fim:
+#endif
 .section .note.GNU-stack,"",@progbits

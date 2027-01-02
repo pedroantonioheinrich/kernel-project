@@ -31,17 +31,21 @@ int main(void){
     compilar(fun);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     compilar(fun);p.instrucoes[0].op=P_SALTO;p.instrucoes[0].arg=(int32_t)p.entrada;falhar();
     compilar(fun);p.funcoes[0].argumentos_celulas=99;falhar();
-    compilar(fun);p.funcoes[0].retorno=P_TIPO_REAL;falhar();
+    compilar(fun);p.funcoes[0].retorno=P_TIPO_TEXTO;falhar();
     compilar(fun);p.instrucoes[p.entrada].op=P_CHAMAR;p.instrucoes[p.entrada].arg=99;falhar();
     compilar("funcao inteiro fat(inteiro n){se(n<=1){retorne 1;}retorne n*fat(n-1);} inicio(){exibir(fat(6));retorne 0;}");
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     puts("OK funções escalares, recursão, parâmetros e domínios inválidos.");
     compilar("inicio(){real x=1.25;exibir(x);retorne 0;}");
+    assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    compilar("funcao real dobro(real x){retorne x*2;} inicio(){real x=dobro(1.25);exibir(x);exibir(raiz(4));retorne 0;}");
+    assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    compilar("inicio(){real x=1.25;exibir(real_para_cadeia(x));retorne 0;}");
     falhar();
     compilar("inicio(){retorne 0;}");
     p.instrucoes[0].op=P_SALTO;p.instrucoes[0].arg=999999;falhar();
     p.instrucoes[0].op=P_DESCARTAR;p.instrucoes[0].arg=0;falhar();
     compilar("inicio(){retorne 0;}");
     memset(b,0xa5,sizeof b);n=777;assert(!p_emitir_x86(&p,b,2,&n,&e)&&n==777&&b[0]==0xa5);
-    puts("OK backend nativo recusa reais, salto/stack inválidos e limite de imagem sem publicar saída parcial.");
+    puts("OK backend nativo recusa cadeia dinâmica, salto/stack inválidos e limite de imagem sem publicar saída parcial.");
 }

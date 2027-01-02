@@ -5,6 +5,10 @@
 %define FD_TIMER64 7
 %define FD_SOCKET64 8
 %define SOCK_BASE64 0x217000
+%define PIPE_BUFFER64 0x21d000
+%define PIPE_CAP 4096
+%define AMPLA_SNAPSHOT64 0x21e000
+%define AMPLA_FRAMES64 0x21f000
 ; Prova independente de inicialização x86-64. Não substitui o kernel Furya.
 bits 32
 section .multiboot align=4

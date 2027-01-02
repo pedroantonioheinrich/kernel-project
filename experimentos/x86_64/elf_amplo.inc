@@ -455,7 +455,7 @@ amplo_testar:
 .instalar_win_shim:
     ; Página RX exclusiva já alocada pelo plano. Só o kernel escreve
     ; o código do módulo próprio, por alias físico supervisor.
-    lea rbx,[rel amplo_frames]
+    mov ebx,AMPLA_FRAMES64
     mov rdi,[rbx+((PE_SHIM64-U_CODIGO)/4096)*8]
     test rdi,rdi
     jz falha64
@@ -489,12 +489,12 @@ amplo_testar:
     and rax,-4096
     sub rax,U_CODIGO
     shr rax,12
-    lea rbx,[rel amplo_frames]
+    mov ebx,AMPLA_FRAMES64
     mov rsi,[rbx+rax*8]
     test rsi,rsi
     jz amplo_falha
     mov [rel amplo_snapshot_fisico],rsi
-    lea rdi,[rel amplo_snapshot]
+    mov edi,AMPLA_SNAPSHOT64
     mov ecx,512
     cld
     rep movsq
@@ -525,7 +525,7 @@ amplo_testar:
     call quadros_alocar
     test rax,rax
     jz amplo_falha
-    lea rbx,[rel amplo_frames]
+    mov ebx,AMPLA_FRAMES64
     mov [rbx+r12*8],rax
     or rax,7
     bts rax,63
@@ -661,7 +661,7 @@ amplo_testar:
     sub rax,U_CODIGO
     shr rax,12
     dec rax
-    lea rbx,[rel amplo_frames]
+    mov ebx,AMPLA_FRAMES64
     mov rdi,[rbx+rax*8]
     add rdi,4096
     mov rsi,[rel amplo_pilha_sup]
@@ -816,7 +816,7 @@ amplo_retorno:
     jne falha64
     cmp qword [rel chamadas_linux],64
     jne falha64
-    lea rax,[rel amplo_frames]
+    mov eax,AMPLA_FRAMES64
     mov rax,[rax+16*8]
     cmp qword [rax],43
     jne falha64
@@ -1101,7 +1101,7 @@ amplo_retorno:
     mov rax,rdx
     sub rax,U_CODIGO
     shr rax,12
-    lea rdi,[rel amplo_frames]
+    mov edi,AMPLA_FRAMES64
     mov rdi,[rdi+rax*8]
     test rdi,rdi
     jz falha64
@@ -1304,7 +1304,7 @@ amplo_retorno:
 .interp_snapshot:
     ; O loader deve rejeitar antes de modificar a primeira ou outra relocação.
     mov rsi,[rel amplo_snapshot_fisico]
-    lea rdi,[rel amplo_snapshot]
+    mov edi,AMPLA_SNAPSHOT64
     mov ecx,512
     cld
     repe cmpsq
@@ -1723,7 +1723,7 @@ amplo_aplicar_reloc:
     mov rax,rdx
     sub rax,U_CODIGO
     shr rax,12
-    lea rdi,[rel amplo_frames]
+    mov edi,AMPLA_FRAMES64
     mov rdi,[rdi+rax*8]
     test rdi,rdi
     jz amplo_falha
@@ -1887,13 +1887,13 @@ amplo_mapear_imagem:
     movzx r14d,byte [rbx+r12]
     test r14,r14
     jz .proxima
-    lea rbx,[rel amplo_frames]
+    mov ebx,AMPLA_FRAMES64
     cmp qword [rbx+r12*8],0
     jne amplo_falha
     call quadros_alocar
     test rax,rax
     jz amplo_falha
-    lea rbx,[rel amplo_frames]
+    mov ebx,AMPLA_FRAMES64
     mov [rbx+r12*8],rax
     or rax,5
     test r14,2
@@ -1932,7 +1932,7 @@ amplo_mapear_imagem:
     mov rax,r15
     sub rax,U_CODIGO
     shr rax,12
-    lea rbx,[rel amplo_frames]
+    mov ebx,AMPLA_FRAMES64
     mov rdi,[rbx+rax*8]
     test rdi,rdi
     jz amplo_falha
@@ -2521,7 +2521,7 @@ amplo_falha:
 amplo_liberar:
     xor r12d,r12d
 .loop:
-    lea rbx,[rel amplo_frames]
+    mov ebx,AMPLA_FRAMES64
     mov rdx,[rbx+r12*8]
     test rdx,rdx
     jz .proxima
@@ -2548,6 +2548,12 @@ amplo_liberar:
     add r12,8
     dec r13
     jnz .tabelas
+    ; Snapshot privado do teste de pressão não persiste entre processos.
+    mov edi,AMPLA_SNAPSHOT64
+    mov ecx,512
+    xor eax,eax
+    cld
+    rep stosq
     ret
 
 amplo_alocar_raiz:
@@ -2950,7 +2956,5 @@ amplo_reservados_count dq 0
 section .bss align=8
 amplo_plano: resb 3352
 amplo_plano_interp: resb 3352
-amplo_snapshot: resq 512
 amplo_reloc: resb 2072
-amplo_frames: resq AMPLA_TOTAL_PAGINAS
 pie_mutavel: resb amplo_pie_fim-amplo_pie
