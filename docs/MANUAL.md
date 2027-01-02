@@ -2869,3 +2869,20 @@ O perfil de teste EXEC_BRFS_LOCAL=1 BRFS_LOCAL=1 executa, em QEMU descartável, 
 O perfil RTL64_LOCAL=1 enumera PCI barramento 0, identifica RTL8139 (10ec:8139), valida BAR de E/S de 16 bits e reserva quatro páginas supervisor RW/NX de RAM física 0x213000–0x217000 para DMA. Configura reset, RX/TX por polling sem IRQ da placa, envia ARP e valida a resposta do gateway virtual 10.0.2.2 para o endereço 10.0.2.15. Prazo de dois segundos pelo PIT, no máximo 32 quadros descartados, comprimento/endereços/MAC/CRC delimitados; desliga DMA e restaura configuração PCI (bus mastering fica desabilitado se reset falhar). Na ausência de placa não habilita DMA. Teste: make -C experimentos/x86_64 RTL64_LOCAL=1 testar. QEMU restrict=on; não há DHCP, DNS, TCP, TLS ou internet x64 nesta prova.
 
 Na edição estável x86-32, o anel RX RTL8139 de 8 KiB passa a ter margem física adicional para cabeçalho/CRC e quadro no limite do DMA. Os buffers RX/TX são zerados após reset concluído e antes de ativar a placa; índices e CAPR continuam circulares. make testar-rede usa somente QEMU e servidores sintéticos; não testa placas físicas.
+
+## 211 | Funções e recursão no compilador P nativo
+
+Agora COMPILAR-P aceita funções escalares próprias, até oito, com até oito parâmetros inteiros/lógicos, retorno inteiro/lógico ou vazio, locais/constantes e chamadas aninhadas/recursivas. Exemplo: salve /fatorial.lp no Furya Code, execute COMPILAR-P /fatorial.lp fatorial e EXECUTAR-APP /apps/fatorial.brx. Resultado esperado 720 e retorno 0.
+
+```p
+funcao inteiro fat(inteiro n){
+    se(n<=1){retorne 1;}
+    retorne n*fat(n-1);
+}
+inicio(){
+    exibir(fat(6));
+    retorne 0;
+}
+```
+
+ABI interna i386: argumentos da esquerda para a direita na pilha, CALL/RET reais, frame EBP privado de 64 células (256 bytes) zeradas, retorno EAX e descarte dos argumentos pelo chamador. A entrada principal é separada; salto nunca atravessa função, chamada entra no prólogo, laço vai ao corpo. O compilador analisa a altura de pilha de cada domínio e o maior uso de operandos; antes de alocar frame checa a página de pilha de 4 KiB e a profundidade máxima de 12 (contando inicio). Recursão excedente termina com diagnóstico e retorno 1, não com page fault. A capacidade efetiva pode ser menor conforme a expressão; o executável permanece limitado a 4 KiB incluindo runtime e textos. Reais, registros, parâmetros agregados/refinados, referências e módulos ainda ficam na VM F7. Teste: make testar-p-nativo, QEMU offline.

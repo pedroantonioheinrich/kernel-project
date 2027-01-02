@@ -191,3 +191,7 @@ VFS BRFS3 RO entrega executável externo ao loader; o teste opt-in com marcador 
 ## Driver RTL8139 x64 e segurança dos buffers DMA (Marco 53)
 
 PCI I/O, quatro páginas DMA supervisor, ARP virtual em QEMU restrito, caminho seguro sem placa e encerramento DMA. Driver estável recebe margem RX e limpeza após reset. Próximo: DHCP/UDP e rede x64 com descritores de usuário, além de funções escalares no compilador P nativo; preservar separação laboratório/desktop.
+
+## Funções P compiladas para código x86 (Marco 54)
+
+CALL/RET i386 reais, argumentos escalares, frame EBP privado e recursão limitada, saída controlada antes de ultrapassar pilha; ver manual 211. O backend valida domínios e alturas, F7 segue preservado. Próximo: migrar núcleo de pilha/endereçamento da VM para Assembly com oráculo de testes e APIs compatíveis; ampliar tipos do backend.

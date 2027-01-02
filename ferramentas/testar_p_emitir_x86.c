@@ -27,6 +27,15 @@ int main(void){
     compilar("inicio(){inteiro i=0;inteiro soma=0;enquanto(i<7){soma+=i;i+=1;}se(soma==21){exibir(soma);}retorne 0;}");
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     printf("OK geração de código nativo P de %u bytes, com salto e variáveis.\n",n);
+    const char *fun="funcao inteiro soma(inteiro a,inteiro b){retorne a+b;} inicio(){exibir(soma(20,22));retorne 0;}";
+    compilar(fun);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    compilar(fun);p.instrucoes[0].op=P_SALTO;p.instrucoes[0].arg=(int32_t)p.entrada;falhar();
+    compilar(fun);p.funcoes[0].argumentos_celulas=99;falhar();
+    compilar(fun);p.funcoes[0].retorno=P_TIPO_REAL;falhar();
+    compilar(fun);p.instrucoes[p.entrada].op=P_CHAMAR;p.instrucoes[p.entrada].arg=99;falhar();
+    compilar("funcao inteiro fat(inteiro n){se(n<=1){retorne 1;}retorne n*fat(n-1);} inicio(){exibir(fat(6));retorne 0;}");
+    assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    puts("OK funções escalares, recursão, parâmetros e domínios inválidos.");
     compilar("inicio(){real x=1.25;exibir(x);retorne 0;}");
     falhar();
     compilar("inicio(){retorne 0;}");

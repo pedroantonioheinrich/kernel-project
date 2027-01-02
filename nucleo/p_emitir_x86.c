@@ -5,14 +5,16 @@
 #include "brx.h"
 #include "paginacao.h"
 
-enum {DEST_OVER=0xfff0,DEST_ZERO,DEST_TEXTO,DEST_IMPRIMIR,DEST_LITERAL,
-      DEST_BASE_TEXTO,DEST_ADDR_ERRO_TEXTO,DEST_MSG_OVER,DEST_MSG_ZERO,DEST_MSG_TEXTO,DEST_FIM};
+enum {DEST_FUNCAO=0xff00,DEST_OVER=0xffe0,DEST_ZERO,DEST_TEXTO,DEST_PILHA,DEST_IMPRIMIR,DEST_LITERAL,
+      DEST_BASE_TEXTO,DEST_ADDR_ERRO_TEXTO,DEST_MSG_OVER,DEST_MSG_ZERO,DEST_MSG_TEXTO,DEST_MSG_PILHA,DEST_FIM};
 #define MAX_PATCH 1024
 typedef struct {uint16_t pos,alvo;bool absoluto;} patch;
 typedef struct {
     uint8_t bytes[BRX_COD_MAX];unsigned n,cap,patches;
     uint16_t offsets[P_COD_MAX],fila[P_COD_MAX],especiais[DEST_FIM-DEST_OVER];
     int16_t alturas[P_COD_MAX];
+    uint8_t donos[P_COD_MAX];
+    uint16_t funcoes[P_FUNCOES+1],entradas[P_FUNCOES+1],picos[P_FUNCOES+1];
     patch rel[MAX_PATCH];
     bool falhou;
 } gerador;
@@ -24,7 +26,7 @@ static bool erro_em(p_erro_nativo *e,const p_instrucao *i,const char *s){
     if(e){e->mensagem=s;e->linha=i?i->linha:0;e->coluna=i?i->coluna:0;}
     return false;
 }
-static bool efeito(const p_instrucao *i,int *pop,int *push){
+static bool efeito(const p_codigo *p,const p_instrucao *i,int *pop,int *push){
     *pop=*push=0;
     switch(i->op){
         case P_VALOR:*push=1;return true;
@@ -38,17 +40,22 @@ static bool efeito(const p_instrucao *i,int *pop,int *push){
         case P_IGUAL:case P_DIFERENTE:case P_MENOR:case P_MAIOR:case P_MENOR_IGUAL:case P_MAIOR_IGUAL:
             *pop=2;*push=1;return i->arg==0;
         case P_NEGAR:case P_NAO:case P_BOOL:case P_ABSOLUTO:*pop=*push=1;return i->arg==0;
+        case P_CHAMAR:
+            if(i->arg<0||(unsigned)i->arg>=p->total_funcoes)return false;
+            *pop=p->funcoes[i->arg].parametros;*push=1;return true;
         case P_SALTO:return true;
         case P_SALTO_FALSO:case P_SALTO_VERDADE:
         case P_EXIBIR:case P_EXIBIR_TEXTO:case P_DESCARTAR:case P_RETORNAR:*pop=1;return true;
         default:return false;
     }
 }
+/* Cada domínio tem sua entrada e pilha de operandos próprias; chamadas
+ * são a única maneira de cruzar domínios. Alvos de laço não repetem o prólogo. */
 static bool validar(const p_codigo *p,p_erro_nativo *e){
-    if(!p||!p->tamanho||p->tamanho>P_COD_MAX||p->entrada!=0||p->total_funcoes||
+    if(!p||!p->tamanho||p->tamanho>P_COD_MAX||p->entrada>=p->tamanho||p->total_funcoes>P_FUNCOES||
        p->total_globais||p->total_testes||p->total_modelos||p->total_unidades>1||
        p->texto_usado>P_TEXTOS||p->debug_incompleto||p->total_debug_vars>P_DEBUG_VARS_MAX)
-        return erro_em(e,0,"P nativo: recorte exige inicio() simples, sem funções, globais, testes ou módulos");
+        return erro_em(e,0,"P nativo: recorte não suporta globais, testes ou módulos");
     for(unsigned j=0;j<p->total_debug_vars;j++){
         const p_debug_var *v=&p->debug_vars[j];
         if(v->tipo==P_TIPO_REAL||v->flags&(P_DEP_VETOR|P_DEP_REGISTRO|P_DEP_ALIAS)||v->ref)
@@ -56,31 +63,55 @@ static bool validar(const p_codigo *p,p_erro_nativo *e){
     }
     if(p->texto_usado&&p->textos[p->texto_usado-1])
         return erro_em(e,0,"P nativo: tabela de textos inválida");
+    unsigned total=p->total_funcoes;
+    for(unsigned j=0;j<total;j++){
+        const p_funcao *f=&p->funcoes[j];
+        if(f->entrada>=p->entrada||(j&&f->entrada<=g.entradas[j-1])||
+           f->parametros>P_PARAMS||f->argumentos_celulas!=f->parametros||
+           f->registro_retorno||f->refinamento_retorno||
+           (f->retorno!=P_TIPO_INTEIRO&&f->retorno!=P_TIPO_VAZIO))
+            return erro_em(e,0,"P nativo: assinatura de função fora do recorte escalar");
+        for(unsigned k=0;k<f->parametros;k++)
+            if(f->tipos[k]!=P_TIPO_INTEIRO||f->registro_param[k]||f->refinamento_param[k])
+                return erro_em(e,0,"P nativo: parâmetro não escalar");
+        g.entradas[j]=f->entrada;
+    }
+    g.entradas[total]=(uint16_t)p->entrada;
+    if(g.entradas[0]!=0||(total&&g.entradas[total]<=g.entradas[total-1]))
+        return erro_em(e,0,"P nativo: posições de entrada inválidas");
+    for(unsigned d=0;d<=total;d++){
+        unsigned fim=d==total?p->tamanho:g.entradas[d+1];
+        for(unsigned pc=g.entradas[d];pc<fim;pc++)g.donos[pc]=(uint8_t)d;
+    }
     for(unsigned pc=0;pc<p->tamanho;pc++){
         int a,b;const p_instrucao *i=&p->instrucoes[pc];
-        if(!efeito(i,&a,&b))return erro_em(e,i,"P nativo: instrução fora do recorte x86");
+        if(!efeito(p,i,&a,&b))return erro_em(e,i,"P nativo: instrução fora do recorte x86");
         if((i->op==P_SALTO||i->op==P_SALTO_FALSO||i->op==P_SALTO_VERDADE)&&
-           (i->arg<0||(unsigned)i->arg>=p->tamanho))return erro_em(e,i,"P nativo: salto fora do código");
+           (i->arg<0||(unsigned)i->arg>=p->tamanho||g.donos[i->arg]!=g.donos[pc]))
+            return erro_em(e,i,"P nativo: salto fora do domínio de função");
         g.alturas[pc]=-1;
     }
-    unsigned ini=0,fim=1;g.fila[0]=0;g.alturas[0]=0;bool saiu=false;
-    while(ini<fim){
-        unsigned pc=g.fila[ini++];const p_instrucao *i=&p->instrucoes[pc];
-        int a,b;efeito(i,&a,&b);int h=g.alturas[pc];
-        if(h<a||h-a+b>P_PILHA)return erro_em(e,i,"P nativo: pilha fora do limite");
-        h=h-a+b;
-        if(i->op==P_RETORNAR){if(h)return erro_em(e,i,"P nativo: pilha desequilibrada no retorno");saiu=true;continue;}
-        unsigned alvos[2],n=0;
-        if(i->op==P_SALTO||i->op==P_SALTO_FALSO||i->op==P_SALTO_VERDADE)alvos[n++]=(unsigned)i->arg;
-        if(i->op!=P_SALTO)alvos[n++]=pc+1;
-        for(unsigned j=0;j<n;j++){
-            unsigned k=alvos[j];
-            if(k>=p->tamanho)return erro_em(e,i,"P nativo: caminho sem retorno");
-            if(g.alturas[k]>=0){if(g.alturas[k]!=h)return erro_em(e,i,"P nativo: alturas de pilha divergentes");}
-            else {g.alturas[k]=(int16_t)h;g.fila[fim++]=(uint16_t)k;}
+    for(unsigned d=0;d<=total;d++){
+        unsigned ini=0,fim=1;g.fila[0]=g.entradas[d];g.alturas[g.entradas[d]]=0;bool saiu=false;
+        while(ini<fim){
+            unsigned pc=g.fila[ini++];const p_instrucao *i=&p->instrucoes[pc];
+            int a,b;(void)efeito(p,i,&a,&b);int h=g.alturas[pc];
+            if(h<a||h-a+b>P_PILHA)return erro_em(e,i,"P nativo: pilha fora do limite");
+            h=h-a+b;if(h>g.picos[d])g.picos[d]=(uint16_t)h;
+            if(i->op==P_RETORNAR){if(h)return erro_em(e,i,"P nativo: pilha desequilibrada no retorno");saiu=true;continue;}
+            unsigned alvos[2],n=0;
+            if(i->op==P_SALTO||i->op==P_SALTO_FALSO||i->op==P_SALTO_VERDADE)alvos[n++]=(unsigned)i->arg;
+            if(i->op!=P_SALTO)alvos[n++]=pc+1;
+            for(unsigned j=0;j<n;j++){
+                unsigned k=alvos[j];
+                if(k>=p->tamanho||g.donos[k]!=d)return erro_em(e,i,"P nativo: caminho sem retorno no domínio");
+                if(g.alturas[k]>=0){if(g.alturas[k]!=h)return erro_em(e,i,"P nativo: alturas de pilha divergentes");}
+                else {g.alturas[k]=(int16_t)h;g.fila[fim++]=(uint16_t)k;}
+            }
         }
+        if(!saiu)return erro_em(e,0,"P nativo: função sem saída alcançável");
     }
-    return saiu||erro_em(e,0,"P nativo: programa sem saída alcançável");
+    return true;
 }
 static void byte(uint8_t x){if(g.n>=g.cap){g.falhou=true;return;}g.bytes[g.n++]=x;}
 static void u32(uint32_t x){for(unsigned j=0;j<4;j++)byte((uint8_t)(x>>(8*j)));}
@@ -106,13 +137,30 @@ static void comparar(uint8_t cond){binario();B(0x39,0xd8,0x0f,cond,0xc0,0x0f,0xb
 static void erro_stub(unsigned msg,unsigned len){
     byte(0xb8);u32(1);mov_abs(0xbb,msg);byte(0xb9);u32(len);B(0xcd,0x80,0x31,0xc0,0xbb);u32(1);B(0xcd,0x80,0x0f,0x0b);
 }
-static void instrucao(const p_instrucao *i,unsigned textos){
+/* ABI interna: argumentos empilhados da esquerda para a direita, EAX
+ * retorno, EBP preservado. Proteger limite antes de escrever o frame. */
+static void prologo(const p_codigo *p,unsigned d){
+    unsigned n=d==p->total_funcoes?0:p->funcoes[d].parametros;
+    g.funcoes[d]=(uint16_t)g.n;
+    B(0x81,0xfc);u32(USUARIO_PILHA+4+4*P_CELULAS+4*g.picos[d]+32);
+    jcc(0x82,DEST_PILHA);
+    B(0x83,0x3d);u32(USUARIO_DADOS);byte(P_QUADROS);
+    jcc(0x83,DEST_PILHA);
+    B(0xff,0x05);u32(USUARIO_DADOS);
+    B(0x55,0x89,0xe5,0x81,0xec);u32(4*P_CELULAS);
+    B(0x89,0xe7,0xb9);u32(P_CELULAS);B(0x31,0xc0,0xfc,0xf3,0xab);
+    for(unsigned j=0;j<n;j++){
+        B(0x8b,0x85);u32(8+4*(n-1-j));B(0x89,0x85);u32(0u-4*(j+1));
+    }
+}
+static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
+    unsigned textos=p->texto_usado;
     uint32_t u=(uint32_t)i->arg;
     switch(i->op){
         case P_VALOR:byte(0x68);u32(u);return;
-        case P_LER:B(0xff,0x35);u32(USUARIO_DADOS+4*u);return;
-        case P_GUARDAR:B(0x58,0xa3);u32(USUARIO_DADOS+4*u);return;
-        case P_ZERAR:byte(0xbf);u32(USUARIO_DADOS+4*(u>>8));byte(0xb9);u32(u&255);B(0x31,0xc0,0xfc,0xf3,0xab);return;
+        case P_LER:B(0xff,0xb5);u32(0u-4*(u+1));return;
+        case P_GUARDAR:B(0x58,0x89,0x85);u32(0u-4*(u+1));return;
+        case P_ZERAR:B(0x8d,0xbd);u32(0u-4*((u>>8)+(u&255)));byte(0xb9);u32(u&255);B(0x31,0xc0,0xfc,0xf3,0xab);return;
         case P_SOMAR:binario();B(0x01,0xd8);jcc(0x80,DEST_OVER);empilhar_eax();return;
         case P_SUBTRAIR:binario();B(0x29,0xd8);jcc(0x80,DEST_OVER);empilhar_eax();return;
         case P_MULTIPLICAR:binario();B(0x0f,0xaf,0xc3);jcc(0x80,DEST_OVER);empilhar_eax();return;
@@ -136,10 +184,17 @@ static void instrucao(const p_instrucao *i,unsigned textos){
         case P_MENOR_IGUAL:comparar(0x9e);return;case P_MAIOR_IGUAL:comparar(0x9d);return;
         case P_SALTO:reg(pular(),u,false);return;
         case P_SALTO_FALSO:case P_SALTO_VERDADE:B(0x58,0x85,0xc0);jcc(i->op==P_SALTO_FALSO?0x84:0x85,u);return;
+        case P_CHAMAR:
+            call(DEST_FUNCAO+u);
+            if(p->funcoes[u].parametros){B(0x83,0xc4,(uint8_t)(4*p->funcoes[u].parametros));}
+            empilhar_eax();return;
         case P_DESCARTAR:B(0x83,0xc4,4);return;
         case P_EXIBIR:byte(0x58);call(DEST_IMPRIMIR);return;
         case P_EXIBIR_TEXTO:B(0x58,0xba);u32(textos);mov_abs(0xbe,DEST_BASE_TEXTO);mov_abs(0xbf,DEST_ADDR_ERRO_TEXTO);call(DEST_LITERAL);return;
-        case P_RETORNAR:B(0x5b,0x31,0xc0,0xcd,0x80,0x0f,0x0b);return;
+        case P_RETORNAR:
+            if(d==p->total_funcoes){B(0x5b,0x31,0xc0,0xcd,0x80,0x0f,0x0b);}
+            else{B(0x58,0xff,0x0d);u32(USUARIO_DADOS);B(0x89,0xec,0x5d,0xc3);}
+            return;
         default:g.falhou=true;return;
     }
 }
@@ -150,27 +205,34 @@ bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned 
     memset(&g,0,sizeof g);g.cap=capacidade<BRX_COD_MAX?capacidade:BRX_COD_MAX;
     if(!validar(p,e))return false;
     B(0xfc); // CLD, a VM de hardware começa com pilha limpa e páginas zeradas.
+    if(p->total_funcoes)reg(pular(),DEST_FUNCAO+p->total_funcoes,false);
     for(unsigned pc=0;pc<p->tamanho;pc++){
+        unsigned d=g.donos[pc];
+        if(pc==g.entradas[d])prologo(p,d);
         g.offsets[pc]=(uint16_t)g.n;
-        instrucao(&p->instrucoes[pc],p->texto_usado);
+        instrucao(p,&p->instrucoes[pc],d);
         if(g.falhou)return erro_em(e,&p->instrucoes[pc],"P nativo: limite de 4 KiB excedido");
     }
     static const char over[]="P nativo: inteiro fora do limite\n";
     static const char zero[]="P nativo: divisão por zero\n";
     static const char texto[]="P nativo: índice de texto inválido\n";
+    static const char pilha[]="P nativo: limite de pilha de chamadas\n";
     marca(DEST_OVER);erro_stub(DEST_MSG_OVER,sizeof over-1);
     marca(DEST_ZERO);erro_stub(DEST_MSG_ZERO,sizeof zero-1);
     marca(DEST_TEXTO);marca(DEST_ADDR_ERRO_TEXTO);erro_stub(DEST_MSG_TEXTO,sizeof texto-1);
+    marca(DEST_PILHA);erro_stub(DEST_MSG_PILHA,sizeof pilha-1);
     marca(DEST_IMPRIMIR);bloco(p_modelo_inteiro_inicio,(unsigned)((uintptr_t)p_modelo_inteiro_fim-(uintptr_t)p_modelo_inteiro_inicio));
     marca(DEST_LITERAL);bloco(p_modelo_texto_inicio,(unsigned)((uintptr_t)p_modelo_texto_fim-(uintptr_t)p_modelo_texto_inicio));
     marca(DEST_BASE_TEXTO);bloco((const uint8_t*)p->textos,p->texto_usado);
     marca(DEST_MSG_OVER);bloco((const uint8_t*)over,sizeof over-1);
     marca(DEST_MSG_ZERO);bloco((const uint8_t*)zero,sizeof zero-1);
     marca(DEST_MSG_TEXTO);bloco((const uint8_t*)texto,sizeof texto-1);
+    marca(DEST_MSG_PILHA);bloco((const uint8_t*)pilha,sizeof pilha-1);
     if(g.falhou)return erro_em(e,0,"P nativo: limite de 4 KiB incluindo runtime e textos");
     for(unsigned j=0;j<g.patches;j++){
         const patch *a=&g.rel[j];unsigned alvo;
-        if(a->alvo<DEST_OVER){if(a->alvo>=p->tamanho)return erro_em(e,0,"P nativo: destino inválido");alvo=g.offsets[a->alvo];}
+        if(a->alvo<DEST_FUNCAO){if(a->alvo>=p->tamanho)return erro_em(e,0,"P nativo: destino inválido");alvo=g.offsets[a->alvo];}
+        else if(a->alvo<DEST_OVER){unsigned d=a->alvo-DEST_FUNCAO;if(d>p->total_funcoes)return erro_em(e,0,"P nativo: função inválida");alvo=g.funcoes[d];}
         else {if(a->alvo>=DEST_FIM)return erro_em(e,0,"P nativo: relocalização inválida");alvo=g.especiais[a->alvo-DEST_OVER];}
         if(a->absoluto){uint32_t v=USUARIO_CODIGO+alvo;for(unsigned k=0;k<4;k++)g.bytes[a->pos+k]=(uint8_t)(v>>(8*k));}
         else ajustar(a->pos,alvo);

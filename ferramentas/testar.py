@@ -64,7 +64,7 @@ class Monitor:
         time.sleep(.075)
     def digitar(self, texto):
         especiais={" ":"spc","-":"minus","+":"shift+equal","/":"slash","=":"equal",
-                   "*":"shift+8","\n":"ret","(":"shift+9",")":"shift+0","[":"bracket_left","]":"bracket_right","{":"shift+bracket_left","}":"shift+bracket_right","%":"shift+5","&":"shift+7","|":"shift+backslash",";":"semicolon",".":"dot",'"':"shift+apostrophe","<":"shift+comma",">":"shift+dot","!":"shift+1","_":"shift+minus"}
+                   "*":"shift+8","\n":"ret","(":"shift+9",")":"shift+0","[":"bracket_left","]":"bracket_right","{":"shift+bracket_left","}":"shift+bracket_right","%":"shift+5","&":"shift+7","|":"shift+backslash",";":"semicolon",",":"comma",".":"dot",'"':"shift+apostrophe","<":"shift+comma",">":"shift+dot","!":"shift+1","_":"shift+minus"}
         for c in texto:
             self.tecla(especiais.get(c,c))
     def comando(self, texto):
