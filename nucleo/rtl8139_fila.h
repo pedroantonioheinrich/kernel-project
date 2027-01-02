@@ -26,6 +26,19 @@ static inline unsigned rtl_tx_quantidade(unsigned mascara){
     for(unsigned i=0;i<4;i++)if(mascara&(1u<<i))n++;
     return n;
 }
+/* MAC de NIC unicast: zero, broadcast e multicast não são válidos
+ * para endereço local. Readback DMA deve corresponder aos cinco buffers. */
+static inline int rtl_mac_valido(const uint8_t mac[6]){
+    if(!mac||(mac[0]&1u))return 0;
+    unsigned algum=0;
+    for(unsigned i=0;i<6;i++)algum|=mac[i];
+    return algum!=0;
+}
+static inline int rtl_dma_confere(const uint32_t esperado[5],const uint32_t lido[5]){
+    if(!esperado||!lido)return 0;
+    for(unsigned i=0;i<5;i++)if(esperado[i]!=lido[i]||!esperado[i]||(esperado[i]&255u))return 0;
+    return 1;
+}
 /* RX: anel padrão 8KiB. O comprimento informado inclui CRC de 4 bytes. */
 #define RTL_ANEL_BYTES 8192u
 #define RTL_FILA_QUADRO_MAX 1514u

@@ -662,3 +662,8 @@ Marco169: ATA PIO i386 IDENTIFY obrigatório antes de dados/FLUSH, LBA28 e setor
 Marco172: VirtualQuery Win64 para a arena explícita VirtualAlloc de8 slots64KiB; região COMMIT/FREE, proteção original e atual a partir de grupos/PTEs, buffer íntegro e IAT protegida. Manual318. Não é compatibilidade Win32 geral.
 
 Marco173: driver RTL8139 i386 distingue submissão, TOK local, falha, pendência e interrupção de reset. Prova host + QEMU restrito; TOK não indica entrega remota. Manual319.
+
+
+Marco176: openat2 Linux AMD64, struct open_how validada integralmente, flags conhecidas, modo privado e resolve NO_MAGICLINKS/NO_SYMLINKS (VFS sem symlinks). 14 syscalls glibc, falha sem criação parcial; não implementa todas as políticas resolve Linux. Manual321.
+
+Marco177: RTL8139 i386, desativa bus mastering antes de programar endereços, confirma reset/readback/MAC antes de permitir DMA e RX/TX. Driver de laboratório QEMU, sem garantia de hardware real. Manual322.

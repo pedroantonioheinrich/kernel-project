@@ -282,3 +282,6 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 
 
 - Marcos172–174: VirtualQuery Win64 em arena controlada, RTL8139 recolhe TX OWN/TOK, fronteiras UTF-8 VM P em Assembly com saída transacional. Manual318–320; 512 confirmações i386 e 295 AMD64/ATA, conservar o CI remoto antes de publicar.
+
+
+- Marcos176–178: openat2 Linux com validação transacional, confirmação da inicialização DMA RTL8139 i386 e substituição de cadeias P em Assembly. Manual321–323. 514 confirmações i386 e 296 AMD64/ATA, 74 rede; validar CI remoto antes de publicar.

@@ -238,6 +238,44 @@ static int provar_stat_legado(void){
     static const char msg[]="FURYA64: GLIBC STAT LSTAT UID GID NLINK VFS OK\n";
     return write(1,msg,sizeof msg-1)==sizeof msg-1?0:121;
 }
+/* openat2 via syscall Linux genuína: nenhum acesso a host. */
+static int provar_openat2(void){
+    struct {uint64_t flags,mode,resolve,extra;} how={O_RDONLY,0,6,0};
+    int fd=(int)syscall(437,255,"/furya-fixture.txt",&how,24);
+    char b[6]={0};if(fd<0||read(fd,b,5)!=5||memcmp(b,"Furya",5)||close(fd))return 135;
+    int d=open("/usuarios/sessao/documentos",O_RDONLY|O_DIRECTORY);
+    if(d<0)return 136;
+    fd=(int)syscall(437,d,"furya-fixture.txt",&how,sizeof how);
+    if(fd<0||read(fd,b,5)!=5||memcmp(b,"Furya",5)||close(fd)||close(d))return 137;
+    how.flags=O_CREAT|O_EXCL|O_RDWR|O_CLOEXEC;how.mode=0600;how.extra=1;
+    errno=0;if(syscall(437,AT_FDCWD,"/tmp/openat2",&how,32)!=-1||errno!=E2BIG)return 138;
+    how.extra=0;how.resolve=8;
+    errno=0;if(syscall(437,AT_FDCWD,"/tmp/openat2",&how,24)!=-1||errno!=EINVAL)return 139;
+    how.resolve=6;how.mode=0644;
+    errno=0;if(syscall(437,AT_FDCWD,"/tmp/openat2",&how,24)!=-1||errno!=EINVAL)return 140;
+    how.mode=0600;
+    errno=0;if(syscall(437,AT_FDCWD,"/tmp/openat2",&how,23)!=-1||errno!=EINVAL)return 141;
+    errno=0;if(syscall(437,AT_FDCWD,"/tmp/openat2",&how,65)!=-1||errno!=E2BIG)return 142;
+    errno=0;if(syscall(437,AT_FDCWD,"/tmp/openat2",0x100000,24)!=-1||errno!=EFAULT)return 143;
+    unsigned char *m=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(m==MAP_FAILED||mprotect(m+4096,4096,PROT_NONE))return 144;
+    memcpy(m+4096-24,&how,24);
+    errno=0;if(syscall(437,AT_FDCWD,"/tmp/openat2",m+4096-24,32)!=-1||errno!=EFAULT||munmap(m,8192))return 145;
+    struct stat st;errno=0;if(stat("/tmp/openat2",&st)!=-1||errno!=ENOENT)return 146;
+    fd=(int)syscall(437,AT_FDCWD,"/tmp/openat2",&how,32);
+    if(fd<0||fcntl(fd,F_GETFD)!=FD_CLOEXEC||write(fd,"ok",2)!=2||fstat(fd,&st)||
+       (st.st_mode&0777)!=0600||st.st_size!=2||st.st_uid!=1000||close(fd)||unlink("/tmp/openat2"))return 147;
+    how.flags=O_RDONLY;how.mode=1;
+    errno=0;if(syscall(437,AT_FDCWD,"/furya-fixture.txt",&how,24)!=-1||errno!=EINVAL)return 148;
+    how.mode=0;how.flags=1ULL<<40;
+    errno=0;if(syscall(437,AT_FDCWD,"/furya-fixture.txt",&how,24)!=-1||errno!=EINVAL)return 149;
+    how.flags=3;
+    errno=0;if(syscall(437,AT_FDCWD,"/furya-fixture.txt",&how,24)!=-1||errno!=EINVAL)return 150;
+    how.flags=O_RDONLY;
+    errno=0;if(syscall(437,AT_FDCWD,0x100000,&how,24)!=-1||errno!=EFAULT)return 151;
+    static const char msg[]="FURYA64: GLIBC OPENAT2 HOW E CRIACAO TRANSACIONAL OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:152;
+}
 static int provar_sysinfo(void){
     _Static_assert(sizeof(struct sysinfo)==112,"ABI sysinfo AMD64");
     _Static_assert(__builtin_offsetof(struct sysinfo,mem_unit)==104,"ABI mem_unit");
@@ -408,7 +446,7 @@ int main(int argc,char **argv){
         errno=0;if(setrlimit(RLIMIT_NOFILE,&lim)!=-1||errno!=EINVAL)return 198;
         static const char ident[]="FURYA64: GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK\n";
         if(write(1,ident,sizeof ident-1)!=sizeof ident-1)return 199;
-        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_sync();if(r)return r;r=provar_sysinfo();if(r)return r;r=provar_identidade();if(r)return r;r=provar_stat_legado();if(r)return r;r=provar_mremap();if(r)return r;r=provar_aleatorio();if(r)return r;
+        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_sync();if(r)return r;r=provar_sysinfo();if(r)return r;r=provar_identidade();if(r)return r;r=provar_stat_legado();if(r)return r;r=provar_openat2();if(r)return r;r=provar_mremap();if(r)return r;r=provar_aleatorio();if(r)return r;
     }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;

@@ -114,3 +114,8 @@ preadv/pwritev Linux AMD64: glibc239 linhas OK exit0, offset64, aliases/append e
 ## Regressões dos marcos172–174
 
 Win64 VirtualQuery 27 imports/28 relocações, glibc242 linhas OK exit0, regiões derivadas de PTE e grupo. RTL8139 i386 TX OWN/TOK: 4096 combinações host e stress QEMU, preserva contador de submissões. VM P marcas UTF-8: 200 mil consultas/ABI, guard pages de leitura/escrita; manual318–320. Validar suites integradas antes de publicar.
+
+
+## Regressões dos marcos176–178
+
+openat2 AMD64: 14 chamadas raw, extensão/mode/resolve e página PROT_NONE; glibc240 linhas OK exit0 após preservar salto open legado. RTL8139 i386: DMA desligado até reset, MAC/readback do endereçamento confirmado e habilitação explícita, host e QEMU ponte. Substituição VM P Assembly: 100 mil consultas por ABI, saída em duas passagens/guard pages. Manual321–323. Integração179: 514 i386 +296 AMD64/ATA linhas OK exit0, 74 rede e 36 VM focais, glibc240. 722 fontes SHA-256 conferidas na principal antes da atualização CI. Manual323/8915 linhas e28 exemplos SD/HD. Focos principal: 30 linhas OK RTL fila, lexer, texto brasileiro e FS util, exit0.

@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
             if not rede:
                 t.exigir("Rede desativada. No Nobara: make executar REDE=1")
             else:
-                t.exigir("Ethernet RTL8139");t.exigir("IPv4 DHCP: 10.0.2.15/24");t.exigir("DHCP: OFFER 10.0.2.15");t.exigir("DHCP: ACK, IPv4 10.0.2.15/24")
+                t.exigir("RTL8139: DMA após reset e endereços confirmados.");t.exigir("Ethernet RTL8139");t.exigir("IPv4 DHCP: 10.0.2.15/24");t.exigir("DHCP: OFFER 10.0.2.15");t.exigir("DHCP: ACK, IPv4 10.0.2.15/24")
                 if ponte:
                     q.comando("pci");t.aguardar(lambda:re.search(r"^[1-9][0-9]*:\d+\.\d+ \| 10EC:8139",t.ler_serial(),re.M))
                     print("OK RTL8139 encontrado atrás de ponte PCI configurada.")

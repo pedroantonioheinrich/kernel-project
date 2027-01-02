@@ -261,17 +261,11 @@ static bool texto_contem(const char *s,const char *termo){
 static void texto_trocar(p_processo *p,const char *s,const char *antes,const char *depois){
     unsigned n=(unsigned)comprimento(s),m=(unsigned)comprimento(antes),k=(unsigned)comprimento(depois);
     if(!m){falha(p,"Substituição exige busca não vazia");return;}
-    char saida[P_CADEIA_BYTES];unsigned w=0;
-    for(unsigned i=0;i<n;){
-        int32_t pos=p_vm_buscar_bytes(s+i,n-i,antes,m);
-        unsigned trecho=pos<0?n-i:(unsigned)pos;
-        if(trecho>=sizeof saida-w){falha(p,"Substituição excede 511 bytes");return;}
-        memcpy(saida+w,s+i,trecho);w+=trecho;i+=trecho;
-        if(pos<0)break;
-        if(k>=sizeof saida-w){falha(p,"Substituição excede 511 bytes");return;}
-        memcpy(saida+w,depois,k);w+=k;i+=m;
+    char saida[P_CADEIA_BYTES];
+    if(p_vm_substituir_bytes(s,n,antes,m,depois,k,saida,sizeof saida)<0){
+        falha(p,"Substituição excede 511 bytes");return;
     }
-    saida[w]=0;criar_cadeia(p,saida);
+    criar_cadeia(p,saida);
 }
 static void dois_data(char *s,unsigned n){s[0]=(char)('0'+n/10%10);s[1]=(char)('0'+n%10);}
 static void data_hora_vm(p_processo *p){

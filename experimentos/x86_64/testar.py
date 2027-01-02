@@ -139,7 +139,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                     if cpu=="qemu64,+rdrand":
                         assert "APP GLIBC PT_INTERP REAL ENTRADA RING3" in texto
                         assert "APP GLIBC BRK LIMITE 256 PAGINAS ROLLBACK PRESSAO E DADOS OK" in texto
-                        assert saida_app in texto
+                        assert saida_app in texto,texto[-16000:]
                         assert "GLIBC STATX GETCWD VFS REAL OK" in texto
                         assert "GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK" in texto
                         print("OK glibc statx/getcwd, identidade FuryaOS e limites reais")
@@ -155,6 +155,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         print("OK glibc statfs/fstatfs quota real do VFS")
                         assert "GLIBC SYSINFO MEMORIA REAL BOOT TAREFAS OK" in texto
                         print("OK glibc sysinfo: pool físico e uptime reais, EFAULT transacional")
+                        assert "GLIBC OPENAT2 HOW E CRIACAO TRANSACIONAL OK" in texto
+                        print("OK openat2: struct extensível, resolução restrita, criação privada e EFAULT transacional")
                         assert "GLIBC STAT LSTAT UID GID NLINK VFS OK" in texto
                         print("OK stat/lstat legado, UID/GID privado, nlink DWORD statx e EFAULT transacional")
                         assert "GLIBC UID GID GRUPOS VIRTUAIS OK" in texto
@@ -195,12 +197,13 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         print("OK alocador glibc genuíno: brk expandido RW/NX, mmap/munmap, calloc overflow, realloc e free")
                         print("OK brk 1 MiB: limites, falta física parcial e dados preservados")
                         # Três RELRO do loader antecedem uname do aplicativo;
-                        # mais seis mprotect são das provas mincore/mremap/sysinfo/stat.
+                        # mais sete mprotect são das provas mincore/mremap/sysinfo/stat/openat2.
                         assert calls[:calls.index(63)].count(10)==3
-                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==9
+                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==10
                         assert 27 in calls and 28 in calls
                         assert calls.count(118)==5 and calls.count(120)==3 and calls.count(115)==4,calls
                         assert calls.count(4)==5 and calls.count(6)==3,calls
+                        assert calls.count(437)==14,calls
                         assert calls.count(295)>=10 and calls.count(296)>=6,calls
                         if cat_local:
                             cat_texto=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",1)[1]

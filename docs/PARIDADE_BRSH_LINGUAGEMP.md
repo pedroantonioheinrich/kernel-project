@@ -343,3 +343,8 @@ p_vm_utf8_recorte valida toda extensão e resolve faixa completa em bytes, com d
 ## Marco174: contagem e fronteiras Unicode da VM em Assembly
 
 p_vm_utf8_marcas dual ABI: primeira passagem valida extensão/capacidade, segunda publica offsets DWORD (final inclusive); marcas nulo apenas conta. Mantém limite511 e diagnósticos da VM. Oráculo200 mil por ABI, guard pages origem/destino; sem eliminar F7/BRX. Manual320.
+
+
+## Marco178: substituição de texto da VM integralmente em Assembly
+
+p_vm_substituir_bytes dual ABI 8 argumentos; primeira passagem mede e valida capacidade, segunda publica trechos/repõe e NUL. Mesmo limite511 e diagnóstico no wrapper; oráculo100 mil por ABI e guard pages. Mantém F7/BRX. Manual323.

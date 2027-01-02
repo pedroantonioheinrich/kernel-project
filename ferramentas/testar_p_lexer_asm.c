@@ -563,8 +563,67 @@ static void testar_marcas_utf8(void){
 #endif
     puts("OK fronteiras UTF-8 Assembly: 200 mil consultas por ABI, capacidade transacional e guard pages de entrada/saída.");
 }
+/* Oráculo C byte a byte, memória de saída só após resultado completo. */
+static int substituir_ref(const char *s,unsigned n,const char *t,unsigned m,const char *d,unsigned k,char *out,unsigned cap){
+    if(!s||!t||!d||!out||!m||!cap||cap>129||n>128||k>128)return -1;
+    char tmp[129];unsigned w=0;
+    for(unsigned i=0;i<n;){
+        unsigned j=0;while(j<m&&j<n-i&&s[i+j]==t[j])j++;
+        if(j==m){
+            if(k>=cap-w)return -1;
+            for(unsigned z=0;z<k;z++)tmp[w++]=d[z];
+            i+=m;
+        }else{
+            if(w+1>=cap)return -1;
+            tmp[w++]=s[i++];
+        }
+    }
+    tmp[w]=0;for(unsigned j=0;j<=w;j++)out[j]=tmp[j];
+    return (int)w;
+}
+static void testar_substituir_bytes(void){
+    char s[128],t[128],d[128],a[130],b[130];
+    for(unsigned i=0;i<100000;i++){
+        unsigned n=rand32()%129,m=rand32()%129,k=rand32()%129,cap=rand32()%130;
+        for(unsigned j=0;j<n;j++)s[j]=(char)(rand32()&3);
+        for(unsigned j=0;j<m;j++)t[j]=(char)(rand32()&3);
+        for(unsigned j=0;j<k;j++)d[j]=(char)(rand32()>>24);
+        if(i%4==0){m=1+rand32()%4;for(unsigned j=0;j<m;j++)t[j]=(char)(rand32()&3);}
+        if(i%4==1&&n&&m<=n){unsigned p=(rand32()>>16)%(n-m+1);for(unsigned j=0;j<m;j++)t[j]=s[p+j];}
+        if(i%4==2)k=rand32()%8;
+        for(unsigned j=0;j<130;j++)a[j]=b[j]=0x5a;
+        assert(p_vm_substituir_bytes(s,n,t,m,d,k,a,cap)==substituir_ref(s,n,t,m,d,k,b,cap));
+        for(unsigned j=0;j<130;j++)assert(a[j]==b[j]);
+    }
+    a[0]=0x55;a[1]=0x66;
+    assert(p_vm_substituir_bytes("aaa",3,"aa",2,"z",1,a,2)==-1&&a[0]==0x55&&a[1]==0x66);
+    assert(p_vm_substituir_bytes("aaa",3,"aa",2,"z",1,a,3)==2&&a[0]=='z'&&a[1]=='a'&&!a[2]);
+    assert(p_vm_substituir_bytes("aaa",3,"a",1,"",0,a,1)==0&&!a[0]);
+    assert(p_vm_substituir_bytes("",0,"a",1,"b",1,a,1)==0&&!a[0]);
+    assert(p_vm_substituir_bytes("a",1,"",0,"b",1,a,3)==-1);
+    assert(p_vm_substituir_bytes(0,0,"a",1,"b",1,a,3)==-1);
+#ifndef P_TESTE_I386
+    long pg=sysconf(_SC_PAGESIZE);assert(pg>0);
+    char *x=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    char *y=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    assert(x!=MAP_FAILED&&y!=MAP_FAILED&&mprotect(x+pg,(size_t)pg,PROT_NONE)==0&&mprotect(y+pg,(size_t)pg,PROT_NONE)==0);
+    for(unsigned n=0;n<=32;n++){
+        char *src=x+pg-n;
+        for(unsigned j=0;j<n;j++)src[j]='x';
+        for(unsigned cap=0;cap<=65;cap++){
+            char *dst=y+pg-cap;
+            for(unsigned j=0;j<cap;j++)dst[j]=0x5a;
+            int esperado=cap>=n*2+1?(int)(n*2):-1;
+            assert(p_vm_substituir_bytes(src,n,"x",1,"ab",2,dst,cap)==esperado);
+            for(unsigned j=0;j<cap;j++)assert(dst[j]==(esperado<0?0x5a:j<(unsigned)esperado?(j%2?'b':'a'):j==(unsigned)esperado?0:0x5a));
+        }
+    }
+    assert(munmap(x,(size_t)pg*2)==0&&munmap(y,(size_t)pg*2)==0);
+#endif
+    puts("OK substituição P Assembly: 100 mil casos/ABI, expansão/remoção/overlap e saída transacional com guard pages.");
+}
 int main(void){
-    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();testar_busca_bytes();testar_recorte_utf8();testar_marcas_utf8();
+    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();testar_busca_bytes();testar_recorte_utf8();testar_marcas_utf8();testar_substituir_bytes();
     for(int c=-128;c<256;c++){assert(p_lex_letra(c)==letra(c));assert(p_lex_digito(c)==digito(c));}
     const char *testes[]={""," ",";","//","/*","/*/","/**/","/*x*/","/*a*//*b*/  #c\n\r\t inicio","//a\n#b\nfuncao","/","*","9","0","00000000000000000000000","2147483647","2147483648","21474836470","99999999999999999999999999","inicioX","inicio_","inicio0","inicio(","inteiro ","a1234567890123456789012","a12345678901234567890123","_","1.0",".3","0.","0.1","\xc3\xa9",0};
     for(unsigned i=0;testes[i];i++)comparar(testes[i]);

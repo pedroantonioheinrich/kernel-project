@@ -28,6 +28,64 @@ fd_validar:
 %define VFS_REG 1
 %define VFS_DIR 4
 
+; openat2(437): struct open_how {u64 flags, mode, resolve}.
+; Recorte 24..64 bytes, extensão futura zerada; somente flags openat reais,
+; modo privado0600 para criação e resolve NO_MAGICLINKS/NO_SYMLINKS.
+; Valida toda a estrutura antes de resolver ou criar objeto.
+linux_openat2:
+    cmp r10,24
+    jb mem_einval
+    cmp r10,64
+    ja .e2big
+    mov r12,rdi
+    mov r13,rsi
+    mov r14,rdx
+    mov r15,r10
+    mov rdi,rdx
+    mov rsi,r10
+    mov edx,5
+    call linux_validar_buffer
+    jc .efault
+    mov rcx,24
+.extensao:
+    cmp rcx,r15
+    jae .flags
+    cmp byte [r14+rcx],0
+    jne .e2big
+    inc rcx
+    jmp .extensao
+.flags:
+    mov rax,[r14]
+    test rax,~0xb8ec3
+    jnz mem_einval
+    mov edx,eax
+    and eax,3
+    cmp eax,3
+    je mem_einval
+    mov rax,[r14+16]
+    test rax,~6
+    jnz mem_einval
+    test edx,0x40 ; O_CREAT
+    jz .sem_criacao
+    test edx,0x10000 ; O_DIRECTORY|O_CREAT não é suportado
+    jnz mem_einval
+    cmp qword [r14+8],0x180 ; 0600 privado do namespace
+    jne mem_einval
+    jmp .abrir
+.sem_criacao:
+    cmp qword [r14+8],0
+    jne mem_einval
+.abrir:
+    mov rdi,r12
+    mov rsi,r13
+    jmp linux_openat
+.e2big:
+    mov rax,-7
+    ret
+.efault:
+    mov rax,-14
+    ret
+
 linux_openat:
     mov r15d,edx
     test edx,0x6c3 ; escrita/criação/truncamento/append só em temporários

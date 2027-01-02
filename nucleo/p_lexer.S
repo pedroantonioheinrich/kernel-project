@@ -1787,4 +1787,149 @@ inicio p_vm_utf8_marcas
     mov eax,-1
     volta
 fim p_vm_utf8_marcas
+/* Substituição não sobreposta de bytes: mede primeiro, só publica se
+ * resultado cabe em cap-1. Fonte/busca/depois/destino não nulos, extensões
+ * válidas, destino disjunto. Locais: s0,n8,antes16,m24,depois32,k40,
+ * saída48,cap56,i60,w64,trecho68,achou72,passagem80. */
+inicio p_vm_substituir_bytes
+    sub SP,104
+#ifdef __x86_64__
+    mov [SP],rdi
+    mov [SP+8],esi
+    mov [SP+16],rdx
+    mov [SP+24],ecx
+    mov [SP+32],r8
+    mov [SP+40],r9d
+    mov rax,[rbp+16]
+    mov [SP+48],rax
+    mov eax,[rbp+24]
+    mov [SP+56],eax
+#else
+    mov eax,[ebp+8]
+    mov [SP],eax
+    mov eax,[ebp+12]
+    mov [SP+8],eax
+    mov eax,[ebp+16]
+    mov [SP+16],eax
+    mov eax,[ebp+20]
+    mov [SP+24],eax
+    mov eax,[ebp+24]
+    mov [SP+32],eax
+    mov eax,[ebp+28]
+    mov [SP+40],eax
+    mov eax,[ebp+32]
+    mov [SP+48],eax
+    mov eax,[ebp+36]
+    mov [SP+56],eax
+#endif
+    mov AX,[SP]
+    test AX,AX
+    jz .subst_erro
+    mov AX,[SP+16]
+    test AX,AX
+    jz .subst_erro
+    mov AX,[SP+32]
+    test AX,AX
+    jz .subst_erro
+    mov AX,[SP+48]
+    test AX,AX
+    jz .subst_erro
+    cmp dword ptr [SP+8],0x7fffffff
+    ja .subst_erro
+    cmp dword ptr [SP+24],0
+    je .subst_erro
+    cmp dword ptr [SP+40],0x7fffffff
+    ja .subst_erro
+    cmp dword ptr [SP+56],0
+    je .subst_erro
+    cmp dword ptr [SP+56],0x7fffffff
+    ja .subst_erro
+    mov byte ptr [SP+80],0
+.subst_inicio:
+    mov dword ptr [SP+60],0
+    mov dword ptr [SP+64],0
+.subst_loop:
+    mov ebx,[SP+60]
+    cmp ebx,[SP+8]
+    jae .subst_fim_passagem
+    mov DI,[SP]
+    add DI,BX
+    mov esi,[SP+8]
+    sub esi,ebx
+    mov DX,[SP+16]
+    mov ecx,[SP+24]
+#ifndef __x86_64__
+    push ecx
+    push edx
+    push esi
+    push edi
+#endif
+    call p_vm_buscar_bytes
+#ifndef __x86_64__
+    add esp,16
+#endif
+    mov [SP+72],eax
+    test eax,eax
+    jns .subst_trecho
+    mov eax,[SP+8]
+    sub eax,[SP+60]
+.subst_trecho:
+    mov [SP+68],eax
+    add eax,[SP+64]
+    jc .subst_erro
+    cmp eax,[SP+56]
+    jae .subst_erro
+    cmp byte ptr [SP+80],0
+    je .subst_medir_trecho
+    mov DI,[SP+48]
+    mov eax,[SP+64]
+    add DI,AX
+    mov SI,[SP]
+    mov eax,[SP+60]
+    add SI,AX
+    mov ecx,[SP+68]
+    cld
+    rep movsb
+.subst_medir_trecho:
+    mov eax,[SP+68]
+    add [SP+64],eax
+    add [SP+60],eax
+    cmp dword ptr [SP+72],0
+    jl .subst_fim_passagem
+    mov eax,[SP+40]
+    add eax,[SP+64]
+    jc .subst_erro
+    cmp eax,[SP+56]
+    jae .subst_erro
+    cmp byte ptr [SP+80],0
+    je .subst_medir_depois
+    mov DI,[SP+48]
+    mov eax,[SP+64]
+    add DI,AX
+    mov SI,[SP+32]
+    mov ecx,[SP+40]
+    cld
+    rep movsb
+.subst_medir_depois:
+    mov eax,[SP+40]
+    add [SP+64],eax
+    mov eax,[SP+24]
+    add [SP+60],eax
+    jmp .subst_loop
+.subst_fim_passagem:
+    cmp byte ptr [SP+80],0
+    jne .subst_publicar_fim
+    mov byte ptr [SP+80],1
+    jmp .subst_inicio
+.subst_publicar_fim:
+    mov eax,[SP+64]
+    mov DI,[SP+48]
+    mov byte ptr [DI+AX],0
+    add SP,104
+    volta
+.subst_erro:
+    mov eax,-1
+    add SP,104
+    volta
+fim p_vm_substituir_bytes
 .section .note.GNU-stack,"",@progbits

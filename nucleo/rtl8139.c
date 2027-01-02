@@ -32,37 +32,59 @@ static void tx_consultar(void){
     for(unsigned i=0;i<4;i++)if(tx_pendentes&(1u<<i))estado[i]=in32(base+0x10+4*i);
     tx_colher(estado);
 }
+static bool falha_configurar(const char *motivo){
+    // Parar RX/TX e IRQ antes de tentar retirar novamente bus mastering.
+    porta_escrever(base+0x37,0);out16(base+0x3c,0);
+    if(!pci_desativar(&controladora,4))erros++;
+    erros++;
+    serial_texto("RTL8139: ");serial_linha(motivo);
+    return false;
+}
 static bool configurar(void){
     /* Reset interrompe slots sem retorno OWN conhecido. Não afirmar TOK
        nem reenviar quadros; protocolos superiores decidem retry. */
     tx_consultar();
     tx_interrompidos+=rtl_tx_quantidade(tx_pendentes);
     tx_pendentes=0;
+    out16(base+0x3c,0);
+    porta_escrever(base+0x37,0);
+    // Nunca limpar ou programar buffers enquanto bus mastering estiver ativo.
+    if(!pci_desativar(&controladora,4))return falha_configurar("bus mastering não pôde ser desativado");
     porta_escrever(base+0x52,0);
     porta_escrever(base+0x37,0x10);
     unsigned limite=100000;
     while((porta_ler(base+0x37)&0x10)&&--limite){}
-    if(!limite){
-        // Falha fechada: parar RX/TX, mascarar IRQ e retirar bus mastering.
-        porta_escrever(base+0x37,0);out16(base+0x3c,0);
-        if(!pci_desativar(&controladora,4))erros++;
-        return false;
-    }
+    if(!limite)return falha_configurar("reset não concluído");
     out16(base+0x3c,0); // IMR: polling, nenhuma IRQ do dispositivo.
     out16(base+0x3e,0xffff);
-    // O reset encerrou o DMA; só agora limpar buffers antes de reativá-lo.
+    for(unsigned i=0;i<6;i++)mac[i]=porta_ler(base+i);
+    if(!rtl_mac_valido(mac))return falha_configurar("MAC local inválido");
+    // Reset confirmado, bus mastering desligado: preparar e conferir buffers.
     for(unsigned i=0;i<sizeof recepcao;i++)recepcao[i]=0;
     memset(transmissao,0,sizeof transmissao);
     deslocamento=0;descritor=0;
-    out32(base+0x30,(uint32_t)(uintptr_t)recepcao);
-    for(unsigned i=0;i<4;i++)out32(base+0x20+4*i,(uint32_t)(uintptr_t)transmissao[i]);
+    uint32_t esperado[5],lido[5];
+    esperado[0]=(uint32_t)(uintptr_t)recepcao;
+    out32(base+0x30,esperado[0]);
+    for(unsigned i=0;i<4;i++){
+        esperado[i+1]=(uint32_t)(uintptr_t)transmissao[i];
+        out32(base+0x20+4*i,esperado[i+1]);
+    }
+    lido[0]=in32(base+0x30);
+    for(unsigned i=0;i<4;i++)lido[i+1]=in32(base+0x20+4*i);
+    if(!rtl_dma_confere(esperado,lido))return falha_configurar("readback DMA divergente");
     out16(base+0x38,0xfff0);
-    porta_escrever(base+0x37,0x0c);
     out32(base+0x44,(7u<<13)|(7u<<8)|0x0au); // 8 KiB, wrap normal; unicast próprio e broadcast.
     out32(base+0x40,(3u<<24)|(6u<<8)); // IFG padrão e DMA.
-    for(unsigned i=0;i<6;i++)mac[i]=porta_ler(base+i);
+    __asm__ volatile("":::"memory");
+    // Habilitar DMA somente após confirmação dos endereços. Ativar RX/TX por último.
+    if(!pci_ativar(&controladora,5))return falha_configurar("habilitação PCI DMA não confirmada");
+    porta_escrever(base+0x37,0x0c);
+    if((porta_ler(base+0x37)&0x0c)!=0x0c)return falha_configurar("RX/TX não habilitados");
+    serial_linha("RTL8139: DMA após reset e endereços confirmados.");
     return true;
 }
+
 bool rtl_iniciar(void){
     ativo=false;
     pci_dispositivo dev;if(!pci_buscar(0x10ec,0x8139,&dev))return false;
@@ -73,7 +95,7 @@ bool rtl_iniciar(void){
     if((rx&255u)||(tx&255u)||rx>=RAM_PISO||tx>=RAM_PISO||
        sizeof recepcao>RAM_PISO-rx||sizeof transmissao>RAM_PISO-tx)return false;
     controladora=dev;
-    if(!pci_ativar(&dev,5)){
+    if(!pci_desativar(&dev,4)||!pci_ativar(&dev,1)){
         if(!pci_desativar(&controladora,4))erros++;
         return false;
     }

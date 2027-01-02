@@ -28,6 +28,17 @@ int main(void){
     }
     assert(rtl_tx_recolher(NULL,15).pendentes==15&&rtl_tx_quantidade(0xff)==4);
     puts("OK RTL8139: 4096 combinações de pendência/OWN/TOK, recolhimento único e conservação de slots.");
+    uint8_t mac[6]={0};
+    assert(!rtl_mac_valido(NULL)&&!rtl_mac_valido(mac));
+    for(unsigned i=0;i<256;i++){mac[0]=(uint8_t)i;mac[5]=1;assert(rtl_mac_valido(mac)==!(i&1));}
+    memset(mac,0xff,sizeof mac);assert(!rtl_mac_valido(mac));
+    uint32_t esperado[5]={0x110000,0x120000,0x120600,0x120c00,0x121200},lido[5];
+    memcpy(lido,esperado,sizeof lido);assert(rtl_dma_confere(esperado,lido));
+    for(unsigned i=0;i<5;i++){lido[i]^=0x100;assert(!rtl_dma_confere(esperado,lido));lido[i]^=0x100;}
+    esperado[2]=lido[2]=0;assert(!rtl_dma_confere(esperado,lido));
+    esperado[2]=lido[2]=0x120001;assert(!rtl_dma_confere(esperado,lido));
+    assert(!rtl_dma_confere(NULL,lido));
+    puts("OK RTL8139: MAC local e readback dos cinco endereços DMA, zero/desalinhado/divergente recusados.");
     rtl_rx_plano p;uint8_t anel[RTL_ANEL_BYTES],saida[RTL_FILA_QUADRO_MAX+2];
     for(unsigned i=0;i<sizeof anel;i++)anel[i]=(uint8_t)((i^i/256u)*17u);
     const uint16_t ns[]={18,63,64,65,511,512,1517,1518};

@@ -284,6 +284,8 @@ linux_syscall:
     je .open
     cmp rax,257
     je .openat
+    cmp rax,437
+    je .openat2
     cmp rax,76
     je .truncate
     cmp rax,77
@@ -570,6 +572,10 @@ linux_syscall:
     mov edx,esi
     mov rsi,rdi
     mov edi,-100
+    jmp .openat
+.openat2:
+    call linux_openat2
+    jmp .retorno
 .openat:
     call linux_openat
     jmp .retorno
