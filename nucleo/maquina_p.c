@@ -228,14 +228,11 @@ int32_t p_fs_texto_trecho(const char *dados,unsigned n,unsigned off,unsigned max
     saida[qtd]=0;return qtd;
 }
 static bool texto_marcas(p_processo *p,const char *s,unsigned *marcas,unsigned *total){
-    unsigned n=(unsigned)comprimento(s),pos=0,num=0;
+    unsigned n=(unsigned)comprimento(s);
     if(n>=P_CADEIA_BYTES){falha(p,"Cadeia excede 511 bytes");return false;}
-    while(pos<n){unsigned k=p_vm_utf8_passo(s+pos,n-pos);if(!k){falha(p,"Cadeia UTF-8 inválida");return false;}
-        if(marcas)marcas[num]=pos;
-        pos+=k;num++;
-    }
-    if(marcas)marcas[num]=pos;
-    *total=num;return true;
+    int32_t num=p_vm_utf8_marcas(s,n,marcas,P_CADEIA_BYTES);
+    if(num<0){falha(p,"Cadeia UTF-8 inválida");return false;}
+    *total=(unsigned)num;return true;
 }
 static bool texto_branco(char c){return c==' '||c=='\t'||c=='\r'||c=='\n';}
 static bool texto_igual_n(const char *a,const char *b,unsigned n){

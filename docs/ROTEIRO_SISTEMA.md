@@ -279,3 +279,6 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 
 
 - Marcos168–170: preadv/pwritev Linux com posição compartilhada preservada, IDENTIFY ATA obrigatório e recorte UTF-8 P em Assembly. Manual315–317. 510 confirmações i386 e 292 AMD64/ATA integradas; preservar validação CI remoto antes de publicar.
+
+
+- Marcos172–174: VirtualQuery Win64 em arena controlada, RTL8139 recolhe TX OWN/TOK, fronteiras UTF-8 VM P em Assembly com saída transacional. Manual318–320; 512 confirmações i386 e 295 AMD64/ATA, conservar o CI remoto antes de publicar.

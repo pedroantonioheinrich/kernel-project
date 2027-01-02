@@ -166,6 +166,8 @@ linux_syscall:
     je win_file_create_w
     cmp rax,0x46590015
     je win_file_info
+    cmp rax,0x46590016
+    je win_virtual_query
     cmp rax,0
     je .read
     cmp rax,1

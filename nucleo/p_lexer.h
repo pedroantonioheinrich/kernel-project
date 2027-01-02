@@ -26,6 +26,10 @@ int p_vm_entrada_logica(const char *s,__INT32_TYPE__ *v);
 /* Comprimento de um ponto escalar UTF-8 (1..4), 0 inválido/truncado.
  * Não lê além de n bytes; NUL é um ponto ASCII, política de texto no caller. */
 pl_u32 p_vm_utf8_passo(const char *s,pl_u32 n);
+/* Conta escalares em n bytes (n<=INT32_MAX, sem NUL); marcas opcional
+ * recebe n_escalars+1 fronteiras DWORD, cap em elementos. -1 sem escrita.
+ * Origem/destino válidos, disjuntos e imutáveis durante a chamada. */
+__INT32_TYPE__ p_vm_utf8_marcas(const char *s,pl_u32 n,pl_u32 *marcas,pl_u32 cap);
 /* Recorte UTF-8: valida n bytes inteiros (sem NUL embutido), off na
  * fronteira e max <= INT32_MAX. Retorna quantidade completa ou -1.
  * Não escreve destino, usa p_vm_utf8_passo sobre extensão limitada. */

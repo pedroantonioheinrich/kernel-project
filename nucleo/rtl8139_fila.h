@@ -8,6 +8,24 @@ static inline int rtl_slot_tx(const uint32_t estado[4],unsigned inicio){
     for(unsigned i=0;i<4;i++){unsigned j=(inicio+i)&3u;if(estado[j]&(1u<<13))return (int)j;}
     return -1;
 }
+/* TSD devolve OWN ao host após transmissão. TOK indica sucesso local
+ * de hardware, não entrega ao peer. Só slots previamente submetidos
+ * são recolhidos; estados antigos/livres não geram contagem duplicada. */
+typedef struct {unsigned pendentes,ok,falhas;} rtl_tx_resultado;
+static inline rtl_tx_resultado rtl_tx_recolher(const uint32_t estado[4],unsigned pendentes){
+    rtl_tx_resultado r={pendentes&15u,0,0};
+    if(!estado)return r;
+    for(unsigned i=0;i<4;i++)if((r.pendentes&(1u<<i))&&(estado[i]&(1u<<13))){
+        r.pendentes&=~(1u<<i);
+        if(estado[i]&(1u<<15))r.ok++;else r.falhas++;
+    }
+    return r;
+}
+static inline unsigned rtl_tx_quantidade(unsigned mascara){
+    unsigned n=0;
+    for(unsigned i=0;i<4;i++)if(mascara&(1u<<i))n++;
+    return n;
+}
 /* RX: anel padrão 8KiB. O comprimento informado inclui CRC de 4 bytes. */
 #define RTL_ANEL_BYTES 8192u
 #define RTL_FILA_QUADRO_MAX 1514u

@@ -108,4 +108,9 @@ Win64 26 imports e 27 relocações totais; prova glibc235 linhas OK exit0, inclu
 
 ## Regressões dos marcos168–170
 
-preadv/pwritev Linux AMD64: glibc239 linhas OK exit0, offset64, aliases/append e erros transacionais. ATA IDENTIFY LBA28/lógico512 antes de READ/WRITE/FLUSH, driver real com portas simuladas aceita 512e e rejeita 4Kn/ATAPI/sem LBA/capacidade0. Recorte UTF-8 P em Assembly 200 mil consultas por ABI, guard page host. Manual315–317. Validação integrada171: 510 linhas OK i386 e 292 AMD64/ATA, exit0; 74 ATA/BRFS/FAT e 50 VM focais, glibc239. Manifesto de 722 fontes SHA-256 conferido na principal antes da atualização CI; manual317/8753 linhas, 28 exemplos e ISO SD/HD. Focos principal: 45 linhas OK ATA estado/EIO, lexer, FS util e Blood VM, exit0.
+preadv/pwritev Linux AMD64: glibc239 linhas OK exit0, offset64, aliases/append e erros transacionais. ATA IDENTIFY LBA28/lógico512 antes de READ/WRITE/FLUSH, driver real com portas simuladas aceita 512e e rejeita 4Kn/ATAPI/sem LBA/capacidade0. Recorte UTF-8 P em Assembly 200 mil consultas por ABI, guard page host. Manual315–317. Validação integrada171: 510 linhas OK i386 e 292 AMD64/ATA, exit0; 74 ATA/BRFS/FAT e 50 VM focais, glibc239. Manifesto de 722 fontes SHA-256 conferido na principal antes da atualização CI; manual317/8753 linhas, 28 exemplos e ISO SD/HD. Focos principal: 45 linhas OK ATA estado/EIO, lexer, FS util e Blood VM, exit0. CI master167 run53269351010 e candidato171 run53269924126: três jobs verdes cada; master171 publicado 6daa018, CI do push em acompanhamento.
+
+
+## Regressões dos marcos172–174
+
+Win64 VirtualQuery 27 imports/28 relocações, glibc242 linhas OK exit0, regiões derivadas de PTE e grupo. RTL8139 i386 TX OWN/TOK: 4096 combinações host e stress QEMU, preserva contador de submissões. VM P marcas UTF-8: 200 mil consultas/ABI, guard pages de leitura/escrita; manual318–320. Validar suites integradas antes de publicar.

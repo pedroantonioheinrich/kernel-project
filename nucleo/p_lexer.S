@@ -1700,4 +1700,91 @@ inicio p_vm_utf8_recorte
     mov eax,-1
     volta
 fim p_vm_utf8_recorte
+/* Conta pontos escalares e opcionalmente publica fronteiras DWORD.
+ * Primeira passagem valida extensão inteira e capacidade; segunda passagem
+ * publica posições após garantia. Input/output não sobrepostos, imutáveis
+ * durante a chamada. Stack56 como recorte; null marcas só conta. */
+inicio p_vm_utf8_marcas
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .marcas_erro_direto
+    test esi,esi
+    js .marcas_erro_direto
+    sub SP,56
+    mov [SP],DI
+    mov [SP+8],esi
+    mov [SP+16],DX
+    mov [SP+24],ecx
+    mov dword ptr [SP+28],0
+    mov dword ptr [SP+32],0
+.marcas_validar:
+    mov ebx,[SP+28]
+    cmp ebx,[SP+8]
+    jae .marcas_cap
+    mov DI,[SP]
+    add DI,BX
+    cmp byte ptr [DI],0
+    je .marcas_erro
+    mov esi,[SP+8]
+    sub esi,ebx
+#ifndef __x86_64__
+    push esi
+    push edi
+#endif
+    call p_vm_utf8_passo
+#ifndef __x86_64__
+    add esp,8
+#endif
+    test eax,eax
+    jz .marcas_erro
+    add eax,ebx
+    mov [SP+28],eax
+    inc dword ptr [SP+32]
+    jmp .marcas_validar
+.marcas_cap:
+    mov DX,[SP+16]
+    test DX,DX
+    jz .marcas_ok
+    mov eax,[SP+32]
+    cmp eax,[SP+24]
+    jae .marcas_erro
+    mov dword ptr [SP+28],0
+    mov dword ptr [SP+36],0
+.marcas_publicar:
+    mov ebx,[SP+28]
+    mov DX,[SP+16]
+    mov ecx,[SP+36]
+    mov [DX+CX*4],ebx
+    cmp ebx,[SP+8]
+    jae .marcas_ok
+    inc dword ptr [SP+36]
+    mov DI,[SP]
+    add DI,BX
+    mov esi,[SP+8]
+    sub esi,ebx
+#ifndef __x86_64__
+    push esi
+    push edi
+#endif
+    call p_vm_utf8_passo
+#ifndef __x86_64__
+    add esp,8
+#endif
+    /* Segunda passagem sobre texto validado e não sobreposto ao destino. */
+    add eax,ebx
+    mov [SP+28],eax
+    jmp .marcas_publicar
+.marcas_ok:
+    mov eax,[SP+32]
+    add SP,56
+    volta
+.marcas_erro:
+    add SP,56
+.marcas_erro_direto:
+    mov eax,-1
+    volta
+fim p_vm_utf8_marcas
 .section .note.GNU-stack,"",@progbits

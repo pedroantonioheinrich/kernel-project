@@ -224,6 +224,8 @@ void rede_status(void){
     brsh_escrever("Cache DNS: ");brsh_numero(dns_cache_total(&cache_dns,relogio_pulsos()));brsh_escrever(" entradas | acertos: ");brsh_numero(cache_acertos);brsh_linha("");
     if(dns_ok){brsh_escrever("DNS: ");brsh_escrever(nome_dns);brsh_escrever(" = ");ip_texto(ultimo_dns_ip);brsh_linha("");}
     brsh_escrever("Quadros TX: ");brsh_numero(rtl_tx());brsh_escrever(" | RX: ");brsh_numero(rtl_rx());brsh_linha("");
+    brsh_escrever("TX concluídos: ");brsh_numero(rtl_tx_ok());brsh_escrever(" | falhas: ");brsh_numero(rtl_tx_falhas());
+    brsh_escrever(" | interrompidos: ");brsh_numero(rtl_tx_interrompidos());brsh_escrever(" | pendentes: ");brsh_numero(rtl_tx_pendentes());brsh_linha("");
     brsh_escrever("Voltas RX: ");brsh_numero(rtl_rx_voltas());brsh_linha("");
     brsh_escrever("Erros do driver: ");brsh_numero(rtl_erros());brsh_escrever(" | Ignorados: ");brsh_numero(ignorados);brsh_linha("");
     brsh_escrever("Respostas ICMP: ");brsh_numero(respostas);brsh_linha("");rede_udp();tcp_http_status();

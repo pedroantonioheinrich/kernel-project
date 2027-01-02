@@ -67,6 +67,13 @@ with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
                     voltas=int(re.search(r"Voltas RX: (\d+)",t.ler_serial()[antes:])[1])
                     assert voltas>=2,voltas
                     t.aguardar(lambda:"Erros do driver: 0" in t.ler_serial()[antes:])
+                    serial=t.ler_serial()[antes:]
+                    tx=int(re.search(r"Quadros TX: (\d+)",serial)[1])
+                    m=re.search(r"TX concluídos: (\d+) \| falhas: (\d+) \| interrompidos: (\d+) \| pendentes: (\d+)",serial)
+                    assert m,m
+                    ok,falhas,interrompidos,pendentes=map(int,m.groups())
+                    assert tx==ok+falhas+interrompidos+pendentes and ok>0 and falhas==0 and pendentes==0,(tx,m.groups())
+                    print("OK RTL TX confirmado por TSD OWN/TOK:",ok,"submissões concluídas, nenhum pendente")
                     print("OK anel RX sob carga HTTP: voltas reais",voltas,"sem erro")
                 if renovar:
                     q.comando("dhcp renovar");t.exigir("DHCP: renovação confirmada; endereço preservado.")

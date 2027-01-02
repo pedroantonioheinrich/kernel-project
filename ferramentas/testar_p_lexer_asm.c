@@ -507,8 +507,64 @@ static void testar_recorte_utf8(void){
 #endif
     puts("OK recorte UTF-8 Assembly: 200 mil consultas diferenciais por ABI, bordas, NUL, truncamento e guard page host.");
 }
+static int marcas_ref(const unsigned char *s,unsigned n,pl_u32 *m,unsigned cap){
+    if(!s||n>0x7fffffff)return -1;
+    unsigned num=0,p=0;
+    while(p<n){unsigned k=utf8_ref(s+p,n-p);if(!s[p]||!k)return -1;p+=k;num++;}
+    if(!m)return (int)num;
+    if(num>=cap)return -1;
+    p=0;num=0;
+    while(p<n){m[num++]=p;p+=utf8_ref(s+p,n-p);}
+    m[num]=p;return (int)num;
+}
+static void testar_marcas_utf8(void){
+    unsigned char s[128];pl_u32 a[130],b[130];
+    for(unsigned i=0;i<100000;i++){
+        unsigned n=rand32()%129;
+        if(i&1){
+            n=0;unsigned qtd=(rand32()>>16)%48;
+            for(unsigned j=0;j<qtd;j++){
+                unsigned x=1+(rand32()>>8)%0x10ffff;
+                if(x>=0xd800&&x<=0xdfff)x='a';
+                unsigned char tmp[4];unsigned k=utf8_codificar(x,tmp);
+                if(k>sizeof s-n)break;
+                for(unsigned t=0;t<k;t++)s[n++]=tmp[t];
+            }
+            if(n&&(i%7==1))s[(rand32()>>16)%n]=0;
+        }else for(unsigned j=0;j<n;j++)s[j]=(unsigned char)(rand32()>>16);
+        unsigned cap=(rand32()>>16)%130;
+        if(i%4==1)cap=129;
+        for(unsigned j=0;j<130;j++)a[j]=b[j]=0x5a5a5a5a;
+        assert(p_vm_utf8_marcas((const char*)s,n,a,cap)==marcas_ref(s,n,b,cap));
+        for(unsigned j=0;j<130;j++)assert(a[j]==b[j]);
+        assert(p_vm_utf8_marcas((const char*)s,n,0,0)==marcas_ref(s,n,0,0));
+    }
+    a[0]=0x55;a[1]=0x66;
+    assert(p_vm_utf8_marcas("a",1,a,1)==-1&&a[0]==0x55&&a[1]==0x66);
+    assert(p_vm_utf8_marcas("a\0b",3,a,2)==-1&&a[0]==0x55&&a[1]==0x66);
+    assert(p_vm_utf8_marcas("",0,a,1)==0&&a[0]==0&&a[1]==0x66);
+    assert(p_vm_utf8_marcas(0,0,a,2)==-1&&p_vm_utf8_marcas("",0xffffffffu,0,0)==-1);
+#ifndef P_TESTE_I386
+    long pg=sysconf(_SC_PAGESIZE);assert(pg>0);
+    unsigned char *m=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    unsigned char *d=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    assert(m!=MAP_FAILED&&d!=MAP_FAILED&&mprotect(m+pg,(size_t)pg,PROT_NONE)==0&&mprotect(d+pg,(size_t)pg,PROT_NONE)==0);
+    for(unsigned n=0;n<=32;n++){
+        unsigned char *x=m+pg-n;
+        for(unsigned j=0;j<n;j++)x[j]='a';
+        for(unsigned cap=0;cap<=n+1;cap++){
+            pl_u32 *y=(pl_u32*)(d+pg-cap*4);
+            for(unsigned j=0;j<cap;j++)y[j]=0x55;
+            assert(p_vm_utf8_marcas((const char*)x,n,y,cap)==(cap>n?(int)n:-1));
+            for(unsigned j=0;j<cap;j++)assert(y[j]==(cap>n?j:0x55u));
+        }
+    }
+    assert(munmap(m,(size_t)pg*2)==0&&munmap(d,(size_t)pg*2)==0);
+#endif
+    puts("OK fronteiras UTF-8 Assembly: 200 mil consultas por ABI, capacidade transacional e guard pages de entrada/saída.");
+}
 int main(void){
-    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();testar_busca_bytes();testar_recorte_utf8();
+    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();testar_busca_bytes();testar_recorte_utf8();testar_marcas_utf8();
     for(int c=-128;c<256;c++){assert(p_lex_letra(c)==letra(c));assert(p_lex_digito(c)==digito(c));}
     const char *testes[]={""," ",";","//","/*","/*/","/**/","/*x*/","/*a*//*b*/  #c\n\r\t inicio","//a\n#b\nfuncao","/","*","9","0","00000000000000000000000","2147483647","2147483648","21474836470","99999999999999999999999999","inicioX","inicio_","inicio0","inicio(","inteiro ","a1234567890123456789012","a12345678901234567890123","_","1.0",".3","0.","0.1","\xc3\xa9",0};
     for(unsigned i=0;testes[i];i++)comparar(testes[i]);

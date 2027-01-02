@@ -15,11 +15,29 @@ static uint8_t mac[6];
 static bool ativo;
 static pci_dispositivo controladora;
 static uint32_t enviados,recebidos,erros,voltas_rx;
+static uint32_t tx_ok,tx_falhas,tx_interrompidos;
+static unsigned tx_pendentes;
+static void tx_colher(const uint32_t estado[4]){
+    rtl_tx_resultado r=rtl_tx_recolher(estado,tx_pendentes);
+    tx_pendentes=r.pendentes;
+    tx_ok+=r.ok;tx_falhas+=r.falhas;erros+=r.falhas;
+}
 static inline void out16(uint16_t p,uint16_t v){__asm__ volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline void out32(uint16_t p,uint32_t v){__asm__ volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline uint16_t in16(uint16_t p){uint16_t v;__asm__ volatile("inw %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
 static inline uint32_t in32(uint16_t p){uint32_t v;__asm__ volatile("inl %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
+static void tx_consultar(void){
+    if(!ativo||!tx_pendentes)return;
+    uint32_t estado[4]={0};
+    for(unsigned i=0;i<4;i++)if(tx_pendentes&(1u<<i))estado[i]=in32(base+0x10+4*i);
+    tx_colher(estado);
+}
 static bool configurar(void){
+    /* Reset interrompe slots sem retorno OWN conhecido. Não afirmar TOK
+       nem reenviar quadros; protocolos superiores decidem retry. */
+    tx_consultar();
+    tx_interrompidos+=rtl_tx_quantidade(tx_pendentes);
+    tx_pendentes=0;
     porta_escrever(base+0x52,0);
     porta_escrever(base+0x37,0x10);
     unsigned limite=100000;
@@ -63,13 +81,18 @@ bool rtl_iniciar(void){
 }
 bool rtl_ativo(void){return ativo;}
 const uint8_t *rtl_mac(void){return mac;}
-uint32_t rtl_tx(void){return enviados;}
+uint32_t rtl_tx(void){tx_consultar();return enviados;}
+uint32_t rtl_tx_ok(void){return tx_ok;}
+uint32_t rtl_tx_falhas(void){return tx_falhas;}
+uint32_t rtl_tx_interrompidos(void){return tx_interrompidos;}
+unsigned rtl_tx_pendentes(void){return rtl_tx_quantidade(tx_pendentes);}
 uint32_t rtl_rx(void){return recebidos;}
 uint32_t rtl_erros(void){return erros;}
 uint32_t rtl_rx_voltas(void){return voltas_rx;}
 bool rtl_enviar(const uint8_t *q,unsigned n){
     if(!ativo||!q||n<14||n>RTL_QUADRO_MAX)return false;
     uint32_t estado[4];for(unsigned i=0;i<4;i++)estado[i]=in32(base+0x10+4*i);
+    tx_colher(estado);
     int livre=rtl_slot_tx(estado,descritor);
     if(livre<0){erros++;return false;}
     unsigned slot=(unsigned)livre;
@@ -78,6 +101,7 @@ bool rtl_enviar(const uint8_t *q,unsigned n){
     if(total>n)memset(transmissao[slot]+n,0,total-n);
     // O compilador não pode mover cópias para depois do disparo DMA.
     __asm__ volatile("":::"memory");
+    tx_pendentes|=1u<<slot;
     out32(base+0x10+4*slot,total);descritor=(slot+1)&3u;enviados++;return true;
 }
 static uint16_t anel16(unsigned off){
@@ -85,6 +109,7 @@ static uint16_t anel16(unsigned off){
 }
 unsigned rtl_receber(uint8_t *q,unsigned cap){
     if(!ativo||!q||cap<RTL_QUADRO_MAX)return 0;
+    tx_consultar();
     uint16_t irq=in16(base+0x3e);
     if(irq&0x50){erros++;ativo=configurar();return 0;} // overflow RX/FIFO: recuperar.
     if(porta_ler(base+0x37)&1)return 0;

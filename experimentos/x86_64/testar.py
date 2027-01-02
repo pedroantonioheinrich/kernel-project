@@ -127,8 +127,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "WIN64 UTF16: ação Ω 😀" in texto and "WIN64 UTF16 opcional" in texto
                 assert "WIN64 NAO EMITIR" not in texto
                 print("OK Win64 WriteConsoleW UTF-16/UTF-8 e erro sem emissão parcial")
-                assert "WIN64 VFS 26 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
-                print("OK Win64 CreateFileW e GetFileInformationByHandle: alias, tamanho, identidade, sentinelas e IAT RO")
+                assert "WIN64 VFS 27 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
+                print("OK Win64 CreateFileW/GetFileInformationByHandle e VirtualQuery: identidade VFS, regiões/PTEs e IAT RO")
                 print("OK Win64 arquivo real via CreateFileA/ReadFile/CloseHandle/SetFilePointerEx/GetFileSizeEx/VirtualAlloc/VirtualFree/VirtualProtect/QPC/QPF/GetTickCount64/GetLastError/SetLastError/GetSystemTimeAsFileTime/Sleep/GetSystemInfo/GetNativeSystemInfo/GetFileType/GetCurrentThreadId")
                 assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==24+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")+(pthread_local and cpu=="qemu64,+rdrand")+(preempt_local and cpu=="qemu64,+rdrand")
                 if modulo is not None:

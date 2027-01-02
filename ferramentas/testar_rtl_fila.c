@@ -12,6 +12,22 @@ int main(void){
     }
     assert(rtl_slot_tx(s,4)==-1&&rtl_slot_tx(NULL,0)==-1);
     puts("OK RTL8139: 64 combinações fila TX, OWN, wrap e indisponibilidade.");
+    /* Todos os 4^4 snapshots OWN/TOK e 16 máscaras de pendência. */
+    for(unsigned mascara=0;mascara<16;mascara++)for(unsigned caso=0;caso<256;caso++){
+        unsigned pend=mascara,ok=0,falhas=0;
+        for(unsigned i=0;i<4;i++){
+            unsigned v=(caso>>(2*i))&3;
+            s[i]=(v&1?1u<<13:0)|(v&2?1u<<15:0)|i;
+            if((mascara&(1u<<i))&&(v&1)){pend&=~(1u<<i);if(v&2)ok++;else falhas++;}
+        }
+        rtl_tx_resultado r=rtl_tx_recolher(s,mascara);
+        assert(r.pendentes==pend&&r.ok==ok&&r.falhas==falhas);
+        assert(rtl_tx_quantidade(r.pendentes)+r.ok+r.falhas==rtl_tx_quantidade(mascara));
+        rtl_tx_resultado repetir=rtl_tx_recolher(s,r.pendentes);
+        assert(repetir.pendentes==pend&&!repetir.ok&&!repetir.falhas);
+    }
+    assert(rtl_tx_recolher(NULL,15).pendentes==15&&rtl_tx_quantidade(0xff)==4);
+    puts("OK RTL8139: 4096 combinações de pendência/OWN/TOK, recolhimento único e conservação de slots.");
     rtl_rx_plano p;uint8_t anel[RTL_ANEL_BYTES],saida[RTL_FILA_QUADRO_MAX+2];
     for(unsigned i=0;i<sizeof anel;i++)anel[i]=(uint8_t)((i^i/256u)*17u);
     const uint16_t ns[]={18,63,64,65,511,512,1517,1518};

@@ -370,6 +370,37 @@ demo_arquivos:
     test eax,0xffff
     jnz falha
     mov r14,rax
+    lea rcx,[r14+17]
+    lea rdx,[rel mbi]
+    mov r8d,48
+    call [rel iat_vquery]
+    cmp rax,48
+    jne falha
+    cmp [rel mbi],r14
+    jne falha
+    cmp [rel mbi+8],r14
+    jne falha
+    cmp dword [rel mbi+16],4
+    jne falha
+    cmp qword [rel mbi+24],8192
+    jne falha
+    cmp dword [rel mbi+32],0x1000
+    jne falha
+    cmp dword [rel mbi+36],4
+    jne falha
+    cmp dword [rel mbi+40],0x20000
+    jne falha
+    lea rcx,[r14+4100]
+    lea rdx,[rel mbi]
+    mov r8d,48
+    call [rel iat_vquery]
+    cmp rax,48
+    jne falha
+    lea rax,[r14+4096]
+    cmp [rel mbi],rax
+    jne falha
+    cmp qword [rel mbi+24],4096
+    jne falha
     cmp qword [r14],0
     jne falha
     cmp qword [r14+8184],0
@@ -386,6 +417,47 @@ demo_arquivos:
     cmp eax,1
     jne falha
     cmp dword [rel protecao_antiga],4
+    jne falha
+    mov rcx,r14
+    lea rdx,[rel mbi]
+    mov r8d,48
+    call [rel iat_vquery]
+    cmp rax,48
+    jne falha
+    cmp qword [rel mbi+24],4096
+    jne falha
+    cmp dword [rel mbi+36],4
+    jne falha
+    lea rcx,[r14+4096]
+    lea rdx,[rel mbi]
+    mov r8d,48
+    call [rel iat_vquery]
+    cmp rax,48
+    jne falha
+    cmp dword [rel mbi+16],4
+    jne falha
+    cmp dword [rel mbi+36],2
+    jne falha
+    ; Saída RO e tamanho curto recusados sem alterar memória.
+    mov rcx,r14
+    lea rdx,[rel iat_vquery]
+    mov r8d,48
+    call [rel iat_vquery]
+    test rax,rax
+    jnz falha
+    erro_win 998
+    mov rcx,r14
+    lea rdx,[rel mbi_negada]
+    mov r8d,47
+    call [rel iat_vquery]
+    test rax,rax
+    jnz falha
+    erro_win 87
+    lea rdi,[rel mbi_negada]
+    mov ecx,48
+    mov al,0x5a
+    cld
+    repe scasb
     jne falha
     ; Escrita de kernel em página recém RO recusada sem avançar FD.
     ler_args 1
@@ -521,6 +593,29 @@ demo_arquivos:
     call [rel iat_vfree]
     cmp eax,1
     jne falha
+    mov rcx,r14
+    lea rdx,[rel mbi]
+    mov r8d,48
+    call [rel iat_vquery]
+    cmp rax,48
+    jne falha
+    cmp [rel mbi],r14
+    jne falha
+    cmp qword [rel mbi+8],0
+    jne falha
+    cmp qword [rel mbi+24],8192
+    jb falha
+    cmp dword [rel mbi+32],0x10000
+    jne falha
+    cmp dword [rel mbi+36],0
+    jne falha
+    mov ecx,0x100000
+    lea rdx,[rel mbi_negada]
+    mov r8d,48
+    call [rel iat_vquery]
+    test rax,rax
+    jnz falha
+    erro_win 487
     mov rcx,r14
     xor edx,edx
     mov r8d,0x8000
@@ -895,6 +990,7 @@ ilt:
     dd nome_consolew wrt ..imagebase,0
     dd nome_createw wrt ..imagebase,0
     dd nome_info wrt ..imagebase,0
+    dd nome_vquery wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -923,6 +1019,7 @@ iat_tid: dd nome_tid wrt ..imagebase,0
 iat_consolew: dd nome_consolew wrt ..imagebase,0
 iat_createw: dd nome_createw wrt ..imagebase,0
 iat_info: dd nome_info wrt ..imagebase,0
+iat_vquery: dd nome_vquery wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -1004,6 +1101,9 @@ nome_createw: dw 0
 nome_info: dw 0
     db "GetFileInformationByHandle",0
     align 2,db 0
+nome_vquery: dw 0
+    db "VirtualQuery",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
 caminho_wide: dw 'C',':',0x5c,'a',0xe7,0xe3,'o','-',0xd83d,0xde00,'.','t','x','t',0
@@ -1039,3 +1139,6 @@ buffer: times 64 db 0
 meta_alias: times 52 db 0x5a
 meta: times 52 db 0x5a
 meta_negada: times 52 db 0x5a
+
+mbi: times 48 db 0x5a
+mbi_negada: times 48 db 0x5a
