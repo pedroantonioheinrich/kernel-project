@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix="furya-ata-eio-") as tmp:
     def falhar(q):
         executar(q,"criar-arquivo /naopublicado","Falha ao gravar ou verificar; volume bloqueado")
         s=t.ler_serial()
-        assert "ATA PIO: erro fase=fim escrita" in s and f"lba={candidato+1}" in s,s
+        assert "ATA PIO: erro fase=fim escrita" in s and f"lba={candidato+1}" in s and "BRFS TX: dados" in s,s
         executar(q,"criar-arquivo /protegido","Disco protegido contra gravação")
     sessao(True,falhar)
     novo=disco.read_bytes()

@@ -1351,4 +1351,160 @@ inicio p_front_corrigir_lista
     xor eax,eax
     volta
 fim p_front_corrigir_lista
+/* Entrada completa da VM: valores signed32; saída transacional, sem libc. */
+inicio p_vm_entrada_inteiro
+    a2
+    test DI,DI
+    jz .entint_nao
+    test SI,SI
+    jz .entint_nao
+.entint_inicio:
+    movzx eax,byte ptr [DI]
+    cmp al,' '
+    je .entint_pula
+    cmp al,9
+    jne .entint_sinal
+.entint_pula:
+    inc DI
+    jmp .entint_inicio
+.entint_sinal:
+    mov edx,7
+    cmp al,'-'
+    jne .entint_mais
+    mov edx,8
+    inc DI
+    jmp .entint_primeiro
+.entint_mais:
+    cmp al,'+'
+    jne .entint_primeiro
+    inc DI
+.entint_primeiro:
+    movzx eax,byte ptr [DI]
+    sub eax,'0'
+    cmp eax,9
+    ja .entint_nao
+    xor ebx,ebx
+.entint_digito:
+    cmp ebx,214748364
+    ja .entint_nao
+    jb .entint_acumula
+    cmp eax,edx
+    ja .entint_nao
+.entint_acumula:
+    imul ebx,ebx,10
+    add ebx,eax
+    inc DI
+    movzx eax,byte ptr [DI]
+    sub eax,'0'
+    cmp eax,9
+    jbe .entint_digito
+.entint_final:
+    movzx eax,byte ptr [DI]
+    test eax,eax
+    jz .entint_ok
+    cmp al,' '
+    je .entint_branco
+    cmp al,9
+    jne .entint_nao
+.entint_branco:
+    inc DI
+    jmp .entint_final
+.entint_ok:
+    cmp edx,8
+    jne .entint_publica
+    neg ebx
+.entint_publica:
+    mov [SI],ebx
+    mov eax,1
+    volta
+.entint_nao:
+    xor eax,eax
+    volta
+fim p_vm_entrada_inteiro
+
+inicio p_vm_entrada_logica
+    a2
+    test DI,DI
+    jz .entlog_nao
+    test SI,SI
+    jz .entlog_nao
+.entlog_inicio:
+    movzx eax,byte ptr [DI]
+    cmp al,' '
+    je .entlog_pula
+    cmp al,9
+    jne .entlog_tipo
+.entlog_pula:
+    inc DI
+    jmp .entlog_inicio
+.entlog_tipo:
+    mov edx,1
+    cmp al,'1'
+    je .entlog_num
+    xor edx,edx
+    cmp al,'0'
+    je .entlog_num
+    or al,32
+    cmp al,'v'
+    je .entlog_verdadeiro
+    cmp al,'f'
+    jne .entlog_nao
+#ifdef __x86_64__
+    lea BX,[rip+.entlog_falso]
+#else
+    call .entlog_f_base
+.entlog_f_base:
+    pop BX
+    add BX,.entlog_falso-.entlog_f_base
+#endif
+    jmp .entlog_compara
+.entlog_verdadeiro:
+    mov edx,1
+#ifdef __x86_64__
+    lea BX,[rip+.entlog_verd]
+#else
+    call .entlog_v_base
+.entlog_v_base:
+    pop BX
+    add BX,.entlog_verd-.entlog_v_base
+#endif
+.entlog_compara:
+    movzx eax,byte ptr [BX]
+    test eax,eax
+    jz .entlog_final
+    movzx ecx,byte ptr [DI]
+    cmp cl,'A'
+    jb .entlog_exato
+    cmp cl,'Z'
+    ja .entlog_exato
+    add cl,32
+.entlog_exato:
+    cmp al,cl
+    jne .entlog_nao
+    inc BX
+    inc DI
+    jmp .entlog_compara
+.entlog_num:
+    inc DI
+.entlog_final:
+    movzx eax,byte ptr [DI]
+    test eax,eax
+    jz .entlog_ok
+    cmp al,' '
+    je .entlog_branco
+    cmp al,9
+    jne .entlog_nao
+.entlog_branco:
+    inc DI
+    jmp .entlog_final
+.entlog_ok:
+    mov [SI],edx
+    mov eax,1
+    volta
+.entlog_nao:
+    xor eax,eax
+    volta
+fim p_vm_entrada_logica
+.entlog_falso: .asciz "falso"
+.entlog_verd: .asciz "verdadeiro"
 .section .note.GNU-stack,"",@progbits

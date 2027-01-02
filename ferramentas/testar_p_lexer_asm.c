@@ -306,8 +306,50 @@ static void testar_corrigir_lista(void){
     }
     assert(!p_front_corrigir_lista(a,16,0,1,1)&&!p_front_corrigir_lista(a,16,lista,65,1)&&p_front_corrigir_lista(a,16,0,0,16));
 }
+static int inteiro_ref(const char *s,__INT32_TYPE__ *v){
+    while(*s==' '||*s=='\t')s++;
+    int neg=*s=='-';if(*s=='-'||*s=='+')s++;
+    unsigned n=0;pl_u32 x=0,lim=neg?2147483648u:2147483647u;
+    while(*s>='0'&&*s<='9'){
+        unsigned d=(unsigned)(*s++-'0');if(x>(lim-d)/10u)return 0;x=x*10u+d;n++;
+    }
+    while(*s==' '||*s=='\t')s++;
+    if(!n||*s)return 0;
+    *v=(__INT32_TYPE__)(neg?0u-x:x);return 1;
+}
+static int logico_ref(const char *s,__INT32_TYPE__ *v){
+    while(*s==' '||*s=='\t')s++;
+    char buf[64];unsigned n=0;while(*s&&n<63){char c=*s++;buf[n++]=c>='A'&&c<='Z'?(char)(c+32):c;}
+    if(*s)return 0;
+    while(n&&(buf[n-1]==' '||buf[n-1]=='\t'))n--;
+    buf[n]=0;
+    const char *t[]={"0","1","falso","verdadeiro"};
+    for(unsigned j=0;j<4;j++){unsigned i=0;while(buf[i]&&buf[i]==t[j][i])i++;if(!buf[i]&&!t[j][i]){*v=j&1;return 1;}}
+    return 0;
+}
+static void comparar_entrada(const char *s){
+    __INT32_TYPE__ a=0x12345678,b=0x12345678;
+    assert(p_vm_entrada_inteiro(s,&a)==inteiro_ref(s,&b)&&a==b);
+    a=b=0x12345678;
+    assert(p_vm_entrada_logica(s,&a)==logico_ref(s,&b)&&a==b);
+}
+static void testar_entrada(void){
+    const char *casos[]={""," ","+","-","-2147483648","-2147483649","2147483647","2147483648","+0000000000000000000000001"," -0\t"," - 1 ","1\n","  VERDADEIRO\t","FALSO","falsoX","1","0","verdadeiro falso","verdadeiro\n",0};
+    for(unsigned i=0;casos[i];i++)comparar_entrada(casos[i]);
+    const char alfabeto[]=" \t+-0123456789FfAaLlSsOoVvEeRrDdIi\r\n";
+    char s[64];
+    for(unsigned i=0;i<100000;i++){
+        unsigned n=rand32()%63;
+        if(i%4==0){for(unsigned j=0;j<n;j++)s[j]=alfabeto[(rand32()>>8)%(sizeof alfabeto-1)];s[n]=0;}
+        else if(i%4==1){n=rand32()%18;s[0]=" +- "[rand32()>>30];for(unsigned j=1;j<=n;j++)s[j]=(char)('0'+(rand32()>>8)%10);s[n+1]=0;}
+        else {const char *t=(i&1)?"verdadeiro":"falso";unsigned j=0;s[j++]=' ';for(unsigned k=0;t[k];k++)s[j++]=(rand32()>>31)?(char)(t[k]-32):t[k];s[j++]='\t';if((rand32()>>29)==0)s[j++]='x';s[j]=0;}
+        comparar_entrada(s);
+    }
+    __INT32_TYPE__ z=55;assert(!p_vm_entrada_inteiro(0,&z)&&!p_vm_entrada_logica(0,&z)&&z==55);
+    assert(!p_vm_entrada_inteiro("42",0)&&!p_vm_entrada_logica("falso",0));
+}
 int main(void){
-    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();
+    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();
     for(int c=-128;c<256;c++){assert(p_lex_letra(c)==letra(c));assert(p_lex_digito(c)==digito(c));}
     const char *testes[]={""," ",";","//","/*","/*/","/**/","/*x*/","/*a*//*b*/  #c\n\r\t inicio","//a\n#b\nfuncao","/","*","9","0","00000000000000000000000","2147483647","2147483648","21474836470","99999999999999999999999999","inicioX","inicio_","inicio0","inicio(","inteiro ","a1234567890123456789012","a12345678901234567890123","_","1.0",".3","0.","0.1","\xc3\xa9",0};
     for(unsigned i=0;testes[i];i++)comparar(testes[i]);
@@ -332,7 +374,7 @@ int main(void){
     comparar_texto("a\"resto",1);comparar_texto("a\"resto",2);
     pl_u32 v=8;char nome_buf[24];assert(!p_lex_espaco(0)&&!p_lex_casar(0,"x",0)&&!p_lex_nome(0,nome_buf)&&!p_lex_numero(0,&v)&&v==8&&!p_lex_decimal(0));
     assert(!p_lex_texto(0,nome_buf,24,&v)&&v==8&&p_lex_posicao(0,0)==0x10001);
-    puts("OK Lexer Assembly: 300 mil fontes + 100 mil textos + 100 mil numéricos + 100 mil tabelas de nomes + 100 mil emissões + 100 mil blocos/correções + 100 mil registros de relocalização + 100 mil operadores + 100 mil atribuições + 100 mil cadeias associativas + 100 mil cadeias com preparação antes de RHS + 100 mil pilhas de laço + 100 mil correções de saídas, escapes, posição e capacidade; comparação diferencial dual ABI.");
+    puts("OK Lexer Assembly: 300 mil fontes + 100 mil textos + 100 mil numéricos + 100 mil tabelas de nomes + 100 mil emissões + 100 mil blocos/correções + 100 mil registros de relocalização + 100 mil operadores + 100 mil atribuições + 100 mil cadeias associativas + 100 mil cadeias com preparação antes de RHS + 100 mil pilhas de laço + 100 mil correções de saídas + 100 mil entradas/conversões VM, escapes, posição e capacidade; comparação diferencial dual ABI.");
     return 0;
 }
 #ifdef P_TESTE_I386

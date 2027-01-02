@@ -642,3 +642,5 @@ Validação integrada 135–145: laboratório AMD64 na árvore principal 265 con
 getrandom318 retorna prefixo até4096 bytes RDRAND, com EAGAIN/ENOSYS e sem fabricar entropia. fsync/fdatasync/syncfs são síncronos em RAM, não promessa de durabilidade nem flush ATA. CreateFileW Win64 25º import traduz UTF-16 válido para caminho UTF-8 limitado e read-only, com alias sintético real e validação de traversal/ponteiro. Manual299/300/302; não é TLS, Win32, Linux completo nem execução Chromium.
 
 - Marco154: syscall sysinfo99 entrega pool privado de memória, tempo e tarefas vivas reais no laboratório AMD64, com campos não medidos zerados. Prova glibc/pthread real; não equivale a detecção completa de recursos Linux/Chrome.
+
+- Marco156: getresuid/getresgid/getgroups coerentes com auxv e identidade virtual 1000, sem grupos suplementares ou escalada; validação integral dos destinos. Glibc genuína confirma alias e erros. Não cria isolamento de multiusuário completo nem prova execução de Chrome.

@@ -319,3 +319,7 @@ Validação integrada 135–145: suíte rápida i386 exit0, 478 confirmações, 
 ## Marco 150: atribuições no lexer Assembly
 
 Família5 códigos14..21 para ++ -- += -= *= /= %= =. Cursor transacional e byte/lexema, oráculo100 mil a mais (1,5 milhão por ABI). VM F7 e BRX compartilham scanner, semântica C preservada. Provas de compostos, concatenação e reais; manual301.
+
+## Marco 158: entrada/conversão VM em Assembly
+
+A VM F7 delega leitura de inteiro/lógico e cadeia_para_inteiro a rotinas cdecl/SysV, com magnitude32 verificada, espaços/tab, sinal e caixa ASCII; falha deixa saída int32 intacta e não modifica entrada. Oráculo diferencial adicional100 mil casos (total1,6 milhão/ABI), QEMU entrada e cadeias; preserva semântica do VM e modelos BRX. Manual308.

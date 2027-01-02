@@ -108,6 +108,10 @@ static bool carregar_compacto(unsigned b,const cabecalho2 *h,unsigned v){
     }return pos==h->bytes&&validar(&candidato);
 }
 static uint32_t proxima_geracao(void){return geracao+1u?geracao+1u:1u;}
+/* Diagnóstico técnico sem caminhos nem conteúdo de arquivo. O chamador
+   mantém o bloqueio e restaura RAM; cabeçalho pode ter persistido após FLUSH. */
+static bool falha_transacao(const char *fase){serial_linha(fase);return false;}
+
 static bool salvar1(unsigned b,uint32_t g){
     memset(&antigo,0,sizeof antigo);
     for(unsigned i=0;i<ARQ_MAX;i++){
@@ -117,10 +121,14 @@ static bool salvar1(unsigned b,uint32_t g){
         memcpy(a->caminho,e->caminho,CAMINHO_MAX);memcpy(a->dados,e->dados,e->tamanho+1);
     }
     cabecalho1 h={0};h.marca=MARCA1;h.geracao=g;h.hash=hash(antigo.bytes,sizeof antigo.bytes);
-    for(unsigned i=0;i<SETORES1;i++)if(!disco_gravar(BANCO1(b)+1+i,antigo.bytes+i*TAM_SETOR))return false;
-    if(!disco_sincronizar()||!disco_gravar(BANCO1(b),&h)||!disco_sincronizar())return false;
-    cabecalho1 l;if(!disco_ler(BANCO1(b),&l)||l.geracao!=g||l.hash!=h.hash)return false;
-    return carregar1(b,&l);
+    for(unsigned i=0;i<SETORES1;i++)if(!disco_gravar(BANCO1(b)+1+i,antigo.bytes+i*TAM_SETOR))return falha_transacao("BRFS TX: dados");
+    if(!disco_sincronizar())return falha_transacao("BRFS TX: flush dados");
+    if(!disco_gravar(BANCO1(b),&h))return falha_transacao("BRFS TX: publicar cabecalho");
+    if(!disco_sincronizar())return falha_transacao("BRFS TX: flush cabecalho");
+    cabecalho1 l;
+    if(!disco_ler(BANCO1(b),&l))return falha_transacao("BRFS TX: reler cabecalho");
+    if(l.marca!=h.marca||l.geracao!=g||l.hash!=h.hash)return falha_transacao("BRFS TX: cabecalho divergente");
+    return carregar1(b,&l)?true:falha_transacao("BRFS TX: validar dados");
 }
 static bool salvar_compacto(unsigned b,uint32_t g,unsigned v){
     uint32_t base=v==3?BANCO3(b):BANCO2(b),cap=v==3?CAP3:CAP2,limite=v==3?ARQ_BYTES:ARQ_BYTES_V2;
@@ -134,10 +142,14 @@ static bool salvar_compacto(unsigned b,uint32_t g,unsigned v){
     }
     cabecalho2 h={0};h.marca=v==3?MARCA3:MARCA2;h.geracao=g;h.bytes=(uint32_t)pos;h.quantidade=qtd;h.hash=hash(serializado,pos);
     unsigned setores=(unsigned)(pos+511)/512;if(setores)memset(serializado+pos,0,setores*TAM_SETOR-pos);
-    for(unsigned i=0;i<setores;i++)if(!disco_gravar(base+1+i,serializado+i*TAM_SETOR))return false;
-    if(!disco_sincronizar()||!disco_gravar(base,&h)||!disco_sincronizar())return false;
-    cabecalho2 l;if(!disco_ler(base,&l)||l.geracao!=g||l.hash!=h.hash||l.bytes!=h.bytes||l.quantidade!=qtd)return false;
-    return carregar_compacto(b,&l,v);
+    for(unsigned i=0;i<setores;i++)if(!disco_gravar(base+1+i,serializado+i*TAM_SETOR))return falha_transacao("BRFS TX: dados");
+    if(!disco_sincronizar())return falha_transacao("BRFS TX: flush dados");
+    if(!disco_gravar(base,&h))return falha_transacao("BRFS TX: publicar cabecalho");
+    if(!disco_sincronizar())return falha_transacao("BRFS TX: flush cabecalho");
+    cabecalho2 l;
+    if(!disco_ler(base,&l))return falha_transacao("BRFS TX: reler cabecalho");
+    if(l.marca!=h.marca||l.geracao!=g||l.hash!=h.hash||l.bytes!=h.bytes||l.quantidade!=qtd)return falha_transacao("BRFS TX: cabecalho divergente");
+    return carregar_compacto(b,&l,v)?true:falha_transacao("BRFS TX: validar dados");
 }
 static bool salvar(void){
     if(bloqueado)return falhar("Disco protegido contra gravação");

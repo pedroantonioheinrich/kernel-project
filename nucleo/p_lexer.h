@@ -18,6 +18,11 @@ int p_lex_decimal(const char *cursor);
 int p_lex_literal_num(const char **cursor,char saida[32],int flags);
 /* Magnitude com sinal externo: INT_MIN permitido; retorno 1/0/-1. */
 int p_lex_numero_sinal(const char **cursor,pl_u32 *valor,int negativo);
+/* Entrada da VM e conversão cadeia -> inteiro. Só espaços/tab nas bordas.
+ * Retorno 1 e DWORD publicado no sucesso, 0 sem alterar saída na falha.
+ * Lógico: 0/1/falso/verdadeiro, ASCII sem distinção de caixa. */
+int p_vm_entrada_inteiro(const char *s,__INT32_TYPE__ *v);
+int p_vm_entrada_logica(const char *s,__INT32_TYPE__ *v);
 /* Entrada após aspas iniciais. NUL apenas no sucesso; n = bytes copiados.
  * 0 aspas ausentes, -1 limite, -2 escape desconhecido, -3 escape incompleto.
  * Cursor no ponto do diagnóstico; não escreve fora de cap. */

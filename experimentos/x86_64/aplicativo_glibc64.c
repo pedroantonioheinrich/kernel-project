@@ -23,6 +23,7 @@
 #endif
 #include <sys/utsname.h>
 #include <sys/sysinfo.h>
+#include <sys/auxv.h>
 #include <sys/mman.h>
 #include <sys/vfs.h>
 #include <sys/statvfs.h>
@@ -188,6 +189,25 @@ static int provar_statfs(void){
     errno=0;if(fstatfs(255,&s)!=-1||errno!=EBADF||s.f_type!=0x5555555555555555L)return 193;
     static const char msg[]="FURYA64: GLIBC STATFS VFS QUOTA TEMPORARIA REAL OK\n";
     return write(1,msg,sizeof msg-1)==sizeof msg-1?0:194;
+}
+static int provar_identidade(void){
+    uid_t ur=55,ue=56,us=57;gid_t gr=65,ge=66,gs=67,lista=0x11223344;
+    if(getresuid(&ur,&ue,&us)||getresgid(&gr,&ge,&gs)||
+       ur!=1000||ue!=1000||us!=1000||gr!=1000||ge!=1000||gs!=1000||
+       getuid()!=ur||geteuid()!=ue||getgid()!=gr||getegid()!=ge||
+       getauxval(AT_UID)!=ur||getauxval(AT_EUID)!=ue||getauxval(AT_GID)!=gr||getauxval(AT_EGID)!=ge)return 211;
+    if(getgroups(0,NULL)||getgroups(1,&lista)||lista!=0x11223344)return 212;
+    errno=0;if(syscall(SYS_getgroups,-1,&lista)!=-1||errno!=EINVAL||lista!=0x11223344)return 213;
+    if(syscall(SYS_getgroups,1,0x100000))return 214;
+    ur=55;ue=56;us=57;
+    errno=0;if(syscall(SYS_getresuid,0x100000,&ue,&us)!=-1||errno!=EFAULT||ue!=56||us!=57)return 215;
+    errno=0;if(syscall(SYS_getresuid,&ur,0x100000,&us)!=-1||errno!=EFAULT||ur!=55||us!=57)return 216;
+    errno=0;if(syscall(SYS_getresuid,&ur,&ue,0x100000)!=-1||errno!=EFAULT||ur!=55||ue!=56)return 217;
+    gr=65;ge=66;gs=67;
+    errno=0;if(syscall(SYS_getresgid,&gr,&ge,0x100000)!=-1||errno!=EFAULT||gr!=65||ge!=66)return 218;
+    if(getresuid(&ur,&ur,&ur)||ur!=1000||getresgid(&gs,&gs,&gs)||gs!=1000)return 219;
+    static const char msg[]="FURYA64: GLIBC UID GID GRUPOS VIRTUAIS OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:220;
 }
 static int provar_sysinfo(void){
     _Static_assert(sizeof(struct sysinfo)==112,"ABI sysinfo AMD64");
@@ -359,7 +379,7 @@ int main(int argc,char **argv){
         errno=0;if(setrlimit(RLIMIT_NOFILE,&lim)!=-1||errno!=EINVAL)return 198;
         static const char ident[]="FURYA64: GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK\n";
         if(write(1,ident,sizeof ident-1)!=sizeof ident-1)return 199;
-        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_sync();if(r)return r;r=provar_sysinfo();if(r)return r;r=provar_mremap();if(r)return r;r=provar_aleatorio();if(r)return r;
+        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_sync();if(r)return r;r=provar_sysinfo();if(r)return r;r=provar_identidade();if(r)return r;r=provar_mremap();if(r)return r;r=provar_aleatorio();if(r)return r;
     }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;

@@ -362,6 +362,12 @@ linux_syscall:
     je .gid
     cmp rax,108 ; getegid
     je .gid
+    cmp rax,115 ; getgroups
+    je .groups
+    cmp rax,118 ; getresuid
+    je .resuid
+    cmp rax,120 ; getresgid
+    je .resgid
     cmp rax,60
     je .exit_thread
     cmp rax,231
@@ -784,6 +790,35 @@ linux_syscall:
 .gid:
     mov eax,AUX_GID
     jmp .retorno
+ ; Identidades virtuais fixas e sem grupos suplementares; nunca consulta o host.
+.groups:
+    test edi,edi ; gidsetsize é int Linux, não size_t
+    js .einval
+    jmp .zero ; lista vazia não toca o ponteiro mesmo se size>0.
+.resuid:
+    mov r15d,AUX_UID
+    jmp .resid
+.resgid:
+    mov r15d,AUX_GID
+.resid:
+    mov r12,rdi
+    mov r13,rsi
+    mov r14,rdx
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    mov rdi,r13
+    call linux_validar_buffer
+    jc .efault
+    mov rdi,r14
+    call linux_validar_buffer
+    jc .efault
+    ; Somente depois de validar as três faixas de uid_t/gid_t.
+    mov [r12],r15d
+    mov [r13],r15d
+    mov [r14],r15d
+    jmp .zero
 .win_write:
     ; Operação privada Win64 apenas no perfil autorizado. Antes de qualquer
     ; saída, validar o ponteiro de contagem e toda a região de entrada.

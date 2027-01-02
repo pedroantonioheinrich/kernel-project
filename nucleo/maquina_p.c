@@ -4,6 +4,7 @@
 #include "brsh.h"
 #include "p_alu_op.h"
 #include "p_memoria.h"
+#include "p_lexer.h"
 _Static_assert(P_CELULAS==PM_CELULAS && P_PILHA==PM_PILHA && P_COD_MAX==PM_COD,"Limites da VM Assembly");
 _Static_assert(P_QUADROS==PM_QUADROS&&sizeof(p_quadro)==PM_QUADRO_BYTES&&__builtin_offsetof(p_quadro,retorno)==PM_QUADRO_RETORNO&&__builtin_offsetof(p_quadro,base)==PM_QUADRO_BASE,"ABI quadro P Assembly");
 _Static_assert(__builtin_offsetof(pm_chamadas,pilha)==PMC_PILHA&&__builtin_offsetof(pm_chamadas,quadros)==PMC_QUADROS&&__builtin_offsetof(pm_chamadas,sp)==PMC_SP&&__builtin_offsetof(pm_chamadas,prof)==PMC_PROF&&__builtin_offsetof(pm_chamadas,pc)==PMC_PC&&__builtin_offsetof(pm_chamadas,total)==PMC_TOTAL,"ABI chamadas P Assembly");
@@ -152,28 +153,6 @@ static void retornar(p_processo *p){
     p_ipc_cancelar(p);p->info.retorno=n;p->info.estado=PROG_FINALIZADO;memset(&p->ambiente,0,sizeof p->ambiente);memset(&p->argumentos,0,sizeof p->argumentos);
     char b[12];inteiro_texto(n,b);brsh_linha("");p_prefixo(p);brsh_escrever("Retorno: ");brsh_linha(b);
 }
-static bool entrada_inteiro(const char *s,int32_t *v){
-    while(*s==' '||*s=='\t')s++;
-    bool neg=*s=='-';if(*s=='-'||*s=='+')s++;
-    unsigned n=0;uint32_t valor=0,lim=neg?2147483648u:2147483647u;
-    while(*s>='0'&&*s<='9'){
-        unsigned d=(unsigned)(*s++-'0');if(valor>(lim-d)/10u)return false;valor=valor*10u+d;n++;
-    }
-    while(*s==' '||*s=='\t')s++;
-    if(!n||*s)return false;
-    *v=neg?(int32_t)(0u-valor):(int32_t)valor;return true;
-}
-static bool entrada_palavra(const char *a,const char *b){
-    while(*a&&*b){char c=*a++;if(c>='A'&&c<='Z')c=(char)(c+'a'-'A');if(c!=*b++)return false;}
-    return !*a&&!*b;
-}
-static bool entrada_logica(char *s,int32_t *v){
-    while(*s==' '||*s=='\t')s++;
-    unsigned n=(unsigned)comprimento(s);while(n&&(s[n-1]==' '||s[n-1]=='\t'))s[--n]=0;
-    if(!strcmp(s,"1")||entrada_palavra(s,"verdadeiro")){*v=1;return true;}
-    if(!strcmp(s,"0")||entrada_palavra(s,"falso")){*v=0;return true;}
-    return false;
-}
 static void entrada_atualizar(p_processo *p){
     if(!p->entrada_aberta){
         int32_t r=console_usuario_abrir(CONSOLE_DONO_P,p->info.pid);
@@ -191,9 +170,9 @@ static void entrada_atualizar(p_processo *p){
     if(r<0){falha(p,"Falha na leitura do console");return;}
     int32_t valor=0;bool ok=true;
     if(p->entrada_tipo==1){if(!criar_cadeia(p,b)||!retirar(p,&valor))return;}
-    else if(p->entrada_tipo==2)ok=entrada_logica(b,&valor);
+    else if(p->entrada_tipo==2)ok=p_vm_entrada_logica(b,&valor);
     else if(p->entrada_tipo==3)ok=p_real_ler(b,&valor);
-    else ok=entrada_inteiro(b,&valor);
+    else ok=p_vm_entrada_inteiro(b,&valor);
     if(!ok){p_prefixo(p);brsh_linha("Valor inválido. Digite novamente.");return;}
     if(!local(p,(int32_t)p->entrada_base))return;
     quadro(p)->locais[p->entrada_base]=valor;p->entrada_pendente=false;
@@ -618,7 +597,7 @@ void p_passo(p_processo *p){
         case P_TEXTO_INT:
         case P_TEXTO_REAL:
             if(retirar(p,&a)){const char *s=texto(p,a);int32_t v0;if(!s)return;
-                bool ok=i.op==P_TEXTO_INT?entrada_inteiro(s,&v0):p_real_ler(s,&v0);
+                bool ok=i.op==P_TEXTO_INT?p_vm_entrada_inteiro(s,&v0):p_real_ler(s,&v0);
                 if(!ok)falha(p,"Conversão de cadeia inválida ou fora do limite");else empilhar(p,v0);
             }return;
         case P_TEXTO_CONTEM:

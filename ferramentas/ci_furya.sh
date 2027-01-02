@@ -12,7 +12,7 @@ case "${1:-}" in
             # As provas QEMU compartilham diagnóstico/serial.txt: executar em série.
             make -j1 testar
         else
-            make -j1 testar-manual testar-p-reais testar-p-nativo testar-brfs3 testar-executaveis testar-reloc \
+            make -j1 testar-manual testar-p-reais testar-p-nativo testar-brfs testar-brfs3 testar-executaveis testar-reloc \
                 testar-desktop testar-fd testar-ipc testar-mouse-rolagem testar-marca testar-tema \
                 testar-rtl-fila testar-pci-topologia testar-dhcp-prazos testar-ps2 testar-teclado-abnt testar-ata-estado testar-ata-falha testar-rede-painel testar-dns-parser testar-http-direto-parser
             python3 ferramentas/testar_shell_ajuda.py build/kernel.iso

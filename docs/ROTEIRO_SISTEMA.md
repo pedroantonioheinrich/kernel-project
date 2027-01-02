@@ -264,6 +264,8 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 
 - Marcos 147–151: teclado ABNT2 AltGr e numérico, getrandom AMD64 de até4KiB, sincronização VFS RAM apenas, atribuições P em Assembly, CreateFileW com UTF-16/UTF-8 restrito. Manual298–302, próxima etapa: regressão consolidada; manter semântica de Volumes/BRFS, estabilidade e isolamento.
 
-- Marcos 153–155: DHCP em conexões ativas, sysinfo AMD64 real e robustez/diagnóstico ATA PIO i386. Manual303–305. Priorizar estabilidade e testar recuperação de volumes em falhas sem repetir gravações incertas; aguardando CI remoto.
+- Marcos 153–155: DHCP em conexões ativas, sysinfo AMD64 real e robustez/diagnóstico ATA PIO i386. Manual303–305. Priorizar estabilidade e testar recuperação de volumes em falhas sem repetir gravações incertas; CI candidato remoto aprovado nos três jobs; master avançado para 1cf796b.
 
 - Prova do marco155: EIO ATA real por blkdebug QEMU, banco BRFS ativo preservado byte a byte, volume protegido e remontagem recuperada.
+
+- Marcos 156–158: identidade virtual Linux, diagnóstico de fases BRFS/recuperação incerta e entrada/conversão VM em Assembly. Manual306–308. Foco próximo: reforçar recuperação transacional, compatibilidade e migração incremental P sem perda.

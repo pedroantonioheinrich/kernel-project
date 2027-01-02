@@ -17,15 +17,19 @@ static uint8_t disco[TOTAL*SETOR],preservado[257*SETOR];
 static char grande[ARQ_BYTES];
 static uint8_t preservado3[2048u*SETOR];
 static bool falha;
+static unsigned passo, falhar_passo, corromper_passo;
+static const char *fase_tx;
+static bool injetar(void){passo++;return falhar_passo&&passo==falhar_passo;}
+
 uint32_t disco_capacidade(void){return capacidade;}
-bool disco_ler(uint32_t s,void *b){if(s>=capacidade)return false;memcpy(b,disco+s*SETOR,SETOR);return true;}
-bool disco_gravar(uint32_t s,const void *b){if(s>=capacidade||falha)return false;memcpy(disco+s*SETOR,b,SETOR);return true;}
-bool disco_sincronizar(void){return !falha;}
-void serial_linha(const char *s){puts(s);}
+bool disco_ler(uint32_t s,void *b){if(s>=capacidade||injetar())return false;memcpy(b,disco+s*SETOR,SETOR);if(corromper_passo&&passo==corromper_passo)((uint8_t*)b)[0]^=1;return true;}
+bool disco_gravar(uint32_t s,const void *b){if(s>=capacidade||falha||injetar())return false;memcpy(disco+s*SETOR,b,SETOR);return true;}
+bool disco_sincronizar(void){return !falha&&!injetar();}
+void serial_linha(const char *s){if(!strncmp(s,"BRFS TX:",8))fase_tx=s;puts(s);}
 void copiar_texto(char *d,const char *s,size_t n){if(n){size_t i=0;while(i+1<n&&s[i]){d[i]=s[i];i++;}d[i]=0;}}
 size_t comprimento(const char *s){return strlen(s);}
 static uint32_t hash(const uint8_t *p,size_t n){uint32_t h=2166136261u;while(n--){h^=*p++;h*=16777619u;}return h;}
-static void vazio(void){memset(disco,0,sizeof disco);memcpy(disco,"BRFS1",5);falha=false;capacidade=2048;}
+static void vazio(void){memset(disco,0,sizeof disco);memcpy(disco,"BRFS1",5);falha=false;passo=falhar_passo=corromper_passo=0;fase_tx=NULL;capacidade=2048;}
 typedef struct {uint32_t tipo,tamanho;char caminho[64],dados[2048];} antigo;
 typedef union {antigo entradas[24];uint8_t bytes[51200];} tabela1;
 static tabela1 tabela;
@@ -95,10 +99,30 @@ static void teste3(void){
     assert(!arquivos_gravar("/antigo","alterado",8));assert(!memcmp(preservado3,disco,sizeof preservado3));
     puts("OK BRFS3: 65535 bytes, migração atômica, rollback e fallback só leitura com prefixo preservado");
 }
+static void teste_fases(void){
+    static const char *esperado[]={"BRFS TX: dados","BRFS TX: flush dados","BRFS TX: publicar cabecalho","BRFS TX: flush cabecalho","BRFS TX: reler cabecalho","BRFS TX: validar dados","BRFS TX: cabecalho divergente","BRFS TX: validar dados"};
+    for(unsigned c=0;c<8;c++){
+        vazio();arquivos_iniciar();assert(arquivos_gravar("/preservado","antes",5));
+        unsigned ativo=1152; /* inicial vazia grava banco0; próximo, banco1 */
+        assert(disco[ativo*SETOR]=='B');
+        static uint8_t banco_ativo[895*SETOR];memcpy(banco_ativo,disco+ativo*SETOR,sizeof banco_ativo);
+        passo=0;fase_tx=NULL;
+        if(c<6)falhar_passo=c+1;else corromper_passo=c-1;
+        assert(!arquivos_gravar("/novo","depois",6));assert(fase_tx&&!strcmp(fase_tx,esperado[c]));
+        assert(!arquivos_persistentes()&&!arquivos_obter("/novo"));conferir("/preservado","antes",5);
+        assert(!arquivos_gravar("/protegido","x",1));assert(!memcmp(banco_ativo,disco+ativo*SETOR,sizeof banco_ativo));
+        falhar_passo=corromper_passo=0;arquivos_iniciar();conferir("/preservado","antes",5);
+        // Depois de gravar cabeçalho, o resultado de publicação é incerto.
+        // Neste mock a escrita persistiu mesmo com falha de confirmação.
+        if(c<3)assert(!arquivos_obter("/novo"));else conferir("/novo","depois",6);
+        assert(arquivos_persistentes()&&arquivos_gravar("/recuperado","ok",2));
+    }
+    puts("OK BRFS2: oito falhas por fase de transação, RAM revertida, banco ativo intacto, recuperação antes/depois da publicação incerta");
+}
 int main(void){
     for(unsigned i=0;i<sizeof grande;i++)grande[i]=(char)('a'+i%26);
     grande[17]=0;
-    teste_migracao();teste_volume();teste_corrupcao();teste3();
+    teste_migracao();teste_volume();teste_corrupcao();teste3();teste_fases();
     puts("Todos os testes do BRFS real passaram.");
 }
 '''
