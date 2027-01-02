@@ -273,3 +273,6 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marco160: decoder UTF-8 de fronteiras VM em Assembly, manual309; testes de truncamento e proteção de página.
 
 - Marcos161/162: stat/lstat AMD64 e propriedade virtual coerente; leitura ATA PIO i386 transacional com buffer privado, recusa nulos e prova do driver com portas simuladas. Manual310/311. Validação integrada163: 507 confirmações i386, 288 AMD64/ATA, manual311; CI remoto após checkpoint testado.
+
+
+- Marcos164–166: metadados Win64 de arquivo com IAT protegida, busca de bytes P em Assembly e validação FIN/sobreposição TCP i386 antes de publicar estado. Manual312–314. 509 confirmações i386 e 291 AMD64/ATA na suíte integrada, 72 rede restrita; preservar edições separadas e CI remoto.

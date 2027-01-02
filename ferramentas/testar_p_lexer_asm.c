@@ -409,8 +409,53 @@ static void testar_utf8(void){
 #endif
     puts("OK UTF-8 Assembly: 1.114.112 códigos incluindo surrogates e truncamentos, 327.680 prefixos/limites, 100 mil sequências aleatórias; guard page host.");
 }
+/* Oráculo simples, sem NUL mágico: bytes e extensões independentes. */
+static int buscar_ref(const char *s,unsigned n,const char *t,unsigned m){
+    if(!s||!t||n>0x7fffffff||m>n)return -1;
+    for(unsigned i=0;i<=n-m;i++){
+        unsigned j=0;while(j<m&&s[i+j]==t[j])j++;
+        if(j==m)return (int)i;
+    }
+    return -1;
+}
+static void testar_busca_bytes(void){
+    char s[128],t[128];
+    for(unsigned i=0;i<100000;i++){
+        unsigned n=rand32()%129,m=rand32()%129;
+        for(unsigned j=0;j<n;j++)s[j]=(char)(rand32()>>24);
+        for(unsigned j=0;j<m;j++)t[j]=(char)(rand32()>>24);
+        if(i%4==0&&m<=n){unsigned k=(rand32()>>16)%(n-m+1);for(unsigned j=0;j<m;j++)t[j]=s[k+j];}
+        if(i%4==1){for(unsigned j=0;j<n;j++)s[j]=(char)(rand32()&3);for(unsigned j=0;j<m;j++)t[j]=(char)(rand32()&3);}
+        assert(p_vm_buscar_bytes(s,n,t,m)==buscar_ref(s,n,t,m));
+    }
+    assert(p_vm_buscar_bytes("aaaa",4,"aa",2)==0);
+    assert(p_vm_buscar_bytes("abcab",5,"ab",2)==0);
+    assert(p_vm_buscar_bytes("abca",4,"ca",2)==2);
+    assert(p_vm_buscar_bytes("abc",3,"bcx",3)==-1);
+    assert(p_vm_buscar_bytes("a\0b",3,"\0b",2)==1);
+    assert(!p_vm_buscar_bytes("",0,"",0)&&!p_vm_buscar_bytes("a",1,"",0));
+    assert(p_vm_buscar_bytes(0,0,"",0)==-1&&p_vm_buscar_bytes("",0,0,0)==-1);
+    assert(p_vm_buscar_bytes("",0xffffffffu,"",0)==-1);
+#ifndef P_TESTE_I386
+    long pg=sysconf(_SC_PAGESIZE);assert(pg>0);
+    char *a=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    char *b=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    assert(a!=MAP_FAILED&&b!=MAP_FAILED&&mprotect(a+pg,(size_t)pg,PROT_NONE)==0&&mprotect(b+pg,(size_t)pg,PROT_NONE)==0);
+    for(unsigned n=0;n<=32;n++)for(unsigned m=0;m<=32;m++){
+        char *x=a+pg-n,*y=b+pg-m;
+        for(unsigned j=0;j<n;j++)x[j]='a';
+        for(unsigned j=0;j<m;j++)y[j]='a';
+        if(m)y[m-1]='b';
+        assert(p_vm_buscar_bytes(x,n,y,m)==buscar_ref(x,n,y,m));
+        if(n)x[n-1]='b';
+        assert(p_vm_buscar_bytes(x,n,y,m)==buscar_ref(x,n,y,m));
+    }
+    assert(munmap(a,(size_t)pg*2)==0&&munmap(b,(size_t)pg*2)==0);
+#endif
+    puts("OK busca de bytes Assembly: 100 mil oráculos, NUL embutido, limites/termo vazio e 2178 provas guard pages host.");
+}
 int main(void){
-    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();
+    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();testar_busca_bytes();
     for(int c=-128;c<256;c++){assert(p_lex_letra(c)==letra(c));assert(p_lex_digito(c)==digito(c));}
     const char *testes[]={""," ",";","//","/*","/*/","/**/","/*x*/","/*a*//*b*/  #c\n\r\t inicio","//a\n#b\nfuncao","/","*","9","0","00000000000000000000000","2147483647","2147483648","21474836470","99999999999999999999999999","inicioX","inicio_","inicio0","inicio(","inteiro ","a1234567890123456789012","a12345678901234567890123","_","1.0",".3","0.","0.1","\xc3\xa9",0};
     for(unsigned i=0;testes[i];i++)comparar(testes[i]);

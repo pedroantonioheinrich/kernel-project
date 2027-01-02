@@ -453,6 +453,48 @@ win_file_size:
     xor eax,eax
     jmp linux_syscall.retorno
 
+; GetFileInformationByHandle(handle, BY_HANDLE_FILE_INFORMATION*).
+; Estrutura 52 bytes. Identidade real do objeto VFS, tamanho e READONLY;
+; tempos não medidos ficam zero, serial opaco do namespace virtual.
+win_file_info:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov r14,rsi
+    call win_file_fd
+    jc .handle
+    mov rdi,r14
+    mov esi,52
+    mov edx,7
+    call linux_validar_buffer
+    jc .ponteiro
+    lea rbx,[rel fd_objeto]
+    movzx r13d,byte [rbx+r12]
+    call ramfs_objeto
+    mov rdi,r14
+    xor eax,eax
+    mov ecx,13
+    cld
+    rep stosd
+    mov dword [r14],1 ; FILE_ATTRIBUTE_READONLY
+    mov dword [r14+28],0x46555259 ; namespace Furya, não serial de disco físico
+    mov [r14+36],r11d
+    shr r11,32
+    mov [r14+32],r11d
+    mov dword [r14+40],1 ; objeto regular, sem hardlinks
+    mov [r14+48],r13d ; índice baixo, alto zero
+    mov eax,1
+    jmp linux_syscall.retorno
+.handle:
+    mov dword [rel win_last_error],6
+    jmp .erro
+.ponteiro:
+    mov dword [rel win_last_error],998
+.erro:
+    xor eax,eax
+    jmp linux_syscall.retorno
+
 win_file_nao_suportado:
     mov rax,-38
     jmp linux_syscall.retorno

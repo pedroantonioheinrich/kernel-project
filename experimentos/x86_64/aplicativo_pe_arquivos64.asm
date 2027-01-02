@@ -287,6 +287,20 @@ demo_arquivos:
     cmp rax,-1
     je falha
     mov r12,rax
+    mov ecx,0x5678
+    call [rel iat_seterr]
+    mov rcx,r12
+    lea rdx,[rel meta_alias]
+    call [rel iat_info]
+    cmp eax,1
+    jne falha
+    erro_win 0x5678
+    cmp dword [rel meta_alias],1
+    jne falha
+    cmp dword [rel meta_alias+28],0x46555259
+    jne falha
+    cmp dword [rel meta_alias+48],0
+    je falha
     ler_args 5
     call [rel iat_read]
     test eax,eax
@@ -378,6 +392,19 @@ demo_arquivos:
     lea rdx,[r14+4100]
     falha_leitura
     erro_win 998
+    ; Struct cruza página RW/RO: nenhum byte inicial pode ser gravado.
+    mov qword [r14+4080],0x11223344
+    mov qword [r14+4088],0x55667788
+    mov rcx,r12
+    lea rdx,[r14+4080]
+    call [rel iat_info]
+    test eax,eax
+    jnz falha
+    erro_win 998
+    cmp qword [r14+4080],0x11223344
+    jne falha
+    cmp qword [r14+4088],0x55667788
+    jne falha
     lea rcx,[r14+4096]
     mov edx,4096
     mov r8d,4
@@ -565,6 +592,57 @@ demo_arquivos:
     jne falha
     cmp qword [rel tamanho],5
     jbe falha
+    mov rcx,r12
+    lea rdx,[rel meta]
+    call [rel iat_info]
+    cmp eax,1
+    jne falha
+    cmp dword [rel meta],1
+    jne falha
+    cmp qword [rel meta+4],0
+    jne falha
+    cmp qword [rel meta+12],0
+    jne falha
+    cmp qword [rel meta+20],0
+    jne falha
+    cmp dword [rel meta+28],0x46555259
+    jne falha
+    cmp dword [rel meta+32],0
+    jne falha
+    mov eax,[rel tamanho]
+    cmp dword [rel meta+36],eax
+    jne falha
+    cmp dword [rel meta+40],1
+    jne falha
+    cmp dword [rel meta+44],0
+    jne falha
+    cmp dword [rel meta+48],0
+    je falha
+    test r13d,r13d
+    jnz .meta_brfs
+    mov eax,[rel meta_alias+48]
+    cmp dword [rel meta+48],eax
+    jne falha
+.meta_brfs:
+    ; Handle inválido não publica a estrutura; IAT read-only recusada.
+    mov ecx,0x123
+    lea rdx,[rel meta_negada]
+    call [rel iat_info]
+    test eax,eax
+    jnz falha
+    erro_win 6
+    lea rdi,[rel meta_negada]
+    mov ecx,52
+    mov al,0x5a
+    cld
+    repe scasb
+    jne falha
+    mov rcx,r12
+    lea rdx,[rel iat_info]
+    call [rel iat_info]
+    test eax,eax
+    jnz falha
+    erro_win 998
     ; Output inválido e handle inválido nunca modificam destino.
     mov rcx,r12
     lea rdx,[rel iat_size]
@@ -716,6 +794,18 @@ demo_arquivos:
     call [rel iat_close]
     test eax,eax
     jnz falha
+    mov rcx,r12
+    lea rdx,[rel meta_negada]
+    call [rel iat_info]
+    test eax,eax
+    jnz falha
+    erro_win 6
+    lea rdi,[rel meta_negada]
+    mov ecx,52
+    mov al,0x5a
+    cld
+    repe scasb
+    jne falha
     mov qword [rel tamanho2],-1
     mov rcx,r12
     lea rdx,[rel tamanho2]
@@ -804,6 +894,7 @@ ilt:
     dd nome_tid wrt ..imagebase,0
     dd nome_consolew wrt ..imagebase,0
     dd nome_createw wrt ..imagebase,0
+    dd nome_info wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -831,6 +922,7 @@ iat_filetype: dd nome_filetype wrt ..imagebase,0
 iat_tid: dd nome_tid wrt ..imagebase,0
 iat_consolew: dd nome_consolew wrt ..imagebase,0
 iat_createw: dd nome_createw wrt ..imagebase,0
+iat_info: dd nome_info wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -908,6 +1000,10 @@ nome_consolew: dw 0
 nome_createw: dw 0
     db "CreateFileW",0
     align 2,db 0
+    align 2,db 0
+nome_info: dw 0
+    db "GetFileInformationByHandle",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
 caminho_wide: dw 'C',':',0x5c,'a',0xe7,0xe3,'o','-',0xd83d,0xde00,'.','t','x','t',0
@@ -939,3 +1035,7 @@ alocacoes: times 7 dq 0
 lidos: dd 0
 protecao_antiga: dd 0
 buffer: times 64 db 0
+
+meta_alias: times 52 db 0x5a
+meta: times 52 db 0x5a
+meta_negada: times 52 db 0x5a

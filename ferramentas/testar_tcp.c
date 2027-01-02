@@ -98,8 +98,33 @@ int main(void){
     seg(1000,seq_local,24,"abc",3,false);assert(tcp_socket_ler(buf,sizeof buf)==6&&!memcmp(buf,"abcdef",6));
     assert(tcp_socket_ler(buf,sizeof buf)==-11);
     seg(1007,seq_local+1,16,0,0,false);assert(tcp_socket_ler(buf,sizeof buf)==0&&!tcp_http_ativo());
+    /* FIN contraditório com ACK novo não deve avançar UNA nem impedir retry.
+       A resposta futura já válida ocupa seq1003..1006. */
+    log_saida[0]=0;assert(tcp_socket_iniciar(ip,servidor));porta=u16(ultimo);syn=u32(ultimo+4);
+    seg(999,syn+1,18,0,0,false);assert(tcp_socket_enviar((const uint8_t*)"GET",3)==3);
+    seq_local=syn+4;
+    seg(1003,syn+1,24,"def",3,false);assert(u32(ultimo+8)==1000);
+    seg(1000,seq_local,17,0,0,false);assert(ultimo[13]==16&&u32(ultimo+8)==1000);
+    unsigned antes=saidas;tempo+=100;tcp_http_atualizar();
+    assert(saidas==antes+1&&ultimo[13]==24&&u32(ultimo+4)==syn+1);
+    seg(1000,seq_local,24,"abc",3,false);
+    assert(tcp_socket_ler(buf,sizeof buf)==6&&!memcmp(buf,"abcdef",6));
+    /* Prefixo já entregue também é verificado; não publicar sufixo de sobreposição contraditória. */
+    seg(1005,seq_local,24,"Zg",2,false);assert(u32(ultimo+8)==1006&&tcp_socket_ler(buf,sizeof buf)==-11);
+    seg(1005,seq_local,24,"fg",2,false);assert(u32(ultimo+8)==1007&&tcp_socket_ler(buf,sizeof buf)==1&&buf[0]=='g');
+    seg(1007,seq_local,17,0,0,false);assert(ultimo[13]==17&&u32(ultimo+8)==1008);
+    seg(1008,seq_local+1,16,0,0,false);assert(!tcp_http_ativo()&&tcp_socket_ler(buf,sizeof buf)==0);
+    /* Wrap de sequência remota: RX futuro após UINT32_MAX, FIN e ACK. */
+    log_saida[0]=0;assert(tcp_socket_iniciar(ip,servidor));porta=u16(ultimo);syn=u32(ultimo+4);
+    seg(0xfffffffdu,syn+1,18,0,0,false);
+    assert(tcp_socket_enviar((const uint8_t*)"GET",3)==3);
+    seq_local=syn+4;
+    seg(0,seq_local,25,"cd",2,false);assert(u32(ultimo+8)==0xfffffffeu&&tcp_socket_ler(buf,sizeof buf)==-11);
+    seg(0xfffffffeu,seq_local,24,"ab",2,false);assert(ultimo[13]==17&&u32(ultimo+8)==3);
+    assert(tcp_socket_ler(buf,sizeof buf)==4&&!memcmp(buf,"abcd",4));
+    seg(3,seq_local+1,16,0,0,false);assert(!tcp_http_ativo()&&tcp_socket_ler(buf,sizeof buf)==0);
     log_saida[0]=0;assert(tcp_http_iniciar(ip,servidor,0));
     for(unsigned i=0;i<4;i++){tempo+=100;tcp_http_atualizar();}
     assert(!tcp_http_ativo()&&strstr(log_saida,"tempo limite"));
-    puts("OK TCP: SYN e GET retransmitidos, checksum inválido, reordenação e FIN antecipado sem expor lacunas, duplicata, FIN retransmitido, HTTP truncado/ambíguo recusado e timeout.");
+    puts("OK TCP: SYN e GET retransmitidos, checksum inválido, reordenação e FIN antecipado sem expor lacunas, duplicata, FIN retransmitido, HTTP truncado/ambíguo recusado, FIN inválido não confirma pedido, sobreposição entregue preservada, wrap e timeout.");
 }

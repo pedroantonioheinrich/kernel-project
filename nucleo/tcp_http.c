@@ -208,24 +208,33 @@ void tcp_http_receber(const uint8_t *p,unsigned n){
     }
     unsigned fim=pos+novos;
     if((fin_pendente&&fim>fin_pos)||(f&FIN&&fin_pendente&&fim!=fin_pos)){invalidos++;ack_vazio();return;}
-    /* Uma retransmissão sobreposta não pode mudar bytes já recebidos. */
+    /* Bytes sobrepostos, inclusive prefixo já entregue, não podem
+       contradizer o segmento anterior. Bytes antes do início são ignorados. */
+    unsigned validos=repetidos<total?repetidos:total;
+    for(unsigned i=0;i<validos;i++){
+        if((uint8_t)resposta[total-validos+i]!=p[h+repetidos-validos+i]){
+            invalidos++;ack_vazio();return;
+        }
+    }
     for(unsigned i=0;i<novos;i++){
         unsigned k=pos+i;
         if((recebido_bits[k/8]&(1u<<(k%8)))&&(uint8_t)resposta[k]!=p[h+repetidos+i]){
             invalidos++;ack_vazio();return;
         }
     }
+    /* Validar o FIN antes de publicar ACK/janela ou transmitir pendências.
+       O perfil de pedido único só aceita fechamento após reconhecer todo
+       o pedido. FIN contraditório não pode impedir sua retransmissão. */
+    if(f&FIN){
+        if(a!=nxt||(enviou&&(unsigned)(nxt-(inicial+1))!=pedido_n)){
+            invalidos++;ack_vazio();return;
+        }
+        for(unsigned k=fim;k<CAP;k++)if(recebido_bits[k/8]&(1u<<(k%8))){invalidos++;ack_vazio();return;}
+    }
     if(depois(a,una)){una=a;agendar();}
     janela_remota=ler16(p+14);
     if(!enviar_pendente()){falhar("TCP: falha ao enviar segmento pendente.");return;}
-    if(f&FIN){
-        if(una!=nxt||(enviou&&(unsigned)(nxt-(inicial+1))!=pedido_n)){
-            invalidos++;ack_vazio();return;
-        }
-        /* Nunca aceitar um FIN anterior a dados futuros já válidos. */
-        for(unsigned k=fim;k<CAP;k++)if(recebido_bits[k/8]&(1u<<(k%8))){invalidos++;ack_vazio();return;}
-        fin_pendente=true;fin_pos=fim;
-    }
+    if(f&FIN){fin_pendente=true;fin_pos=fim;}
     if(futuro&&novos)reordenados++;
     for(unsigned i=0;i<novos;i++){
         unsigned k=pos+i;resposta[k]=(char)p[h+repetidos+i];recebido_bits[k/8]|=(uint8_t)(1u<<(k%8));

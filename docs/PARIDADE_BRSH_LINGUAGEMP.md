@@ -328,3 +328,8 @@ A VM F7 delega leitura de inteiro/lógico e cadeia_para_inteiro a rotinas cdecl/
 ## Marco 160: fronteiras UTF-8 da VM em Assembly
 
 Decoder p_vm_utf8_passo dual ABI validado por valores escalares, prefixos, truncamentos e guard page; VM texto/cadeias/recortes e Blood preservam política existente. Manual309.
+
+
+## Marco165: busca de bytes da VM em Assembly
+
+p_vm_buscar_bytes dual ABI, extensão explícita, termo vazio e primeiro offset, checagem de n e m; usa na VM contém, prefixo/sufixo, partes e substituição (511 bytes máx). Oráculo100 mil casos por ABI e 2178 guard page host; não elimina F7/semântica C/BRX. Manual313.

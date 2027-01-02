@@ -26,6 +26,10 @@ int p_vm_entrada_logica(const char *s,__INT32_TYPE__ *v);
 /* Comprimento de um ponto escalar UTF-8 (1..4), 0 inválido/truncado.
  * Não lê além de n bytes; NUL é um ponto ASCII, política de texto no caller. */
 pl_u32 p_vm_utf8_passo(const char *s,pl_u32 n);
+/* Busca por bytes de extensões explícitas (n <= INT32_MAX).
+ * Retorna primeiro offset, 0 para termo vazio válido, -1 ausente/inválido.
+ * Ponteiros não nulos e extents válidos pelo caller; não escreve memória. */
+__INT32_TYPE__ p_vm_buscar_bytes(const char *s,pl_u32 n,const char *termo,pl_u32 m);
 /* Entrada após aspas iniciais. NUL apenas no sucesso; n = bytes copiados.
  * 0 aspas ausentes, -1 limite, -2 escape desconhecido, -3 escape incompleto.
  * Cursor no ponto do diagnóstico; não escreve fora de cap. */

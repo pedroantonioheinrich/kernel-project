@@ -245,38 +245,40 @@ static bool texto_marcas(p_processo *p,const char *s,unsigned *marcas,unsigned *
 }
 static bool texto_branco(char c){return c==' '||c=='\t'||c=='\r'||c=='\n';}
 static bool texto_igual_n(const char *a,const char *b,unsigned n){
-    for(unsigned i=0;i<n;i++){if(a[i]!=b[i])return false;}
-    return true;
+    return p_vm_buscar_bytes(a,n,b,n)==0;
 }
 static void texto_particionar(p_processo *p,const char *s,const char *sep,int32_t indice,bool contar){
     unsigned n=(unsigned)comprimento(s),m=(unsigned)comprimento(sep),validos;
     if(!m||(!contar&&indice<0)){falha(p,"Separador vazio ou índice de parte inválido");return;}
     if(!texto_marcas(p,s,0,&validos)||!texto_marcas(p,sep,0,&validos))return;
     unsigned ini=0,partes=0;
-    for(unsigned i=0;;){
-        bool fim=i==n,delim=!fim&&m<=n-i&&texto_igual_n(s+i,sep,m);
-        if(fim||delim){
-            if(!contar&&partes==(unsigned)indice){
-                char dados[P_CADEIA_BYTES];unsigned k=i-ini;memcpy(dados,s+ini,k);dados[k]=0;criar_cadeia(p,dados);return;
-            }
-            partes++;if(fim)break;i+=m;ini=i;
-        }else i++;
+    for(;;){
+        int32_t pos=p_vm_buscar_bytes(s+ini,n-ini,sep,m);
+        unsigned fim=pos<0?n:ini+(unsigned)pos;
+        if(!contar&&partes==(unsigned)indice){
+            char dados[P_CADEIA_BYTES];unsigned k=fim-ini;memcpy(dados,s+ini,k);dados[k]=0;criar_cadeia(p,dados);return;
+        }
+        partes++;
+        if(pos<0)break;
+        ini=fim+m;
     }
     if(contar)empilhar(p,(int32_t)partes);else falha(p,"Índice de parte fora do texto");
 }
 static bool texto_contem(const char *s,const char *termo){
-    unsigned n=(unsigned)comprimento(s),m=(unsigned)comprimento(termo);
-    if(m>n)return false;
-    for(unsigned i=0;i+m<=n;i++){unsigned j=0;while(j<m&&s[i+j]==termo[j])j++;if(j==m)return true;}return false;
+    return p_vm_buscar_bytes(s,(unsigned)comprimento(s),termo,(unsigned)comprimento(termo))>=0;
 }
 static void texto_trocar(p_processo *p,const char *s,const char *antes,const char *depois){
     unsigned n=(unsigned)comprimento(s),m=(unsigned)comprimento(antes),k=(unsigned)comprimento(depois);
     if(!m){falha(p,"Substituição exige busca não vazia");return;}
     char saida[P_CADEIA_BYTES];unsigned w=0;
     for(unsigned i=0;i<n;){
-        unsigned j=0;while(j<m&&i+j<n&&s[i+j]==antes[j])j++;
-        if(j==m){if(k>=sizeof saida-w){falha(p,"Substituição excede 511 bytes");return;}memcpy(saida+w,depois,k);w+=k;i+=m;}
-        else{if(w+1>=sizeof saida){falha(p,"Substituição excede 511 bytes");return;}saida[w++]=s[i++];}
+        int32_t pos=p_vm_buscar_bytes(s+i,n-i,antes,m);
+        unsigned trecho=pos<0?n-i:(unsigned)pos;
+        if(trecho>=sizeof saida-w){falha(p,"Substituição excede 511 bytes");return;}
+        memcpy(saida+w,s+i,trecho);w+=trecho;i+=trecho;
+        if(pos<0)break;
+        if(k>=sizeof saida-w){falha(p,"Substituição excede 511 bytes");return;}
+        memcpy(saida+w,depois,k);w+=k;i+=m;
     }
     saida[w]=0;criar_cadeia(p,saida);
 }

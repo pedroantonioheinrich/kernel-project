@@ -1571,4 +1571,51 @@ inicio p_vm_utf8_passo
     xor eax,eax
     volta
 fim p_vm_utf8_passo
+/* Primeira ocorrência byte a byte em extensões explícitas.
+ * Retorna offset assinado ou -1. Não lê além de n/m. */
+inicio p_vm_buscar_bytes
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .vm_busca_nao
+    test DX,DX
+    jz .vm_busca_nao
+    test esi,esi
+    js .vm_busca_nao
+    cmp ecx,esi
+    ja .vm_busca_nao
+    test ecx,ecx
+    jz .vm_busca_vazia
+    sub esi,ecx /* último offset admissível, sem soma que estoure */
+    push SI
+    xor ebx,ebx
+.vm_busca_candidato:
+    xor esi,esi
+.vm_busca_compara:
+    mov al,[DX+SI]
+    cmp al,[DI+SI]
+    jne .vm_busca_proximo
+    inc esi
+    cmp esi,ecx
+    jb .vm_busca_compara
+    mov eax,ebx
+    pop SI
+    volta
+.vm_busca_proximo:
+    cmp ebx,dword ptr [SP]
+    jae .vm_busca_ausente
+    inc ebx
+    inc DI
+    jmp .vm_busca_candidato
+.vm_busca_ausente:
+    pop SI
+.vm_busca_nao:
+    mov eax,-1
+    volta
+.vm_busca_vazia:
+    xor eax,eax
+    volta
+fim p_vm_buscar_bytes
 .section .note.GNU-stack,"",@progbits

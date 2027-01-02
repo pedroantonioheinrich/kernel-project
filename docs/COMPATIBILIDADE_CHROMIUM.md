@@ -647,3 +647,8 @@ getrandom318 retorna prefixo até4096 bytes RDRAND, com EAGAIN/ENOSYS e sem fabr
 
 
 Marco161: stat/lstat diretos reutilizam newfstatat e VFS canônico; UID/GID1000 nos objetos privados e descritores, sistema RO0. statx nlink DWORD (não contamina UID) para temporário desvinculado com FD vivo; testes glibc reais incluindo fronteira PROT_NONE e trace5/3. Sem symlinks ou ABI Linux completa. Manual310.
+
+
+Marco164: Win64 GetFileInformationByHandle (26 imports, 27 relocações totais, shim RX), identidade de arquivo e tamanho do VFS, atributos RO e timestamp desconhecido zerado. Validação RW integral, handle fechado, alias e RAM/BRFS. Manual312; não é Win32 geral.
+
+Marco166: i386 FIN TCP contraditório não confirma envio nem muda janela; sobreposição conflitante do prefixo já lido não publica novo dado; prova wrap32 e retransmissão. Manual314. Mantém recorte HTTP de pedido único, sem TLS implementado internamente.
