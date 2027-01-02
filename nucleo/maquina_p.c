@@ -589,19 +589,8 @@ void p_passo(p_processo *p){
             if(retirar(p,&a)){const char *s=texto(p,a);if(!s)return;char dados[P_CADEIA_BYTES];unsigned n=(unsigned)comprimento(s);
                 if(n>=sizeof dados){falha(p,"Cadeia excede 511 bytes");return;}
                 unsigned val;if(!texto_marcas(p,s,0,&val))return;
-                for(unsigned j=0;j<n;){
-                    unsigned k=p_vm_utf8_passo(s+j,n-j);uint8_t ch=(uint8_t)s[j];memcpy(dados+j,s+j,k);
-                    if(k==1){
-                        if(i.op==P_TEXTO_MAIUSC&&ch>='a'&&ch<='z')dados[j]=(char)(ch-32);
-                        else if(i.op==P_TEXTO_MINUSC&&ch>='A'&&ch<='Z')dados[j]=(char)(ch+32);
-                    }else if(k==2&&ch==0xc3){
-                        uint8_t c=(uint8_t)s[j+1];
-                        if(i.op==P_TEXTO_MAIUSC&&c>=0xa0&&c<=0xbe&&c!=0xb7)dados[j+1]=(char)(c-32);
-                        else if(i.op==P_TEXTO_MINUSC&&c>=0x80&&c<=0x9e&&c!=0x97)dados[j+1]=(char)(c+32);
-                    }
-                    j+=k;
-                }
-                dados[n]=0;criar_cadeia(p,dados);
+                if(p_vm_caixa_bytes(s,n,dados,sizeof dados,i.op==P_TEXTO_MAIUSC)<0){falha(p,"Cadeia excede 511 bytes");return;}
+                criar_cadeia(p,dados);
             }return;
         case P_TEXTO_TROCAR:{
             int32_t d;if(retirar(p,&d)&&retirar(p,&b)&&retirar(p,&a)){const char *s=texto(p,a),*t=texto(p,b),*u=texto(p,d);if(s&&t&&u)texto_trocar(p,s,t,u);}return;

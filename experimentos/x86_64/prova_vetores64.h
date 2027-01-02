@@ -113,6 +113,18 @@ static int provar_vetores_v2(void){
     if(preadv2(f,out,2,11,0)!=4||memcmp(a,"ZX",2)||memcmp(b,"YZ",2))return 151;
     int ro=open("/furya-fixture.txt",O_RDONLY);if(ro<0||preadv2(ro,out,2,-1,0)!=4||memcmp(a,"Fu",2)||memcmp(b,"ry",2)||lseek(ro,0,SEEK_CUR)!=4)return 152;
     errno=0;if(pwritev2(ro,in,2,-1,0)!=-1||errno!=EBADF||lseek(ro,0,SEEK_CUR)!=4)return 153;
+    /* A escrita parcial na borda RAM avança apenas pelos bytes escritos.
+       ENOSPC/EOF e vetores nulos/zero não movem a descrição. */
+    if(lseek(f,4095,SEEK_SET)!=4095||pwritev2(alias,in,2,-1,0)!=1||lseek(f,0,SEEK_CUR)!=4096)return 156;
+    errno=0;if(pwritev2(alias,in,2,-1,0)!=-1||errno!=ENOSPC||lseek(f,0,SEEK_CUR)!=4096)return 157;
+    memset(a,0x5a,sizeof a);memset(b,0x5a,sizeof b);
+    if(preadv2(f,out,2,-1,0)!=0||a[0]!=0x5a||a[1]!=0x5a||b[0]!=0x5a||b[1]!=0x5a||lseek(alias,0,SEEK_CUR)!=4096)return 158;
+    if(lseek(alias,4095,SEEK_SET)!=4095||preadv2(f,out,2,-1,0)!=1||a[0]!='X'||a[1]!=0x5a||b[0]!=0x5a||lseek(alias,0,SEEK_CUR)!=4096)return 159;
+    struct iovec zero[2]={{NULL,0},{NULL,0}};
+    if(syscall(SYS_preadv2,f,NULL,0,-1L,0L,0L)||syscall(SYS_pwritev2,alias,NULL,0,-1L,0L,0L)||preadv2(f,zero,2,-1,0)||pwritev2(alias,zero,2,-1,0)||lseek(f,0,SEEK_CUR)!=4096)return 160;
+    errno=0;if(pwritev2(alias,in,2,-2,0)!=-1||errno!=EINVAL||lseek(f,0,SEEK_CUR)!=4096)return 161;
+    errno=0;if(syscall(SYS_preadv2,99,out,2,-1L,0L,0L)!=-1||errno!=EBADF)return 162;
+    errno=0;if(syscall(SYS_pwritev2,f,in,17,-1L,0L,0L)!=-1||errno!=EINVAL||lseek(alias,0,SEEK_CUR)!=4096)return 163;
     if(close(ro)||close(alias)||close(f))return 154;
     static const char msg[]="FURYA64: GLIBC PREADV2 PWRITEV2 OFFSET CORRENTE FLAGS OK\n";
     return write(1,msg,sizeof msg-1)==(ssize_t)(sizeof msg-1)?0:155;

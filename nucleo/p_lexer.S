@@ -1571,6 +1571,90 @@ inicio p_vm_utf8_passo
     xor eax,eax
     volta
 fim p_vm_utf8_passo
+/* Caixa PT-BR limitada a ASCII e U+00C0..U+00FE, sem × e ÷.
+ * UTF-8 validado antes pelo caller. Extensão/capacidade antes de publicar. */
+inicio p_vm_caixa_bytes
+    a3
+#ifdef __x86_64__
+    mov ebx,r8d
+#else
+    mov ecx,[ebp+20]
+    mov ebx,[ebp+24]
+#endif
+    test DI,DI
+    jz .caixa_erro
+    test DX,DX
+    jz .caixa_erro
+    test esi,esi
+    js .caixa_erro
+    test ecx,ecx
+    jle .caixa_erro
+    cmp esi,ecx
+    jae .caixa_erro
+    cmp ebx,1
+    ja .caixa_erro
+    mov ecx,esi
+.caixa_loop:
+    test esi,esi
+    jz .caixa_fim
+    mov al,[DI]
+    cmp al,0xc3
+    jne .caixa_ascii
+    cmp esi,2
+    jb .caixa_copiar
+    mov [DX],al
+    inc DI
+    inc DX
+    dec esi
+    mov al,[DI]
+    test ebx,ebx
+    jz .caixa_latim_minus
+    cmp al,0xa0
+    jb .caixa_copiar
+    cmp al,0xbe
+    ja .caixa_copiar
+    cmp al,0xb7
+    je .caixa_copiar
+    sub al,32
+    jmp .caixa_copiar
+.caixa_latim_minus:
+    cmp al,0x80
+    jb .caixa_copiar
+    cmp al,0x9e
+    ja .caixa_copiar
+    cmp al,0x97
+    je .caixa_copiar
+    add al,32
+    jmp .caixa_copiar
+.caixa_ascii:
+    test ebx,ebx
+    jz .caixa_ascii_minus
+    cmp al,'a'
+    jb .caixa_copiar
+    cmp al,'z'
+    ja .caixa_copiar
+    sub al,32
+    jmp .caixa_copiar
+.caixa_ascii_minus:
+    cmp al,'A'
+    jb .caixa_copiar
+    cmp al,'Z'
+    ja .caixa_copiar
+    add al,32
+.caixa_copiar:
+    mov [DX],al
+    inc DI
+    inc DX
+    dec esi
+    jmp .caixa_loop
+.caixa_fim:
+    mov byte ptr [DX],0
+    mov eax,ecx
+    volta
+.caixa_erro:
+    mov eax,-1
+    volta
+fim p_vm_caixa_bytes
 /* Apara apenas espaço ASCII, TAB, CR e LF nas extremidades.
  * Origem validada pelo caller; mede antes de escrever, cap inclui NUL. */
 inicio p_vm_aparar_bytes

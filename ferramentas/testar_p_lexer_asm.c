@@ -667,8 +667,58 @@ static void testar_aparar_bytes(void){
 #endif
     puts("OK aparar P Assembly: 100 mil casos/ABI, somente quatro brancos ASCII, capacidade transacional e guard pages.");
 }
+/* Oráculo por escalar: recodifica o código Unicode, não imita a rotina byte a byte. */
+static unsigned caixa_escalar(unsigned x,unsigned modo){
+    if(modo){if((x>='a'&&x<='z')||(x>=0xe0&&x<=0xfe&&x!=0xf7))return x-32;}
+    else if((x>='A'&&x<='Z')||(x>=0xc0&&x<=0xde&&x!=0xd7))return x+32;
+    return x;
+}
+static void testar_caixa_bytes(void){
+    unsigned char s[128],b[129],a[130],tmp[4];
+    for(unsigned x=1;x<=0x10ffff;x++){
+        if(x>=0xd800&&x<=0xdfff)continue;
+        unsigned n=utf8_codificar(x,s);
+        for(unsigned modo=0;modo<2;modo++){
+            unsigned k=utf8_codificar(caixa_escalar(x,modo),b);assert(k==n);
+            a[n+1]=0x5a;
+            assert(p_vm_caixa_bytes((char*)s,n,(char*)a,n+1,modo)==(int)n);
+            for(unsigned j=0;j<n;j++)assert(a[j]==b[j]);
+            assert(!a[n]&&a[n+1]==0x5a);
+        }
+    }
+    for(unsigned i=0;i<100000;i++){
+        unsigned n=0,modo=i&1u;
+        for(unsigned j=0;j<24;j++){
+            unsigned x=j%3?1+rand32()%255:1+rand32()%0x10ffff;
+            if(x>=0xd800&&x<=0xdfff)x='A';
+            unsigned k=utf8_codificar(x,tmp);if(k>sizeof s-n)break;
+            for(unsigned z=0;z<k;z++)s[n+z]=tmp[z];
+            assert(utf8_codificar(caixa_escalar(x,modo),b+n)==k);n+=k;
+        }
+        unsigned cap=rand32()%130;for(unsigned j=0;j<130;j++)a[j]=0x5a;
+        int r=p_vm_caixa_bytes((char*)s,n,(char*)a,cap,modo);
+        assert(r==(cap>n?(int)n:-1));
+        for(unsigned j=0;j<130;j++)assert(a[j]==(r<0?0x5a:j<n?b[j]:j==n?0:0x5a));
+    }
+    assert(p_vm_caixa_bytes("a",1,(char*)a,2,2)==-1);
+    assert(p_vm_caixa_bytes("",0,(char*)a,1,0)==0&&!a[0]);
+    assert(p_vm_caixa_bytes(0,0,(char*)a,1,1)==-1&&p_vm_caixa_bytes("A",1,0,2,0)==-1);
+#ifndef P_TESTE_I386
+    long pg=sysconf(_SC_PAGESIZE);assert(pg>0);
+    char *x=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    char *y=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    assert(x!=MAP_FAILED&&y!=MAP_FAILED&&mprotect(x+pg,(size_t)pg,PROT_NONE)==0&&mprotect(y+pg,(size_t)pg,PROT_NONE)==0);
+    x[pg-2]=(char)0xc3;x[pg-1]=(char)0xa3;
+    assert(p_vm_caixa_bytes(x+pg-2,2,y+pg-3,3,1)==2&&(unsigned char)y[pg-2]==0x83&&!y[pg-1]);
+    x[pg-1]=(char)0xc3; /* byte truncado: helper não faz leitura além de n; VM rejeita UTF-8 antes */
+    assert(p_vm_caixa_bytes(x+pg-1,1,y+pg-2,2,1)==1&&(unsigned char)y[pg-2]==0xc3&&!y[pg-1]);
+    assert(p_vm_caixa_bytes(x+pg-1,1,y+pg,0,1)==-1);
+    assert(munmap(x,(size_t)pg*2)==0&&munmap(y,(size_t)pg*2)==0);
+#endif
+    puts("OK caixa P Assembly: todos os escalares Unicode não NUL e 100 mil cadeias/ABI, capacidade transacional e guard pages.");
+}
 int main(void){
-    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();testar_busca_bytes();testar_recorte_utf8();testar_marcas_utf8();testar_substituir_bytes();testar_aparar_bytes();
+    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();testar_busca_bytes();testar_recorte_utf8();testar_marcas_utf8();testar_substituir_bytes();testar_aparar_bytes();testar_caixa_bytes();
     for(int c=-128;c<256;c++){assert(p_lex_letra(c)==letra(c));assert(p_lex_digito(c)==digito(c));}
     const char *testes[]={""," ",";","//","/*","/*/","/**/","/*x*/","/*a*//*b*/  #c\n\r\t inicio","//a\n#b\nfuncao","/","*","9","0","00000000000000000000000","2147483647","2147483648","21474836470","99999999999999999999999999","inicioX","inicio_","inicio0","inicio(","inteiro ","a1234567890123456789012","a12345678901234567890123","_","1.0",".3","0.","0.1","\xc3\xa9",0};
     for(unsigned i=0;testes[i];i++)comparar(testes[i]);

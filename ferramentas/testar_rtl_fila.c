@@ -1,8 +1,46 @@
 #include "rtl8139_fila.h"
+#include "rede_ipv4.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+/* Oráculo de complemento de um por byte, independente do parser. */
+static void ip_checksum(uint8_t *h,unsigned n){
+    h[10]=h[11]=0;unsigned sum=0;
+    for(unsigned i=0;i<n;i++)sum+=(unsigned)h[i]<<(i%2?0:8);
+    sum=(sum>>16)+(sum&65535u);sum=(sum>>16)+(sum&65535u);
+    sum=(~sum)&65535u;h[10]=(uint8_t)(sum>>8);h[11]=(uint8_t)sum;
+}
+static void testar_ipv4(void){
+    uint8_t h[64]={0};rede_ipv4_plano r;
+    h[0]=0x45;h[3]=20;h[8]=64;h[9]=17;
+    for(unsigned frag=0;frag<65536;frag++){
+        h[6]=(uint8_t)(frag>>8);h[7]=(uint8_t)frag;ip_checksum(h,20);r=(rede_ipv4_plano){123,456};
+        int ok=rede_ipv4_validar(h,20,&r);
+        assert(ok==(frag==0||frag==0x4000));
+        assert(r.cabecalho==(ok?20:123)&&r.total==(ok?20:456));
+    }
+    h[6]=h[7]=0;
+    for(unsigned ver=0;ver<16;ver++)for(unsigned ihl=0;ihl<16;ihl++){
+        unsigned cab=ihl*4;h[0]=(uint8_t)(ver*16+ihl);h[3]=64;
+        if(cab>=20)ip_checksum(h,cab);
+        for(unsigned n=0;n<=64;n++){
+            r=(rede_ipv4_plano){123,456};int ok=rede_ipv4_validar(h,n,&r);
+            assert(ok==(ver==4&&ihl>=5&&n==64));
+            assert(r.cabecalho==(ok?cab:123)&&r.total==(ok?64:456));
+        }
+    }
+    h[0]=0x45;h[3]=20;h[8]=0;ip_checksum(h,20);assert(!rede_ipv4_validar(h,20,&r));
+    h[8]=64;ip_checksum(h,20);assert(rede_ipv4_validar(h,64,&r)&&r.total==20);
+    for(unsigned i=0;i<20;i++)for(unsigned bit=0;bit<8;bit++){
+        h[i]^=(uint8_t)(1u<<bit);r=(rede_ipv4_plano){123,456};
+        assert(!rede_ipv4_validar(h,20,&r)&&r.cabecalho==123&&r.total==456);
+        h[i]^=(uint8_t)(1u<<bit);
+    }
+    assert(!rede_ipv4_validar(NULL,20,&r)&&!rede_ipv4_validar(h,20,NULL));
+    puts("OK IPv4 RX: 65536 flags, 16640 versão/IHL/extensão, 160 corrupções, TTL e padding; saída transacional.");
+}
 int main(void){
+    testar_ipv4();
     uint32_t s[4];
     for(unsigned mascara=0;mascara<16;mascara++)for(unsigned ini=0;ini<4;ini++){
         for(unsigned i=0;i<4;i++)s[i]=(mascara&(1u<<i)?(1u<<13):0)|0x8000u|i;

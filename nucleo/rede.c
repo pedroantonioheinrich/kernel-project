@@ -4,6 +4,7 @@
 #include "dhcp_prazos.h"
 #include "rtl8139.h"
 #include "rtl8139_fila.h"
+#include "rede_ipv4.h"
 #include "arquitetura.h"
 #include "brsh.h"
 // Laboratório QEMU restrito: DHCPv4, Ethernet, ARP, IPv4, ICMP e UDP/TFTP.
@@ -376,10 +377,10 @@ static void receber_arp(const uint8_t *q,unsigned n){
 }
 static void receber_ip(const uint8_t *q,unsigned n){
     if(n<14+20||(!iguais(q,rtl_mac(),6)&&!iguais(q,broadcast,6))){ignorados++;return;}
-    const uint8_t *h=q+14;unsigned ihl=(h[0]&15u)*4u,total=ler16(h+2);
-    if((h[0]>>4)!=4||ihl<20||ihl>n-14||total<ihl||total>n-14||
-       (!h[8])||(ler16(h+6)&0xbfffu)||(h[9]==6?!iguais(h+12,tcp_destino,4):(!iguais(h+12,roteador,4)&&!(h[9]==17&&iguais(h+12,servidor_dns,4))))||checksum(h,ihl)){ignorados++;return;}
-    const uint8_t *p=h+ihl;unsigned bytes=total-ihl;
+    const uint8_t *h=q+14;rede_ipv4_plano plano;
+    if(!rede_ipv4_validar(h,n-14,&plano)||
+       (h[9]==6?!iguais(h+12,tcp_destino,4):(!iguais(h+12,roteador,4)&&!(h[9]==17&&iguais(h+12,servidor_dns,4))))){ignorados++;return;}
+    const uint8_t *p=h+plano.cabecalho;unsigned bytes=plano.total-plano.cabecalho;
     if(h[9]==6){
         // O SLIRP anuncia o MAC virtual .100 por ARP, mas entrega TCP pelo MAC do gateway.
         if(fase==6&&rede_pronta()&&resolvido_http&&iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&(iguais(q+6,mac_http,6)||iguais(q+6,mac_gateway_qemu,6)))
