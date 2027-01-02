@@ -289,3 +289,17 @@ Validação integrada 99–106: 454 confirmações na suíte rápida estável, 2
 Estado de provedores em cinco DWORD da página privada (4008–4024), limite de globais1000 células. Reset antes/depois de cada teste, GC mantém handles FS/rede; snapshot anterior preservado. O verificador transitivo só aceita serviços explicitamente simulados, desvio por TEST_FIM em cada chamada, código normal conserva syscall real. FS ler/existe/tamanho/trecho UTF-8, lista vazia, escrita sem efeito e mutações -13; HTTP devolve mock; relógio/aleatório e esperar controlados, data época 1970 (ms int32 positivo); argumentos vazios, IPC -13 e origem0, gráficos negados. Entrada e impressão arbitrária continuam recusadas antes de publicar; F7 e frontend C preservados. Provas host -Werror e QEMU TCG sem NIC passaram: quatro provedores, GC120, ausência de gravação, clock real fora do teste, fronteiras UTF-8 e erros independentes, UTC limite, IPC/gráficos/args e resets. Manual261/263/264.
 
 Validação integrada 107–110: 461 confirmações na suíte rápida estável, 28 exemplos técnicos e ISO reconstruída. O erro de fixture de provedor foi substituído pela prova de rejeição de ler() em Blood, preservando o BRX anterior.
+
+## Marcos 113–116: frontend residente progressivamente em Assembly
+
+Scanner de cadeias com escapes históricos/capacidade/cursor erro e posição de fonte bytewise; scanner decimal/sinal (INT_MIN), refinamentos e caso; tabela palavra reservada e buscas de nome de24 bytes em registros (reversa preserva sombreamento); publicação/correção 16-byte p_instrucao com contratos de layout e escrita transacional. Rotinas dual ABI i386/AMD64 em p_lexer.S e chamadas diretas do parser residente. Oráculo 300 mil fontes anteriores +100 mil textos +100 mil numéricos +100 mil tabelas +100 mil emissões, testes host/i386 freestanding; exemplos técnicos mantidos. Frontend recursivo e tipos ainda C, backend gera x86 real; F7/depurador preservados. Manual267–270.
+
+## Marco 121: publicação de código máquina no backend Assembly
+
+Anexação de bytes integral com limite32KiB e correção DWORD little-endian validada implementadas em Assembly dual ABI; chamadas diretas do backend para bytes/u32/modelos/relocações. Validador e templates C preservados, falha não publica BRX parcial. Mais100 mil casos diferenciais com sentinelas (800 mil por ABI no conjunto), host -Werror e QEMU módulos/relocações passaram. Manual275.
+
+## Marco 125: modelos de instruções ALU inteiras em Assembly
+
+15 modelos de código real i386 para aritmética, divisão/resto protegidos, neg/abs, bool e comparações. Saltos internos resolvidos pelo assembler, externos rel32 explícitos com validação de limites no backend. Host/i386 objetos de modelos iguais byte a byte, geração host -Werror, QEMU ALU nove erros independentes e recuperação, Blood serviços preservados. Manual279; parser semântico ainda C.
+
+Validação integrada 111–126: 467 confirmações na suíte rápida i386 (saída completa, exit0), 28 exemplos técnicos, 280 capítulos, imagens padrão e HD reconstruídas. Provas de módulos, Blood, Unicode, ALU, bytecode/relocações e comparações diferenciais dual ABI concluídas sem regressão.

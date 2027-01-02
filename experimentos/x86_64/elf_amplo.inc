@@ -34,7 +34,7 @@ amplo_testar:
 .pe:
     ; Rejeicao transacional sem tocar as tabelas do processo.
     mov qword [rel amplo_plano],0x12345678
-    mov qword [rel amplo_reloc],0x12345678
+    mov qword [abs AMPLA_RELOC64],0x12345678
     lea rdi,[rel amplo_pe]
     cmp qword [rel amplo_passo],21
     jne .pe_curta_pf
@@ -56,7 +56,7 @@ amplo_testar:
     mov esi,63
     mov edx,0x440000
     lea rcx,[rel amplo_plano]
-    lea r8,[rel amplo_reloc]
+    lea r8,[abs AMPLA_RELOC64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -67,7 +67,7 @@ amplo_testar:
     jns falha64
     cmp qword [rel amplo_plano],0x12345678
     jne falha64
-    cmp qword [rel amplo_reloc],0x12345678
+    cmp qword [abs AMPLA_RELOC64],0x12345678
     jne falha64
     lea rdi,[rel amplo_pe]
     mov esi,amplo_pe_fim-amplo_pe
@@ -97,7 +97,7 @@ amplo_testar:
     mov [rel amplo_tamanho],rsi
     mov [rel amplo_bias],rdx
     lea rcx,[rel amplo_plano]
-    lea r8,[rel amplo_reloc]
+    lea r8,[abs AMPLA_RELOC64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -115,15 +115,15 @@ amplo_testar:
 .pe_contagem:
     cmp qword [rel amplo_passo],26
     jne .pe_contagem_final
-    mov eax,20
+    mov eax,24
 .pe_contagem_final:
-    cmp [rel amplo_reloc],rax
+    cmp [abs AMPLA_RELOC64],rax
     jne falha64
     cmp byte [rel amplo_plano+AMPLA_PERMS+(PE_SHIM64-U_CODIGO)/4096],5
     jne falha64
     jmp .raiz
 .pe_sem_import:
-    cmp qword [rel amplo_reloc],1
+    cmp qword [abs AMPLA_RELOC64],1
     jne falha64
     jmp .raiz
 .elf:
@@ -300,7 +300,7 @@ amplo_testar:
     mov rdi,[rel amplo_origem]
     mov rsi,[rel amplo_tamanho]
     lea rdx,[rel amplo_plano]
-    lea rcx,[rel amplo_reloc]
+    lea rcx,[abs AMPLA_RELOC64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -309,9 +309,9 @@ amplo_testar:
     pop rbp
     test eax,eax
     jnz falha64
-    cmp qword [rel amplo_reloc],2
+    cmp qword [abs AMPLA_RELOC64],2
     jne falha64
-    cmp qword [rel amplo_reloc+8],0
+    cmp qword [abs AMPLA_RELOC64+8],0
     je falha64
     jmp .raiz
 .interpretador:
@@ -389,7 +389,7 @@ amplo_testar:
     mov edx,0x440000
     mov [rel amplo_bias],rdx
     lea rcx,[rel amplo_plano]
-    lea r8,[rel amplo_reloc]
+    lea r8,[abs AMPLA_RELOC64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -471,10 +471,10 @@ amplo_testar:
 %ifdef MODULO_LIBC64
     cmp qword [rel amplo_passo],18
     jne .nao_interp_real
-    lea rdi,[rel amplo_plano_interp]
+    lea rdi,[abs AMPLA_INTERP64]
     lea rsi,[rel amplo_glibc]
     call amplo_mapear_imagem
-    mov rax,[rel amplo_plano_interp]
+    mov rax,[abs AMPLA_INTERP64]
     mov [rel amplo_exec_entry],rax
     ; Main brk segue seu próprio topo; não pré-protege ld.so antes da auto-relocação.
     jmp .pilha_preparar
@@ -498,20 +498,20 @@ amplo_testar:
     mov ecx,512
     cld
     rep movsq
-    lea rdi,[rel amplo_plano_interp]
+    lea rdi,[abs AMPLA_INTERP64]
     lea rsi,[rel amplo_interp]
     call amplo_mapear_imagem
-    mov rax,[rel amplo_plano_interp]
+    mov rax,[abs AMPLA_INTERP64]
     mov [rel amplo_exec_entry],rax
-    mov rax,[rel amplo_plano_interp+32]
+    mov rax,[abs AMPLA_INTERP64+32]
     cmp rax,[rel amplo_heap_top]
     jbe .interp_relro
     mov [rel amplo_heap_top],rax
 .interp_relro:
-    mov r12,[rel amplo_plano_interp+104]
+    mov r12,[abs AMPLA_INTERP64+104]
     and r12,-4096
-    mov r13,[rel amplo_plano_interp+104]
-    add r13,[rel amplo_plano_interp+112]
+    mov r13,[abs AMPLA_INTERP64+104]
+    add r13,[abs AMPLA_INTERP64+112]
     call amplo_proteger_relro
 .pilha_preparar:
     ; Pilha separada por lacuna de guarda, duas páginas RW/NX.
@@ -602,11 +602,11 @@ amplo_testar:
 %ifdef MODULO_LIBC64
     cmp qword [rel amplo_passo],18
     jne .nao_app_relro
-    mov rax,[rel amplo_plano_interp+104]
+    mov rax,[abs AMPLA_INTERP64+104]
     mov rdx,rax
     and rax,-4096
     mov [rel linux_relro2_inicio],rax
-    add rdx,[rel amplo_plano_interp+112]
+    add rdx,[abs AMPLA_INTERP64+112]
     and rdx,-4096
     mov [rel linux_relro2_fim],rdx
     jmp .config_interp
@@ -617,7 +617,7 @@ amplo_testar:
     cmp qword [rel amplo_passo],8
     jb .modo
 .config_interp:
-    mov rax,[rel amplo_plano_interp+40]
+    mov rax,[abs AMPLA_INTERP64+40]
     mov [rel linux_at_base],rax
     mov rax,[rel amplo_plano+104]
     mov rdx,rax
@@ -1049,9 +1049,9 @@ amplo_retorno:
     jne .pe_console
     cmp qword [rel linux_exit_status],43
     jne .pe_arq_falha
-    cmp qword [rel chamadas_linux],106
+    cmp qword [rel chamadas_linux],120
     je .pe_checar_iat
-    cmp qword [rel chamadas_linux],107
+    cmp qword [rel chamadas_linux],121
     je .pe_checar_iat
 .pe_arq_falha:
     lea rsi,[rel msg_pe_arq_falha]
@@ -1086,7 +1086,7 @@ amplo_retorno:
     jne falha64
     cmp qword [rel linux_falta_erro],7
     jne falha64
-    mov rax,[rel amplo_reloc+24+16]
+    mov rax,[abs AMPLA_RELOC64+24+16]
     cmp rax,[rel linux_falta_endereco]
     jne falha64
 .pe_checar_iat:
@@ -1096,7 +1096,7 @@ amplo_retorno:
 .pe_iat:
     mov rax,r14
     shl rax,4
-    lea rbx,[rel amplo_reloc+24]
+    lea rbx,[abs AMPLA_RELOC64+24]
     add rbx,rax
     mov rdx,[rbx]
     mov rax,rdx
@@ -1111,7 +1111,7 @@ amplo_retorno:
     cmp qword [rdi+rdx],rax
     jne falha64
     inc r14
-    cmp r14,[rel amplo_reloc]
+    cmp r14,[abs AMPLA_RELOC64]
     jb .pe_iat
     jmp .pe_verificar
 .pe_uma:
@@ -1333,7 +1333,7 @@ amplo_retorno:
     jne falha64
     cmp qword [rel linux_falta_erro],7
     jne falha64
-    mov rax,[rel amplo_reloc+24] ; primeiro alvo na página RELRO
+    mov rax,[abs AMPLA_RELOC64+24] ; primeiro alvo na página RELRO
     cmp [rel linux_falta_endereco],rax
     jne falha64
 .pie_recursos:
@@ -1714,9 +1714,9 @@ amplo_retorno:
 amplo_aplicar_reloc:
     xor r12d,r12d
 .alvo:
-    cmp r12,[rel amplo_reloc]
+    cmp r12,[abs AMPLA_RELOC64]
     jae .relro
-    lea rbx,[rel amplo_reloc+24]
+    lea rbx,[abs AMPLA_RELOC64+24]
     mov rax,r12
     shl rax,4
     add rbx,rax
@@ -1735,8 +1735,8 @@ amplo_aplicar_reloc:
     inc r12
     jmp .alvo
 .relro:
-    mov r12,[rel amplo_reloc+8]
-    mov r13,[rel amplo_reloc+16]
+    mov r12,[abs AMPLA_RELOC64+8]
+    mov r13,[abs AMPLA_RELOC64+16]
 amplo_proteger_relro:
 .proteger:
     cmp r12,r13
@@ -1854,7 +1854,7 @@ amplo_reloc_negativos:
     ret
 
 amplo_reloc_rejeitar:
-    lea rdi,[rel amplo_reloc]
+    lea rdi,[abs AMPLA_RELOC64]
     mov rax,0xabcdef9876543210
     mov ecx,259
     cld
@@ -1862,7 +1862,7 @@ amplo_reloc_rejeitar:
     mov rdi,PIE_SCRATCH64
     mov rsi,amplo_pie_fim-amplo_pie
     lea rdx,[rel amplo_plano]
-    lea rcx,[rel amplo_reloc]
+    lea rcx,[abs AMPLA_RELOC64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -1871,7 +1871,7 @@ amplo_reloc_rejeitar:
     pop rbp
     cmp eax,r12d
     jne falha64
-    lea rdi,[rel amplo_reloc]
+    lea rdi,[abs AMPLA_RELOC64]
     mov rax,0xabcdef9876543210
     mov ecx,259
     repe scasq
@@ -1984,7 +1984,7 @@ amplo_planejar_glibc_interp:
     lea rdi,[rel amplo_glibc]
     mov rsi,amplo_glibc_fim-amplo_glibc
     mov edx,0x600000
-    lea rcx,[rel amplo_plano_interp]
+    lea rcx,[abs AMPLA_INTERP64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -1993,13 +1993,13 @@ amplo_planejar_glibc_interp:
     pop rbp
     test eax,eax
     jnz falha64
-    cmp qword [rel amplo_plano_interp+56],0
+    cmp qword [abs AMPLA_INTERP64+56],0
     jne falha64
-    cmp qword [rel amplo_plano_interp+64],0
+    cmp qword [abs AMPLA_INTERP64+64],0
     je falha64
-    cmp qword [rel amplo_plano_interp+112],0
+    cmp qword [abs AMPLA_INTERP64+112],0
     je falha64
-    cmp qword [rel amplo_plano_interp+32],GRANDE_MMAP
+    cmp qword [abs AMPLA_INTERP64+32],GRANDE_MMAP
     jae falha64
     ret
 %endif
@@ -2032,7 +2032,7 @@ amplo_planejar_interp:
     lea rdi,[rel amplo_interp]
     mov rsi,amplo_interp_fim-amplo_interp
     mov edx,0x500000
-    lea rcx,[rel amplo_plano_interp]
+    lea rcx,[abs AMPLA_INTERP64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -2041,21 +2041,21 @@ amplo_planejar_interp:
     pop rbp
     test eax,eax
     jnz falha64
-    cmp qword [rel amplo_plano_interp+56],0
+    cmp qword [abs AMPLA_INTERP64+56],0
     jne falha64
-    cmp qword [rel amplo_plano_interp+88],0
+    cmp qword [abs AMPLA_INTERP64+88],0
     jne falha64
-    cmp qword [rel amplo_plano_interp+112],0
+    cmp qword [abs AMPLA_INTERP64+112],0
     je falha64
-    mov rax,[rel amplo_plano_interp+104]
-    add rax,[rel amplo_plano_interp+112]
+    mov rax,[abs AMPLA_INTERP64+104]
+    add rax,[abs AMPLA_INTERP64+112]
     test eax,4095
     jnz falha64
     ; Interpretador freestanding não pode precisar de interp/NEEDED/RELA/PLT.
     lea rbx,[rel amplo_interp]
     mov rax,[rbx+32]
     add rax,rbx
-    mov rcx,[rel amplo_plano_interp+16]
+    mov rcx,[abs AMPLA_INTERP64+16]
 .procurar_dyn:
     cmp dword [rax],2
     je .dyn
@@ -2644,7 +2644,7 @@ msg_pe_console db "FURYA64: WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QU
 align 16
 amplo_pe_arquivos: incbin ARQUIVO_PE_ARQUIVOS64
 amplo_pe_arquivos_fim:
-msg_pe_arquivos db "FURYA64: WIN64 VFS 19 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
+msg_pe_arquivos db "FURYA64: WIN64 VFS 23 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
 msg_pe_arq_falha db "FURYA64: WIN64 VFS FALHA STATUS CHAMADAS",10,0
 align 16
 amplo_win_shim:
@@ -2840,6 +2840,35 @@ amplo_win_shim:
     syscall
     pop rdi
     ret
+    times 1088-($-amplo_win_shim) db 0xcc
+    ; GetSystemInfo
+    push rdi
+    mov rdi,rcx
+    mov eax,0x46590011
+    syscall
+    pop rdi
+    ret
+    times 1152-($-amplo_win_shim) db 0xcc
+    ; GetNativeSystemInfo (mesmo AMD64, sem camada WOW64)
+    push rdi
+    mov rdi,rcx
+    mov eax,0x46590011
+    syscall
+    pop rdi
+    ret
+    times 1216-($-amplo_win_shim) db 0xcc
+    ; GetFileType
+    push rdi
+    mov rdi,rcx
+    mov eax,0x46590012
+    syscall
+    pop rdi
+    ret
+    times 1280-($-amplo_win_shim) db 0xcc
+    ; GetCurrentThreadId: ID real do escalonador local.
+    mov eax,186
+    syscall
+    ret
 amplo_win_shim_fim:
 %ifdef BRFS_LOCAL64
 align 16
@@ -3008,5 +3037,3 @@ amplo_livres_pressao dq 0
 amplo_reservados_count dq 0
 section .bss align=8
 amplo_plano: resb 3352
-amplo_plano_interp: resb 3352
-amplo_reloc: resb 2072

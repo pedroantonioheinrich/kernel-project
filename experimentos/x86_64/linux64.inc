@@ -156,6 +156,10 @@ linux_syscall:
     je win_filetime
     cmp rax,0x46590010
     je win_sleep
+    cmp rax,0x46590011
+    je win_system_info
+    cmp rax,0x46590012
+    je win_file_type
     cmp rax,0
     je .read
     cmp rax,1
@@ -190,10 +194,16 @@ linux_syscall:
     je .statx
     cmp rax,79
     je .getcwd
+    cmp rax,80
+    je .chdir
+    cmp rax,81
+    je .fchdir
     cmp rax,217
     je .getdents64
     cmp rax,7
     je .poll
+    cmp rax,271
+    je .ppoll
 %ifdef NET64_LOCAL64
     cmp rax,41
     je .socket_ip
@@ -228,6 +238,8 @@ linux_syscall:
     je .epoll_wait
     cmp rax,281
     je .epoll_pwait
+    cmp rax,441
+    je .epoll_pwait2
     cmp rax,283
     je .timerfd_create
     cmp rax,286
@@ -278,6 +290,16 @@ linux_syscall:
     je .arch_prctl
     cmp rax,228
     je .clock
+    cmp rax,229
+    je .clockres
+    cmp rax,96
+    je .gettimeofday
+    cmp rax,201
+    je .time
+    cmp rax,204
+    je .getaffinity
+    cmp rax,309
+    je .getcpu
     cmp rax,35
     je .sleep
     cmp rax,230
@@ -378,11 +400,20 @@ linux_syscall:
 .getcwd:
     call linux_getcwd
     jmp .retorno
+.chdir:
+    call linux_chdir
+    jmp .retorno
+.fchdir:
+    call linux_fchdir
+    jmp .retorno
 .getdents64:
     call linux_getdents64
     jmp .retorno
 .poll:
     call linux_poll
+    jmp .retorno
+.ppoll:
+    call linux_ppoll
     jmp .retorno
 %ifdef NET64_LOCAL64
 .socket_ip:
@@ -434,6 +465,9 @@ linux_syscall:
     jmp .retorno
 .epoll_pwait:
     call linux_epoll_pwait
+    jmp .retorno
+.epoll_pwait2:
+    call linux_epoll_pwait2
     jmp .retorno
 .timerfd_create:
     call linux_timerfd_create
@@ -496,6 +530,69 @@ linux_syscall:
 .clock:
     call linux_clock_gettime
     jmp .retorno
+.clockres:
+    call linux_clock_getres
+    jmp .retorno
+.gettimeofday:
+    call linux_gettimeofday
+    jmp .retorno
+.time:
+    call linux_time
+    jmp .retorno
+.getaffinity:
+    ; Perfil de execução monoprocessado: somente CPU0, consulta do próprio PID/TID.
+    mov r12,rdi
+    mov r13,rsi
+    mov r14,rdx
+    test edi,edi
+    jz .aff_pid_ok
+    cmp edi,[rel linux_pid]
+    je .aff_pid_ok
+    call thread_tid
+    cmp eax,r12d
+    jne .aff_esrch
+.aff_pid_ok:
+    cmp r13,8
+    jb .einval
+    test r13,7
+    jnz .einval
+    mov rdi,r14
+    mov esi,8
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    mov qword [rdi],1
+    mov eax,8
+    jmp .retorno
+.aff_esrch:
+    mov rax,-3
+    jmp .retorno
+.getcpu:
+    mov r12,rdi
+    mov r13,rsi
+    test rdi,rdi
+    jz .cpu_node
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+.cpu_node:
+    test r13,r13
+    jz .cpu_write
+    mov rdi,r13
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+.cpu_write:
+    test r12,r12
+    jz .cpu_write_node
+    mov dword [r12],0
+.cpu_write_node:
+    test r13,r13
+    jz .zero
+    mov dword [r13],0
+    jmp .zero
 .sleep:
     cmp byte [rel thread_modo],0
     jne thread_nanosleep

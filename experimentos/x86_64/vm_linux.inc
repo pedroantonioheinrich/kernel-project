@@ -137,6 +137,7 @@ linux_configurar_vm:
     mov [rel linux_stack_sup],r8
     mov [rel linux_user_fim],r9
     mov dword [rel std_ativos],7 ; descritores console por novo processo
+    mov dword [rel linux_cwd64],16 ; VFS_ROOT
     call sinais_reset
     jmp temporarios_reset
 

@@ -108,6 +108,102 @@ linux_clock_gettime:
     mov rax,-5
     ret
 
+; Resolução real: 100 Hz PIT. NULL consulta apenas ID.
+linux_clock_getres:
+    cmp rdi,1
+    je .id_ok
+    cmp rdi,0
+    jne mem_einval
+.id_ok:
+    test rsi,rsi
+    jz .zero
+    mov rdi,rsi
+    mov esi,16
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    mov qword [rdi],0
+    mov qword [rdi+8],10000000
+.zero:
+    xor eax,eax
+    ret
+.efault:
+    mov rax,-14
+    ret
+
+; tv e tz opcionais. Validar os dois antes de qualquer gravação.
+; UTC, microssegundos em incrementos de 10.000 pelo PIT.
+linux_gettimeofday:
+    cmp qword [rel rtc_disponivel],1
+    jne .eio
+    mov r12,rdi
+    mov r13,rsi
+    test rdi,rdi
+    jz .tz
+    mov esi,16
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+.tz:
+    test r13,r13
+    jz .gravar
+    mov rdi,r13
+    mov esi,8
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+.gravar:
+    test r12,r12
+    jz .gravar_tz
+    mov rax,[rel ticks64]
+    xor edx,edx
+    mov ecx,100
+    div rcx
+    add rax,[rel rtc_epoch]
+    imul rdx,10000
+    mov [r12],rax
+    mov [r12+8],rdx
+.gravar_tz:
+    test r13,r13
+    jz .zero
+    mov qword [r13],0
+.zero:
+    xor eax,eax
+    ret
+.efault:
+    mov rax,-14
+    ret
+.eio:
+    mov rax,-5
+    ret
+
+linux_time:
+    cmp qword [rel rtc_disponivel],1
+    jne .eio
+    test rdi,rdi
+    jz .ler
+    mov esi,8
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+.ler:
+    mov rax,[rel ticks64]
+    xor edx,edx
+    mov ecx,100
+    div rcx
+    add rax,[rel rtc_epoch]
+    test rdi,rdi
+    jz .fim
+    mov [rdi],rax
+.fim:
+    ret
+.efault:
+    mov rax,-14
+    ret
+.eio:
+    mov rax,-5
+    ret
+
 linux_nanosleep:
     mov r12,rsi ; rem, opcional
     mov esi,16

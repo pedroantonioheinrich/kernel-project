@@ -592,3 +592,19 @@ Validação integrada 104–106: 233 confirmações x64 no perfil máximo +10 AT
 Reserva op13 0x227000–0x22c000, cinco páginas RAM tipo1 sem sobreposição; caminhos VFS (incluindo Win64) e rename separados, PIE mutável 12KiB com limite checado antes de cópia. Limpa após módulo boot/PDE validada e confirma zero de todo pool ao fim. Host rejeita mapa parcial/reservado; QEMU valida PDE RW/NX supervisor, mantém provas ELF/PE, glibc e rede restrita. Kernel máximo 0x1faa06 (antes 0x1ff07e). 236 confirmações x64 e10 ATA em laboratório, padrão181. Manual262. Ainda não suporta Linux ou Windows completos.
 
 Validação integrada 108–110: 236 confirmações x64 +10 ATA/ponte; nove perfis regressivos laboratoriais 181/184/197/186/202/204/203/205/215 (ATA inclui 10 provas), todos exit0. Kernel máximo 0x1faa06.
+
+## Marcos 111/112: tempo/topologia Linux e informação Win64
+
+Linux clock_getres, gettimeofday, time, getcpu e sched_getaffinity: PIT100Hz/RTC UTC, todos ponteiros validados antes de cópia, CPU0 do laboratório, máscara real8 bytes, sem setaffinity. Glibc genuína provou comparações e erros. Win64 GetSystemInfo/GetNativeSystemInfo, 21 imports próprios: 48 bytes validados, página4KiB, gran64KiB do alocador real, faixa virtual, CPU1/máscara1 e CPUID. LastError preservado ou998. Perfil máximo experimentado244 OK +10 ATA; kernel0x1fba06; padrão incremental182. Manual265/266. APIs ainda restritas, não compat geral.
+
+## Marco 117: timeouts timespec em poll/epoll
+
+ppoll271 e epoll_pwait2(441) reutilizam espera de PIT, prazo0..10s, máscara/infinito não suportados. ppoll bruto atualiza restante, epoll preserva timespec. Glibc203 provas, perfil máximo245+10 ATA, kernel0x1fba06. Manual271.
+
+## Marcos 120/122/123/124: cwd, Win64, UDP e margem x64
+
+Diretório de trabalho por ID de VFS privada, chdir/fchdir/getcwd canônico inclusive aliases e BRFS; Win64 GetFileType e GetCurrentThreadId (23 imports próprios), handles reais e LastError. UDP PEEK/TRUNC e endereço truncado, cache/epoll e TFTP real virtual verificam comportamento. Pool supervisor ampliado para plano PT_INTERP e tabela de relocações. Manual274/276/277/278. Escopo restrito QEMU, sem prometer Chromium, rede pública ou compatibilidade total.
+
+Validação dos marcos 120–124 em laboratório: 252 confirmações x64 no máximo, 10 ATA/ponte, fim 0x1fc4d6; modelo PE 23 imports, cwd BRFS e UDP PEEK/TRUNC demonstrados.
+
+Validação integrada 111–126: 249 confirmações no perfil máximo AMD64 incremental +10 ATA/ponte (259 linhas OK), suite exit0; laboratório limpo 252+10 ATA, nove perfis 190/193/209/195/214/216/215/217/227 (este último inclui hardware), todos exit0. Fim máximo 0x1fc4d6.

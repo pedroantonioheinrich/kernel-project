@@ -138,7 +138,7 @@ fd_abrir_objeto:
     ret
 
 ; RDI dirfd, RSI caminho usuário -> id de objeto ou errno negativo.
-; Caminho absoluto ignora dirfd, relativo usa raiz (AT_FDCWD) ou diretório.
+; Caminho absoluto ignora dirfd, relativo usa cwd (AT_FDCWD) ou diretório.
 ; Captura cópia limitada no supervisor antes de chamar C; execução sequencial.
 vfs_resolver_at:
     call vfs_capturar_at
@@ -162,7 +162,10 @@ vfs_capturar_at:
     cmp byte [r14],'/'
     je .base
     cmp r13d,-100
-    je .base
+    jne .fd_base
+    mov r12d,[rel linux_cwd64]
+    jmp .base
+.fd_base:
     mov rdi,r13
     call fd_validar
     jc .ebadf
@@ -926,16 +929,74 @@ linux_statx:
     mov rax,-14
     ret
 
-; cwd virtual é raiz; chdir ainda não implementado. Retorna 2 com NUL.
+; cwd por objeto canônico, compartilhado pelas threads do perfil atual.
+linux_chdir:
+    mov rsi,rdi
+    mov edi,-100
+    call vfs_resolver_at
+    test rax,rax
+    js .fim
+    mov r12,rax
+    mov edi,2 ; VFS_TIPO
+    mov rsi,rax
+    xor edx,edx
+    xor ecx,ecx
+    xor r9d,r9d
+    call vfs_chamar
+    cmp eax,VFS_DIR
+    jne .enotdir
+    mov [rel linux_cwd64],r12d
+    xor eax,eax
+.fim:
+    ret
+.enotdir:
+    mov rax,-20
+    ret
+
+linux_fchdir:
+    call fd_validar
+    jc .ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_DIR
+    jne .enotdir
+    lea rbx,[rel fd_objeto]
+    movzx eax,byte [rbx+r12]
+    mov [rel linux_cwd64],eax
+    xor eax,eax
+    ret
+.ebadf:
+    mov rax,-9
+    ret
+.enotdir:
+    mov rax,-20
+    ret
+
+; getcwd devolve comprimento inclusive NUL, sem escrever em buffer insuficiente.
 linux_getcwd:
-    cmp rsi,2
-    jb .range
-    mov esi,2
+    mov r12,rdi
+    mov r13,rsi
+    mov edi,8 ; VFS_CWD_PATH
+    mov esi,[rel linux_cwd64]
+    xor edx,edx
+    mov ecx,4096
+    mov r9d,VFS_SCRATCH64
+    call vfs_chamar
+    test rax,rax
+    js .fim
+    cmp rax,r13
+    ja .range
+    mov r14,rax
+    mov rdi,r12
+    mov rsi,rax
     mov edx,7
     call linux_validar_buffer
     jc .efault
-    mov word [rdi],0x002f
-    mov eax,2
+    mov esi,VFS_SCRATCH64
+    mov rcx,r14
+    cld
+    rep movsb
+    mov rax,r14
+.fim:
     ret
 .range:
     mov rax,-34
@@ -1096,4 +1157,5 @@ fd_mapa: times FD_MAX db 0
 fd_cloexec: times FD_MAX db 0
 
 section .bss align=8
+linux_cwd64: resd 1
 vfs_registro: resb 88

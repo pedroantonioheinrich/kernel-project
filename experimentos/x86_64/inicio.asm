@@ -20,7 +20,9 @@
 %define VFS_RENAME64 0x228000
 %define PIE_SCRATCH64 0x229000
 %define PIE_SCRATCH_CAP 12288
-%define AUX_SCRATCH_BYTES 20480
+%define AMPLA_INTERP64 0x22c000
+%define AMPLA_RELOC64 0x22d000
+%define AUX_SCRATCH_BYTES 28672
 ; Prova independente de inicialização x86-64. Não substitui o kernel Furya.
 bits 32
 section .multiboot align=4

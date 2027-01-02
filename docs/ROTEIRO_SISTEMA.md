@@ -240,3 +240,13 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos 104–106: statx/getcwd/identidade/limites x64, Blood tests puros e relato de modelos P nativos. Manual259/260. Próximos: provedores simulados P em código real com isolamento, mais APIs de kernel e VFS, testes de drivers e melhoria da separação das edições.
 
 - Marcos 107–110: provedores Blood em BRX sem efeitos reais, FS Unicode por bytes, UTC/IPC/args/gráficos simulados; pool supervisor VFS/PIE libera margem de imagem x64. Manual261–264. Próximos: entrada e saída de teste, frontend/depuração P e APIs de kernel/driver/compatibilidade, continuar validação isolada sem prometer Chrome.
+
+- Marcos 111–116: Linux tempo/CPU/afinidade consultáveis, 21 imports Win64 com informações reais do sistema; scanner de cadeia/número/posição, tabela de símbolos e emissão de bytecode P migrados a Assembly dual ABI. Manual265–270. Próximos: análise de tipos/controle P e depuração, melhorar APIs de arquivos e rede, sem remover VM até paridade e sem prometer execução geral de aplicações.
+
+- Marcos 117–119: ppoll/epoll_pwait2 via PIT, driver RTL8139 com seleção circular de quatro TSD e contenção DMA, back-buffer estático800x600 recupera margem de kernel e HD usa mapa RAM validado. Manual271–273. Próximos: continuar drivers e APIs preservando testes em QEMU e margem das duas edições.
+
+- Marcos 120–124: cwd canônico Linux, publicação/relocalização de máquina P em Assembly, tipo de handle e TID Win64, UDP PEEK/TRUNC e pool supervisor de planos. Manual274–278. Próximos: continuar syscalls de kernel e backend P incremental com paridade, testes em ambas edições.
+
+- Marcos 125/126: modelos ALU inteiros em Assembly real, 15 operações, erros e relocações protegidos; descoberta PCI atrás de pontes firmware com fila/bitmap associados ao driver RTL8139. Manual279/280. Manter estabilidade e evolução incremental de backend/driver.
+
+- Validação integrada 111–126: 467 confirmações i386, 249+10 AMD64/ATA no checkout efetivo, nove perfis adicionais de laboratório, 280 capítulos e 28 exemplos verificados. Próximo: continuar rede, memória e permissões VFS, e migrar o fluxo semântico P de forma incremental. Não confundir Chrome, Linux/Windows completos ou conexão pública AMD64 com provas virtuais.

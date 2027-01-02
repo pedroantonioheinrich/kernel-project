@@ -42,3 +42,21 @@ Perfil glibc x64 confirma statx/getcwd/uname/getrlimit/prlimit; caso sem glibc t
 ## Regressões dos marcos 107–110
 
 Blood nativo usa FAT descartável e QEMU sem NIC. Prova FS/rede/tempo/aleatório, GC e reset, recorte UTF-8/fronteira/ausência, espera sem dormir, data extrema e falhas, args/IPC/GUI negados. Verifica efeito não suportado transitivo e arquivo fictício nunca gravado. x64 op13, mapa tipo1 completo, pool VFS/PIE limpo ao final; provas em perfis padrão e máximo e ATA descartável.
+
+## Regressões dos marcos 111–116
+
+Glibc consulta resolução/time/gettimeofday/CPU/afinidade e buffers inválidos; PE prova SYSTEM_INFO e NativeSystemInfo, IAT RO e LastError. Lexer/testes front em duas ABIs, 700 mil casos por ABI (300 mil fontes, 100 mil textos, 100 mil números, 100 mil tabelas, 100 mil emissões), cdecl i386 freestanding sem libc; manual e casos QEMU mantêm exemplos e diagnósticos.
+
+## Regressões dos marcos 117–119
+
+Glibc reais ppoll/epoll_pwait2, tempos finitos e validação; driver RTL8139 fila pura 64 casos, CI rápida x86-32 testar-rtl-fila; teste de rede isolada 35 confirmações zero erros e PCAP. HD 1024x768 verifica reserva dinâmica 3145728 bytes, desktop padrão preservado.
+
+## Regressões dos marcos 120–124
+
+Oráculo VFS para cwd e aliases/BRFS, glibc chdir/fchdir/arquivos relativos, Win64 handle/TID via PE próprio, UDP cache, truncamento e prontidão virtual. Backend P inclui 100 mil anexações/relocações diferenciais por ABI; total800 mil. Pool supervisor sete páginas, verificação de região tipo1 e zeragem final.
+
+## Regressões dos marcos 125/126
+
+ALU BRX real: nove erros controlados em dois programas Blood e operações normais; compara modelos host/i386. Host topologia PCI 65.536 combinações, teste opcional testar-rede-ponte por pci-bridge virtual e NIC RTL8139 secundária. Teste de topologia no CI rápido e testar-drivers.
+
+Validação integrada: 467 linhas OK na suíte rápida i386 e 259 no perfil AMD64 preempt-ata (249 +10 ATA), todas exit0; manual280/28 exemplos, imagens padrão/HD e checksum. O build incremental AMD64 não repete as três gerações de fixture PT_INTERP em cache.

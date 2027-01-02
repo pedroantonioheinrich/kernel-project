@@ -103,7 +103,7 @@ quadros_iniciar:
     mov eax,[rel multiboot_ptr]
     mov ecx,[rax+44]
     mov edx,[rax+48]
-    mov edi,13 ; dois caminhos VFS e cópia mutável PIE, cinco páginas
+    mov edi,13 ; VFS, PIE, plano PT_INTERP e relocações, sete páginas
     call quadros_chamar
     test rax,rax
     jz .sem_mapa

@@ -14,7 +14,7 @@ case "${1:-}" in
         else
             make -j1 testar-manual testar-p-reais testar-p-nativo testar-brfs3 testar-executaveis testar-reloc \
                 testar-desktop testar-fd testar-ipc testar-mouse-rolagem testar-marca testar-tema \
-                testar-rede-painel testar-dns-parser testar-http-direto-parser
+                testar-rtl-fila testar-pci-topologia testar-rede-painel testar-dns-parser testar-http-direto-parser
             python3 ferramentas/testar.py build/kernel.iso
         fi
         (cd build && sha256sum kernel.iso > kernel.iso.sha256)

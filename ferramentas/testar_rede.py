@@ -2,6 +2,7 @@
 """Rede virtual isolada: nenhum disco ou interface física do host."""
 import os,pathlib,subprocess,tempfile,sys,re,shutil
 import testar as t
+ponte="--ponte" in sys.argv[2:]
 
 with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
     pasta=pathlib.Path(tmp);qmp=str(pasta/"qmp");t.SERIAL=pasta/"serial.txt"
@@ -9,8 +10,9 @@ with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
     for rede in (False,True):
         t.SERIAL.unlink(missing_ok=True)
         if os.path.exists(qmp):os.unlink(qmp)
-        opcoes=["-netdev","user,id=rede,restrict=on,tftp="+str(lab)+",guestfwd=tcp:10.0.2.100:8080-cmd:python3 "+str(servidor),"-device","rtl8139,netdev=rede,id=placa",
+        opcoes=["-netdev","user,id=rede,restrict=on,tftp="+str(lab)+",guestfwd=tcp:10.0.2.100:8080-cmd:python3 "+str(servidor),"-device","rtl8139,netdev=rede,id=placa"+(",bus=ponte" if ponte else ""),
                 "-object","filter-dump,id=captura,netdev=rede,file="+str(pasta/"rede.pcap")] if rede else ["-nic","none"]
+        if rede and ponte:opcoes=["-device","pci-bridge,id=ponte,chassis_nr=1"]+opcoes
         vm=subprocess.Popen(["qemu-system-i386","-cdrom",str(t.ISO),"-boot","d","-m","64M","-accel","tcg","-vga","std",
               *opcoes,"-display","none","-serial","file:"+str(t.SERIAL),"-monitor","none","-qmp","unix:"+qmp+",server=on,wait=off","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)
         q=None
@@ -21,6 +23,9 @@ with tempfile.TemporaryDirectory(prefix="teste-rede-") as tmp:
                 t.exigir("Rede desativada. No Nobara: make executar REDE=1")
             else:
                 t.exigir("Ethernet RTL8139");t.exigir("IPv4 DHCP: 10.0.2.15/24");t.exigir("DHCP: OFFER 10.0.2.15");t.exigir("DHCP: ACK, IPv4 10.0.2.15/24")
+                if ponte:
+                    q.comando("pci");t.aguardar(lambda:re.search(r"^[1-9][0-9]*:\d+\.\d+ \| 10EC:8139",t.ler_serial(),re.M))
+                    print("OK RTL8139 encontrado atrás de ponte PCI configurada.")
                 q.comando("baixar outro.txt");t.exigir("BAIXAR: somente ola.txt")
                 q.comando("baixar ola.txt");t.exigir("TFTP: recebido ola.txt");t.exigir("Ola! Este texto chegou ao Furya OS por UDP e TFTP.")
                 q.comando("udp");t.exigir("UDP: TX 4 | RX 3 | inválidos 0")

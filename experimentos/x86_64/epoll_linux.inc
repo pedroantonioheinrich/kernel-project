@@ -129,6 +129,28 @@ linux_epoll_pwait:
     jnz ep_enosys
     jmp linux_epoll_wait
 
+; epoll_pwait2: timespec somente leitura, mesmo prazo PIT que epoll_wait.
+linux_epoll_pwait2:
+    test r8,r8
+    jnz ep_enosys
+    test r10,r10
+    jz ep_enosys
+    mov r12,rdi
+    mov r13,rsi
+    mov r14,rdx
+    mov rdi,r10
+    mov edx,5
+    call espera_timespec_ns
+    jc .erro
+    call espera_ns_para_ms
+    mov rdi,r12
+    mov rsi,r13
+    mov rdx,r14
+    mov r10d,eax
+    jmp linux_epoll_wait
+.erro:
+    ret
+
 linux_epoll_wait:
     cmp edx,1
     jl mem_einval

@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory(prefix="teste-video-hd-") as tmp:
     vm=subprocess.Popen(["qemu-system-i386","-drive",f"file={disco},format=raw,if=ide,index=0","-cdrom",str(t.ISO),"-boot","d","-m","64M","-accel","tcg","-vga","std","-nic","none","-display","none","-serial","file:"+str(t.SERIAL),"-monitor","none","-qmp","unix:"+qmp+",server=on,wait=off","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)
     q=None
     try:
-        t.aguardar(lambda:os.path.exists(qmp));q=t.Monitor(qmp);t.exigir("SISTEMA: pronto");t.exigir("VÍDEO: 1024x768")
+        t.aguardar(lambda:os.path.exists(qmp));q=t.Monitor(qmp);t.exigir("SISTEMA: pronto");t.exigir("VÍDEO: 1024x768");t.exigir("VÍDEO: back-buffer reservado 3145728 bytes.")
         q.tecla("f12");t.exigir("DESKTOP: área de trabalho visível");q.imagem("275-furya-hd-desktop")
         q.tecla("ctrl+esc");t.exigir("MENU: aberto");q.imagem("276-furya-hd-menu");q.tecla("esc")
         q.tecla("f12");t.exigir("DESKTOP: janelas restauradas")
@@ -31,4 +31,4 @@ with tempfile.TemporaryDirectory(prefix="teste-video-hd-") as tmp:
             q.fechar()
         if vm.poll() is None:vm.terminate()
         vm.communicate(timeout=4)
-    print("OK HD 1024x768: framebuffer real, desktop restaurável, menu, código, gráficos e navegador.")
+    print("OK HD 1024x768: back-buffer reservado e framebuffer real, desktop restaurável, menu, código, gráficos e navegador.")

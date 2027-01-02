@@ -82,6 +82,17 @@ assert v(0,16,b"/",1,2,None,None)==-22
 volume.quantidade=65;assert montado("/")==-22
 print("OK volume BRFS montado: nome longo, inodes, pais, cookies, ausência e limites")
 
+def canon(id,esperado,vol=None,rec=1):
+    buf=c.create_string_buffer(4096)
+    ptr=c.cast(buf,c.POINTER(Reg))
+    n=v(8,id,None,4096,rec,ptr,vol)
+    assert n==len(esperado)+1 and buf.value==esperado.encode(),(id,n,buf.value)
+    for i in range(8):buf[i]=b'X'
+    assert v(8,id,None,len(esperado),rec,ptr,vol)==-34 and buf.raw[:8]==b'X'*8
+canon(16,"/");canon(18,"/sistema/bibliotecas");canon(25,"/temporarios");canon(30,"/usr")
+volume.quantidade=3;canon(33,"/volumes/brfs/usuarios/documentos",c.byref(volume),2)
+assert v(8,1,None,4096,1,c.cast(c.create_string_buffer(4096),c.POINTER(Reg)),None)==-20
+print("OK cwd canônico: raiz, aliases, BRFS, buffer insuficiente intacto")
 class TmpItem(c.Structure):
     _fields_=[("tamanho",c.c_uint64),("ativo",c.c_ubyte),("refs",c.c_ubyte),("reservado",c.c_ubyte*6),("nome",c.c_char*64),("dados",c.c_ubyte*4096)]
 class Temp(c.Structure):_fields_=[("itens",TmpItem*8)]

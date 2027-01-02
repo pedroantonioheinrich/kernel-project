@@ -36,8 +36,8 @@ typedef struct {
 } compilador;
 
 static void posicao(const compilador *c,const char *p,uint16_t *linha,uint16_t *coluna){
-    unsigned l=1,k=1;for(const char *q=c->inicio;q<p&&*q;q++){if(*q=='\n'){l++;k=1;}else k++;}
-    *linha=(uint16_t)l;*coluna=(uint16_t)k;
+    uint32_t lc=p_lex_posicao(c->inicio,p);
+    *linha=(uint16_t)lc;*coluna=(uint16_t)(lc>>16);
 }
 static void erro(compilador *c,const char *e){if(!c->erro){c->erro=e;c->pos_erro=c->p;}}
 /* O scanner efetivo é Assembly. O parser permanece responsável pelo
@@ -48,28 +48,27 @@ static void espaco(compilador *c){if(!p_lex_espaco(&c->p))erro(c,"Comentário n�
 static bool simbolo(compilador *c,const char *s){espaco(c);return p_lex_casar(&c->p,s,0)!=0;}
 static bool palavra(compilador *c,const char *s){espaco(c);return p_lex_casar(&c->p,s,1)!=0;}
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
-static bool reservada(const char *n){
-    const char *palavras[]={"inicio","usar","registro","funcao","efeitos","blood","test","prover","afirmar","mover","emprestar","modelo","estado","transicao","quando","invariante","verificar","inteiro","real","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","escolha","caso","padrao","pare","continue","verdadeiro","falso","e","ou","nao"};
-    for(unsigned i=0;i<sizeof palavras/sizeof palavras[0];i++)if(!strcmp(n,palavras[i]))return true;
-    return false;
-}
+static bool reservada(const char *n){return p_lex_reservada(n)!=0;}
 static bool nome_ler(compilador *c,char *nome){
     espaco(c);int r=p_lex_nome(&c->p,nome);
     if(r!=1){erro(c,r<0?"Identificador longo":"Identificador esperado");return false;}
     return true;
 }
-static simbolo_p *procurar_global(compilador *c,const char *nome,unsigned total){for(unsigned i=0;i<total;i++)if(!strcmp(c->globais[i].nome,nome))return &c->globais[i];return 0;}
+/* Busca nativa em registros com nome na primeira posição; a busca inversa
+ * dos locais preserva o sombreamento léxico. */
+static simbolo_p *procurar_global(compilador *c,const char *nome,unsigned total){
+    int i=p_lex_buscar_nome(c->globais,total,sizeof c->globais[0],nome,0);
+    return i<0?0:&c->globais[i];
+}
 static simbolo_p *procurar(compilador *c,const char *nome){
-    for(unsigned i=c->total_vars;i>0;i--)if(!strcmp(c->vars[i-1].nome,nome))return &c->vars[i-1];
-    return procurar_global(c,nome,c->globais_visiveis);
+    int i=p_lex_buscar_nome(c->vars,c->total_vars,sizeof c->vars[0],nome,1);
+    return i<0?procurar_global(c,nome,c->globais_visiveis):&c->vars[i];
 }
 static int procurar_funcao(compilador *c,const char *nome){
-    for(unsigned i=0;i<c->codigo->total_funcoes;i++)if(!strcmp(c->codigo->funcoes[i].nome,nome))return (int)i;
-    return -1;
+    return p_lex_buscar_nome(c->codigo->funcoes,c->codigo->total_funcoes,sizeof c->codigo->funcoes[0],nome,0);
 }
 static int procurar_registro(compilador *c,const char *nome){
-    for(unsigned i=0;i<c->total_registros;i++)if(!strcmp(c->registros[i].nome,nome))return (int)i;
-    return -1;
+    return p_lex_buscar_nome(c->registros,c->total_registros,sizeof c->registros[0],nome,0);
 }
 static simbolo_p *declarar(compilador *c,const char *nome,tipo_p tipo,unsigned n,bool vetor){
     if(reservada(nome)||procurar_registro(c,nome)>=0){erro(c,"Identificador reservado ou nome de registro");return 0;}
@@ -78,13 +77,20 @@ static simbolo_p *declarar(compilador *c,const char *nome,tipo_p tipo,unsigned n
     simbolo_p *s=&c->vars[c->total_vars++];memset(s,0,sizeof *s);s->escopo=c->escopo;s->origem_emprestimo=-1;copiar_texto(s->nome,nome,sizeof s->nome);
     s->tipo=tipo;s->base=c->celulas;s->comprimento=n;s->colunas=0;s->registro=-1;s->refinamento=-1;s->vetor=vetor;s->constante=s->logico=false;c->celulas+=n;return s;
 }
+_Static_assert(sizeof(p_instrucao)==16&&__builtin_offsetof(p_instrucao,op)==0&&
+               __builtin_offsetof(p_instrucao,arg)==4&&__builtin_offsetof(p_instrucao,linha)==8&&
+               __builtin_offsetof(p_instrucao,coluna)==10&&__builtin_offsetof(p_instrucao,unidade)==12,
+               "ABI emissor Assembly P");
 static uint32_t emitir(compilador *c,p_operacao op,int32_t a){
     if(c->erro)return 0;
-    if(c->codigo->tamanho>=P_COD_MAX){erro(c,"Programa grande demais");return 0;}
-    unsigned i=c->codigo->tamanho++;p_instrucao *b=&c->codigo->instrucoes[i];b->op=op;b->arg=a;
-    posicao(c,c->p,&b->linha,&b->coluna);b->unidade=(uint8_t)c->unidade;return i;
+    pl_emissao e={(uint32_t)op,(uint32_t)a,p_lex_posicao(c->inicio,c->p),c->unidade};
+    int i=p_front_emitir(c->codigo->instrucoes,&c->codigo->tamanho,P_COD_MAX,&e);
+    if(i<0){erro(c,"Programa grande demais");return 0;}
+    return (uint32_t)i;
 }
-static void corrigir(compilador *c,unsigned i,unsigned alvo){if(!c->erro&&i<c->codigo->tamanho)c->codigo->instrucoes[i].arg=(int32_t)alvo;}
+static void corrigir(compilador *c,unsigned i,unsigned alvo){
+    if(!c->erro)p_front_corrigir(c->codigo->instrucoes,c->codigo->tamanho,i,alvo);
+}
 static uint32_t numero(compilador *c){
     espaco(c);uint32_t n=0;int r=p_lex_numero(&c->p,&n);
     if(r!=1)erro(c,r<0?"Inteiro fora do limite":"Número inteiro esperado");
@@ -127,11 +133,9 @@ static void exigir_tipo(compilador *c,tipo_p recebido,tipo_p esperado){
 }
 static bool decimal_a_frente(const char *p){return p_lex_decimal(p)!=0;}
 static void decimal_literal(compilador *c,bool negativo){
-    char buf[32];unsigned n=0;if(negativo)buf[n++]='-';
-    while(digito(*c->p)){if(n+1>=sizeof buf){erro(c,"Literal real longo");return;}buf[n++]=*c->p++;}
-    if(*c->p=='.')buf[n++]=*c->p++;
-    while(digito(*c->p)){if(n+1>=sizeof buf){erro(c,"Literal real longo");return;}buf[n++]=*c->p++;}
-    buf[n]=0;int32_t v=0;
+    char buf[32];int r=p_lex_literal_num(&c->p,buf,2+(negativo?1:0));
+    if(r!=2){erro(c,r==-1?"Literal real longo":"Real fora do limite ou mais de quatro casas");return;}
+    int32_t v=0;
     if(!p_real_ler(buf,&v)){erro(c,"Real fora do limite ou mais de quatro casas");return;}
     emitir(c,P_VALOR,v);
 }
@@ -170,8 +174,8 @@ static bool campo_ler_modo(compilador *c,const simbolo_p *s,simbolo_p *out,bool 
        escalar final e soma o deslocamento; cada eixo foi validado antes. */
     for(unsigned nivel=0;nivel<P_REGISTROS_MAX&&!c->erro;nivel++){
         exigir(c,".");char nome[24];if(!nome_ler(c,nome))return false;
-        const campo_p *f=0;
-        for(unsigned i=0;i<r->n;i++)if(!strcmp(r->campos[i].nome,nome)){f=&r->campos[i];break;}
+        int ind=p_lex_buscar_nome(r->campos,r->n,sizeof r->campos[0],nome,0);
+        const campo_p *f=ind<0?0:&r->campos[ind];
         if(!f){erro(c,"Campo não declarado no registro");return false;}
         offset+=f->offset;
         if(f->registro>=0){
@@ -229,18 +233,12 @@ static void indices(compilador *c,const simbolo_p *s){
 
 static unsigned literal_texto(compilador *c){
     unsigned inicio=c->codigo->texto_usado;
-    while(*c->p&&*c->p!='"'&&!c->erro){
-        char b=*c->p++;
-        if(b=='\\'){
-            b=*c->p;if(!b){erro(c,"Escape incompleto");break;}c->p++;
-            if(b=='n')b='\n';else if(b=='t')b='\t';else if(b!='\\'&&b!='"'){erro(c,"Escape desconhecido");break;}
-        }
-        if(c->codigo->texto_usado+1>=sizeof c->codigo->textos){erro(c,"Texto longo demais");break;}
-        c->codigo->textos[c->codigo->texto_usado++]=b;
-    }
-    if(*c->p!='"'){erro(c,"Texto sem aspas de fechamento");return 0;}c->p++;
     if(c->erro)return 0;
-    c->codigo->textos[c->codigo->texto_usado++]=0;return inicio;
+    uint32_t n=0;
+    int r=p_lex_texto(&c->p,c->codigo->textos+inicio,(uint32_t)sizeof c->codigo->textos-inicio,&n);
+    c->codigo->texto_usado+=n;
+    if(r!=1){erro(c,r==-1?"Texto longo demais":r==-2?"Escape desconhecido":r==-3?"Escape incompleto":"Texto sem aspas de fechamento");return 0;}
+    c->codigo->texto_usado++;return inicio;
 }
 typedef struct {const char *nome;tipo_p retorno;unsigned n;tipo_p args[5];p_operacao op;} nativa_p;
 static const nativa_p nativas[]={
@@ -472,18 +470,12 @@ static void comando(compilador *c);
 static bool limite_refinamento(compilador *c,tipo_p tipo,int32_t *valor){
     bool negativo=simbolo(c,"-");espaco(c);
     if(!digito(*c->p)){erro(c,"REF001: limite numérico literal esperado");return false;}
-    char b[32];unsigned n=0;if(negativo)b[n++]='-';
-    while(digito(*c->p)){if(n+1>=sizeof b){erro(c,"REF001: limite longo demais");return false;}b[n++]=*c->p++;}
-    if(*c->p=='.'&&digito(c->p[1])){
-        if(tipo!=REAL){erro(c,"REF001: limites inteiros esperados");return false;}
-        if(n+1>=sizeof b){erro(c,"REF001: limite longo demais");return false;}b[n++]=*c->p++;
-        while(digito(*c->p)){if(n+1>=sizeof b){erro(c,"REF001: limite longo demais");return false;}b[n++]=*c->p++;}
-    }
-    b[n]=0;
+    char b[32];int r=p_lex_literal_num(&c->p,b,(negativo?1:0)+(tipo==REAL?2:0));
+    if(r<=0){erro(c,r==-1?"REF001: limite longo demais":r==-2?"REF001: limites inteiros esperados":"REF001: limite numérico literal esperado");return false;}
     if(tipo==REAL){if(!p_real_ler(b,valor)){erro(c,"REF001: limite real inválido");return false;}return true;}
-    uint32_t v=0,lim=negativo?2147483648u:2147483647u;
-    for(unsigned i=negativo?1u:0u;i<n;i++){unsigned d=(unsigned)(b[i]-'0');if(v>(lim-d)/10u){erro(c,"REF001: limite inteiro inválido");return false;}v=v*10u+d;}
-    *valor=negativo?(int32_t)(0u-v):(int32_t)v;return true;
+    uint32_t v=0;const char *inicio=b+(negativo?1:0);
+    if(p_lex_numero_sinal(&inicio,&v,negativo)!=1){erro(c,"REF001: limite inteiro inválido");return false;}
+    *valor=(int32_t)v;return true;
 }
 static int refinamento_ler(compilador *c,tipo_p tipo,bool logico){
     if(!simbolo(c,"{"))return -1;
@@ -688,13 +680,10 @@ static bool espiar_simbolo(compilador *c,const char *nome){
 static int32_t caso_literal(compilador *c){
     if(palavra(c,"verdadeiro"))return 1;
     if(palavra(c,"falso"))return 0;
-    bool neg=simbolo(c,"-");espaco(c);uint32_t n=0,lim=neg?2147483648u:2147483647u;
-    if(!digito(*c->p)){erro(c,"caso exige literal inteiro");return 0;}
-    while(digito(*c->p)){
-        uint32_t d=(uint32_t)(*c->p++-'0');
-        if(n>(lim-d)/10u){erro(c,"Valor de caso fora do limite");return 0;}n=n*10u+d;
-    }
-    return neg?(int32_t)(0u-n):(int32_t)n;
+    bool neg=simbolo(c,"-");espaco(c);uint32_t n=0;
+    int r=p_lex_numero_sinal(&c->p,&n,neg);
+    if(r!=1){erro(c,r<0?"Valor de caso fora do limite":"caso exige literal inteiro");return 0;}
+    return (int32_t)n;
 }
 static void escolha(compilador *c){
     if(c->total_lacos>=sizeof c->lacos/sizeof c->lacos[0]||c->celulas>=P_CELULAS){erro(c,"Limite de escolhas/laços ou células excedido");return;}
@@ -881,7 +870,7 @@ static bool registro_ler(compilador *c,bool primeira){
         if(!tamanho||tamanho>P_CELULAS-r.celulas){erro(c,"Registro excede 64 células");return false;}
         r.celulas+=tamanho;
         if(!nome_ler(c,f->nome))return false;
-        for(unsigned i=0;i<r.n;i++)if(!strcmp(f->nome,r.campos[i].nome)){erro(c,"Campo repetido no registro");return false;}
+        if(p_lex_buscar_nome(r.campos,r.n,sizeof r.campos[0],f->nome,0)>=0){erro(c,"Campo repetido no registro");return false;}
         exigir(c,";");r.n++;
     }
     if(!r.n){erro(c,"Registro exige campos");return false;}
@@ -1009,12 +998,10 @@ static bool assinatura(compilador *c,bool primeira){
     return !c->erro;
 }
 static int modelo_buscar(const compilador *c,const char *nome){
-    for(unsigned i=0;i<c->modelos_n;i++)if(!strcmp(modelos[i].nome,nome))return (int)i;
-    return -1;
+    return p_lex_buscar_nome(modelos,c->modelos_n,sizeof modelos[0],nome,0);
 }
 static int estado_buscar(const modelo_p *m,const char *nome){
-    for(unsigned i=0;i<m->n;i++)if(!strcmp(m->estados[i],nome))return (int)i;
-    return -1;
+    return p_lex_buscar_nome(m->estados,m->n,sizeof m->estados[0],nome,0);
 }
 static unsigned estado_ler_modelo(compilador *c,const modelo_p *m){
     char n[24];if(!nome_ler(c,n))return 0;
@@ -1122,7 +1109,7 @@ static bool compilar_teste(compilador *c){
     if(!palavra(c,"test")){erro(c,"BLOOD001: esperado test após blood");return false;}
     char nome[24];if(!nome_ler(c,nome))return false;
     if(c->codigo->total_testes>=P_TESTES_MAX){erro(c,"BLOOD001: limite de oito testes");return false;}
-    for(unsigned i=0;i<c->codigo->total_testes;i++)if(!strcmp(c->codigo->testes[i].nome,nome)){erro(c,"BLOOD001: teste repetido");return false;}
+    if(p_lex_buscar_nome(c->codigo->testes,c->codigo->total_testes,sizeof c->codigo->testes[0],nome,0)>=0){erro(c,"BLOOD001: teste repetido");return false;}
     unsigned i=c->codigo->total_testes++;
     copiar_texto(c->codigo->testes[i].nome,nome,sizeof c->codigo->testes[i].nome);
     c->total_vars=c->celulas=c->escopo=0;c->proibir_alias=false;c->em_teste=true;

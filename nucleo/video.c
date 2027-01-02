@@ -5,7 +5,7 @@
 #include "fonte_ui.inc"
 #define MAX_L 1920
 #define MAX_A 1080
-#define PIXELS_PADRAO (1024u*768u)
+#define PIXELS_PADRAO (800u*600u) /* modo padrão; maiores usam RAM validada */
 static uint32_t quadro_padrao[PIXELS_PADRAO];
 static uint32_t *quadro=quadro_padrao;
 static volatile uint32_t *fb;

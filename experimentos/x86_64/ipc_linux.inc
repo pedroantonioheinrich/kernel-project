@@ -194,6 +194,95 @@ espera_prazo_ms:
     stc
     ret
 
+; Valida timespec de prova (0..10 s) e retorna ns ou errno com CF.
+; RDI endereço, EDX permissão PTE 5 ou7; valida integral antes de ler.
+espera_timespec_ns:
+    mov esi,16
+    call linux_validar_buffer
+    jc .efault
+    mov rax,[rdi]
+    cmp rax,10
+    ja .inval
+    mov rcx,[rdi+8]
+    cmp rcx,1000000000
+    jae .inval
+    imul rax,1000000000
+    add rax,rcx
+    mov rcx,10000000000
+    cmp rax,rcx
+    ja .inval
+    clc
+    ret
+.efault:
+    mov rax,-14
+    stc
+    ret
+.inval:
+    mov rax,-22
+    stc
+    ret
+
+espera_ns_para_ms:
+    add rax,999999
+    xor edx,edx
+    mov ecx,1000000
+    div rcx
+    ret
+
+; ppoll bruto: timeout RW (Linux atualiza o restante), sem máscara de
+; sinais temporária ou infinita. Antes de qualquer cópia valida ponteiro.
+linux_ppoll:
+    test r10,r10
+    jnz .sem_suporte
+    test rdx,rdx
+    jz .sem_suporte
+    mov r12,rdi
+    mov r13,rsi
+    mov r14,rdx
+    mov rdi,rdx
+    mov edx,7
+    call espera_timespec_ns
+    jc .fim
+    push r14
+    push rax
+    push qword [rel ticks64]
+    call espera_ns_para_ms
+    mov rdi,r12
+    mov rsi,r13
+    mov edx,eax
+    call linux_poll
+    pop rdx ; ticks iniciais
+    pop rsi ; timeout original ns
+    pop rdi ; timespec
+    test rax,rax
+    js .fim
+    push rax
+    mov rax,[rel ticks64]
+    sub rax,rdx
+    cmp rax,1000
+    jae .zerar
+    imul rax,10000000
+    cmp rax,rsi
+    jae .zerar
+    sub rsi,rax
+    mov rax,rsi
+    xor edx,edx
+    mov ecx,1000000000
+    div rcx
+    mov [rdi],rax
+    mov [rdi+8],rdx
+    pop rax
+    ret
+.zerar:
+    mov qword [rdi],0
+    mov qword [rdi+8],0
+    pop rax
+.fim:
+    ret
+.sem_suporte:
+    mov rax,-38
+    ret
+
 ; poll(fd[], nfds, timeout), revents de 16 bits.
 linux_poll:
     mov eax,edx

@@ -2653,4 +2653,174 @@ p_modelo_http_inicio:
     pop ebp
     ret
 p_modelo_http_fim:
+
+/* Modelos ALU de pilha i386. Saltos a erros têm campo DWORD de
+ * relocação explícito, saltos internos são resolvidos pelo assembler. */
+.globl p_modelo_alu_soma_inicio,p_modelo_alu_soma_fim
+.globl p_modelo_alu_soma_over
+p_modelo_alu_soma_inicio:
+    pop ebx
+    pop eax
+    add eax,ebx
+    .byte 0x0f,0x80
+p_modelo_alu_soma_over:
+    .long 0
+    push eax
+p_modelo_alu_soma_fim:
+.globl p_modelo_alu_sub_inicio,p_modelo_alu_sub_fim
+.globl p_modelo_alu_sub_over
+p_modelo_alu_sub_inicio:
+    pop ebx
+    pop eax
+    sub eax,ebx
+    .byte 0x0f,0x80
+p_modelo_alu_sub_over:
+    .long 0
+    push eax
+p_modelo_alu_sub_fim:
+.globl p_modelo_alu_mul_inicio,p_modelo_alu_mul_fim
+.globl p_modelo_alu_mul_over
+p_modelo_alu_mul_inicio:
+    pop ebx
+    pop eax
+    imul eax,ebx
+    .byte 0x0f,0x80
+p_modelo_alu_mul_over:
+    .long 0
+    push eax
+p_modelo_alu_mul_fim:
+.globl p_modelo_alu_div_inicio,p_modelo_alu_div_fim
+.globl p_modelo_alu_div_zero
+.globl p_modelo_alu_div_over
+p_modelo_alu_div_inicio:
+    pop ebx
+    pop eax
+    test ebx,ebx
+    .byte 0x0f,0x84
+p_modelo_alu_div_zero:
+    .long 0
+    cmp eax,0x80000000
+    jne .alu_div_normal
+    cmp ebx,-1
+    .byte 0x0f,0x84
+p_modelo_alu_div_over:
+    .long 0
+.alu_div_normal:
+    cdq
+    idiv ebx
+    push eax
+p_modelo_alu_div_fim:
+.globl p_modelo_alu_resto_inicio,p_modelo_alu_resto_fim
+.globl p_modelo_alu_resto_zero
+p_modelo_alu_resto_inicio:
+    pop ebx
+    pop eax
+    test ebx,ebx
+    .byte 0x0f,0x84
+p_modelo_alu_resto_zero:
+    .long 0
+    cmp ebx,-1
+    jne .alu_rest_normal
+    xor eax,eax
+    jmp .alu_rest_fim
+.alu_rest_normal:
+    cdq
+    idiv ebx
+    mov eax,edx
+.alu_rest_fim:
+    push eax
+p_modelo_alu_resto_fim:
+.globl p_modelo_alu_neg_inicio,p_modelo_alu_neg_fim
+.globl p_modelo_alu_neg_over
+p_modelo_alu_neg_inicio:
+    pop eax
+    neg eax
+    .byte 0x0f,0x80
+p_modelo_alu_neg_over:
+    .long 0
+    push eax
+p_modelo_alu_neg_fim:
+.globl p_modelo_alu_abs_inicio,p_modelo_alu_abs_fim
+.globl p_modelo_alu_abs_over
+p_modelo_alu_abs_inicio:
+    pop eax
+    test eax,eax
+    jns .alu_abs_fim
+    neg eax
+    .byte 0x0f,0x80
+p_modelo_alu_abs_over:
+    .long 0
+.alu_abs_fim:
+    push eax
+p_modelo_alu_abs_fim:
+.globl p_modelo_alu_nao_inicio,p_modelo_alu_nao_fim
+p_modelo_alu_nao_inicio:
+    pop eax
+    test eax,eax
+    sete al
+    movzx eax,al
+    push eax
+p_modelo_alu_nao_fim:
+.globl p_modelo_alu_bool_inicio,p_modelo_alu_bool_fim
+p_modelo_alu_bool_inicio:
+    pop eax
+    test eax,eax
+    setne al
+    movzx eax,al
+    push eax
+p_modelo_alu_bool_fim:
+.globl p_modelo_alu_igual_inicio,p_modelo_alu_igual_fim
+p_modelo_alu_igual_inicio:
+    pop ebx
+    pop eax
+    cmp eax,ebx
+    sete al
+    movzx eax,al
+    push eax
+p_modelo_alu_igual_fim:
+.globl p_modelo_alu_dif_inicio,p_modelo_alu_dif_fim
+p_modelo_alu_dif_inicio:
+    pop ebx
+    pop eax
+    cmp eax,ebx
+    setne al
+    movzx eax,al
+    push eax
+p_modelo_alu_dif_fim:
+.globl p_modelo_alu_menor_inicio,p_modelo_alu_menor_fim
+p_modelo_alu_menor_inicio:
+    pop ebx
+    pop eax
+    cmp eax,ebx
+    setl al
+    movzx eax,al
+    push eax
+p_modelo_alu_menor_fim:
+.globl p_modelo_alu_maior_inicio,p_modelo_alu_maior_fim
+p_modelo_alu_maior_inicio:
+    pop ebx
+    pop eax
+    cmp eax,ebx
+    setg al
+    movzx eax,al
+    push eax
+p_modelo_alu_maior_fim:
+.globl p_modelo_alu_menorig_inicio,p_modelo_alu_menorig_fim
+p_modelo_alu_menorig_inicio:
+    pop ebx
+    pop eax
+    cmp eax,ebx
+    setle al
+    movzx eax,al
+    push eax
+p_modelo_alu_menorig_fim:
+.globl p_modelo_alu_maiorig_inicio,p_modelo_alu_maiorig_fim
+p_modelo_alu_maiorig_inicio:
+    pop ebx
+    pop eax
+    cmp eax,ebx
+    setge al
+    movzx eax,al
+    push eax
+p_modelo_alu_maiorig_fim:
 .section .note.GNU-stack,"",@progbits

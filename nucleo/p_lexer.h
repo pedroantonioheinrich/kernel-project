@@ -1,6 +1,6 @@
 #ifndef P_LEXER_H
 #define P_LEXER_H
-/* Lexer P: ASCII sintático; texto UTF-8 preservado pelo parser.
+/* Lexer P: ASCII sintático; bytes UTF-8 preservados no lexer.
  * Cursor indica fonte terminada em NUL e deve ser ponteiro válido.
  * Saída nome comporta 24 bytes; número cabe em inteiro assinado positivo.
  * Status 1 sucesso, 0 ausência/entrada inválida, -1 limite excedido. */
@@ -13,5 +13,31 @@ int p_lex_casar(const char **cursor,const char *simbolo,int palavra);
 int p_lex_nome(const char **cursor,char nome[24]);
 int p_lex_numero(const char **cursor,pl_u32 *valor);
 int p_lex_decimal(const char *cursor);
+/* Literal numérico em buffer de32, flags 1 negativo / 2 aceita fração.
+ * 1 inteiro, 2 decimal, 0 ausente, -1 longo, -2 fração proibida. */
+int p_lex_literal_num(const char **cursor,char saida[32],int flags);
+/* Magnitude com sinal externo: INT_MIN permitido; retorno 1/0/-1. */
+int p_lex_numero_sinal(const char **cursor,pl_u32 *valor,int negativo);
+/* Entrada após aspas iniciais. NUL apenas no sucesso; n = bytes copiados.
+ * 0 aspas ausentes, -1 limite, -2 escape desconhecido, -3 escape incompleto.
+ * Cursor no ponto do diagnóstico; não escreve fora de cap. */
+int p_lex_texto(const char **cursor,char *saida,pl_u32 cap,pl_u32 *n);
+/* Linha em bits0..15 e coluna em16..31; contagem de bytes, base1. */
+pl_u32 p_lex_posicao(const char *inicio,const char *pos);
+/* Tabela de palavras reservadas e busca exata de nomes de até23 bytes.
+ * Entrada base aponta para n registros cujo primeiro campo é char[24],
+ * n <=256 e passo entre24 e65536. Reverso preserva sombreamento. */
+int p_lex_reservada(const char *nome);
+int p_lex_buscar_nome(const void *base,pl_u32 n,pl_u32 passo,const char *nome,int reverso);
+/* Registro de emissão estável: quatro DWORD, o último unidade <=255.
+ * Escreve instrução de16 bytes e incrementa usado somente no sucesso;
+ * retorna índice ou -1. Corrigir modifica exclusivamente argumento. */
+typedef struct {pl_u32 op,arg,pos,unidade;} pl_emissao;
+int p_front_emitir(void *base,pl_u32 *usado,pl_u32 limite,const pl_emissao *e);
+int p_front_corrigir(void *base,pl_u32 usado,pl_u32 indice,pl_u32 alvo);
+/* Backend x86: anexa um bloco de bytes integral, ou nada, sem sobreposição.
+ * Corrige DWORD little-endian apenas dentro da extensão já emitida. */
+int p_x86_anexar(void *base,pl_u32 *usado,pl_u32 cap,const void *fonte,pl_u32 n);
+int p_x86_fix32(void *base,pl_u32 usado,pl_u32 pos,pl_u32 valor);
 #endif
 #endif

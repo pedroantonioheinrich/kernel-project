@@ -440,5 +440,88 @@ win_sleep:
     xor eax,eax
     jmp linux_syscall.retorno
 
+; SYSTEM_INFO x64: 48 bytes, CPU0 do runtime, faixa virtual do perfil,
+; granulação dos slots VirtualAlloc (64 KiB), nível/revisão CPUID realmente lidos.
+win_system_info:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov esi,48
+    mov edx,7
+    call linux_validar_buffer
+    jc .ponteiro
+    mov dword [rdi],9 ; PROCESSOR_ARCHITECTURE_AMD64 + reservado zero
+    mov dword [rdi+4],4096
+    mov qword [rdi+8],U_CODIGO
+    mov rax,[rel linux_user_fim]
+    dec rax
+    mov [rdi+16],rax
+    mov qword [rdi+24],1
+    mov dword [rdi+32],1
+    mov dword [rdi+36],8664
+    mov dword [rdi+40],65536
+    mov eax,1
+    cpuid
+    mov edx,eax
+    mov ecx,eax
+    shr ecx,8
+    and ecx,15
+    mov r8d,ecx
+    cmp ecx,15
+    jne .familia
+    mov eax,edx
+    shr eax,20
+    and eax,255
+    add r8d,eax
+.familia:
+    mov [rdi+44],r8w
+    mov eax,edx
+    shr eax,4
+    and eax,15
+    cmp ecx,6
+    je .modelo_ext
+    cmp ecx,15
+    jne .revisao
+.modelo_ext:
+    mov ebx,edx
+    shr ebx,12
+    and ebx,0xf0
+    or eax,ebx
+.revisao:
+    shl eax,8
+    and edx,15
+    or eax,edx
+    mov [rdi+46],ax
+    xor eax,eax
+    jmp linux_syscall.retorno
+.ponteiro:
+    mov dword [rel win_last_error],998
+    xor eax,eax
+    jmp linux_syscall.retorno
+
+; HANDLE de std output/error é dispositivo de caracteres; objeto
+; regular VFS é FILE_TYPE_DISK (sem afirmar disco físico). Inválido=0, erro6.
+win_file_type:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    cmp rdi,0x100
+    je .char
+    cmp rdi,0x104
+    je .char
+    call win_file_fd
+    jc .invalido
+    mov eax,1
+    jmp linux_syscall.retorno
+.char:
+    mov eax,2
+    jmp linux_syscall.retorno
+.invalido:
+    mov dword [rel win_last_error],6
+    xor eax,eax
+    jmp linux_syscall.retorno
+
 section .bss align=4
 win_last_error: resd 1

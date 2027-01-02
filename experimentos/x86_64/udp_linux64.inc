@@ -187,13 +187,15 @@ udp64_sendto:
     ret
 
 udp64_recvfrom:
-    test r10d,~0x40
+    test r10d,~0x62 ; MSG_PEEK|MSG_TRUNC|MSG_DONTWAIT
     jnz .flags
     mov r13,rdx
     mov r14,r8
     mov r15,r9
     call udp64_slot
+    push r10 ; flags
     push rax ; slot solicitado
+    push qword 0 ; comprimento do sockaddr a copiar
     mov r12,rsi
     mov eax,512
     cmp r13,rax
@@ -204,7 +206,7 @@ udp64_recvfrom:
     call linux_validar_buffer
     jc .efault
     test r14,r14
-    jz .sem_origem
+    jz .receber ; addr NULL ignora addrlen
     test r15,r15
     jz .efault
     mov rdi,r15
@@ -212,25 +214,29 @@ udp64_recvfrom:
     mov edx,7
     call linux_validar_buffer
     jc .efault
-    cmp dword [r15],16
-    jb .einval
-    mov rdi,r14
+    mov esi,[r15]
+    test esi,esi
+    js .einval
+    cmp esi,16
+    jbe .validar_origem
     mov esi,16
+.validar_origem:
+    mov [rsp],rsi
+    test esi,esi
+    jz .receber
+    mov rdi,r14
     mov edx,7
     call linux_validar_buffer
     jc .efault
-    jmp .receber
-.sem_origem:
-    test r15,r15
-    jnz .efault
 .receber:
-    mov edi,[rsp]
+    mov edi,[rsp+8]
     call udp64_carregar
     test rax,rax
     js .ret
+    mov r10,rax ; comprimento integral para MSG_TRUNC
     cmp r13,rax
     cmova r13,rax
-    mov eax,[rsp]
+    mov eax,[rsp+8]
     imul eax,UDP_CACHE64
     lea rbx,[abs RTL64_UDP_CACHE]
     add rbx,rax
@@ -241,15 +247,24 @@ udp64_recvfrom:
     rep movsb
     test r14,r14
     jz .sem_escrever
-    mov word [r14],2
+    mov ecx,[rsp]
+    sub rsp,16
+    mov word [rsp],2
     mov ax,[rbx+4]
     ror ax,8
-    mov [r14+2],ax
-    mov dword [r14+4],0x0202000a
-    mov qword [r14+8],0
-    mov dword [r15],16
+    mov [rsp+2],ax
+    mov dword [rsp+4],0x0202000a
+    mov qword [rsp+8],0
+    mov rsi,rsp
+    mov rdi,r14
+    cld
+    rep movsb
+    add rsp,16
+    mov dword [r15],16 ; comprimento real mesmo com cópia truncada
 .sem_escrever:
-    mov ecx,[rsp]
+    test dword [rsp+16],2 ; PEEK mantém datagrama e prontidão
+    jnz .resultado
+    mov ecx,[rsp+8]
     movzx eax,byte [rel udp64_pendente]
     btr eax,ecx
     mov [rel udp64_pendente],al
@@ -258,9 +273,12 @@ udp64_recvfrom:
     xor eax,eax
     cld
     rep stosq
+.resultado:
     mov rax,r13
+    test dword [rsp+16],0x20
+    cmovnz rax,r10
 .ret:
-    add rsp,8
+    add rsp,24
     ret
 .flags:
     mov rax,-95

@@ -182,7 +182,20 @@ executar-drivers: iso
 	qemu-system-i386 -name 'Furya OS - Drivers' -cdrom $(PASTA)/kernel.iso -boot d -m "$(RAM)M" -accel tcg -vga std -nic none -device edu -display gtk -serial stdio -monitor none
 testar-recursos: iso
 	python3 ferramentas/testar_recursos.py $(PASTA)/kernel.iso
-testar-drivers: iso
+testar-rtl-fila: | $(PASTA)
+	$(CC) -std=c11 -Wall -Wextra -Werror $(SANITIZADORES) -I nucleo ferramentas/testar_rtl_fila.c -o $(PASTA)/testar_rtl_fila
+	$(PASTA)/testar_rtl_fila
+
+.PHONY: testar-rtl-fila
+testar-pci-topologia: | $(PASTA)
+	$(CC) -std=c11 -Wall -Wextra -Werror $(SANITIZADORES) -I nucleo ferramentas/testar_pci_topologia.c -o $(PASTA)/testar_pci_topologia
+	$(PASTA)/testar_pci_topologia
+
+.PHONY: testar-pci-topologia testar-rede-ponte
+testar-rede-ponte: iso testar-pci-topologia
+	python3 ferramentas/testar_rede.py $(PASTA)/kernel.iso --ponte
+
+testar-drivers: iso testar-rtl-fila testar-pci-topologia
 	python3 ferramentas/testar_drivers.py $(PASTA)/kernel.iso
 testar-manual:
 	python3 ferramentas/testar_manual.py
@@ -421,6 +434,7 @@ testar-p-nativo: iso
 	python3 ferramentas/testar_p_nativo_rede.py $(PASTA)/kernel.iso
 	python3 ferramentas/testar_p_nativo_modulos.py $(PASTA)/kernel.iso
 	python3 ferramentas/testar_p_nativo_blood.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_alu.py $(PASTA)/kernel.iso
 testar-p-numerico: | $(PASTA)
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_numerico_asm.c ferramentas/p_real_referencia.c nucleo/p_numerico.S -o $(PASTA)/teste_p_numerico
 	$(PASTA)/teste_p_numerico

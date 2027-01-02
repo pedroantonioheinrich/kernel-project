@@ -49,6 +49,9 @@ demo_arquivos:
     call [rel iat_pid]
     cmp eax,69
     jne falha
+    call [rel iat_tid]
+    cmp eax,69
+    jne falha
     mov ecx,0x1234
     call [rel iat_seterr]
     erro_win 0x1234
@@ -59,10 +62,60 @@ demo_arquivos:
     erro_win 6
     mov ecx,0x1234
     call [rel iat_seterr]
+    mov ecx,0x100
+    call [rel iat_filetype]
+    cmp eax,2
+    jne falha
+    erro_win 0x1234
+    mov ecx,0x104
+    call [rel iat_filetype]
+    cmp eax,2
+    jne falha
+    mov ecx,0
+    call [rel iat_filetype]
+    test eax,eax
+    jnz falha
+    erro_win 6
+    mov ecx,0x1234
+    call [rel iat_seterr]
+    ; SYSTEM_INFO real e mesmo resultado NativeSystemInfo.
+    lea rcx,[rel sysinfo]
+    call [rel iat_sysinfo]
+    erro_win 0x1234
+    cmp dword [rel sysinfo],9
+    jne falha
+    cmp dword [rel sysinfo+4],4096
+    jne falha
+    cmp qword [rel sysinfo+8],0x400000
+    jne falha
+    cmp qword [rel sysinfo+16],0xffffff
+    jne falha
+    cmp qword [rel sysinfo+24],1
+    jne falha
+    cmp dword [rel sysinfo+32],1
+    jne falha
+    cmp dword [rel sysinfo+36],8664
+    jne falha
+    cmp dword [rel sysinfo+40],65536
+    jne falha
+    cmp word [rel sysinfo+44],0
+    je falha
+    lea rcx,[rel sysinfo_native]
+    call [rel iat_nativeinfo]
+    erro_win 0x1234
+    lea rsi,[rel sysinfo]
+    lea rdi,[rel sysinfo_native]
+    mov ecx,48
+    cld
+    repe cmpsb
+    jne falha
+    lea rcx,[rel iat_pid]
+    call [rel iat_sysinfo]
+    erro_win 998
     ; Contador PIT de boot, frequência real e ponteiros inválidos.
     call [rel iat_tick]
     mov [rel tick_ini],rax
-    erro_win 0x1234
+    erro_win 998
     lea rcx,[rel frequencia]
     call [rel iat_qpf]
     cmp eax,1
@@ -171,6 +224,10 @@ demo_arquivos:
     mov r13d,1
 .aberto:
     mov r12,rax
+    mov rcx,r12
+    call [rel iat_filetype]
+    cmp eax,1
+    jne falha
     mov ebx,0x11223344
     ; Reserva/commit de duas páginas, granularidade Windows de 64KiB.
     xor ecx,ecx
@@ -625,6 +682,10 @@ ilt:
     dd nome_seterr wrt ..imagebase,0
     dd nome_filetime wrt ..imagebase,0
     dd nome_sleep wrt ..imagebase,0
+    dd nome_sysinfo wrt ..imagebase,0
+    dd nome_nativeinfo wrt ..imagebase,0
+    dd nome_filetype wrt ..imagebase,0
+    dd nome_tid wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -646,6 +707,10 @@ iat_geterr: dd nome_geterr wrt ..imagebase,0
 iat_seterr: dd nome_seterr wrt ..imagebase,0
 iat_filetime: dd nome_filetime wrt ..imagebase,0
 iat_sleep: dd nome_sleep wrt ..imagebase,0
+iat_sysinfo: dd nome_sysinfo wrt ..imagebase,0
+iat_nativeinfo: dd nome_nativeinfo wrt ..imagebase,0
+iat_filetype: dd nome_filetype wrt ..imagebase,0
+iat_tid: dd nome_tid wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -705,9 +770,23 @@ nome_filetime: dw 0
 nome_sleep: dw 0
     db "Sleep",0
     align 2,db 0
+nome_sysinfo: dw 0
+    db "GetSystemInfo",0
+    align 2,db 0
+nome_nativeinfo: dw 0
+    db "GetNativeSystemInfo",0
+    align 2,db 0
+nome_filetype: dw 0
+    db "GetFileType",0
+    align 2,db 0
+nome_tid: dw 0
+    db "GetCurrentThreadId",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
 ponteiro: dq demo_arquivos
+sysinfo: times 48 db 0x5a
+sysinfo_native: times 48 db 0x5a
 filetime1: dq 0
 filetime2: dq 0
 tick_ini: dq 0

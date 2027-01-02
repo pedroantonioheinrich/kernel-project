@@ -2,6 +2,7 @@
  * externo. O frontend P já valida sintaxe/tipos; o backend independente
  * verifica o recorte, limites de código/pilha e todos os destinos. */
 #include "p_emitir_x86.h"
+#include "p_lexer.h"
 #include "brx.h"
 #include "paginacao.h"
 
@@ -33,6 +34,22 @@ extern const uint8_t p_modelo_unicode_inicio[],p_modelo_unicode_fim[],p_modelo_f
 extern const uint8_t p_modelo_real_inicio[],p_modelo_real_fim[];
 extern const uint8_t modelo_real_de_inteiro[],modelo_real_calcular[],modelo_real_texto[];
 extern const uint8_t modelo_real_raiz[],modelo_real_potencia[],modelo_real_arredondar[],modelo_alu_comparar_misto[],modelo_real_ler[];
+
+extern const uint8_t p_modelo_alu_soma_inicio[],p_modelo_alu_soma_fim[],p_modelo_alu_soma_over[];
+extern const uint8_t p_modelo_alu_sub_inicio[],p_modelo_alu_sub_fim[],p_modelo_alu_sub_over[];
+extern const uint8_t p_modelo_alu_mul_inicio[],p_modelo_alu_mul_fim[],p_modelo_alu_mul_over[];
+extern const uint8_t p_modelo_alu_div_inicio[],p_modelo_alu_div_fim[],p_modelo_alu_div_zero[],p_modelo_alu_div_over[];
+extern const uint8_t p_modelo_alu_resto_inicio[],p_modelo_alu_resto_fim[],p_modelo_alu_resto_zero[];
+extern const uint8_t p_modelo_alu_neg_inicio[],p_modelo_alu_neg_fim[],p_modelo_alu_neg_over[];
+extern const uint8_t p_modelo_alu_abs_inicio[],p_modelo_alu_abs_fim[],p_modelo_alu_abs_over[];
+extern const uint8_t p_modelo_alu_nao_inicio[],p_modelo_alu_nao_fim[];
+extern const uint8_t p_modelo_alu_bool_inicio[],p_modelo_alu_bool_fim[];
+extern const uint8_t p_modelo_alu_igual_inicio[],p_modelo_alu_igual_fim[];
+extern const uint8_t p_modelo_alu_dif_inicio[],p_modelo_alu_dif_fim[];
+extern const uint8_t p_modelo_alu_menor_inicio[],p_modelo_alu_menor_fim[];
+extern const uint8_t p_modelo_alu_maior_inicio[],p_modelo_alu_maior_fim[];
+extern const uint8_t p_modelo_alu_menorig_inicio[],p_modelo_alu_menorig_fim[];
+extern const uint8_t p_modelo_alu_maiorig_inicio[],p_modelo_alu_maiorig_fim[];
 
 static bool erro_em(p_erro_nativo *e,const p_instrucao *i,const char *s){
     if(e){e->mensagem=s;e->linha=i?i->linha:0;e->coluna=i?i->coluna:0;e->unidade=i?i->unidade:UINT32_MAX;}
@@ -358,19 +375,20 @@ static bool validar(const p_codigo *p,p_erro_nativo *e){
     }
     return true;
 }
-static void byte(uint8_t x){if(g.n>=g.cap){g.falhou=true;return;}g.bytes[g.n++]=x;}
-static void u32(uint32_t x){for(unsigned j=0;j<4;j++)byte((uint8_t)(x>>(8*j)));}
-static void bloco(const uint8_t *p,unsigned n){for(unsigned j=0;j<n&&!g.falhou;j++)byte(p[j]);}
+static void bloco(const uint8_t *p,unsigned n){
+    if(!g.falhou&&!p_x86_anexar(g.bytes,&g.n,g.cap,p,n))g.falhou=true;
+}
+static void byte(uint8_t x){bloco(&x,1);}
+static void u32(uint32_t x){bloco((const uint8_t*)&x,4);} /* i386/AMD64 little-endian */
 #define B(...) bloco((const uint8_t[]){__VA_ARGS__},sizeof((const uint8_t[]){__VA_ARGS__}))
 static void ajustar(unsigned pos,unsigned alvo){
-    if(pos+4>g.n){g.falhou=true;return;}
     uint32_t v=(uint32_t)alvo-(uint32_t)(pos+4);
-    for(unsigned j=0;j<4;j++)g.bytes[pos+j]=(uint8_t)(v>>(8*j));
+    if(!p_x86_fix32(g.bytes,g.n,pos,v))g.falhou=true;
 }
 static unsigned curto(uint8_t cond){B(0x0f,cond);unsigned pos=g.n;u32(0);return pos;}
 static unsigned pular(void){byte(0xe9);unsigned pos=g.n;u32(0);return pos;}
 static void reg(unsigned loc,unsigned alvo,bool absoluto){
-    if(g.patches>=MAX_PATCH||loc+4>g.n){g.falhou=true;return;}
+    if(g.patches>=MAX_PATCH||loc>g.n||g.n-loc<4||loc>UINT16_MAX||alvo>UINT16_MAX){g.falhou=true;return;}
     g.rel[g.patches++]=(patch){(uint16_t)loc,(uint16_t)alvo,absoluto};
 }
 static void jcc(uint8_t op,unsigned alvo){reg(curto(op),alvo,false);}
@@ -378,7 +396,19 @@ static void call(unsigned alvo){byte(0xe8);unsigned pos=g.n;u32(0);reg(pos,alvo,
 static void mov_abs(uint8_t op,unsigned alvo){byte(op);unsigned pos=g.n;u32(0);reg(pos,alvo,true);}
 static void binario(void){B(0x5b,0x58);}
 static void empilhar_eax(void){byte(0x50);}
-static void comparar(uint8_t cond){binario();B(0x39,0xd8,0x0f,cond,0xc0,0x0f,0xb6,0xc0);empilhar_eax();}
+/* Copia o modelo de instruções real, registra somente rel32 externos.
+ * Nenhuma instrução ALU é montada manualmente nesta etapa. */
+static void alu_modelo(const uint8_t *ini,const uint8_t *fim,const uint8_t *p1,unsigned alvo1,const uint8_t *p2,unsigned alvo2){
+    uintptr_t t=(uintptr_t)fim-(uintptr_t)ini;
+    if(!t||t>64){g.falhou=true;return;}
+    unsigned base=g.n;bloco(ini,(unsigned)t);
+    if(g.falhou)return;
+    if(p1){uintptr_t a=(uintptr_t)p1-(uintptr_t)ini;if(a>t||t-a<4){g.falhou=true;return;}reg(base+(unsigned)a,alvo1,false);}
+    if(p2){uintptr_t a=(uintptr_t)p2-(uintptr_t)ini;if(a>t||t-a<4){g.falhou=true;return;}reg(base+(unsigned)a,alvo2,false);}
+}
+#define ALU_N(n) alu_modelo(p_modelo_alu_##n##_inicio,p_modelo_alu_##n##_fim,0,0,0,0)
+#define ALU_1(n,p,a) alu_modelo(p_modelo_alu_##n##_inicio,p_modelo_alu_##n##_fim,p_modelo_alu_##n##_##p,a,0,0)
+#define ALU_2(n,p,a,q,b) alu_modelo(p_modelo_alu_##n##_inicio,p_modelo_alu_##n##_fim,p_modelo_alu_##n##_##p,a,p_modelo_alu_##n##_##q,b)
 static void imprimir_msg(unsigned msg,unsigned len){
     byte(0xb8);u32(1);mov_abs(0xbb,msg);byte(0xb9);u32(len);B(0xcd,0x80);
 }
@@ -753,27 +783,21 @@ static void instrucao_real(const p_codigo *p,const p_instrucao *i,unsigned d){
         case P_EMPILHAR_REGISTRO:empilhar_reg(u);return;
         case P_GUARDAR_REGISTRO:guardar_reg(u);return;
         case P_COPIAR_REGISTRO:empilhar_reg(u);guardar_reg(u);return;
-        case P_SOMAR:binario();B(0x01,0xd8);jcc(0x80,DEST_OVER);empilhar_eax();return;
-        case P_SUBTRAIR:binario();B(0x29,0xd8);jcc(0x80,DEST_OVER);empilhar_eax();return;
-        case P_MULTIPLICAR:binario();B(0x0f,0xaf,0xc3);jcc(0x80,DEST_OVER);empilhar_eax();return;
-        case P_DIVIDIR:{
-            binario();B(0x85,0xdb);jcc(0x84,DEST_ZERO);byte(0x3d);u32(0x80000000u);
-            unsigned sair=curto(0x85);B(0x83,0xfb,0xff);jcc(0x84,DEST_OVER);
-            ajustar(sair,g.n);B(0x99,0xf7,0xfb);empilhar_eax();return;
-        }
-        case P_RESTO:{
-            binario();B(0x85,0xdb);jcc(0x84,DEST_ZERO);B(0x83,0xfb,0xff);
-            unsigned normal=curto(0x85);B(0x31,0xc0);unsigned fim=pular();
-            ajustar(normal,g.n);B(0x99,0xf7,0xfb,0x89,0xd0);ajustar(fim,g.n);empilhar_eax();return;
-        }
-        case P_NEGAR:B(0x58,0xf7,0xd8);jcc(0x80,u?DEST_REAL_ERRO:DEST_OVER);empilhar_eax();return;
-        case P_ABSOLUTO:{
-            B(0x58,0x85,0xc0);unsigned pos=curto(0x89);B(0xf7,0xd8);jcc(0x80,DEST_OVER);ajustar(pos,g.n);empilhar_eax();return;
-        }
-        case P_NAO:case P_BOOL:B(0x58,0x85,0xc0,0x0f,(i->op==P_NAO?0x94:0x95),0xc0,0x0f,0xb6,0xc0,0x50);return;
-        case P_IGUAL:comparar(0x94);return;case P_DIFERENTE:comparar(0x95);return;
-        case P_MENOR:comparar(0x9c);return;case P_MAIOR:comparar(0x9f);return;
-        case P_MENOR_IGUAL:comparar(0x9e);return;case P_MAIOR_IGUAL:comparar(0x9d);return;
+        case P_SOMAR:ALU_1(soma,over,DEST_OVER);return;
+        case P_SUBTRAIR:ALU_1(sub,over,DEST_OVER);return;
+        case P_MULTIPLICAR:ALU_1(mul,over,DEST_OVER);return;
+        case P_DIVIDIR:ALU_2(div,zero,DEST_ZERO,over,DEST_OVER);return;
+        case P_RESTO:ALU_1(resto,zero,DEST_ZERO);return;
+        case P_NEGAR:ALU_1(neg,over,u?DEST_REAL_ERRO:DEST_OVER);return;
+        case P_ABSOLUTO:ALU_1(abs,over,DEST_OVER);return;
+        case P_NAO:ALU_N(nao);return;
+        case P_BOOL:ALU_N(bool);return;
+        case P_IGUAL:ALU_N(igual);return;
+        case P_DIFERENTE:ALU_N(dif);return;
+        case P_MENOR:ALU_N(menor);return;
+        case P_MAIOR:ALU_N(maior);return;
+        case P_MENOR_IGUAL:ALU_N(menorig);return;
+        case P_MAIOR_IGUAL:ALU_N(maiorig);return;
         case P_SALTO:reg(pular(),u,false);return;
         case P_SALTO_FALSO:case P_SALTO_VERDADE:B(0x58,0x85,0xc0);jcc(i->op==P_SALTO_FALSO?0x84:0x85,u);return;
         case P_CHAMAR:
@@ -1063,7 +1087,7 @@ bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned 
         if(a->alvo<DEST_FUNCAO){if(a->alvo>=p->tamanho)return erro_em(e,0,"P nativo: destino inválido");alvo=g.offsets[a->alvo];}
         else if(a->alvo<DEST_OVER){unsigned d=a->alvo-DEST_FUNCAO;if(d>p->total_funcoes)return erro_em(e,0,"P nativo: função inválida");alvo=g.funcoes[d];}
         else {if(a->alvo>=DEST_FIM)return erro_em(e,0,"P nativo: relocalização inválida");alvo=g.especiais[a->alvo-DEST_OVER];}
-        if(a->absoluto){uint32_t v=USUARIO_IMAGEM+alvo;for(unsigned k=0;k<4;k++)g.bytes[a->pos+k]=(uint8_t)(v>>(8*k));}
+        if(a->absoluto){if(!p_x86_fix32(g.bytes,g.n,a->pos,USUARIO_IMAGEM+alvo))g.falhou=true;}
         else ajustar(a->pos,alvo);
     }
     if(g.falhou)return erro_em(e,0,"P nativo: relocalização fora da imagem");

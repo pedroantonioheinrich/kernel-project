@@ -209,6 +209,39 @@ static vfs_i64 renomear_temporario(vfs_u64 id,const char *p,vfs_u64 n,vfs_u64 r,
     if(base!=TEMPORARIOS)return -30;
     return tmp64_renomear(t,(vfs_u64)origem,q->caminho+inicio,q->n-inicio,(unsigned)q->flags);
 }
+/* Caminho canônico: aliases apontam ao mesmo objeto e não duplicam cwd.
+ * Primeiro mede e valida toda a cadeia de pais; só então publica no buffer
+ * supervisor. O diretório raiz tem representação "/" e NUL. */
+static vfs_i64 caminho_canonico(vfs_u64 id,vfs_u64 cap,vfs_u64 r,char *out,
+                                const struct brfs64_plano *v,struct tmp64_estado *t){
+    if(!out)return -14;
+    if(tipo(id,r,v,t)!=VFS_DIR)return -20;
+    const char *nomes[BRFS64_MAX+8];
+    unsigned tamanhos[BRFS64_MAX+8],total=0;
+    vfs_u64 bytes=1;
+    while(id!=VFS_ROOT){
+        if(total>=N(nomes))return -36;
+        const struct brfs64_item *e=item(id,v);
+        const char *nome=0;
+        if(e)nome=nome_item(e);
+        else for(unsigned i=0;i<N(entradas);++i)
+            if(entradas[i].id==id&&disponivel(&entradas[i],r)){nome=entradas[i].nome;break;}
+        if(!nome)return -2;
+        unsigned len=0;while(len<64&&nome[len])++len;
+        if(!len||len==64||bytes+len+1>4096)return -36;
+        nomes[total]=nome;tamanhos[total++]=len;
+        bytes+=len+1;
+        unsigned anterior=pai(id,r,v,t);
+        if(!anterior||anterior==id||tipo(anterior,r,v,t)!=VFS_DIR)return -2;
+        id=anterior;
+    }
+    if(!total)bytes=2;
+    if(cap<bytes)return -34;
+    unsigned pos=0;
+    if(!total)out[pos++]='/';
+    while(total){--total;out[pos++]='/';for(unsigned j=0;j<tamanhos[total];++j)out[pos++]=nomes[total][j];}
+    out[pos]=0;return (vfs_i64)bytes;
+}
 __attribute__((section(".text.entrada64"),used))
 vfs_i64 vfs64(unsigned op,vfs_u64 id,const char *caminho,vfs_u64 n,
               vfs_u64 recursos,struct vfs_registro *saida,const struct brfs64_plano *v,struct tmp64_estado *t){
@@ -216,6 +249,7 @@ vfs_i64 vfs64(unsigned op,vfs_u64 id,const char *caminho,vfs_u64 n,
     if(recursos&VFS_BRFS){if(!v||!v->geracao||v->quantidade>BRFS64_MAX)return -22;}
     else v=0;
     if(op==VFS_RESOLVER)return resolver(id,caminho,n,recursos,v,t);
+    if(op==VFS_CWD_PATH)return caminho_canonico(id,n,recursos,(char*)saida,v,t);
     if(op==VFS_LISTAR)return listar(id,n,recursos,saida,v,t);
     if(op==VFS_TIPO)return tipo(id,recursos,v,t);
     if(op==VFS_TMP_OPEN)return abrir_temporario(id,caminho,n,recursos,saida,v,t);

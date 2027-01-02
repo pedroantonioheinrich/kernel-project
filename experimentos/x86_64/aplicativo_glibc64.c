@@ -21,6 +21,10 @@
 #include "prova_udp64.h"
 #endif
 #include <sys/utsname.h>
+#include <stdio.h>
+#include <sys/time.h>
+#include <time.h>
+#include <sched.h>
 #include <sys/resource.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -30,6 +34,54 @@
 #include <sys/stat.h>
 #endif
 
+static int provar_tempo_cpu(void){
+    struct timespec res={0},a={0},b={0};
+    if(syscall(SYS_clock_getres,CLOCK_MONOTONIC,&res)||res.tv_sec||res.tv_nsec!=10000000||
+       syscall(SYS_clock_getres,CLOCK_REALTIME,NULL))return 200;
+    errno=0;if(syscall(SYS_clock_getres,99,&res)!=-1||errno!=EINVAL)return 201;
+    errno=0;if(syscall(SYS_clock_getres,CLOCK_REALTIME,0x100000)!=-1||errno!=EFAULT)return 202;
+    struct timeval tv={0};struct timezone tz={-1,-1};
+    if(syscall(SYS_clock_gettime,CLOCK_REALTIME,&a)||syscall(SYS_gettimeofday,&tv,&tz)||
+       syscall(SYS_clock_gettime,CLOCK_REALTIME,&b)||tz.tz_minuteswest||tz.tz_dsttime||
+       tv.tv_sec<a.tv_sec||tv.tv_sec>b.tv_sec||tv.tv_usec<0||tv.tv_usec>=1000000||tv.tv_usec%10000||
+       (tv.tv_sec==a.tv_sec&&tv.tv_usec*1000<a.tv_nsec)||(tv.tv_sec==b.tv_sec&&tv.tv_usec*1000>b.tv_nsec))return 203;
+    tv.tv_sec=-7;errno=0;if(syscall(SYS_gettimeofday,&tv,0x100000)!=-1||errno!=EFAULT||tv.tv_sec!=-7)return 204;
+    time_t sec=0;long t=syscall(SYS_time,&sec);
+    if(t!=sec||t<b.tv_sec||syscall(SYS_time,NULL)<t)return 205;
+    errno=0;if(syscall(SYS_time,0x100000)!=-1||errno!=EFAULT)return 206;
+    unsigned long mask[2]={0,0x12345678};
+    if(syscall(SYS_sched_getaffinity,0,sizeof mask,mask)!=8||mask[0]!=1||mask[1]!=0x12345678)return 207;
+    cpu_set_t cs;memset(&cs,0xff,sizeof cs);
+    if(sched_getaffinity(0,sizeof cs,&cs)||CPU_COUNT(&cs)!=1||!CPU_ISSET(0,&cs))return 208;
+    errno=0;if(syscall(SYS_sched_getaffinity,0,4,mask)!=-1||errno!=EINVAL)return 209;
+    errno=0;if(syscall(SYS_sched_getaffinity,2147483647,8,mask)!=-1||errno!=ESRCH)return 210;
+    errno=0;if(syscall(SYS_sched_getaffinity,0,8,0x100000)!=-1||errno!=EFAULT)return 211;
+    unsigned cpu=99,node=99;
+    if(syscall(SYS_getcpu,&cpu,&node,NULL)||cpu||node||syscall(SYS_getcpu,NULL,NULL,NULL))return 212;
+    cpu=99;errno=0;if(syscall(SYS_getcpu,&cpu,0x100000,NULL)!=-1||errno!=EFAULT||cpu!=99)return 213;
+    static const char msg[]="FURYA64: GLIBC TEMPO PIT E CPU0 REAIS OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:214;
+}
+static int provar_cwd(void){
+    char buf[128],dados[32]={0};
+    if(chdir("/usuarios/sessao/documentos")||!getcwd(buf,sizeof buf)||strcmp(buf,"/usuarios/sessao/documentos"))return 151;
+    int fd=open("furya-fixture.txt",O_RDONLY);if(fd<0||read(fd,dados,5)!=5||memcmp(dados,"Furya",5))return 152;
+    errno=0;if(fchdir(fd)!=-1||errno!=ENOTDIR||close(fd))return 153;
+    errno=0;if(chdir("furya-fixture.txt")!=-1||errno!=ENOTDIR)return 154;
+    memset(buf,0x5a,sizeof buf);errno=0;
+    if(syscall(SYS_getcwd,buf,2)!=-1||errno!=ERANGE||buf[0]!=0x5a)return 155;
+    int d=open("/lib64",O_RDONLY|O_DIRECTORY);
+    if(d<0||fchdir(d)||close(d)||!getcwd(buf,sizeof buf)||strcmp(buf,"/sistema/bibliotecas"))return 156;
+    if(chdir("/tmp")||!getcwd(buf,sizeof buf)||strcmp(buf,"/temporarios"))return 157;
+    int f=open("cwd.txt",O_CREAT|O_RDWR,0600);
+    if(f<0||write(f,"cwd",3)!=3||rename("cwd.txt","cwd2.txt")||unlink("cwd2.txt")||close(f))return 158;
+    errno=0;if(chdir("/nao-existe")!=-1||errno!=ENOENT||!getcwd(buf,sizeof buf)||strcmp(buf,"/temporarios"))return 159;
+    if(chdir("..")||!getcwd(buf,sizeof buf)||strcmp(buf,"/"))return 160;
+    errno=0;if(chdir("..")!=-1||errno!=EACCES)return 161;
+    errno=0;if(fchdir(255)!=-1||errno!=EBADF)return 162;
+    static const char msg[]="FURYA64: GLIBC CHDIR FCHDIR GETCWD CANONICO OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:163;
+}
 static int provar_statx(void){
     char cwd[16]={0};if(!getcwd(cwd,sizeof cwd)||strcmp(cwd,"/"))return 184;
     errno=0;if(syscall(SYS_getcwd,cwd,1)!=-1||errno!=ERANGE)return 185;
@@ -85,6 +137,12 @@ static int provar_volume(void){
         if(!strcmp(ent->d_name,"relatorio-de-testes-do-kernel.txt")&&
            ent->d_type==DT_REG&&ent->d_ino==st.st_ino)++encontrados;
     if(errno||encontrados!=1||closedir(dir))return 103;
+    char cwd[128];
+    if(chdir("/volumes/brfs/usuarios/sessao/documentos")||!getcwd(cwd,sizeof cwd)||
+       strcmp(cwd,"/volumes/brfs/usuarios/sessao/documentos"))return 164;
+    int rel=open("relatorio-de-testes-do-kernel.txt",O_RDONLY);
+    if(rel<0||read(rel,prefixo,5)!=5||memcmp(prefixo,"FURYA",5)||close(rel)||chdir("/"))return 165;
+
     if(write(1,"FURYA64: GLIBC BRFS VFS ",24)!=24||
        write(1,tag,strlen(tag))!=(ssize_t)strlen(tag)||
        write(1," OPEN FSTAT PREAD READ READDIR EROFS OK\n",sizeof(" OPEN FSTAT PREAD READ READDIR EROFS OK\n")-1)!=(ssize_t)(sizeof(" OPEN FSTAT PREAD READ READDIR EROFS OK\n")-1))return 99;
@@ -107,7 +165,7 @@ int main(int argc,char **argv){
         errno=0;if(setrlimit(RLIMIT_NOFILE,&lim)!=-1||errno!=EINVAL)return 198;
         static const char ident[]="FURYA64: GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK\n";
         if(write(1,ident,sizeof ident-1)!=sizeof ident-1)return 199;
-        int r=provar_statx();if(r)return r;
+        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;
     }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;

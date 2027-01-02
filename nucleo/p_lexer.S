@@ -301,4 +301,529 @@ inicio p_lex_decimal
     xor eax,eax
     volta
 fim p_lex_decimal
+/* Decodifica somente os escapes históricos: \n, \t, barra e aspas.
+ * Bytes UTF-8 são copiados intactos. Reserva um byte NUL na saída. */
+inicio p_lex_texto
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .txt_null
+    test SI,SI
+    jz .txt_null
+    test CX,CX
+    jz .txt_null
+    mov BX,[DI]
+    test BX,BX
+    jz .txt_null
+    push CX
+    xor ecx,ecx
+    test edx,edx
+    jz .txt_limite
+    dec edx
+.txt_loop:
+    movzx eax,byte ptr [BX]
+    test eax,eax
+    jz .txt_ausente
+    cmp eax,34
+    je .txt_ok
+    inc BX
+    cmp eax,92
+    jne .txt_copia
+    movzx eax,byte ptr [BX]
+    test eax,eax
+    jz .txt_incompleto
+    inc BX
+    cmp eax,'n'
+    jne .txt_t
+    mov eax,10
+    jmp .txt_copia
+.txt_t:
+    cmp eax,'t'
+    jne .txt_escape
+    mov eax,9
+    jmp .txt_copia
+.txt_escape:
+    cmp eax,92
+    je .txt_copia
+    cmp eax,34
+    jne .txt_desconhecido
+.txt_copia:
+    cmp ecx,edx
+    jae .txt_limite
+    mov [SI+CX],al
+    inc ecx
+    jmp .txt_loop
+.txt_ok:
+    mov byte ptr [SI+CX],0
+    inc BX
+    mov eax,1
+    jmp .txt_fim
+.txt_limite:
+    mov eax,-1
+    jmp .txt_fim
+.txt_desconhecido:
+    mov eax,-2
+    jmp .txt_fim
+.txt_incompleto:
+    mov eax,-3
+    jmp .txt_fim
+.txt_ausente:
+    xor eax,eax
+.txt_fim:
+    mov [DI],BX
+    pop DX
+    mov [DX],ecx
+    volta
+.txt_null:
+    xor eax,eax
+    volta
+fim p_lex_texto
+
+inicio p_lex_posicao
+    a2
+    mov eax,1
+    mov ecx,1
+    test DI,DI
+    jz .pos_fim
+    test SI,SI
+    jz .pos_fim
+.pos_loop:
+    cmp DI,SI
+    jae .pos_fim
+    movzx edx,byte ptr [DI]
+    test edx,edx
+    jz .pos_fim
+    inc DI
+    cmp edx,10
+    jne .pos_col
+    inc eax
+    mov ecx,1
+    jmp .pos_loop
+.pos_col:
+    inc ecx
+    jmp .pos_loop
+.pos_fim:
+    and eax,65535
+    shl ecx,16
+    or eax,ecx
+    volta
+fim p_lex_posicao
+/* Literal de largura fixa, cursor não consome byte que excede 31.
+ * Reconhece decimal só quando há dígito após ponto; ".." fica ao parser. */
+inicio p_lex_literal_num
+    a3
+    test DI,DI
+    jz .lit_null
+    test SI,SI
+    jz .lit_null
+    mov BX,[DI]
+    test BX,BX
+    jz .lit_null
+    movzx eax,byte ptr [BX]
+    digito .lit_inicio,.lit_null
+.lit_inicio:
+    xor ecx,ecx
+    test edx,1
+    jz .lit_inteiro
+    mov byte ptr [SI],'-'
+    inc ecx
+.lit_inteiro:
+    movzx eax,byte ptr [BX]
+    digito .lit_copiar,.lit_ponto
+.lit_copiar:
+    cmp ecx,31
+    jae .lit_longo
+    mov [SI+CX],al
+    inc BX
+    inc ecx
+    jmp .lit_inteiro
+.lit_ponto:
+    cmp eax,'.'
+    jne .lit_int_fim
+    movzx eax,byte ptr [BX+1]
+    digito .lit_fracao,.lit_int_fim
+.lit_fracao:
+    test edx,2
+    jz .lit_proibido
+    cmp ecx,31
+    jae .lit_longo
+    mov byte ptr [SI+CX],'.'
+    inc BX
+    inc ecx
+.lit_loop_fracao:
+    movzx eax,byte ptr [BX]
+    digito .lit_copia_fracao,.lit_dec_fim
+.lit_copia_fracao:
+    cmp ecx,31
+    jae .lit_longo
+    mov [SI+CX],al
+    inc BX
+    inc ecx
+    jmp .lit_loop_fracao
+.lit_int_fim:
+    mov eax,1
+    jmp .lit_ok
+.lit_dec_fim:
+    mov eax,2
+.lit_ok:
+    mov byte ptr [SI+CX],0
+    jmp .lit_fim
+.lit_longo:
+    mov eax,-1
+    jmp .lit_fim
+.lit_proibido:
+    mov eax,-2
+.lit_fim:
+    mov [DI],BX
+    volta
+.lit_null:
+    xor eax,eax
+    volta
+fim p_lex_literal_num
+
+/* Magnitude signed: 2147483647 ou 2147483648 quando negativo.
+ * Cursor avança pelo dígito que provoca overflow, como scanner legado. */
+inicio p_lex_numero_sinal
+    a3
+    test DI,DI
+    jz .sin_null
+    test SI,SI
+    jz .sin_null
+    xor ecx,ecx
+    test edx,edx
+    setne cl
+    mov DX,[DI]
+    test DX,DX
+    jz .sin_null
+    xor ebx,ebx
+    movzx eax,byte ptr [DX]
+    digito .sin_acum,.sin_ausente
+.sin_acum:
+    sub eax,'0'
+    inc DX
+    cmp ebx,214748364
+    ja .sin_overflow
+    jb .sin_mul
+    cmp eax,7
+    jbe .sin_mul
+    cmp eax,8
+    jne .sin_overflow
+    test ecx,ecx
+    jz .sin_overflow
+.sin_mul:
+    imul ebx,ebx,10
+    add ebx,eax
+    movzx eax,byte ptr [DX]
+    digito .sin_acum,.sin_ok
+.sin_ok:
+    test ecx,ecx
+    jz .sin_publica
+    neg ebx
+.sin_publica:
+    mov [SI],ebx
+    mov [DI],DX
+    mov eax,1
+    volta
+.sin_overflow:
+    mov [SI],ebx
+    mov [DI],DX
+    mov eax,-1
+    volta
+.sin_ausente:
+    mov dword ptr [SI],0
+.sin_null:
+    xor eax,eax
+    volta
+fim p_lex_numero_sinal
+/* Tabela estática do vocabulário sintático, comparação ASCII exata. */
+inicio p_lex_reservada
+    a1
+    test DI,DI
+    jz .res_nao
+#ifdef __x86_64__
+    lea BX,[rip+.res_tabela]
+#else
+    call .res_base
+.res_base:
+    pop BX
+    add BX,.res_tabela-.res_base
+#endif
+.res_proxima:
+    cmp byte ptr [BX],0
+    je .res_nao
+    xor ecx,ecx
+.res_compara:
+    movzx eax,byte ptr [BX+CX]
+    cmp al,[DI+CX]
+    jne .res_pula
+    test eax,eax
+    jz .res_sim
+    inc ecx
+    jmp .res_compara
+.res_pula:
+    cmp byte ptr [BX],0
+    je .res_pulou
+    inc BX
+    jmp .res_pula
+.res_pulou:
+    inc BX
+    jmp .res_proxima
+.res_nao:
+    xor eax,eax
+    volta
+.res_sim:
+    mov eax,1
+    volta
+fim p_lex_reservada
+.res_tabela:
+    .asciz "inicio"
+    .asciz "usar"
+    .asciz "registro"
+    .asciz "funcao"
+    .asciz "efeitos"
+    .asciz "blood"
+    .asciz "test"
+    .asciz "prover"
+    .asciz "afirmar"
+    .asciz "mover"
+    .asciz "emprestar"
+    .asciz "modelo"
+    .asciz "estado"
+    .asciz "transicao"
+    .asciz "quando"
+    .asciz "invariante"
+    .asciz "verificar"
+    .asciz "inteiro"
+    .asciz "real"
+    .asciz "texto"
+    .asciz "cadeia"
+    .asciz "logico"
+    .asciz "vazio"
+    .asciz "constante"
+    .asciz "exibir"
+    .asciz "ler"
+    .asciz "retorne"
+    .asciz "retorno"
+    .asciz "se"
+    .asciz "senao"
+    .asciz "enquanto"
+    .asciz "sempre"
+    .asciz "para"
+    .asciz "de"
+    .asciz "ate"
+    .asciz "escolha"
+    .asciz "caso"
+    .asciz "padrao"
+    .asciz "pare"
+    .asciz "continue"
+    .asciz "verdadeiro"
+    .asciz "falso"
+    .asciz "e"
+    .asciz "ou"
+    .asciz "nao"
+    .byte 0
+/* Busca por nome fixo de24 bytes, sem ler além do campo. Retorna índice ou
+ * -1. Não depende de offsets internos do registro, além do primeiro campo. */
+inicio p_lex_buscar_nome
+#ifdef __x86_64__
+    mov eax,esi
+    mov SI,CX
+    mov ecx,r8d
+    mov edx,edx
+#else
+    mov edi,[ebp+8]
+    mov eax,[ebp+12]
+    mov edx,[ebp+16]
+    mov esi,[ebp+20]
+    mov ecx,[ebp+24]
+#endif
+    test DI,DI
+    jz .busca_nao
+    test SI,SI
+    jz .busca_nao
+    test eax,eax
+    jz .busca_nao
+    cmp eax,256
+    ja .busca_nao
+    cmp edx,24
+    jb .busca_nao
+    cmp edx,65536
+    ja .busca_nao
+    push AX
+    push CX
+    xor ebx,ebx
+    test ecx,ecx
+    jz .busca_proximo
+    mov ebx,eax
+    dec ebx
+    mov eax,ebx
+    imul eax,edx
+    add DI,AX
+.busca_proximo:
+    xor ecx,ecx
+.busca_compara:
+    movzx eax,byte ptr [DI+CX]
+    cmp al,[SI+CX]
+    jne .busca_avanca
+    test eax,eax
+    jz .busca_achou
+    inc ecx
+    cmp ecx,24
+    jb .busca_compara
+.busca_avanca:
+#ifdef __x86_64__
+    dec dword ptr [SP+8]
+#else
+    dec dword ptr [SP+4]
+#endif
+    jz .busca_fim_nao
+    cmp dword ptr [SP],0
+    jne .busca_reverso
+    inc ebx
+    add DI,DX
+    jmp .busca_proximo
+.busca_reverso:
+    dec ebx
+    sub DI,DX
+    jmp .busca_proximo
+.busca_achou:
+    mov eax,ebx
+    jmp .busca_fim
+.busca_fim_nao:
+    mov eax,-1
+.busca_fim:
+    pop CX
+    pop DX
+    volta
+.busca_nao:
+    mov eax,-1
+    volta
+fim p_lex_buscar_nome
+/* Emissão do bytecode P: layout conferido por static_assert no frontend.
+ * Cada instrução tem opcode/arg/linha-coluna/unidade+padding (16 bytes).
+ * Nenhuma gravação parcial em erro de limite/unidade. */
+inicio p_front_emitir
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .em_falha
+    test SI,SI
+    jz .em_falha
+    test CX,CX
+    jz .em_falha
+    cmp edx,65536
+    ja .em_falha
+    cmp dword ptr [CX+12],255
+    ja .em_falha
+    mov eax,[SI]
+    cmp eax,edx
+    jae .em_falha
+    push AX
+    shl eax,4
+    add DI,AX
+    mov eax,[CX]
+    mov [DI],eax
+    mov eax,[CX+4]
+    mov [DI+4],eax
+    mov eax,[CX+8]
+    mov [DI+8],eax
+    mov eax,[CX+12]
+    mov [DI+12],eax
+    pop AX
+    inc dword ptr [SI]
+    volta
+.em_falha:
+    mov eax,-1
+    volta
+fim p_front_emitir
+
+inicio p_front_corrigir
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .corr_falha
+    cmp esi,65536
+    ja .corr_falha
+    cmp edx,esi
+    jae .corr_falha
+    mov eax,edx
+    shl eax,4
+    mov [DI+AX+4],ecx
+    mov eax,1
+    volta
+.corr_falha:
+    xor eax,eax
+    volta
+fim p_front_corrigir
+/* Backend P nativo: fluxo de bytes real, limites antes de gravação.
+ * ABI i386 cdecl/AMD64 SysV. Fonte e destino não sobrepostos. */
+inicio p_x86_anexar
+#ifdef __x86_64__
+    mov eax,r8d
+#else
+    mov edi,[ebp+8]
+    mov esi,[ebp+12]
+    mov edx,[ebp+16]
+    mov ecx,[ebp+20]
+    mov eax,[ebp+24]
+#endif
+    test DI,DI
+    jz .x86_anexa_nao
+    test SI,SI
+    jz .x86_anexa_nao
+    cmp edx,32768
+    ja .x86_anexa_nao
+    mov BX,SI
+    cmp [BX],edx
+    ja .x86_anexa_nao
+    sub edx,[BX]
+    cmp eax,edx
+    ja .x86_anexa_nao
+    test eax,eax
+    jz .x86_anexa_ok
+    test CX,CX
+    jz .x86_anexa_nao
+    mov SI,CX
+    mov edx,[BX]
+    add DI,DX
+    mov ecx,eax
+    cld
+    rep movsb
+    add [BX],eax
+.x86_anexa_ok:
+    mov eax,1
+    volta
+.x86_anexa_nao:
+    xor eax,eax
+    volta
+fim p_x86_anexar
+
+inicio p_x86_fix32
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .x86_fix_nao
+    cmp esi,32768
+    ja .x86_fix_nao
+    cmp esi,4
+    jb .x86_fix_nao
+    sub esi,4
+    cmp edx,esi
+    ja .x86_fix_nao
+    mov eax,edx
+    mov [DI+AX],ecx
+    mov eax,1
+    volta
+.x86_fix_nao:
+    xor eax,eax
+    volta
+fim p_x86_fix32
 .section .note.GNU-stack,"",@progbits

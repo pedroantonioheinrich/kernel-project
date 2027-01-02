@@ -24,7 +24,11 @@
 #define SHIM_SETERR (PE_SHIM64+896)
 #define SHIM_FILETIME (PE_SHIM64+960)
 #define SHIM_SLEEP (PE_SHIM64+1024)
-#define MAX_IMPORT 19U
+#define SHIM_SYSINFO (PE_SHIM64+1088)
+#define SHIM_NATIVEINFO (PE_SHIM64+1152)
+#define SHIM_FILETYPE (PE_SHIM64+1216)
+#define SHIM_TID (PE_SHIM64+1280)
+#define MAX_IMPORT 23U
 struct alvo64 {u64 destino,valor;};
 struct reloc64 {u64 quantidade,relro_inicio,relro_fim;struct alvo64 alvos[MAX_RELOC];};
 _Static_assert(sizeof(struct reloc64)==2072,"ABI reloc64");
@@ -50,7 +54,7 @@ static const struct segmento64 *local(const struct plano64 *p,u64 va,u64 n,u64 f
     }
     return 0;
 }
-/* Perfil import restrito: um descritor, 1..19 thunks por nome, terminadores
+/* Perfil import restrito: um descritor, 1..23 thunks por nome, terminadores
  * e IAT não vinculada. Todas as regiões ficam em .idata RO file-backed
  * (não depende do nome da seção). Nenhuma escrita antes da validação. */
 static int igual_ascii(const byte *s,const char *nome,unsigned n,int sem_caixa){
@@ -110,6 +114,10 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
         const byte *se=imp_ptr(f,off,dir,len,v,2+sizeof("SetLastError"));
         const byte *ft=imp_ptr(f,off,dir,len,v,2+sizeof("GetSystemTimeAsFileTime"));
         const byte *sl=imp_ptr(f,off,dir,len,v,2+sizeof("Sleep"));
+        const byte *si=imp_ptr(f,off,dir,len,v,2+sizeof("GetSystemInfo"));
+        const byte *ni=imp_ptr(f,off,dir,len,v,2+sizeof("GetNativeSystemInfo"));
+        const byte *ty=imp_ptr(f,off,dir,len,v,2+sizeof("GetFileType"));
+        const byte *ti=imp_ptr(f,off,dir,len,v,2+sizeof("GetCurrentThreadId"));
         unsigned bit;
         if(pid&&igual_ascii(pid+2,"GetCurrentProcessId",20,0)){alvos[i]=SHIM_PID;tam[4+i]=22;bit=1;}
         else if(saida&&igual_ascii(saida+2,"ExitProcess",12,0)){alvos[i]=SHIM_EXIT;tam[4+i]=14;bit=2;}
@@ -130,6 +138,10 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
         else if(se&&igual_ascii(se+2,"SetLastError",sizeof("SetLastError"),0)){alvos[i]=SHIM_SETERR;tam[4+i]=2+sizeof("SetLastError");bit=65536;}
         else if(ft&&igual_ascii(ft+2,"GetSystemTimeAsFileTime",sizeof("GetSystemTimeAsFileTime"),0)){alvos[i]=SHIM_FILETIME;tam[4+i]=2+sizeof("GetSystemTimeAsFileTime");bit=131072;}
         else if(sl&&igual_ascii(sl+2,"Sleep",sizeof("Sleep"),0)){alvos[i]=SHIM_SLEEP;tam[4+i]=2+sizeof("Sleep");bit=262144;}
+        else if(si&&igual_ascii(si+2,"GetSystemInfo",sizeof("GetSystemInfo"),0)){alvos[i]=SHIM_SYSINFO;tam[4+i]=2+sizeof("GetSystemInfo");bit=524288;}
+        else if(ni&&igual_ascii(ni+2,"GetNativeSystemInfo",sizeof("GetNativeSystemInfo"),0)){alvos[i]=SHIM_NATIVEINFO;tam[4+i]=2+sizeof("GetNativeSystemInfo");bit=1048576;}
+        else if(ty&&igual_ascii(ty+2,"GetFileType",sizeof("GetFileType"),0)){alvos[i]=SHIM_FILETYPE;tam[4+i]=2+sizeof("GetFileType");bit=2097152;}
+        else if(ti&&igual_ascii(ti+2,"GetCurrentThreadId",sizeof("GetCurrentThreadId"),0)){alvos[i]=SHIM_TID;tam[4+i]=2+sizeof("GetCurrentThreadId");bit=4194304;}
         else return 0;
         if(vistos&bit)return 0;
         vistos|=bit;

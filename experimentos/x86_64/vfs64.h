@@ -19,6 +19,7 @@ typedef __INT64_TYPE__ vfs_i64;
 #define VFS_TMP_RENAME 5
 #define VFS_TMP_FTRUNCATE 6
 #define VFS_TMP_TRUNCATE 7
+#define VFS_CWD_PATH 8
 struct vfs_rename_req {vfs_u64 base,n,flags; const char *caminho;};
 _Static_assert(sizeof(struct vfs_rename_req)==32,"ABI rename");
 struct vfs_registro {

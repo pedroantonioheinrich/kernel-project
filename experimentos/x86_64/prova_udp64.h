@@ -39,6 +39,14 @@ static int provar_udp_rede(void){
     p.events=POLLIN;p.revents=0;if(poll(&p,1,0)!=1||p.revents!=POLLIN)return 87;
     errno=0;n=sizeof peer;
     if(syscall(SYS_recvfrom,fd,0x100000,1,0,&peer,&n)!=-1||errno!=EFAULT)return 88;
+    memset(&peer,0x5a,sizeof peer);n=2;
+    if(recvfrom(fd,buf,4,MSG_PEEK|MSG_TRUNC,(void*)&peer,&n)!=sizeof resp-1||
+       n!=16||peer.sin_family!=AF_INET||peer.sin_port!=0x5a5a||memcmp(buf,resp,4))return 167;
+    memset(&peer,0x5a,sizeof peer);n=0;
+    if(recvfrom(fd,buf,4,MSG_PEEK,(void*)&peer,&n)!=4||n!=16||peer.sin_family!=0x5a5a||memcmp(buf,resp,4))return 168;
+    if(syscall(SYS_recvfrom,fd,buf,4,MSG_PEEK,NULL,0x100000)!=4||memcmp(buf,resp,4))return 169;
+    if(syscall(SYS_recvfrom,fd,NULL,0,MSG_PEEK|MSG_TRUNC,NULL,NULL)!=sizeof resp-1)return 170;
+    p.revents=0;if(poll(&p,1,0)!=1||p.revents!=POLLIN||epoll_wait(e,&out,1,0)!=1)return 171;
     ssize_t recebido=-1;
     for(unsigned i=0;i<50;i++){
         n=sizeof peer;recebido=recvfrom(fd,buf,sizeof buf,MSG_DONTWAIT,(void*)&peer,&n);
@@ -59,7 +67,8 @@ static int provar_udp_rede(void){
     struct pollfd pb={b,POLLIN,0};
     if(poll(&pb,1,1500)!=1||pb.revents!=POLLIN)return 91;
     struct sockaddr_in pa,pbb;socklen_t na=sizeof pa,nb=sizeof pbb;
-    if(recvfrom(b,buf,sizeof buf,0,(void*)&pbb,&nb)!=sizeof resp-1||memcmp(buf,resp,sizeof resp-1))return 92;
+    if(recvfrom(b,buf,5,MSG_TRUNC,(void*)&pbb,&nb)!=sizeof resp-1||memcmp(buf,resp,5)||nb!=16)return 92;
+    pb.revents=0;if(poll(&pb,1,0)!=0||pb.revents)return 92;
     struct pollfd pp={a,POLLIN,0};
     if(poll(&pp,1,1500)!=1||pp.revents!=POLLIN)return 93;
     if(recvfrom(a,buf,sizeof buf,0,(void*)&pa,&na)!=sizeof resp-1||memcmp(buf,resp,sizeof resp-1))return 94;
@@ -73,6 +82,8 @@ static int provar_udp_rede(void){
     if(close(alias))return 100;
     slots[0]=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0);if(slots[0]<0)return 101;
     for(unsigned i=0;i<4;i++)if(close(slots[i]))return 102;
+    static const char meta[]="FURYA64: GLIBC UDP PEEK TRUNC SOCKADDR REAL OK\n";
+    if(write(1,meta,sizeof meta-1)!=sizeof meta-1)return 172;
     static const char m[]="FURYA64: GLIBC UDP IP TFTP MULTISOCKET POLL EPOLL REAL OK\n";
     return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:83;
 }

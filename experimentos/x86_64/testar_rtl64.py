@@ -140,6 +140,9 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
                 esperado_ip="GLIBC UDP IP TFTP MULTISOCKET POLL EPOLL REAL OK" if rede and tcg else "GLIBC UDP IP SEM PLACA SEGURO OK"
                 assert esperado_ip in txt,txt
                 if rede and tcg:
+                    assert "GLIBC UDP PEEK TRUNC SOCKADDR REAL OK" in txt,txt
+                    print("OK UDP PEEK/TRUNC, sockaddr parcial e cache retido")
+                if rede and tcg:
                     assert "DHCP RENOVACAO OCIOSA REQUEST ACK MESMO IP OK" in txt,txt
                     print("OK DHCP renovação ociosa REQUEST/ACK antes da expiração")
                     assert "DHCP LEASE EXPIRADA DMA DESLIGADO ENETDOWN OK" in txt,txt

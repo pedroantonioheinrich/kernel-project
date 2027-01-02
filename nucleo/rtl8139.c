@@ -1,6 +1,8 @@
 #include "rtl8139.h"
 #include "pci.h"
-// Driver educacional: PCI bus 0, E/S por portas, DMA abaixo de 16 MiB.
+#include "rtl8139_fila.h"
+#include "ram_mapa.h"
+// Driver educacional: PCI bus 0, E/S por portas, DMA na zona identitária supervisor abaixo de 32 MiB.
 // Não usa interrupções da placa; o laço principal consulta poucos quadros por vez.
 #define ANEL 8192u
 // Margem física para cabeçalhos/CRC e final de quadro na fronteira DMA.
@@ -10,6 +12,7 @@ static uint16_t base,deslocamento;
 static unsigned descritor;
 static uint8_t mac[6];
 static bool ativo;
+static pci_dispositivo controladora;
 static uint32_t enviados,recebidos,erros;
 static inline void out16(uint16_t p,uint16_t v){__asm__ volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline void out32(uint16_t p,uint32_t v){__asm__ volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
@@ -20,7 +23,12 @@ static bool configurar(void){
     porta_escrever(base+0x37,0x10);
     unsigned limite=100000;
     while((porta_ler(base+0x37)&0x10)&&--limite){}
-    if(!limite)return false;
+    if(!limite){
+        // Falha fechada: parar RX/TX, mascarar IRQ e retirar bus mastering.
+        porta_escrever(base+0x37,0);out16(base+0x3c,0);
+        if(!pci_desativar(&controladora,4))erros++;
+        return false;
+    }
     out16(base+0x3c,0); // IMR: polling, nenhuma IRQ do dispositivo.
     out16(base+0x3e,0xffff);
     // O reset encerrou o DMA; só agora limpar buffers antes de reativá-lo.
@@ -42,7 +50,14 @@ bool rtl_iniciar(void){
     uint32_t bar=pci_ler32(&dev,0x10);
     if(!(bar&1)||!(bar&0xfffcu)||(bar&~0xffffu)||(bar&0xfffcu)>0xff00u)return false;
     base=(uint16_t)(bar&0xfffcu);
-    if(!pci_ativar(&dev,5))return false;
+    uintptr_t rx=(uintptr_t)recepcao,tx=(uintptr_t)transmissao;
+    if((rx&255u)||(tx&255u)||rx>=RAM_PISO||tx>=RAM_PISO||
+       sizeof recepcao>RAM_PISO-rx||sizeof transmissao>RAM_PISO-tx)return false;
+    controladora=dev;
+    if(!pci_ativar(&dev,5)){
+        if(!pci_desativar(&controladora,4))erros++;
+        return false;
+    }
     ativo=configurar();return ativo;
 }
 bool rtl_ativo(void){return ativo;}
@@ -51,9 +66,11 @@ uint32_t rtl_tx(void){return enviados;}
 uint32_t rtl_rx(void){return recebidos;}
 uint32_t rtl_erros(void){return erros;}
 bool rtl_enviar(const uint8_t *q,unsigned n){
-    if(!ativo||n<14||n>RTL_QUADRO_MAX)return false;
-    unsigned slot=descritor;
-    if(!(in32(base+0x10+4*slot)&(1u<<13))){erros++;return false;}
+    if(!ativo||!q||n<14||n>RTL_QUADRO_MAX)return false;
+    uint32_t estado[4];for(unsigned i=0;i<4;i++)estado[i]=in32(base+0x10+4*i);
+    int livre=rtl_slot_tx(estado,descritor);
+    if(livre<0){erros++;return false;}
+    unsigned slot=(unsigned)livre;
     memcpy(transmissao[slot],q,n);
     unsigned total=n<60?60:n;
     if(total>n)memset(transmissao[slot]+n,0,total-n);
@@ -65,7 +82,7 @@ static uint16_t anel16(unsigned off){
     return (uint16_t)(recepcao[off&(ANEL-1)]|((uint16_t)recepcao[(off+1)&(ANEL-1)]<<8));
 }
 unsigned rtl_receber(uint8_t *q){
-    if(!ativo)return 0;
+    if(!ativo||!q)return 0;
     uint16_t irq=in16(base+0x3e);
     if(irq&0x50){erros++;ativo=configurar();return 0;} // overflow RX/FIFO: recuperar.
     if(porta_ler(base+0x37)&1)return 0;
