@@ -285,7 +285,7 @@ vfs_chamar:
     cmp byte [rel brfs_montado],1
     jne .sem_brfs
     or r8d,2
-    lea rax,[rel brfs_plano]
+    lea rax,[abs BRFS_PLANO64]
     mov [rsp],rax
 .sem_brfs:
 %endif
@@ -1413,17 +1413,17 @@ ramfs_objeto_id:
     cmp byte [rel brfs_montado],1
     jne falha64
     sub eax,32
-    cmp eax,[rel brfs_plano+12]
+    cmp eax,[abs BRFS_PLANO64+12]
     jae falha64
     imul rax,80
-    lea rbx,[rel brfs_plano+24]
+    lea rbx,[abs BRFS_PLANO64+24]
     add rbx,rax
     cmp dword [rbx],1
     jne falha64
     mov r11d,[rbx+4]
     mov r10d,[rbx+8]
     lea rax,[r10+r11]
-    mov ebx,[rel brfs_plano+8]
+    mov ebx,[abs BRFS_PLANO64+8]
     cmp rax,rbx
     ja falha64
     add r10,BRFS_BUFFER

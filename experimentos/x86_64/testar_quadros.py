@@ -127,3 +127,9 @@ assert reserva(15,entrada(0x23c000,0x4000,1))==1
 assert reserva(15,entrada(0x23c000,0x3000,1))==0
 assert reserva(15,entrada(0x23c000,0x4000,1)+entrada(0x23f000,0x1000,2))==0
 print("OK reserva scratch PIE ampliado: quatro páginas supervisor sem sobreposição")
+
+assert reserva(16,entrada(0x240000,0x3000,1))==1
+assert reserva(16,entrada(0x240000,0x2000,1))==0
+assert reserva(16,entrada(0x240000,0x3000,1)+entrada(0x242000,0x1000,2))==0
+assert reserva(16,valido)==1
+print("OK reserva planos ELF/PE e BRFS: três páginas supervisor")

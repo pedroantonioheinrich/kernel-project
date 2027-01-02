@@ -204,7 +204,7 @@ brfs_iniciar:
     xor esi,esi
     mov edx,BRFS_BUFFER
     mov ecx,BRFS_CAP
-    lea r8,[rel brfs_plano]
+    lea r8,[abs BRFS_PLANO64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -234,11 +234,11 @@ brfs_iniciar:
     mov byte [rel brfs_montado],1
     lea rsi,[rel msg_brfs]
     call texto64
-    mov eax,[rel brfs_plano]
+    mov eax,[abs BRFS_PLANO64]
     call tempo_decimal
     lea rsi,[rel msg_brfs_banco]
     call texto64
-    mov eax,[rel brfs_plano+4]
+    mov eax,[abs BRFS_PLANO64+4]
     call tempo_decimal
     ret
 .ausente:
@@ -280,7 +280,6 @@ msg_brfs_banco db "FURYA64: BRFS3 BANCO ",0
 msg_brfs_ausente db "FURYA64: BRFS3 AUSENTE OU INVALIDO, NAO MONTADO",10,0
 msg_brfs_ram db "FURYA64: BRFS3 RAM SUPERVISOR INSUFICIENTE, NAO MONTADO",10,0
 section .bss align=8
-brfs_plano: resb 5144
 brfs_montado: resb 1
 ata_diag_falha64: resb 1
 ata_diag_status64: resb 1

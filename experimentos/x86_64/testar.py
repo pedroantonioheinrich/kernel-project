@@ -101,6 +101,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "VFS PIE POOL SUPERVISOR RAM RW NX OK" in texto
                 assert "VFS PIE POOL ZERADO OK" in texto
                 assert "MMAP METADADOS SUPERVISOR 24 KIB LIMPOS OK" in texto
+                assert "PLANOS ELF BRFS SUPERVISOR 12 KIB LIMPOS OK" in texto
+                print("OK planos ELF/PE e BRFS em RAM supervisor, zerados ao final")
                 print("OK pool supervisor mmap 24 KiB sem metadados vazados")
                 print("OK pool VFS/PIE supervisor validado e zerado ao final")
                 assert "4096 QUADROS FISICOS ALOCAR ZERAR REUSAR LIBERAR OK" in texto

@@ -127,15 +127,15 @@ brfs_tx_teste:
     mov ecx,447
     repe scasb
     jne .recusar
-    cmp dword [rel brfs_plano],8
+    cmp dword [abs BRFS_PLANO64],8
     jne .recusar
-    cmp dword [rel brfs_plano+4],1
+    cmp dword [abs BRFS_PLANO64+4],1
     jne .recusar
-    cmp dword [rel brfs_plano+8],461
+    cmp dword [abs BRFS_PLANO64+8],461
     jne .recusar
-    cmp dword [rel brfs_plano+12],6
+    cmp dword [abs BRFS_PLANO64+12],6
     jne .recusar
-    cmp dword [rel brfs_plano+16],TX_HASH_ANTIGO
+    cmp dword [abs BRFS_PLANO64+16],TX_HASH_ANTIGO
     jne .recusar
     xor edi,edi
     mov esi,TX_BASE
@@ -213,7 +213,7 @@ brfs_tx_teste:
     xor esi,esi
     mov edx,BRFS_BUFFER
     mov ecx,BRFS_CAP
-    lea r8,[rel brfs_plano]
+    lea r8,[abs BRFS_PLANO64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -224,27 +224,27 @@ brfs_tx_teste:
     jz .erro
     cmp byte [rel brfs_tx_interromper],0
     jne .remontou_antigo
-    cmp dword [rel brfs_plano],9
+    cmp dword [abs BRFS_PLANO64],9
     jne .erro
-    cmp dword [rel brfs_plano+4],0
+    cmp dword [abs BRFS_PLANO64+4],0
     jne .erro
     mov eax,[rel brfs_tx_resultado+12]
-    cmp [rel brfs_plano+8],eax
+    cmp [abs BRFS_PLANO64+8],eax
     jne .erro
     mov eax,[rel brfs_tx_resultado+16]
-    cmp [rel brfs_plano+12],eax
+    cmp [abs BRFS_PLANO64+12],eax
     jne .erro
     mov eax,[rel brfs_tx_resultado+20]
-    cmp [rel brfs_plano+16],eax
+    cmp [abs BRFS_PLANO64+16],eax
     jne .erro
     lea rsi,[rel msg_tx_ok]
     jmp .proteger
 .remontou_antigo:
-    cmp dword [rel brfs_plano],8
+    cmp dword [abs BRFS_PLANO64],8
     jne .erro
-    cmp dword [rel brfs_plano+4],1
+    cmp dword [abs BRFS_PLANO64+4],1
     jne .erro
-    cmp dword [rel brfs_plano+16],TX_HASH_ANTIGO
+    cmp dword [abs BRFS_PLANO64+16],TX_HASH_ANTIGO
     jne .erro
     lea rsi,[rel msg_tx_recuperado]
     cmp byte [rel brfs_tx_interromper],2

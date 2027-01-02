@@ -46,8 +46,27 @@ quadros_iniciar:
     call quadros_chamar
     test rax,rax
     jz .sem_mapa
+    ; Os planos ELF/PE e BRFS saem da BSS para RAM dedicada.
+    ; Validar mapa e PDE antes da cópia do módulo; não zerar a
+    ; região até a fonte do módulo estar copiada e conferida.
+    mov eax,[rel multiboot_ptr]
+    mov ecx,[rax+44]
+    mov edx,[rax+48]
+    mov edi,16
+    call quadros_chamar
+    test rax,rax
+    jz .sem_mapa
+    ; Esta PDE originalmente é identidade supervisor antes de
+    ; temporarios_iniciar; impor NX já aqui (a fonte do módulo é dados).
+    mov eax,0x200083
+    bts rax,63
+    mov [rel pd+8],rax
+    mov rax,cr3
+    mov cr3,rax
 %ifdef MODULO_LIBC64
     call modulo_iniciar
+%else
+    call planos_iniciar64
 %endif
 %ifdef BRFS_LOCAL64
     mov eax,[rel multiboot_ptr]
@@ -172,7 +191,31 @@ quadros_iniciar:
     call texto64
     jmp parar64
 
+planos_iniciar64:
+    mov rax,[rel pd+8]
+    bt rax,63
+    jnc falha64
+    and eax,0xffe00087 ; base 2 MiB, PS/P/RW, sem U
+    cmp eax,0x200083
+    jne falha64
+    mov edi,AMPLA_PLANO64
+    mov ecx,PLANOS_CAP64/8
+    xor eax,eax
+    cld
+    rep stosq
+    ret
+
 scratch_final64:
+    ; O laboratório terminou; nenhum parser/volume usa mais os planos.
+    call planos_iniciar64
+    mov edi,AMPLA_PLANO64
+    mov ecx,PLANOS_CAP64/8
+    xor eax,eax
+    cld
+    repe scasq
+    jne falha64
+    lea rsi,[rel msg_planos_limpos64]
+    call texto64
     mov edi,PIE_SCRATCH64
     mov ecx,PIE_SCRATCH_CAP/8
     xor eax,eax
@@ -266,11 +309,13 @@ modulo_iniciar:
     loop .proteger
     mov rax,cr3
     mov cr3,rax
+    ; Fonte do módulo já copiada e comparada. Só agora zerar o pool.
+    call planos_iniciar64
     ; Verifica ELF real antes de publicar o arquivo do ramfs.
     mov edi,0x2000000
     mov rsi,r13
     mov edx,0x800000
-    lea rcx,[rel amplo_plano]
+    lea rcx,[abs AMPLA_PLANO64]
     push rbp
     mov rbp,rsp
     and rsp,-16
@@ -288,7 +333,7 @@ modulo_iniciar:
     jnz .invalido
     ; libc.so.6 genuína também pode ter PT_INTERP (executável de versão).
     ; Não se executa este ELF, apenas se valida o mapa e publica os bytes.
-    cmp qword [rel amplo_plano+64],0
+    cmp qword [abs AMPLA_PLANO64+64],0
     je .invalido
     mov [rel modulo_tamanho],r13
     ; Hash FNV-1a de todos os bytes (diagnóstico de integridade, não assinatura).
@@ -418,6 +463,7 @@ section .rodata
 msg_rtl64_pool db "FURYA64: REDE POOL SUPERVISOR RAM RW NX OK",10,0
 %endif
 msg_aux_scratch64 db "FURYA64: VFS PIE POOL SUPERVISOR RAM RW NX OK",10,0
+msg_planos_limpos64 db "FURYA64: PLANOS ELF BRFS SUPERVISOR 12 KIB LIMPOS OK",10,0
 msg_aux_limpo64 db "FURYA64: VFS PIE POOL ZERADO OK",10,0
 msg_mmap_pool_limpo64 db "FURYA64: MMAP METADADOS SUPERVISOR 24 KIB LIMPOS OK",10,0
 msg_quadros_mapa db "FURYA64: MAPA MULTIBOOT RAM TIPO 1 16 MIB OK",10,0
