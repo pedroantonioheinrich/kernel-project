@@ -149,3 +149,5 @@ Candidato205 run53305835513: x64 padrão aprovado, preempt-ATA falhou no ld.bfd 
 - Marco208: CI rápido i386 incorpora `testar-web-parser` (11 testes Python de gateway e provas C de HTTP/HTML) e mantém `testar-http-direto-parser`. Casos sintéticos negativos verificam controles, duplicatas, trailers e publicação transacional. `ferramentas/medir_web_parser.c` mede CPU sem rede; não é gate temporal determinístico.
 
 - Marco209: 16 testes Python do gateway incluindo timeout real do worker sem rede, envelope binário limitado, resposta 504 e servidor guestfwd recusando IP privado. Integra o alvo testar-web-parser do CI rápido.
+
+- Marco210: perfil PE32+ arquivos com 29 imports/30 relocações e contagem de chamadas exata, GetFileAttributesA/W em consultas RO. Host 103 confirmações e suítes AMD64 padrão/glibc/BRFS; CI completo valida também preempção, ATA e rede.

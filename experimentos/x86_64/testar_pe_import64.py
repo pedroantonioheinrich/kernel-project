@@ -89,13 +89,13 @@ if len(sys.argv)>4:
     tab={bytes(f[i:i+8]).rstrip(b"\0").decode():i for i in range(sections,sections+40*le(pe+6,"H"),40)}
     d=le(opt+112+8);a=le(opt+112+12*8);h=off(d)
     ilt=le(h);iat=le(h+16)
-    nomes=[le(off(ilt)+8*i) for i in range(28)]
+    nomes=[le(off(ilt)+8*i) for i in range(29)]
     p,r=call(f,True)
-    assert q(r,0)==29
-    for i,v in enumerate((0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240,0x4a0280,0x4a02c0,0x4a0300,0x4a0340,0x4a0380,0x4a03c0,0x4a0400,0x4a0440,0x4a0480,0x4a04c0,0x4a0500,0x4a0540,0x4a0580,0x4a05c0,0x4a0600,0x4a0640)):
+    assert q(r,0)==30
+    for i,v in enumerate((0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240,0x4a0280,0x4a02c0,0x4a0300,0x4a0340,0x4a0380,0x4a03c0,0x4a0400,0x4a0440,0x4a0480,0x4a04c0,0x4a0500,0x4a0540,0x4a0580,0x4a05c0,0x4a0600,0x4a0640,0x4a0680)):
         assert q(r,40+16*i)==base+iat+8*i and q(r,48+16*i)==v
     assert p[776+(base+iat-0x400000)//4096]==4
-    print("OK vinte e oito imports reais incluindo VFS, relógio e IAT RO")
+    print("OK vinte e nove imports reais incluindo VFS, relógio e IAT RO")
     mut("GetSystemTimeAsFileTime desconhecida",[(off(nomes[17])+2,"B",ord("X"))])
     mut("Sleep desconhecida",[(off(nomes[18])+2,"B",ord("X"))])
     mut("GetSystemInfo desconhecida",[(off(nomes[19])+2,"B",ord("X"))])
@@ -106,6 +106,7 @@ if len(sys.argv)>4:
     mut("CreateFileW desconhecida",[(off(nomes[24])+2,"B",ord("X"))])
     mut("GetFileInformationByHandle desconhecida",[(off(nomes[25])+2,"B",ord("X"))])
     mut("VirtualQuery desconhecida",[(off(nomes[26])+2,"B",ord("X"))])
+    mut("GetFileAttributesA desconhecida",[(off(nomes[28])+2,"B",ord("X"))])
     mut("GetFileAttributesW desconhecida",[(off(nomes[27])+2,"B",ord("X"))])
     mut("GetLastError desconhecida",[(off(nomes[15])+2,"B",ord("X"))])
     mut("SetLastError desconhecida",[(off(nomes[16])+2,"B",ord("X"))])
@@ -114,13 +115,13 @@ if len(sys.argv)>4:
     mut("VirtualProtect desconhecida",[(off(nomes[11])+2,"B",ord("X"))])
     mut("GetFileSizeEx desconhecida",[(off(nomes[8])+2,"B",ord("X"))])
     mut("CreateFileA desconhecida",[(off(nomes[4])+2,"B",ord("X"))])
-    mut("vinte e oito imports duplicados",[(off(ilt)+56,"Q",nomes[6]),(off(iat)+56,"Q",nomes[6])])
-    mut("vinte e oito ILT sem terminador",[(off(ilt)+224,"Q",nomes[22])])
-    mut("vinte e oito IAT sem terminador",[(off(iat)+224,"Q",nomes[22])])
-    mut("IAT de vinte e oito incompleta",[(opt+116+12*8,"I",224)])
+    mut("vinte e nove imports duplicados",[(off(ilt)+56,"Q",nomes[6]),(off(iat)+56,"Q",nomes[6])])
+    mut("vinte e nove ILT sem terminador",[(off(ilt)+232,"Q",nomes[22])])
+    mut("vinte e nove IAT sem terminador",[(off(iat)+232,"Q",nomes[22])])
+    mut("IAT de vinte e nove incompleta",[(opt+116+12*8,"I",232)])
 
     # Subconjuntos não contíguos, de um a doze, incluindo ordens diferentes.
-    for indices in ([27],[27,24,25],[26],[26,25,24,23,4],[25],[25,24,23,4],[24],[24,23,4],[23],[23,22],[22],[21,22],[19],[20,19,1],[11],[9,1,4],[8,3,11,1,0],[11,10,9,8,7,6,5,4,3,2,1,0]):
+    for indices in ([28],[28,27,4],[27],[27,24,25],[26],[26,25,24,23,4],[25],[25,24,23,4],[24],[24,23,4],[23],[23,22],[22],[21,22],[19],[20,19,1],[11],[9,1,4],[8,3,11,1,0],[11,10,9,8,7,6,5,4,3,2,1,0]):
         b=f[:]
         struct.pack_into("<I",b,opt+116+12*8,8*(len(indices)+1))
         for i,j in enumerate(indices):
@@ -130,8 +131,8 @@ if len(sys.argv)>4:
         struct.pack_into("<Q",b,off(iat)+8*len(indices),0)
         pp,rr=call(b,True)
         assert q(rr,0)==len(indices)+1
-        expected=(0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240,0x4a0280,0x4a02c0,0x4a0300,0x4a0340,0x4a0380,0x4a03c0,0x4a0400,0x4a0440,0x4a0480,0x4a04c0,0x4a0500,0x4a0540,0x4a0580,0x4a05c0,0x4a0600,0x4a0640)
+        expected=(0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240,0x4a0280,0x4a02c0,0x4a0300,0x4a0340,0x4a0380,0x4a03c0,0x4a0400,0x4a0440,0x4a0480,0x4a04c0,0x4a0500,0x4a0540,0x4a0580,0x4a05c0,0x4a0600,0x4a0640,0x4a0680)
         for i,j in enumerate(indices):
             assert q(rr,40+16*i)==base+iat+8*i and q(rr,48+16*i)==expected[j]
         print("OK subconjunto PE independente e ordem livre:",indices)
-    mut("IAT acima de vinte e oito imports",[(opt+116+12*8,"I",240)])
+    mut("IAT acima de vinte e nove imports",[(opt+116+12*8,"I",248)])

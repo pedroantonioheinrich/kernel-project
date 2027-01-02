@@ -689,3 +689,5 @@ Marco206: reserva supervisor de 12 KiB para planos de carregamento ELF/PE e BRFS
 - Marco208: reforço independente do leitor i386 Furya Web: status/campos HTTP validados, CRLF limitado, rejeição de duplicatas e trailers ambíguos; resultado publicado apenas após validação, benchmark parser host. Não confundir com sandbox multiprocesso, TLS nativo ou execução de Chromium.
 
 - Marco209: prazo total do gateway de leitura (até 9 s, worker descartável), HTTP 504 sem conteúdo parcial. Isolamento de duração e envelope limitado, não sandbox de renderer, TLS nativo ou compatibilidade Chromium.
+
+- Marco210: GetFileAttributesA Win64, 29 imports próprios, ASCII absoluto no namespace protegido, consulta sem descritor. Mantém GetFileAttributesW Unicode. Implementação limitada à prova do perfil PE26, não é execução geral de apps Windows nem Chromium.

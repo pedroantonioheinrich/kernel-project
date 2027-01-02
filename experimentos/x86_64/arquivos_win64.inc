@@ -27,8 +27,15 @@ win_file_fd:
 
 ; CreateFileA: caminho, GENERIC_READ, SHARE_READ, segurança NULL,
 ; (disposição <<32 | atributos), template NULL.
-; GetFileAttributesW compartilha o parser UTF-16 de CreateFileW,
-; mas não abre FD, não altera posição e aceita a raiz/diretórios.
+; GetFileAttributesA/W compartilham os parsers de CreateFileA/W.
+; Consulta sem abrir FD, aceita raiz/diretórios. A: ASCII restrito.
+win_file_attributes_a:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov r11d,2 ; bit1 consulta, bit0 ASCII=0
+    jmp win_file_create.atributos
 win_file_attributes_w:
     cmp qword [rel modo_amplo],1
     jne win_file_nao_suportado
@@ -64,7 +71,7 @@ win_file_create:
     cmp r8d,0x80
     jne .param
 .atributos:
-    test r11d,r11d
+    test r11d,1
     jnz .wide_prefixo
     mov esi,3
     mov edx,5
@@ -106,14 +113,14 @@ win_file_create:
     jae .falha
     mov rdi,r12
     mov esi,1
-    test r11d,r11d
+    test r11d,1
     jz .ler_ptr
     mov esi,2
 .ler_ptr:
     mov edx,5
     call linux_validar_buffer
     jc .ponteiro
-    test r11d,r11d
+    test r11d,1
     jnz .wide_unidade
     movzx eax,byte [r12]
     inc r12
@@ -151,7 +158,7 @@ win_file_create:
     jb .falha
     cmp eax,0x7e
     jbe .ascii_validar
-    test r11d,r11d
+    test r11d,1
     jz .falha
     cmp eax,0x7f
     je .falha

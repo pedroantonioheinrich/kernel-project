@@ -320,3 +320,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marco208: Furya Web rejeita status/campos com controles, metadados duplicados e trailers conflitantes; publica resposta só após validação. Busca de CRLF limitada desde o início, benchmark local isolado e testes UBSan. Manual345. Próximos: prazo absoluto de fetch, redução de memória por aba e isolamento, TLS nativo com biblioteca madura.
 
 - Marco209: gateway de leitura usa worker descartável com orçamento único de até 9 s e watchdogs independentes, 504 em timeout e envelope limitado; testes de subprocess real sem rede e recusa de IP privado. Manual346. Próximo alternar kernel/ABI/drivers e otimização do navegador; TLS ainda no host.
+
+- Marco210: GetFileAttributesA Win64 no recorte ASCII, 29 imports próprios e IAT RO/NX, atributos VFS sem descritor novo; provas host e guest. Manual347. Continuar estabilidade e compatibilidade operacionais antes de qualquer lançamento.

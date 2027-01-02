@@ -328,6 +328,42 @@ demo_arquivos:
     cmp eax,-1
     jne falha
     erro_win 998
+    ; GetFileAttributesA: mesma consulta RO, no recorte ASCII.
+    mov ecx,0x4567
+    call [rel iat_seterr]
+    lea rcx,[rel caminho_ram]
+    call [rel iat_attra]
+    cmp eax,1
+    jne falha
+    lea rcx,[rel caminho_ascii_raiz]
+    call [rel iat_attra]
+    cmp eax,0x10
+    jne falha
+    lea rcx,[rel caminho_ascii_dir]
+    call [rel iat_attra]
+    cmp eax,0x10
+    jne falha
+    erro_win 0x4567
+    lea rcx,[rel ausente]
+    call [rel iat_attra]
+    cmp eax,-1
+    jne falha
+    erro_win 2
+    lea rcx,[rel caminho_escape]
+    call [rel iat_attra]
+    cmp eax,-1
+    jne falha
+    erro_win 123
+    lea rcx,[rel caminho_ascii_invalido]
+    call [rel iat_attra]
+    cmp eax,-1
+    jne falha
+    erro_win 123
+    mov ecx,0x100000
+    call [rel iat_attra]
+    cmp eax,-1
+    jne falha
+    erro_win 998
     ; CreateFileW: alias UTF-8 real (acentos + surrogate), handle RO.
     abrir_args caminho_wide,0x80000000
     call [rel iat_createw]
@@ -1005,6 +1041,9 @@ falha:
     call [rel iat_exit]
     ud2
 section .rdata data align=16
+caminho_ascii_raiz: db 67,58,92,0
+caminho_ascii_dir: db "C:",92,"sistema",0
+caminho_ascii_invalido: db 67,58,92,0xe7,0
 caminho_ram: db "C:\usuarios\sessao\documentos\furya-fixture.txt",0
 caminho_brfs: db "C:\volumes\brfs\usuarios\sessao\documentos\relatorio-de-testes-do-kernel.txt",0
 caminho_escape: db "C:\usuarios\..\usuarios\sessao\documentos\furya-fixture.txt",0
@@ -1055,6 +1094,7 @@ ilt:
     dd nome_info wrt ..imagebase,0
     dd nome_vquery wrt ..imagebase,0
     dd nome_attrw wrt ..imagebase,0
+    dd nome_attra wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -1085,6 +1125,7 @@ iat_createw: dd nome_createw wrt ..imagebase,0
 iat_info: dd nome_info wrt ..imagebase,0
 iat_vquery: dd nome_vquery wrt ..imagebase,0
 iat_attrw: dd nome_attrw wrt ..imagebase,0
+iat_attra: dd nome_attra wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -1171,6 +1212,9 @@ nome_vquery: dw 0
     align 2,db 0
 nome_attrw: dw 0
     db "GetFileAttributesW",0
+    align 2,db 0
+nome_attra: dw 0
+    db "GetFileAttributesA",0
     align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8

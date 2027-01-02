@@ -170,6 +170,8 @@ linux_syscall:
     je win_virtual_query
     cmp rax,0x46590017
     je win_file_attributes_w
+    cmp rax,0x46590018
+    je win_file_attributes_a
     cmp rax,0
     je .read
     cmp rax,1

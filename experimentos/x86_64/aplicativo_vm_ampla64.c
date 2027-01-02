@@ -329,7 +329,7 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     if(convidado){
         int v=provar_vfs();if(v)erro=(u64)v;
         if(sys(1,1,0x240000,1)!=-14||sys(1,1,0x241000,1)!=-14)erro=156;
-        if(sys(0x46590002,0,0,0)!=-38||sys(0x46590003,0,0,0)!=-38||sys(0x46590004,0,0,0)!=-38||sys(0x46590005,0,0,0)!=-38||sys(0x46590017,0,0,0)!=-38)erro=155;
+        if(sys(0x46590002,0,0,0)!=-38||sys(0x46590003,0,0,0)!=-38||sys(0x46590004,0,0,0)!=-38||sys(0x46590005,0,0,0)!=-38||sys(0x46590017,0,0,0)!=-38||sys(0x46590018,0,0,0)!=-38)erro=155;
 #ifdef BRFS_PROVA
         int b=provar_brfs();if(b)erro=(u64)b;
 #endif

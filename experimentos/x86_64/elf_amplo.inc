@@ -115,7 +115,7 @@ amplo_testar:
 .pe_contagem:
     cmp qword [rel amplo_passo],26
     jne .pe_contagem_final
-    mov eax,29
+    mov eax,30
 .pe_contagem_final:
     cmp [abs AMPLA_RELOC64],rax
     jne falha64
@@ -1049,9 +1049,9 @@ amplo_retorno:
     jne .pe_console
     cmp qword [rel linux_exit_status],43
     jne .pe_arq_falha
-    cmp qword [rel chamadas_linux],210 ; BRFS montado
+    cmp qword [rel chamadas_linux],223 ; BRFS montado
     je .pe_checar_iat
-    cmp qword [rel chamadas_linux],211 ; fallback RAMFS
+    cmp qword [rel chamadas_linux],224 ; fallback RAMFS
     je .pe_checar_iat
 .pe_arq_falha:
     lea rsi,[rel msg_pe_arq_falha]
@@ -2990,6 +2990,14 @@ amplo_win_shim:
     push rdi
     mov rdi,rcx
     mov eax,0x46590017
+    syscall
+    pop rdi
+    ret
+    times 1664-($-amplo_win_shim) db 0xcc
+    ; GetFileAttributesA: LPCSTR do recorte ASCII.
+    push rdi
+    mov rdi,rcx
+    mov eax,0x46590018
     syscall
     pop rdi
     ret
