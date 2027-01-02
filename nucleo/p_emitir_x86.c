@@ -7,7 +7,7 @@
 
 enum {DEST_FUNCAO=0xff00,DEST_OVER=0xffe0,DEST_ZERO,DEST_TEXTO,DEST_PILHA,DEST_IMPRIMIR,DEST_LITERAL,
       DEST_BASE_TEXTO,DEST_ADDR_ERRO_TEXTO,DEST_MSG_OVER,DEST_MSG_ZERO,DEST_MSG_TEXTO,DEST_MSG_PILHA,
-      DEST_REAL_ERRO,DEST_MSG_REAL,DEST_REAL_INT,DEST_REAL_CALC,DEST_REAL_TEXTO,DEST_REAL_RAIZ,DEST_REAL_POT,DEST_REAL_ARRED,DEST_MISTO,DEST_FIM};
+      DEST_INDICE,DEST_MSG_INDICE,DEST_REGISTRO,DEST_MSG_REGISTRO,DEST_REAL_ERRO,DEST_MSG_REAL,DEST_REAL_INT,DEST_REAL_CALC,DEST_REAL_TEXTO,DEST_REAL_RAIZ,DEST_REAL_POT,DEST_REAL_ARRED,DEST_MISTO,DEST_FIM};
 #define MAX_PATCH 1024
 typedef struct {uint16_t pos,alvo;bool absoluto;} patch;
 typedef struct {
@@ -17,7 +17,7 @@ typedef struct {
     uint8_t donos[P_COD_MAX];
     uint16_t funcoes[P_FUNCOES+1],entradas[P_FUNCOES+1],picos[P_FUNCOES+1];
     patch rel[MAX_PATCH];
-    bool falhou,usa_real;
+    bool falhou,usa_real,usa_indice,usa_registro;
 } gerador;
 static gerador g;
 extern const uint8_t p_modelo_inteiro_inicio[],p_modelo_inteiro_fim[];
@@ -30,16 +30,28 @@ static bool erro_em(p_erro_nativo *e,const p_instrucao *i,const char *s){
     if(e){e->mensagem=s;e->linha=i?i->linha:0;e->coluna=i?i->coluna:0;}
     return false;
 }
+static bool descritor_vetor(uint32_t a){
+    unsigned b=a>>8,n=a&255u;return n&&b<P_CELULAS&&n<=P_CELULAS-b;
+}
+static bool descritor_matriz(uint32_t a){
+    unsigned b=(a>>16)&255u,l=(a>>8)&255u,c=a&255u;
+    return !(a>>24)&&l&&c&&b<P_CELULAS&&l*c<=P_CELULAS-b;
+}
 static bool efeito(const p_codigo *p,const p_instrucao *i,int *pop,int *push){
     *pop=*push=0;
     switch(i->op){
         case P_VALOR:*push=1;return true;
         case P_LER:*push=1;return i->arg>=0&&i->arg<P_CELULAS;
         case P_GUARDAR:*pop=1;return i->arg>=0&&i->arg<P_CELULAS;
-        case P_ZERAR:{
-            uint32_t u=(uint32_t)i->arg,base=u>>8,n=u&255u;
-            return n&&base<P_CELULAS&&n<=P_CELULAS-base;
-        }
+        case P_ZERAR:return descritor_vetor((uint32_t)i->arg);
+        case P_LER_VETOR:g.usa_indice=true;*pop=*push=1;return descritor_vetor((uint32_t)i->arg);
+        case P_GUARDAR_VETOR:g.usa_indice=true;*pop=2;return descritor_vetor((uint32_t)i->arg);
+        case P_LER_MATRIZ:g.usa_indice=true;*pop=2;*push=1;return descritor_matriz((uint32_t)i->arg);
+        case P_GUARDAR_MATRIZ:g.usa_indice=true;*pop=3;return descritor_matriz((uint32_t)i->arg);
+        case P_INDICE_LIMITE:g.usa_indice=true;*pop=*push=1;return i->arg>0&&i->arg<=P_CELULAS;
+        case P_EMPILHAR_REGISTRO:g.usa_registro=true;*pop=1;*push=i->arg;return i->arg>0&&i->arg<=P_CELULAS;
+        case P_GUARDAR_REGISTRO:g.usa_registro=true;if(i->arg<=0||i->arg>P_CELULAS)return false;*pop=i->arg+1;return true;
+        case P_COPIAR_REGISTRO:g.usa_registro=true;*pop=2;return i->arg>0&&i->arg<=P_CELULAS;
         case P_SOMAR:case P_SUBTRAIR:case P_MULTIPLICAR:case P_DIVIDIR:
         case P_IGUAL:case P_DIFERENTE:case P_MENOR:case P_MAIOR:case P_MENOR_IGUAL:case P_MAIOR_IGUAL:
             *pop=2;*push=1;if(i->arg)g.usa_real=true;return i->arg>=0&&i->arg<=3;
@@ -52,7 +64,7 @@ static bool efeito(const p_codigo *p,const p_instrucao *i,int *pop,int *push){
         case P_EXIBIR_REAL:g.usa_real=true;*pop=1;return i->arg==0;
         case P_CHAMAR:
             if(i->arg<0||(unsigned)i->arg>=p->total_funcoes)return false;
-            *pop=p->funcoes[i->arg].parametros;*push=1;return true;
+            *pop=p->funcoes[i->arg].argumentos_celulas;*push=1;return true;
         case P_SALTO:return true;
         case P_SALTO_FALSO:case P_SALTO_VERDADE:
         case P_EXIBIR:case P_EXIBIR_TEXTO:case P_DESCARTAR:case P_RETORNAR:*pop=1;return true;
@@ -68,8 +80,10 @@ static bool validar(const p_codigo *p,p_erro_nativo *e){
         return erro_em(e,0,"P nativo: recorte não suporta globais, testes ou módulos");
     for(unsigned j=0;j<p->total_debug_vars;j++){
         const p_debug_var *v=&p->debug_vars[j];
-        if(v->flags&(P_DEP_VETOR|P_DEP_REGISTRO|P_DEP_ALIAS)||v->ref)
-            return erro_em(e,0,"P nativo: agregados ou referências ainda não suportados");
+        if(v->flags&P_DEP_ALIAS||v->ref||
+           ((v->flags&(P_DEP_VETOR|P_DEP_REGISTRO))&&(!v->n||v->base>=P_CELULAS||v->n>P_CELULAS-v->base||
+                                    (v->colunas&&(v->colunas>v->n||v->n%v->colunas)))))
+            return erro_em(e,0,"P nativo: referências ou agregado inválido");
     }
     if(p->texto_usado&&p->textos[p->texto_usado-1])
         return erro_em(e,0,"P nativo: tabela de textos inválida");
@@ -77,13 +91,18 @@ static bool validar(const p_codigo *p,p_erro_nativo *e){
     for(unsigned j=0;j<total;j++){
         const p_funcao *f=&p->funcoes[j];
         if(f->entrada>=p->entrada||(j&&f->entrada<=g.entradas[j-1])||
-           f->parametros>P_PARAMS||f->argumentos_celulas!=f->parametros||
+           f->parametros>P_PARAMS||f->argumentos_celulas<f->parametros||f->argumentos_celulas>P_CELULAS||
            f->registro_retorno||f->refinamento_retorno||
            (f->retorno!=P_TIPO_INTEIRO&&f->retorno!=P_TIPO_VAZIO&&f->retorno!=P_TIPO_REAL))
             return erro_em(e,0,"P nativo: assinatura de função fora do recorte escalar");
-        for(unsigned k=0;k<f->parametros;k++)
-            if((f->tipos[k]!=P_TIPO_INTEIRO&&f->tipos[k]!=P_TIPO_REAL)||f->registro_param[k]||f->refinamento_param[k])
-                return erro_em(e,0,"P nativo: parâmetro não escalar");
+        bool agregado=false;
+        for(unsigned k=0;k<f->parametros;k++){
+            if(f->refinamento_param[k])return erro_em(e,0,"P nativo: parâmetro refinado");
+            if(f->registro_param[k]){if(f->tipos[k]!=P_TIPO_VAZIO)return erro_em(e,0,"P nativo: tipo de registro inválido");agregado=true;}
+            else if(f->tipos[k]!=P_TIPO_INTEIRO&&f->tipos[k]!=P_TIPO_REAL)
+                return erro_em(e,0,"P nativo: parâmetro fora do recorte");
+        }
+        if(!agregado&&f->argumentos_celulas!=f->parametros)return erro_em(e,0,"P nativo: células de argumentos incoerentes");
         g.entradas[j]=f->entrada;
     }
     g.entradas[total]=(uint16_t)p->entrada;
@@ -107,7 +126,10 @@ static bool validar(const p_codigo *p,p_erro_nativo *e){
             unsigned pc=g.fila[ini++];const p_instrucao *i=&p->instrucoes[pc];
             int a,b;(void)efeito(p,i,&a,&b);int h=g.alturas[pc];
             if(h<a||h-a+b>P_PILHA)return erro_em(e,i,"P nativo: pilha fora do limite");
-            h=h-a+b;if(h>g.picos[d])g.picos[d]=(uint16_t)h;
+            h=h-a+b;
+            int pico=h+(i->op==P_COPIAR_REGISTRO?i->arg+1:0);
+            if(pico>P_PILHA)return erro_em(e,i,"P nativo: cópia excede pilha");
+            if(pico>g.picos[d])g.picos[d]=(uint16_t)pico;
             if(i->op==P_RETORNAR){if(h)return erro_em(e,i,"P nativo: pilha desequilibrada no retorno");saiu=true;continue;}
             unsigned alvos[2],n=0;
             if(i->op==P_SALTO||i->op==P_SALTO_FALSO||i->op==P_SALTO_VERDADE)alvos[n++]=(unsigned)i->arg;
@@ -150,7 +172,7 @@ static void erro_stub(unsigned msg,unsigned len){
 /* ABI interna: argumentos empilhados da esquerda para a direita, EAX
  * retorno, EBP preservado. Proteger limite antes de escrever o frame. */
 static void prologo(const p_codigo *p,unsigned d){
-    unsigned n=d==p->total_funcoes?0:p->funcoes[d].parametros;
+    unsigned n=d==p->total_funcoes?0:p->funcoes[d].argumentos_celulas;
     g.funcoes[d]=(uint16_t)g.n;
     B(0x81,0xfc);u32(USUARIO_PILHA+4+4*P_CELULAS+4*g.picos[d]+(g.usa_real?128:32));
     jcc(0x82,DEST_PILHA);
@@ -159,8 +181,12 @@ static void prologo(const p_codigo *p,unsigned d){
     B(0xff,0x05);u32(USUARIO_DADOS);
     B(0x55,0x89,0xe5,0x81,0xec);u32(4*P_CELULAS);
     B(0x89,0xe7,0xb9);u32(P_CELULAS);B(0x31,0xc0,0xfc,0xf3,0xab);
-    for(unsigned j=0;j<n;j++){
-        B(0x8b,0x85);u32(8+4*(n-1-j));B(0x89,0x85);u32(0u-4*(j+1));
+    if(n){
+        // ESI primeiro argumento, EDI primeira célula; ambos descem
+        // na pilha sem modificar DF, inclusive se houver interrupção.
+        B(0x8d,0xb5);u32(8+4*(n-1));B(0x8d,0xbd);u32(0u-4);
+        byte(0xb9);u32(n);
+        B(0x8b,0x06,0x89,0x07,0x83,0xee,4,0x83,0xef,4,0xe2,0xf4);
     }
 }
 /* Os helpers de Assembly usam ABI cdecl; o espaço de resultado fica
@@ -189,6 +215,38 @@ static void real_exibir(void){
     B(0x89,0xf9,0x29,0xd9,0x49,0xb8);u32(1);B(0xcd,0x80,0x39,0xc8);jcc(0x85,DEST_REAL_ERRO);
     B(0x83,0xc4,20);
 }
+/* EBP aponta para o frame; a célula b+i está em EBP-4*(b+i+1).
+ * Validação estática do descritor e comparações unsigned em runtime
+ * antecedem endereçamento SIB. Não há leitura/escrita fora do frame. */
+static void limite_eax(unsigned n){byte(0x3d);u32(n);jcc(0x83,DEST_INDICE);}
+static void vetor_nativo(uint32_t a,bool guardar){
+    if(guardar)byte(0x5b); // EBX valor
+    byte(0x58);limite_eax(a&255u);B(0xf7,0xd8);
+    if(guardar)B(0x89,0x9c,0x85);else B(0xff,0xb4,0x85);
+    u32(0u-4*((a>>8)+1));
+}
+static void matriz_nativa(uint32_t a,bool guardar){
+    unsigned l=(a>>8)&255u,c=a&255u;
+    if(guardar)byte(0x5a); // EDX valor
+    B(0x5b,0x58);limite_eax(l);
+    B(0x81,0xfb);u32(c);jcc(0x83,DEST_INDICE);
+    B(0x69,0xc0);u32(c);B(0x01,0xd8,0xf7,0xd8);
+    if(guardar)B(0x89,0x94,0x85);else B(0xff,0xb4,0x85);
+    u32(0u-4*(((a>>16)&255u)+1));
+}
+static void limite_reg(unsigned n){
+    byte(0x3d);u32(P_CELULAS-n);jcc(0x87,DEST_REGISTRO);
+}
+static void empilhar_reg(unsigned n){
+    byte(0x58);limite_reg(n);B(0xf7,0xd8,0xb9);u32(n);
+    B(0xff,0xb4,0x85);u32(0u-4);B(0x48,0xe2,0xf6);
+}
+static void guardar_reg(unsigned n){
+    B(0x8b,0x84,0x24);u32(4*n);limite_reg(n);
+    B(0x05);u32(n-1);B(0xf7,0xd8,0xb9);u32(n);
+    B(0x5b,0x89,0x9c,0x85);u32(0u-4);B(0x40,0xe2,0xf5);
+    B(0x83,0xc4,4);
+}
 static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
     unsigned textos=p->texto_usado;
     uint32_t u=(uint32_t)i->arg;
@@ -199,6 +257,12 @@ static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
         case P_LER:B(0xff,0xb5);u32(0u-4*(u+1));return;
         case P_GUARDAR:B(0x58,0x89,0x85);u32(0u-4*(u+1));return;
         case P_ZERAR:B(0x8d,0xbd);u32(0u-4*((u>>8)+(u&255)));byte(0xb9);u32(u&255);B(0x31,0xc0,0xfc,0xf3,0xab);return;
+        case P_LER_VETOR:case P_GUARDAR_VETOR:vetor_nativo(u,i->op==P_GUARDAR_VETOR);return;
+        case P_LER_MATRIZ:case P_GUARDAR_MATRIZ:matriz_nativa(u,i->op==P_GUARDAR_MATRIZ);return;
+        case P_INDICE_LIMITE:B(0x58);limite_eax(u);empilhar_eax();return;
+        case P_EMPILHAR_REGISTRO:empilhar_reg(u);return;
+        case P_GUARDAR_REGISTRO:guardar_reg(u);return;
+        case P_COPIAR_REGISTRO:empilhar_reg(u);guardar_reg(u);return;
         case P_SOMAR:binario();B(0x01,0xd8);jcc(0x80,DEST_OVER);empilhar_eax();return;
         case P_SUBTRAIR:binario();B(0x29,0xd8);jcc(0x80,DEST_OVER);empilhar_eax();return;
         case P_MULTIPLICAR:binario();B(0x0f,0xaf,0xc3);jcc(0x80,DEST_OVER);empilhar_eax();return;
@@ -224,7 +288,7 @@ static void instrucao(const p_codigo *p,const p_instrucao *i,unsigned d){
         case P_SALTO_FALSO:case P_SALTO_VERDADE:B(0x58,0x85,0xc0);jcc(i->op==P_SALTO_FALSO?0x84:0x85,u);return;
         case P_CHAMAR:
             call(DEST_FUNCAO+u);
-            if(p->funcoes[u].parametros){B(0x83,0xc4,(uint8_t)(4*p->funcoes[u].parametros));}
+            if(p->funcoes[u].argumentos_celulas){B(0x81,0xc4);u32(4*p->funcoes[u].argumentos_celulas);}
             empilhar_eax();return;
         case P_DESCARTAR:B(0x83,0xc4,4);return;
         case P_REAL_CONVERTER:real_unario(DEST_REAL_INT);return;
@@ -261,10 +325,14 @@ bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned 
     static const char texto[]="P nativo: índice de texto inválido\n";
     static const char pilha[]="P nativo: limite de pilha de chamadas\n";
     static const char real[]="P nativo: real inválido ou fora do limite\n";
+    static const char indice[]="P nativo: índice fora do vetor ou matriz\n";
+    static const char registro[]="P nativo: região de registro inválida\n";
     marca(DEST_OVER);erro_stub(DEST_MSG_OVER,sizeof over-1);
     marca(DEST_ZERO);erro_stub(DEST_MSG_ZERO,sizeof zero-1);
     marca(DEST_TEXTO);marca(DEST_ADDR_ERRO_TEXTO);erro_stub(DEST_MSG_TEXTO,sizeof texto-1);
     marca(DEST_PILHA);erro_stub(DEST_MSG_PILHA,sizeof pilha-1);
+    if(g.usa_indice){marca(DEST_INDICE);erro_stub(DEST_MSG_INDICE,sizeof indice-1);}
+    if(g.usa_registro){marca(DEST_REGISTRO);erro_stub(DEST_MSG_REGISTRO,sizeof registro-1);}
     if(g.usa_real){marca(DEST_REAL_ERRO);erro_stub(DEST_MSG_REAL,sizeof real-1);}
     marca(DEST_IMPRIMIR);bloco(p_modelo_inteiro_inicio,(unsigned)((uintptr_t)p_modelo_inteiro_fim-(uintptr_t)p_modelo_inteiro_inicio));
     marca(DEST_LITERAL);bloco(p_modelo_texto_inicio,(unsigned)((uintptr_t)p_modelo_texto_fim-(uintptr_t)p_modelo_texto_inicio));
@@ -273,6 +341,8 @@ bool p_emitir_x86(const p_codigo *p,uint8_t *saida,unsigned capacidade,unsigned 
     marca(DEST_MSG_ZERO);bloco((const uint8_t*)zero,sizeof zero-1);
     marca(DEST_MSG_TEXTO);bloco((const uint8_t*)texto,sizeof texto-1);
     marca(DEST_MSG_PILHA);bloco((const uint8_t*)pilha,sizeof pilha-1);
+    if(g.usa_indice){marca(DEST_MSG_INDICE);bloco((const uint8_t*)indice,sizeof indice-1);}
+    if(g.usa_registro){marca(DEST_MSG_REGISTRO);bloco((const uint8_t*)registro,sizeof registro-1);}
     if(g.usa_real){
         marca(DEST_MSG_REAL);bloco((const uint8_t*)real,sizeof real-1);
         const uint8_t *rot[]={modelo_real_de_inteiro,modelo_real_calcular,modelo_real_texto,modelo_real_raiz,modelo_real_potencia,modelo_real_arredondar,modelo_alu_comparar_misto};

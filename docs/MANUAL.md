@@ -2959,3 +2959,54 @@ A syscall 41 socket(AF_INET, SOCK_DGRAM|SOCK_NONBLOCK, 0) abre um FD UDP privado
 ## 224 | Disponibilidade do socket UDP e cache de datagrama
 
 O socket IP de laboratório participa de poll e epoll: uma datagrama de até 512 bytes pode ser capturada em cache supervisor independente do buffer de transmissão; poll/epoll não a consomem, somente recvfrom. EFAULT ao receber não descarta a datagrama; POLLIN permanece até leitura, POLLOUT quando TSD disponível, POLLERR em falha. O prazo finito do PIT já existente devolve cedo com pacote disponível. Último close zera cache e origem, porta rotaciona no próximo socket para evitar dados antigos. A prova glibc valida EAGAIN, destino recusado, ponteiros supervisor rejeitados, poll/epoll e recuperação de DATA após EFAULT; PCAP verifica a segunda sessão TFTP por socket AF_INET de ring3. Sem hardware ou rede pública. Reproduzir: make -C experimentos/x86_64 RTL64_LOCAL=1 NET64_LOCAL=1 GLIBC_LOCAL=1 MODULO_LIBC=1 testar.
+
+## 225 | Vetores e matrizes locais em código P nativo
+
+COMPILAR-P aceita vetores/matrizes locais de elementos escalares (inteiros, reais, lógicos ou índices literais de texto) dentro das 64 células privadas do frame. O backend verifica descritores base/comprimento e base/linhas/colunas antes de emitir. Cada acesso usa comparação sem sinal para rejeitar índice negativo ou além da dimensão, ANTES de calcular endereço SIB baseado em EBP. P_ZERAR inicia todas células; acesso de matriz calcula linha*colunas+coluna após validar ambos os eixos. Erro imprime diagnóstico e encerra com retorno 1. Exemplo:
+
+~~~lp
+funcao inteiro soma(inteiro n){
+    inteiro v[3]; inteiro m[2][2];
+    v[1]=n; m[1][0]=2;
+    retorne v[1]+m[1][0];
+}
+inicio(){
+    real r[2]; r[1]=1.25;
+    exibir("arrays "); exibir(soma(40));
+    exibir(" real "); exibir(r[1]*2);
+    retorne 0;
+}
+~~~
+
+Salve arrays.lp, COMPILAR-P /arrays.lp arrays, EXECUTAR-APP /apps/arrays.brx. Resultado arrays 42 real 2.5. O limite de 4 KiB do pacote continua; parâmetros de agregados gerais seguem VM. make testar-p-nativo verifica descritores adulterados e índices inválidos (retorno 1) em ring3.
+
+## 226 | Quatro sockets UDP privados com cache por porta
+
+No COMBO NET64_LOCAL=1 há até quatro sockets AF_INET DGRAM/NONBLOCK, porta local rotativa 49153..49215 sem colisões entre slots ativos, peer de resposta e cache independentes. O dispatcher recebe UDP do gateway virtual validado, procura a porta local nos slots ativos, guarda para o destino correto mesmo quando outro FD está em poll/recv. Cache comporta uma datagrama até 512 bytes e, se cheia, preserva a primeira. Cada último close zera somente seu slot, cache e peer; alias mantém o socket. Prova glibc faz três transferências TFTP, duas simultâneas, verifica bytes e ACKs nas portas correspondentes e limita quinto socket (inclusive alias). Continua restrito ao gateway virtual e sem bind/connect UDP geral. Reproduzir: make -C experimentos/x86_64 RTL64_LOCAL=1 NET64_LOCAL=1 GLIBC_LOCAL=1 MODULO_LIBC=1 testar.
+
+## 227 | Prazo de concessão DHCP no driver residente
+
+Relógio de rede monotônico de boot separado de ticks reajustados por aplicações Linux: incremento PIT 100 Hz; lease DHCP anunciada deve ser positiva, uso limitado a 24h e prazo verificado antes de TX, RX e consulta de prontidão. Se expirou, o driver reseta, zera DMA, desabilita estado ativo e retorna ENETDOWN; não usa endereço vencido. A renovação automática geral ainda não está implementada. No laboratório NET64, teste explícito ao final injeta expiração e confirma desligamento e código ENETDOWN; ausência de NIC/TCG continua segura.
+
+## 228 | TCP/HTTP real em rede virtual do laboratório x64
+
+TCP64_LOCAL=1 requer NET64_LOCAL=1/RTL64_LOCAL=1/GLIBC_LOCAL=1/MODULO_LIBC=1. Depois de DHCP, ARP, ICMP e TFTP, a prova do driver resolve ARP de 10.0.2.100, conecta TCP para porta 8080, valida SYN-ACK, confirma ACK, envia GET /prova64 HTTP/1.0 e reconstrói resposta de texto da fixture (limite fixo), valida IP/TCP checksum, portas, MAC aprendido/gateway e números de sequência/ACK. ACK para dados e FIN do servidor, envia FIN e espera ACK. Prazo PIT e limite de quadros; falhas não inventam resposta. O servidor é programa Python stdio criado por guestfwd QEMU restrict=on, não serviço de rede pública. Captura PCAP comprova SYN/SYN-ACK, GET, corpo HTTP e FIN dos dois lados; TCG oculto bloqueia tráfego. É uma prova interna do driver, não socket TCP de aplicação ainda; não possui TLS, DNS público ou navegador x64.
+Teste: make -C experimentos/x86_64 RTL64_LOCAL=1 NET64_LOCAL=1 TCP64_LOCAL=1 GLIBC_LOCAL=1 MODULO_LIBC=1 testar.
+
+## 229 | Registros locais e parâmetros por valor no compilador P nativo
+
+COMPILAR-P aceita campos de registros locais, registros aninhados e vetores de registros dentro das 64 células do frame; cópia por valor preserva snapshot de todas as células, inclusive sobreposição. Atribuição/argumento registro usa EMPILHAR/GUARDAR_REGISTRO com limites do intervalo antes de copiar; funções podem receber registro por valor e devolver escalar inteiro/lógico/real. ABI cdecl interna copia todas as células dos argumentos para frame privado (até 64/máximo 8 parâmetros), preserva ordem; caller-clean de 32 bits. Retorno de registro como agregado, referências, globais, módulos e cadeias dinâmicas ainda não suportados neste backend.
+
+~~~lp
+registro item{inteiro n;real x;}
+funcao inteiro altera(item a){a.n=7;retorne a.n;}
+inicio(){
+    item a; a.n=42; a.x=1.25;
+    item b=a;
+    exibir("reg "); exibir(altera(b)); exibir(" ");
+    exibir(a.n); exibir(" "); exibir(b.n); exibir(" ");
+    exibir(b.x); retorne 0;
+}
+~~~
+
+Resultado reg 7 42 42 1.25; a alteração do parâmetro não modifica o argumento do chamador. Prova QEMU verifica vetor de registros e cópia independente, código inválido não publica BRX parcial. make testar-p-nativo.

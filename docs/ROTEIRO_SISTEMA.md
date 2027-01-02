@@ -215,3 +215,7 @@ Oito opcodes de memória e saltos despachados em Assembly, quadros de chamada/re
 ## Socket UDP IPv4 residente no x64 com poll/epoll (Marcos 66/67)
 
 Driver RTL8139 mantém estado em QEMU TCG opt-in; app glibc ring3 usa socket(AF_INET, DGRAM), sendto, recvfrom e espera poll/epoll para TFTP virtual, buffers validados, destino restrito, sem placa/TCG falha segura. Próximo: múltiplos sockets UDP, bind/connect, roteamento e temporizador de concessão, depois TCP e TLS; preservar isolamento e não abrir rede pública por padrão.
+
+## Agregados P nativos e TCP virtual (Marcos 68–72)
+
+Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saída, verificação de limites e erros controlados. UDP múltiplos sockets, cache por porta, lease expirada desliga DMA; TCP HTTP virtual interno com handshake e FIN, sem internet pública. Próximo: socket TCP de ring3 e fluxo de HTTP por aplicação; retorno agregado P e referências com validação.

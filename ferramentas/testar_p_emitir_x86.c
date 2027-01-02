@@ -36,6 +36,15 @@ int main(void){
     compilar("funcao inteiro fat(inteiro n){se(n<=1){retorne 1;}retorne n*fat(n-1);} inicio(){exibir(fat(6));retorne 0;}");
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     puts("OK funções escalares, recursão, parâmetros e domínios inválidos.");
+    const char *rg="registro item{inteiro n;real x;} funcao inteiro altera(item a){a.n=7;retorne a.n;} inicio(){item a;a.n=42;a.x=1.25;item b=a;exibir(altera(b));exibir(a.n);exibir(b.x);retorne 0;}";
+    compilar(rg);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    compilar(rg);int reg_ok=0;for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_EMPILHAR_REGISTRO){p.instrucoes[i].arg=65;reg_ok=1;break;}assert(reg_ok);falhar();
+    puts("OK registro local e parâmetro por valor; quantidade inválida rejeitada.");
+    const char *ag="inicio(){inteiro v[3];inteiro m[2][2];v[1]=40;m[1][0]=2;exibir(v[1]+m[1][0]);retorne 0;}";
+    compilar(ag);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    compilar(ag);int achou=0;for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_LER_VETOR){p.instrucoes[i].arg=0x4001;achou=1;break;}assert(achou);falhar();
+    compilar(ag);achou=0;for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_LER_MATRIZ){p.instrucoes[i].arg=0x00ff02;achou=1;break;}assert(achou);falhar();
+    puts("OK vetor/matriz nativos, descritor e limites rejeitados.");
     compilar("inicio(){real x=1.25;exibir(x);retorne 0;}");
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     compilar("funcao real dobro(real x){retorne x*2;} inicio(){real x=dobro(1.25);exibir(x);exibir(raiz(4));retorne 0;}");

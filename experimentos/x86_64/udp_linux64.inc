@@ -1,32 +1,60 @@
-; Laboratório NET64 opt-in: um socket UDP IPv4 não conectado, virtual.
-; Apenas gateway 10.0.2.2:69/porta de resposta TFTP, sem tráfego externo.
-; Buffer supervisor de 512 bytes; valida todas as páginas antes de copiar.
+; Laboratório NET64 opt-in: quatro sockets UDP IPv4 privados, virtual.
+; Somente gateway 10.0.2.2:69 ou peer de resposta aprendido por socket.
+; Cache individual de um datagrama: multiplexação sem roubar pacotes.
 %ifdef NET64_LOCAL64
+%define UDP_SLOTS64 4
+%define UDP_CACHE64 520
 section .text
 bits 64
+
+; R12 descrição válida, EAX slot ativo 0..3.
+udp64_slot:
+    lea rbx,[rel fd_objeto]
+    movzx eax,byte [rbx+r12]
+    cmp eax,UDP_SLOTS64
+    jae falha64
+    movzx ecx,byte [rel udp64_aberto]
+    bt ecx,eax
+    jnc falha64
+    ret
+
 linux_socket_ip:
-    cmp edi,2 ; AF_INET
+    cmp edi,2
     jne .af
     cmp edx,0
     je .tipo
     cmp edx,17
     jne .proto
 .tipo:
-    cmp esi,0x802 ; SOCK_DGRAM | NONBLOCK
+    cmp esi,0x802
     je .flags
     cmp esi,0x80802
     jne mem_einval
 .flags:
     cmp byte [rel rtl64_resultado+54],1
     jne .down
-    cmp byte [rel udp64_aberto],0
-    jne .emfile
+    push rsi
+    mov edi,5
+    call rtl64_chamar
+    pop rsi
+    test eax,eax
+    js .down
     mov r11d,esi
     xor r14d,r14d
+    movzx eax,byte [rel udp64_aberto]
+.buscar:
+    bt eax,r14d
+    jnc .abrir
+    inc r14d
+    cmp r14d,UDP_SLOTS64
+    jb .buscar
+    jmp .emfile
+.abrir:
     mov eax,FD_UDP64
     call fd_abrir_objeto
     test rax,rax
     js .ret
+    push rax
     lea ecx,[eax-3]
     lea rbx,[rel fd_cloexec]
     mov edx,r11d
@@ -37,16 +65,30 @@ linux_socket_ip:
     movzx ecx,byte [rbx+rcx]
     lea rbx,[rel fd_flags]
     mov dword [rbx+rcx*4],0x802
-    mov byte [rel udp64_aberto],1
-    mov byte [rel udp64_pendente],0
-    mov dx,[rel udp64_porta]
-    inc dx
-    cmp dx,49215
-    jbe .porta
-    mov dx,49153
-.porta:
-    mov [rel udp64_porta],dx
-    mov word [rel rtl64_resultado+52],0 ; não herda peer de FD anterior
+    movzx eax,byte [rel udp64_aberto]
+    bts eax,r14d
+    mov [rel udp64_aberto],al
+    lea rbx,[rel udp64_ports]
+    ; Porta sequencial com wrap; não colide com nenhum slot ativo.
+    movzx edx,word [rel udp64_next]
+.proxima_porta:
+    inc edx
+    cmp edx,49215
+    jbe .verificar
+    mov edx,49153
+.verificar:
+    xor ecx,ecx
+.scan:
+    cmp [rbx+rcx*2],dx
+    je .proxima_porta
+    inc ecx
+    cmp ecx,UDP_SLOTS64
+    jb .scan
+    mov [rel udp64_next],dx
+    mov [rbx+r14*2],dx
+    lea rbx,[rel udp64_peers]
+    mov word [rbx+r14*2],0
+    pop rax
 .ret:
     ret
 .af:
@@ -63,7 +105,7 @@ linux_socket_ip:
     ret
 
 udp64_sendto:
-    test r10d,~0x4040 ; MSG_DONTWAIT/NOSIGNAL
+    test r10d,~0x4040
     jnz .flags
     cmp r9d,16
     jne mem_einval
@@ -72,6 +114,8 @@ udp64_sendto:
     mov r13,rsi
     mov r14,rdx
     mov r15,r8
+    call udp64_slot
+    mov r12d,eax
     mov rdi,r15
     mov esi,16
     mov edx,5
@@ -79,7 +123,7 @@ udp64_sendto:
     jc .efault
     cmp word [rdi],2
     jne .af
-    cmp dword [rdi+4],0x0202000a ; 10.0.2.2
+    cmp dword [rdi+4],0x0202000a
     jne .denied
     mov ax,[rdi+2]
     ror ax,8
@@ -95,8 +139,12 @@ udp64_sendto:
     cld
     rep movsb
     mov [rel rtl64_req+2],r14w
-    mov ax,[rel udp64_porta]
+    lea rbx,[rel udp64_ports]
+    mov ax,[rbx+r12*2]
     mov [rel rtl64_req+6],ax
+    lea rbx,[rel udp64_peers]
+    mov ax,[rbx+r12*2]
+    mov [rel rtl64_req+4],ax
     mov edi,2
     call rtl64_chamar
     cdqe
@@ -120,10 +168,12 @@ udp64_sendto:
 udp64_recvfrom:
     test r10d,~0x40
     jnz .flags
-    mov r12,rsi
     mov r13,rdx
     mov r14,r8
     mov r15,r9
+    call udp64_slot
+    push rax ; slot solicitado
+    mov r12,rsi
     mov eax,512
     cmp r13,rax
     cmova r13,rax
@@ -142,7 +192,7 @@ udp64_recvfrom:
     call linux_validar_buffer
     jc .efault
     cmp dword [r15],16
-    jb mem_einval
+    jb .einval
     mov rdi,r14
     mov esi,16
     mov edx,7
@@ -153,12 +203,17 @@ udp64_recvfrom:
     test r15,r15
     jnz .efault
 .receber:
+    mov edi,[rsp]
     call udp64_carregar
     test rax,rax
     js .ret
     cmp r13,rax
     cmova r13,rax
-    lea rsi,[rel rtl64_req_rx+8]
+    mov eax,[rsp]
+    imul eax,UDP_CACHE64
+    lea rbx,[rel udp64_cache]
+    add rbx,rax
+    lea rsi,[rbx+8]
     mov rdi,r12
     mov rcx,r13
     cld
@@ -166,42 +221,110 @@ udp64_recvfrom:
     test r14,r14
     jz .sem_escrever
     mov word [r14],2
-    mov ax,[rel rtl64_req_rx+4]
+    mov ax,[rbx+4]
     ror ax,8
     mov [r14+2],ax
     mov dword [r14+4],0x0202000a
     mov qword [r14+8],0
     mov dword [r15],16
 .sem_escrever:
-    mov byte [rel udp64_pendente],0
+    mov ecx,[rsp]
+    movzx eax,byte [rel udp64_pendente]
+    btr eax,ecx
+    mov [rel udp64_pendente],al
+    mov rdi,rbx
+    mov ecx,UDP_CACHE64/8
+    xor eax,eax
+    cld
+    rep stosq
     mov rax,r13
 .ret:
+    add rsp,8
     ret
 .flags:
     mov rax,-95
     ret
 .efault:
     mov rax,-14
-    ret
+    jmp .ret
+.einval:
+    mov rax,-22
+    jmp .ret
 
-; Cache de uma datagrama; poll/epoll não consomem dados para aplicação.
+; Carregar até oito datagramas válidos do driver. Entregar ao cache
+; correto por porta de destino, mesmo se outro socket fez a consulta.
+; Um cache por slot: se cheio, preservar o primeiro e descartar o novo.
+; EDI slot solicitado. Preserva RBX, R12-R15.
 udp64_carregar:
-    cmp byte [rel udp64_pendente],0
-    jne .ja
-    mov ax,[rel udp64_porta]
-    mov [rel rtl64_req_rx+6],ax
+    push rbx
+    push r12
+    push r13
+    mov r12d,edi
+    movzx eax,byte [rel udp64_pendente]
+    bt eax,r12d
+    jc .ja
+    mov r13d,8
+.loop:
     mov edi,3
     call rtl64_chamar
     cdqe
     test rax,rax
     js .ret
-    mov byte [rel udp64_pendente],1
+    movzx edx,word [rel rtl64_req_rx+6]
+    xor ecx,ecx
+    lea rbx,[rel udp64_ports]
+.local:
+    cmp [rbx+rcx*2],dx
+    je .alvo
+    inc ecx
+    cmp ecx,UDP_SLOTS64
+    jb .local
+    jmp .proximo
+.alvo:
+    movzx eax,byte [rel udp64_aberto]
+    bt eax,ecx
+    jnc .proximo
+    movzx edx,word [rel rtl64_req_rx+4]
+    lea rbx,[rel udp64_peers]
+    cmp word [rbx+rcx*2],0
+    je .aprender
+    cmp [rbx+rcx*2],dx
+    jne .proximo
+    jmp .pend
+.aprender:
+    mov [rbx+rcx*2],dx
+.pend:
+    movzx eax,byte [rel udp64_pendente]
+    bt eax,ecx
+    jc .proximo
+    bts eax,ecx
+    mov [rel udp64_pendente],al
+    push rcx
+    imul eax,ecx,UDP_CACHE64
+    lea rdi,[rel udp64_cache]
+    add rdi,rax
+    lea rsi,[rel rtl64_req_rx]
+    mov ecx,UDP_CACHE64/8
+    cld
+    rep movsq
+    pop rcx
+    cmp ecx,r12d
+    je .ja
+.proximo:
+    dec r13d
+    jnz .loop
+    mov rax,-11
+    jmp .ret
 .ja:
-    movzx eax,word [rel rtl64_req_rx+2]
+    imul eax,r12d,UDP_CACHE64
+    lea rbx,[rel udp64_cache]
+    movzx eax,word [rbx+rax+2]
 .ret:
+    pop r13
+    pop r12
+    pop rbx
     ret
 
-; Preserva RSI, R8-R15 e RDI usados pelos iteradores de poll/epoll.
 udp64_ready:
     push rsi
     push rdi
@@ -209,6 +332,8 @@ udp64_ready:
     push r9
     push r10
     push r11
+    call udp64_slot
+    mov edi,eax
     call udp64_carregar
     xor ebx,ebx
     test rax,rax
@@ -242,26 +367,53 @@ udp64_ready:
     ret
 
 udp64_fechar:
-    mov byte [rel udp64_aberto],0
-    mov byte [rel udp64_pendente],0
-    mov word [rel rtl64_resultado+52],0
-    lea rdi,[rel rtl64_req]
-    mov ecx,520/8
+    call udp64_slot
+    mov ecx,eax
+    movzx eax,byte [rel udp64_aberto]
+    btr eax,ecx
+    mov [rel udp64_aberto],al
+    movzx eax,byte [rel udp64_pendente]
+    btr eax,ecx
+    mov [rel udp64_pendente],al
+    lea rbx,[rel udp64_ports]
+    mov word [rbx+rcx*2],0
+    lea rbx,[rel udp64_peers]
+    mov word [rbx+rcx*2],0
+    imul eax,ecx,UDP_CACHE64
+    lea rdi,[rel udp64_cache]
+    add rdi,rax
+    mov ecx,UDP_CACHE64/8
     xor eax,eax
     cld
+    rep stosq
+    cmp byte [rel udp64_aberto],0
+    jne .ret
+    lea rdi,[rel rtl64_req]
+    mov ecx,520/8
     rep stosq
     lea rdi,[rel rtl64_req_rx]
     mov ecx,520/8
     rep stosq
+.ret:
     ret
 udp64_final:
     cmp byte [rel udp64_aberto],0
     jne falha64
     cmp byte [rel udp64_pendente],0
     jne falha64
+    lea rdi,[rel udp64_cache]
+    mov ecx,UDP_CACHE64*UDP_SLOTS64/8
+    xor eax,eax
+    cld
+    repe scasq
+    jne falha64
     ret
 section .data align=2
-udp64_porta dw 49152
+udp64_next dw 49152
 udp64_aberto db 0
 udp64_pendente db 0
+udp64_ports: times UDP_SLOTS64 dw 0
+udp64_peers: times UDP_SLOTS64 dw 0
+section .bss align=8
+udp64_cache: resb UDP_CACHE64*UDP_SLOTS64
 %endif

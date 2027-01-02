@@ -2,12 +2,12 @@
 """RTL8139 virtual: DHCP DORA, ARP, ICMP e UDP/TFTP ao gateway QEMU em rede restrita."""
 import pathlib,struct,subprocess,sys,tempfile,time
 iso=pathlib.Path(sys.argv[1]).resolve()
-def captura(pcap,udp_socket):
+def captura(pcap,udp_socket,tcp_fixture):
     data=pcap.read_bytes()
     assert len(data)>24 and data[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\xc3\xd4",b"\xa1\xb2\x3c\x4d"),"PCAP inválido"
     endian="<" if data[:1] in (b"\xd4",b"\x4d") else ">"
     assert struct.unpack_from(endian+"I",data,20)[0]==1,"Ethernet esperado"
-    off=24;dhcp=[];arps=[];icmp=[];tftp=[];tftp_socket=[]
+    off=24;dhcp=[];arps=[];icmp=[];tftp=[];tftp_socket={};tcp=[]
     while off<len(data):
         assert len(data)-off>=16
         _,_,cap,orig=struct.unpack_from(endian+"IIII",data,off);off+=16
@@ -20,15 +20,20 @@ def captura(pcap,udp_socket):
         if eth!=0x800 or len(q)<34:continue
         ih=(q[14]&15)*4;payload=q[14+ih:14+int.from_bytes(q[16:18],"big")]
         if q[23]==1 and len(payload)>=8:icmp.append(payload[0])
+        if q[23]==6 and len(payload)>=20:
+            sp=int.from_bytes(payload[:2],"big");dp=int.from_bytes(payload[2:4],"big")
+            if 8080 in (sp,dp):
+                tcp.append((sp,dp,payload[13],payload[(payload[12]>>4)*4:]))
         if q[23]!=17 or len(payload)<8:continue
         sp=int.from_bytes(payload[:2],"big");dp=int.from_bytes(payload[2:4],"big")
-        if sp in (49152,49153) or dp in (49152,49153):
+        if 49152<=sp<=49215 or 49152<=dp<=49215:
             d=payload[8:];op=int.from_bytes(d[:2],"big")
             if op==1:assert dp==69 and d==b"\0\1prova64.txt\0octet\0"
-            elif op==3:assert dp in (49152,49153) and d==b"\0\3\0\1FURYA-X64 UDP TFTP PROVA\n"
-            elif op==4:assert sp in (49152,49153) and d==b"\0\4\0\1"
+            elif op==3:assert 49152<=dp<=49215 and d==b"\0\3\0\1FURYA-X64 UDP TFTP PROVA\n"
+            elif op==4:assert 49152<=sp<=49215 and d==b"\0\4\0\1"
             else:raise AssertionError(op)
-            (tftp_socket if 49153 in (sp,dp) else tftp).append(op)
+            porto=sp if 49152<=sp<=49215 else dp
+            (tftp if porto==49152 else tftp_socket.setdefault(porto,[])).append(op)
         if len(payload)<249 or (sp,dp) not in ((67,68),(68,67)):continue
         d=payload[8:];i=240
         assert d[236:240]==b"\x63\x82\x53\x63"
@@ -45,17 +50,28 @@ def captura(pcap,udp_socket):
     assert 1 in arps and 2 in arps,arps
     assert 8 in icmp and 0 in icmp,icmp
     assert tftp==[1,3,4],tftp
+    if tcp_fixture:
+        assert any(dp==8080 and f==2 for sp,dp,f,d in tcp)
+        assert any(sp==8080 and f&0x12==0x12 for sp,dp,f,d in tcp)
+        assert any(dp==8080 and b"GET /prova64 HTTP/1.0" in d for sp,dp,f,d in tcp)
+        resposta=b"".join(d for sp,dp,f,d in tcp if sp==8080 and d)
+        assert b"HTTP/1.0 200 OK" in resposta and b"FURYA-X64 HTTP OK\n" in resposta
+        assert any(sp==8080 and f&1 for sp,dp,f,d in tcp) and any(dp==8080 and f&1 for sp,dp,f,d in tcp)
+        print("OK PCAP virtual TCP: SYN/SYN-ACK, GET, resposta, FIN de ambos")
     if udp_socket:
-        assert tftp_socket==[1,3,4],tftp_socket
-        print("OK PCAP virtual: segunda transferência TFTP por socket AF_INET de ring3")
+        assert tftp_socket=={49153:[1,3,4],49154:[1,3,4],49155:[1,3,4]},tftp_socket
+        print("OK PCAP virtual: três transferências TFTP por sockets AF_INET de ring3, duas simultâneas")
     print("OK PCAP virtual: DORA 1/2/3/5, ARP request/reply, ICMP echo/reply, TFTP RRQ/DATA/ACK")
 udp_socket="--udp-socket" in sys.argv
+tcp_fixture="--tcp-fixture" in sys.argv
 with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
     pathlib.Path(tmp,"prova64.txt").write_bytes(b"FURYA-X64 UDP TFTP PROVA\n")
     for rede,tcg in ((False,True),(True,True),(True,False)):
         log=pathlib.Path(tmp)/("rede.txt" if rede and tcg else "sem.txt" if not rede else "sem-tcg.txt")
         pcap=pathlib.Path(tmp)/("rede.pcap" if tcg else "sem-tcg.pcap")
-        args=["-netdev","user,id=rede,restrict=on,tftp="+tmp,"-device","rtl8139,netdev=rede","-object","filter-dump,id=captura,netdev=rede,file="+str(pcap)] if rede else ["-nic","none"]
+        netarg="user,id=rede,restrict=on,tftp="+tmp
+        if tcp_fixture:netarg+=",guestfwd=tcp:10.0.2.100:8080-cmd:python3 "+str(pathlib.Path(__file__).resolve().with_name("servidor_http64.py"))
+        args=["-netdev",netarg,"-device","rtl8139,netdev=rede","-object","filter-dump,id=captura,netdev=rede,file="+str(pcap)] if rede else ["-nic","none"]
         vm=subprocess.Popen(["qemu-system-x86_64","-cpu","qemu64,+rdrand"+("" if tcg else ",-hypervisor"),"-m","64M","-accel","tcg","-boot","d","-cdrom",str(iso),*args,"-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
             ate=time.monotonic()+30
@@ -67,15 +83,21 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
             else:raise AssertionError("tempo: "+txt)
             esperado="PCI RTL8139 DMA DHCP DORA ARP ICMP UDP TFTP GATEWAY VIRTUAL OK" if rede and tcg else "PCI RTL8139 AUSENTE SEM DMA OK"
             assert esperado in txt,txt
+            if rede and tcg and tcp_fixture:
+                assert "TCP HTTP VIRTUAL SYN ACK GET FIN REAL OK" in txt,txt
+                print("OK TCP HTTP virtual, resposta e encerramento")
             if udp_socket:
-                esperado_ip="GLIBC UDP IP TFTP SOCKET POLL EPOLL REAL OK" if rede and tcg else "GLIBC UDP IP SEM PLACA SEGURO OK"
+                esperado_ip="GLIBC UDP IP TFTP MULTISOCKET POLL EPOLL REAL OK" if rede and tcg else "GLIBC UDP IP SEM PLACA SEGURO OK"
                 assert esperado_ip in txt,txt
+                if rede and tcg:
+                    assert "DHCP LEASE EXPIRADA DMA DESLIGADO ENETDOWN OK" in txt,txt
+                    print("OK DHCP lease expirada: interface desativada antes do encerramento")
                 print("OK",esperado_ip)
             print("OK RTL64:",esperado)
         finally:
             if vm.poll() is None:vm.terminate()
             vm.communicate(timeout=5)
-        if rede and tcg:captura(pcap,udp_socket)
+        if rede and tcg:captura(pcap,udp_socket,tcp_fixture)
         if rede and not tcg:
             assert len(pcap.read_bytes())==24,"Tráfego sem assinatura TCG"
             print("OK placa presente, assinatura TCG oculta: DMA e tráfego bloqueados")

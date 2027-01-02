@@ -42,7 +42,30 @@ static int provar_udp_rede(void){
        peer.sin_family!=AF_INET||peer.sin_addr.s_addr!=dest.sin_addr.s_addr||!peer.sin_port)return 81;
     const char ack[]={0,4,0,1};
     if(epoll_wait(e,&out,1,0)!=0||sendto(fd,ack,sizeof ack,0,(void*)&peer,sizeof peer)!=sizeof ack||close(fd)||close(e))return 82;
-    static const char m[]="FURYA64: GLIBC UDP IP TFTP SOCKET POLL EPOLL REAL OK\n";
+    /* Dois sockets simultâneos; consultar o segundo primeiro sem roubar
+     * a datagrama do primeiro, e confirmar ACKs em portas distintas. */
+    int a=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0),b=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0);
+    if(a<0||b<0||a==b)return 89;
+    if(sendto(a,req,sizeof req,0,(void*)&dest,sizeof dest)!=sizeof req||
+       sendto(b,req,sizeof req,0,(void*)&dest,sizeof dest)!=sizeof req)return 90;
+    struct pollfd pb={b,POLLIN,0};
+    if(poll(&pb,1,1500)!=1||pb.revents!=POLLIN)return 91;
+    struct sockaddr_in pa,pbb;socklen_t na=sizeof pa,nb=sizeof pbb;
+    if(recvfrom(b,buf,sizeof buf,0,(void*)&pbb,&nb)!=sizeof resp-1||memcmp(buf,resp,sizeof resp-1))return 92;
+    struct pollfd pp={a,POLLIN,0};
+    if(poll(&pp,1,1500)!=1||pp.revents!=POLLIN)return 93;
+    if(recvfrom(a,buf,sizeof buf,0,(void*)&pa,&na)!=sizeof resp-1||memcmp(buf,resp,sizeof resp-1))return 94;
+    if(sendto(a,ack,sizeof ack,0,(void*)&pa,sizeof pa)!=sizeof ack||
+       sendto(b,ack,sizeof ack,0,(void*)&pbb,sizeof pbb)!=sizeof ack||close(a)||close(b))return 95;
+    int slots[4];
+    for(unsigned i=0;i<4;i++){slots[i]=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0);if(slots[i]<0)return 96;}
+    errno=0;if(socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0)!=-1||errno!=EMFILE)return 97;
+    int alias=dup(slots[0]);if(alias<0||close(slots[0]))return 98;
+    errno=0;if(socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0)!=-1||errno!=EMFILE)return 99;
+    if(close(alias))return 100;
+    slots[0]=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0);if(slots[0]<0)return 101;
+    for(unsigned i=0;i<4;i++)if(close(slots[i]))return 102;
+    static const char m[]="FURYA64: GLIBC UDP IP TFTP MULTISOCKET POLL EPOLL REAL OK\n";
     return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:83;
 }
 #endif

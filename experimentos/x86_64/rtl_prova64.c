@@ -10,8 +10,8 @@ typedef __UINT64_TYPE__ u64;
 #define DMA_BYTES 16384u
 struct rtl_result64 {u32 pci_count,pci_id,io,tx,rx;u8 mac[6],gateway[6],ip[4];u32 lease;};
 _Static_assert(sizeof(struct rtl_result64)==40,"ABI RTL64");
-struct rtl_ctx64 {struct rtl_result64 r;u32 pci_end,off;u16 base,anterior,porta_remota;u8 ativo;};
-_Static_assert(sizeof(struct rtl_ctx64)==56 && __builtin_offsetof(struct rtl_ctx64,ativo)==54,"ABI estado RTL64");
+struct rtl_ctx64 {struct rtl_result64 r;u32 pci_end,off;u16 base,anterior,porta_remota;u8 ativo;u64 lease_prazo;};
+_Static_assert(sizeof(struct rtl_ctx64)==64 && __builtin_offsetof(struct rtl_ctx64,ativo)==54,"ABI estado RTL64");
 struct udp_req64 {u16 porta,tamanho,origem,reservado;u8 dados[512];};
 _Static_assert(sizeof(struct udp_req64)==520,"ABI UDP64");
 static inline void out8(u16 p,u8 v){__asm__ volatile("outb %0,%1"::"a"(v),"Nd"(p):"memory");}
@@ -150,6 +150,88 @@ static u16 tftp_rx(const u8 *q,u32 n,const struct rtl_result64 *r,u16 porta){
     if(b16(u+8)!=3||b16(u+10)!=1||!iguais(u+12,tftp_dados,sizeof(tftp_dados)-1))return 0;
     return origem;
 }
+#ifdef TCP64_TEST
+static const u8 http_ip[4]={10,0,2,100};
+static const u8 http_req[]="GET /prova64 HTTP/1.0\r\nHost: 10.0.2.100\r\nConnection: close\r\n\r\n";
+static const u8 http_resp[]="HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 18\r\nConnection: close\r\n\r\nFURYA-X64 HTTP OK\n";
+static int arp_http_rx(const u8 *q,u32 n,const struct rtl_result64 *r,u8 mac[6]){
+    if(n<42||b16(q+12)!=0x806||b16(q+14)!=1||b16(q+16)!=0x800||q[18]!=6||q[19]!=4||b16(q+20)!=2||
+       !iguais(q+28,http_ip,4)||!iguais(q+38,r->ip,4)||!iguais(q,r->mac,6)||!iguais(q+32,r->mac,6)||!iguais(q+6,q+22,6))return 0;
+    unsigned nz=0,nf=0;for(unsigned i=0;i<6;i++){nz|=q[22+i];nf|=(u8)~q[22+i];}
+    if(!nz||!nf||(q[22]&1))return 0;
+    copiar(mac,q+22,6);return 1;
+}
+static int tcp_tx(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_result64 *r,const u8 mac[6],u32 seq,u32 ack,u8 flags,const u8 *dados,u32 n){
+    if(n>128)return 0;
+    u8 q[182];for(u32 i=0;i<54+n;i++)q[i]=0;
+    eth(q,r,mac,0x0800);u8 *h=q+14,*t=h+20;
+    ip4(h,r->ip,http_ip,6,6,(u16)(20+n));
+    p16(t,49160);p16(t+2,8080);p32(t+4,seq);p32(t+8,ack);t[12]=0x50;t[13]=flags;p16(t+14,4096);
+    if(n)copiar(t+20,dados,n);
+    p16(t+16,chk(soma(h+12,8)+6u+20u+n+soma(t,20+n)));
+    return enviar(base,dma,ticks,r,q,54+n);
+}
+struct tcp_seg {u32 seq,ack,n;u8 flags;const u8 *dados;};
+static int tcp_rx(const u8 *q,u32 n,const struct rtl_result64 *r,const u8 mac[6],struct tcp_seg *seg){
+    const u8 *t;u32 m;
+    if(!ipval(q,n,6,&t,&m)||m<20||!iguais(q+26,http_ip,4)||!iguais(q+30,r->ip,4)||
+       !iguais(q,r->mac,6)||(!iguais(q+6,mac,6)&&!iguais(q+6,r->gateway,6))||b16(t)!=8080||b16(t+2)!=49160||
+       chk(soma(q+26,8)+6u+m+soma(t,m)))return 0;
+    u32 th=(t[12]>>4)*4u;if(th<20||th>m)return 0;
+    seg->seq=b32(t+4);seg->ack=b32(t+8);seg->flags=t[13];seg->n=m-th;seg->dados=t+th;
+    return 1;
+}
+static int tcp_provar(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_result64 *r,u32 *off,u32 xid){
+    u8 q[1514],mac[6];for(u32 j=0;j<42;j++)q[j]=0;
+    eth(q,r,bcmac,0x0806);p16(q+14,1);p16(q+16,0x0800);q[18]=6;q[19]=4;p16(q+20,1);
+    copiar(q+22,r->mac,6);copiar(q+28,r->ip,4);copiar(q+38,http_ip,4);
+    if(!enviar(base,dma,ticks,r,q,42))return -21;
+    u64 prazo=*ticks+200;int ok=0;
+    while(*ticks<prazo){
+        int n=receber(base,dma,r,off,q,48);if(n<0)return -21;
+        if(n&&arp_http_rx(q,(u32)n,r,mac)){ok=1;break;}if(!n)tick();
+    }
+    if(!ok)return -21;
+    u32 seq=xid^0x54435036u,ack=0;
+    if(!tcp_tx(base,dma,ticks,r,mac,seq,0,2,0,0))return -22;
+    prazo=*ticks+200;ok=0;struct tcp_seg seg;
+    while(*ticks<prazo){
+        int n=receber(base,dma,r,off,q,48);if(n<0)return -22;
+        if(n&&tcp_rx(q,(u32)n,r,mac,&seg)){
+            if(seg.flags&4)return -22;
+            if((seg.flags&0x3f)==0x12&&seg.ack==seq+1&&!seg.n){ack=seg.seq+1;seq++;ok=1;break;}
+        }
+        if(!n)tick();
+    }
+    if(!ok||!tcp_tx(base,dma,ticks,r,mac,seq,ack,0x10,0,0))return -22;
+    if(!tcp_tx(base,dma,ticks,r,mac,seq,ack,0x18,http_req,sizeof(http_req)-1))return -23;
+    seq+=sizeof(http_req)-1;u32 total=0;int fin=0;prazo=*ticks+300;
+    while(*ticks<prazo){
+        int n=receber(base,dma,r,off,q,48);if(n<0)return -23;
+        if(n&&tcp_rx(q,(u32)n,r,mac,&seg)){
+            if(seg.flags&4)return -23;
+            if(!(seg.flags&0x10)||(seg.flags&2)||seg.ack!=seq){continue;}
+            if(seg.seq==ack){
+                if(seg.n>sizeof(http_resp)-1-total||!iguais(seg.dados,http_resp+total,seg.n))return -24;
+                ack+=seg.n;total+=seg.n;
+                if(seg.flags&1){ack++;fin=1;}
+                if(seg.n||fin){if(!tcp_tx(base,dma,ticks,r,mac,seq,ack,0x10,0,0))return -24;}
+                if(fin)break;
+            }else if(seg.n||seg.flags&1){if(!tcp_tx(base,dma,ticks,r,mac,seq,ack,0x10,0,0))return -24;}
+        }
+        if(!n)tick();
+    }
+    if(!fin||total!=sizeof(http_resp)-1)return -24;
+    if(!tcp_tx(base,dma,ticks,r,mac,seq,ack,0x11,0,0))return -25;
+    seq++;prazo=*ticks+200;
+    while(*ticks<prazo){
+        int n=receber(base,dma,r,off,q,48);if(n<0)return -25;
+        if(n&&tcp_rx(q,(u32)n,r,mac,&seg)){if(seg.flags&4)return -25;if((seg.flags&0x10)&&seg.ack==seq&&!seg.n)return 1;}
+        if(!n)tick();
+    }
+    return -25;
+}
+#endif
 static int plataforma_tcg(void){
     u32 a=1,b,c=0,d;
     __asm__ volatile("cpuid":"+a"(a),"=b"(b),"+c"(c),"=d"(d));
@@ -236,8 +318,14 @@ static int rtl_abrir(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,in
     prazo=*ticks+100;unsigned slot=(r->tx-1)&3u;
     while(!(in32(base+0x10+4*slot)&(1u<<13))){if(*ticks>=prazo)goto fim_dma;tick();}
     rc=1;
+#ifdef TCP64_TEST
+    rc=tcp_provar(base,dma,ticks,r,&off,xid);
+    if(rc!=1)goto fim_dma;
+#endif
     if(keep){
         s->pci_end=end;s->off=off;s->base=base;s->anterior=anterior;s->ativo=1;
+        u64 janela=(u64)(r->lease>86400u?86400u:r->lease)*100u;s->lease_prazo=*ticks+janela;
+        if(s->lease_prazo<*ticks)s->lease_prazo=~(u64)0;
         return 1;
     }
 fim_dma:
@@ -260,7 +348,7 @@ fim_pci:
 static int runtime_send(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u){
     if(!s->ativo)return -100; /* ENETDOWN */
     if(!u||u->tamanho>512||u->reservado<49153||u->reservado>49215)return -22;
-    if(u->porta!=69&&(!s->porta_remota||u->porta!=s->porta_remota))return -13;
+    if(u->porta!=69&&(!u->origem||u->porta!=u->origem))return -13;
     unsigned slot=s->r.tx&3u;
     if(!(in32(s->base+0x10+4*slot)&(1u<<13)))return -11;
     if(s->r.tx&&!(in32(s->base+0x10+4*((slot+3)&3u))&(1u<<13)))return -11;
@@ -269,7 +357,7 @@ static int runtime_send(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s
 }
 static int runtime_recv(volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u){
     if(!s->ativo)return -100;
-    if(!u||u->reservado<49153||u->reservado>49215)return -22;
+    if(!u)return -22;
     u8 q[1514];
     for(unsigned i=0;i<8;i++){
         int n=receber(s->base,dma,&s->r,&s->off,q,0);
@@ -279,18 +367,32 @@ static int runtime_recv(volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u
         if(!ipval(q,(u32)n,17,&p,&m)||m<8||m>520||
            !iguais(q+26,gw,4)||!iguais(q+30,s->r.ip,4)||
            !iguais(q,s->r.mac,6)||!iguais(q+6,s->r.gateway,6)||
-           b16(p+2)!=u->reservado||b16(p+4)!=m||!b16(p)||
-           (s->porta_remota&&s->porta_remota!=b16(p))||
+           b16(p+2)<49153||b16(p+2)>49215||b16(p+4)!=m||!b16(p)||
            (b16(p+6)&&chk(soma(q+26,8)+17u+m+soma(p,m))))continue;
-        s->porta_remota=b16(p);u->origem=s->porta_remota;u->tamanho=(u16)(m-8);
+        u->origem=b16(p);u->reservado=b16(p+2);u->tamanho=(u16)(m-8);
         copiar(u->dados,p+8,m-8);return (int)(m-8);
     }
     return -11;
+}
+static int rtl_fechar(volatile u8 *dma,struct rtl_ctx64 *s){
+    if(!s->ativo)return 0;
+    u16 base=s->base;unsigned limite=1000000;
+    if(s->r.tx){unsigned slot=(s->r.tx-1)&3u;
+        while(!(in32(base+0x10+4*slot)&(1u<<13))&&--limite)__asm__ volatile("pause");}
+    out16(base+0x3c,0);out8(base+0x37,0);
+    int ok=reset(base);pci_cmd_gravar(s->pci_end,ok?s->anterior:(u16)(s->anterior&~4u));
+    for(unsigned i=0;i<DMA_BYTES;i++)dma[i]=0;
+    for(unsigned i=0;i<sizeof *s;i++)((u8*)s)[i]=0;
+    return ok&&limite?0:-5;
 }
 __attribute__((used,section(".text.entrada64")))
 int rtl_prova64(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u){
     if(!ticks||!dma||!s||(u64)dma!=0x213000)return -1;
     if(op<=1)return rtl_abrir(ticks,dma,s,op==1);
+    if(op==4)return rtl_fechar(dma,s);
+    /* Injeção exclusivamente do laboratório, após todas as aplicações. */
+    if(op==6){if(!s->ativo)return 0;s->lease_prazo=*ticks;return 1;}
+    if(s->ativo&&*ticks>=s->lease_prazo){int rc=rtl_fechar(dma,s);return rc?rc:-100;}
     if(op==2)return runtime_send(ticks,dma,s,u);
     if(op==3)return runtime_recv(dma,s,u);
     if(op==5){
@@ -299,17 +401,6 @@ int rtl_prova64(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,
         if(!(in32(s->base+0x10+4*slot)&(1u<<13)))return 0;
         if(s->r.tx&&!(in32(s->base+0x10+4*((slot+3)&3u))&(1u<<13)))return 0;
         return 1;
-    }
-    if(op==4){
-        if(!s->ativo)return 0;
-        u16 base=s->base;unsigned limite=1000000;
-        if(s->r.tx){unsigned slot=(s->r.tx-1)&3u;
-            while(!(in32(base+0x10+4*slot)&(1u<<13))&&--limite)__asm__ volatile("pause");}
-        out16(base+0x3c,0);out8(base+0x37,0);
-        int ok=reset(base);pci_cmd_gravar(s->pci_end,ok?s->anterior:(u16)(s->anterior&~4u));
-        for(unsigned i=0;i<DMA_BYTES;i++)dma[i]=0;
-        for(unsigned i=0;i<sizeof *s;i++)((u8*)s)[i]=0;
-        return ok&&limite?0:-5;
     }
     return -22;
 }
