@@ -397,6 +397,12 @@ testar-p-nativo: iso
 	objcopy -O binary --only-section=.rodata $(PASTA)/modelo_real_i386.o $(PASTA)/modelo_real_i386.bin
 	cmp $(PASTA)/modelo_real_host.bin $(PASTA)/modelo_real_i386.bin
 	@echo "OK modelo real x86 byte a byte idêntico no host e alvo"
+	$(CC) -c nucleo/p_modelos_x86.S -o $(PASTA)/modelo_texto_host.o
+	$(CC) -m32 -c nucleo/p_modelos_x86.S -o $(PASTA)/modelo_texto_i386.o
+	objcopy -O binary --only-section=.rodata $(PASTA)/modelo_texto_host.o $(PASTA)/modelo_texto_host.bin
+	objcopy -O binary --only-section=.rodata $(PASTA)/modelo_texto_i386.o $(PASTA)/modelo_texto_i386.bin
+	cmp $(PASTA)/modelo_texto_host.bin $(PASTA)/modelo_texto_i386.bin
+	@echo "OK modelo texto x86 byte a byte idêntico no host e alvo"
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_emitir_x86.c nucleo/p_emitir_x86.c nucleo/p_modelos_x86.S nucleo/p_modelos_real_x86.S nucleo/compilador_p.c nucleo/p_lexer.S nucleo/p_numerico.S -o $(PASTA)/teste_p_emitir_x86
 	$(PASTA)/teste_p_emitir_x86
 	python3 ferramentas/testar_p_nativo_guest.py $(PASTA)/kernel.iso

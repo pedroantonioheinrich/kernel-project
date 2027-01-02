@@ -115,7 +115,7 @@ amplo_testar:
 .pe_contagem:
     cmp qword [rel amplo_passo],26
     jne .pe_contagem_final
-    mov eax,13
+    mov eax,18
 .pe_contagem_final:
     cmp [rel amplo_reloc],rax
     jne falha64
@@ -728,6 +728,7 @@ amplo_testar:
 .rng_ok:
 %endif
     mov qword [rel chamadas_linux],0
+    mov dword [rel win_last_error],0
     mov qword [rel linux_exit_status],0
     mov qword [rel linux_falta_vetor],0
     mov qword [rel linux_falta_erro],0
@@ -1048,9 +1049,9 @@ amplo_retorno:
     jne .pe_console
     cmp qword [rel linux_exit_status],43
     jne .pe_arq_falha
-    cmp qword [rel chamadas_linux],68
+    cmp qword [rel chamadas_linux],92
     je .pe_checar_iat
-    cmp qword [rel chamadas_linux],69
+    cmp qword [rel chamadas_linux],93
     je .pe_checar_iat
 .pe_arq_falha:
     lea rsi,[rel msg_pe_arq_falha]
@@ -2641,7 +2642,7 @@ msg_pe_console db "FURYA64: WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QU
 align 16
 amplo_pe_arquivos: incbin ARQUIVO_PE_ARQUIVOS64
 amplo_pe_arquivos_fim:
-msg_pe_arquivos db "FURYA64: WIN64 VFS 12 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
+msg_pe_arquivos db "FURYA64: WIN64 VFS 17 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
 msg_pe_arq_falha db "FURYA64: WIN64 VFS FALHA STATUS CHAMADAS",10,0
 align 16
 amplo_win_shim:
@@ -2785,6 +2786,40 @@ amplo_win_shim:
     mov eax,0x46590009
     syscall
     pop rsi
+    pop rdi
+    ret
+    times 640-($-amplo_win_shim) db 0xcc
+    ; GetTickCount64
+    mov eax,0x4659000a
+    syscall
+    ret
+    times 704-($-amplo_win_shim) db 0xcc
+    ; QueryPerformanceCounter
+    push rdi
+    mov rdi,rcx
+    mov eax,0x4659000b
+    syscall
+    pop rdi
+    ret
+    times 768-($-amplo_win_shim) db 0xcc
+    ; QueryPerformanceFrequency
+    push rdi
+    mov rdi,rcx
+    mov eax,0x4659000c
+    syscall
+    pop rdi
+    ret
+    times 832-($-amplo_win_shim) db 0xcc
+    ; GetLastError
+    mov eax,0x4659000d
+    syscall
+    ret
+    times 896-($-amplo_win_shim) db 0xcc
+    ; SetLastError
+    push rdi
+    mov edi,ecx
+    mov eax,0x4659000e
+    syscall
     pop rdi
     ret
 amplo_win_shim_fim:

@@ -13,7 +13,7 @@ _Static_assert(sizeof(struct rtl_result64)==40,"ABI RTL64");
 struct udp_req64 {u16 porta,tamanho,origem,reservado;u8 dados[512];};
 _Static_assert(sizeof(struct udp_req64)==520,"ABI UDP64");
 struct tcp_state64 {u32 seq,ack,pendente,erro;u64 prazo,retry_at;u32 tx_seq;u16 porta,n,janela,tx_n;u8 estado,fin,fin_enviado,tx_flags,retries,prova_ignorada,prova_reenvio;u8 dados[1024],tx_data[512];};
-struct rtl_ctx64 {struct rtl_result64 r;u32 pci_end,off;u16 base,anterior,porta_remota;u8 ativo;u64 lease_prazo;
+struct rtl_ctx64 {struct rtl_result64 r;u32 pci_end,off;u16 base,anterior,porta_remota;u8 ativo;u64 lease_prazo,lease_renovar;
 #ifdef TCP64_TEST
     u8 http_mac[6];u16 tcp_next;struct tcp_state64 tcp;
     struct udp_req64 udp_pend[4];u16 udp_ports[4];u8 udp_mask,tcp_retry_provado;
@@ -83,15 +83,15 @@ static int receber(u16 base,volatile u8 *dma,struct rtl_result64 *r,u32 *off,u8 
     out16(base+0x38,(u16)(*off-16));out16(base+0x3e,3);r->rx++;
     return (st&1)?(int)n-4:-1;
 }
-static int dhcp_tx(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_result64 *r,u32 xid,u8 tipo){
+static int dhcp_tx(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_result64 *r,u32 xid,u8 tipo,int renovar){
     u8 q[342];for(u32 j=0;j<sizeof q;j++)q[j]=0;
-    eth(q,r,bcmac,0x0800);u8 *h=q+14,*u=h+20,*d=u+8;
-    ip4(h,zero,bcip,17,(u16)tipo,308);
+    eth(q,r,renovar?r->gateway:bcmac,0x0800);u8 *h=q+14,*u=h+20,*d=u+8;
+    ip4(h,renovar?r->ip:zero,renovar?gw:bcip,17,(u16)tipo,308);
     p16(u,68);p16(u+2,67);p16(u+4,308);
-    d[0]=1;d[1]=1;d[2]=6;p32(d+4,xid);p16(d+10,0x8000);copiar(d+28,r->mac,6);
+    d[0]=1;d[1]=1;d[2]=6;p32(d+4,xid);if(renovar)copiar(d+12,r->ip,4);else p16(d+10,0x8000);copiar(d+28,r->mac,6);
     p32(d+236,0x63825363);u32 i=240;d[i++]=53;d[i++]=1;d[i++]=tipo;
     d[i++]=61;d[i++]=7;d[i++]=1;copiar(d+i,r->mac,6);i+=6;
-    if(tipo==3){d[i++]=50;d[i++]=4;copiar(d+i,r->ip,4);i+=4;d[i++]=54;d[i++]=4;copiar(d+i,gw,4);i+=4;}
+    if(tipo==3&&!renovar){d[i++]=50;d[i++]=4;copiar(d+i,r->ip,4);i+=4;d[i++]=54;d[i++]=4;copiar(d+i,gw,4);i+=4;}
     d[i++]=55;d[i++]=3;d[i++]=1;d[i++]=3;d[i++]=51;d[i++]=255;
     u16 cs=chk(soma(h+12,8)+17u+308u+soma(u,308));p16(u+6,cs?cs:0xffff);
     return enviar(base,dma,ticks,r,q,sizeof q);
@@ -412,6 +412,32 @@ static int plataforma_tcg(void){
     __asm__ volatile("cpuid":"+a"(a),"=b"(b),"+c"(c),"=d"(d));
     return a>=0x40000000u&&b==0x54474354u&&c==0x43544743u&&d==0x47435447u;
 }
+static void lease_atualizar(struct rtl_ctx64 *s,u64 agora){
+    u64 janela=(u64)(s->r.lease>86400u?86400u:s->r.lease)*100u;
+    s->lease_prazo=agora+janela;if(s->lease_prazo<agora)s->lease_prazo=~(u64)0;
+    s->lease_renovar=agora+janela/2;if(s->lease_renovar<agora)s->lease_renovar=~(u64)0;
+}
+/* Renovação exclusivamente ociosa: solicitante ASM verifica ausência de
+ * FDs UDP/TCP. Não drena dados pertencentes a aplicação. */
+static int lease_renovar(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s){
+    if(!s->ativo)return -100;
+    if(*ticks<s->lease_renovar)return 0;
+    u64 agora=*ticks;s->lease_renovar=agora+1000;
+    if(s->lease_renovar<agora||s->lease_renovar>s->lease_prazo)s->lease_renovar=s->lease_prazo;
+    struct rtl_result64 *r=&s->r;
+    u32 xid=0x52454e36u^(u32)agora^((u32)r->mac[5]<<8);
+    if(!dhcp_tx(s->base,dma,ticks,r,xid,3,1))return -5;
+    u64 prazo=*ticks+200;if(prazo>s->lease_prazo)prazo=s->lease_prazo;
+    u8 q[1514];
+    while(*ticks<prazo){
+        int n=receber(s->base,dma,r,&s->off,q,0);if(n<0)return -5;
+        if(n>=42&&iguais(q+6,r->gateway,6)&&dhcp_rx(q,(u32)n,r,xid,5)){
+            lease_atualizar(s,*ticks);return 1;
+        }
+        if(!n)tick();
+    }
+    return -110;
+}
 static int rtl_abrir(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,int keep){
     for(unsigned i=0;i<sizeof *s;i++)((u8*)s)[i]=0;
     struct rtl_result64 *r=&s->r;
@@ -452,7 +478,7 @@ static int rtl_abrir(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,in
     u8 q[1514];u32 off=0,xid=0x46555259u^(u32)*ticks^((u32)r->mac[5]<<8);
     for(unsigned fase=0;fase<2;fase++){
         rc=-7-(int)fase;
-        if(!dhcp_tx(base,dma,ticks,r,xid,fase?3:1))goto fim_dma;
+        if(!dhcp_tx(base,dma,ticks,r,xid,fase?3:1,0))goto fim_dma;
         u64 prazo=*ticks+200;int ok=0;
         while(*ticks<prazo){int n=receber(base,dma,r,&off,q,32);if(n<0)goto fim_dma;
             if(n&&dhcp_rx(q,(u32)n,r,xid,fase?5:2)){ok=1;break;}if(!n)tick();}
@@ -496,8 +522,7 @@ static int rtl_abrir(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,in
 #endif
     if(keep){
         s->pci_end=end;s->off=off;s->base=base;s->anterior=anterior;s->ativo=1;
-        u64 janela=(u64)(r->lease>86400u?86400u:r->lease)*100u;s->lease_prazo=*ticks+janela;
-        if(s->lease_prazo<*ticks)s->lease_prazo=~(u64)0;
+        lease_atualizar(s,*ticks);
         return 1;
     }
 fim_dma:
@@ -576,6 +601,8 @@ int rtl_prova64(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,
     /* Injeção exclusivamente do laboratório, após todas as aplicações. */
     if(op==6){if(!s->ativo)return 0;s->lease_prazo=*ticks;return 1;}
     if(s->ativo&&*ticks>=s->lease_prazo){int rc=rtl_fechar(dma,s);return rc?rc:-100;}
+    if(op==18)return lease_renovar(ticks,dma,s);
+    if(op==19){if(!s->ativo)return -100;s->lease_renovar=*ticks;return 1;}
 #ifdef TCP64_TEST
     if(op>=7&&op<=13)return tcp_runtime(op,ticks,dma,s,u);
     if(op==17)return s->tcp_retry_provado;

@@ -3100,3 +3100,66 @@ Salve refina.lp, COMPILAR-P /refina.lp refina, EXECUTAR-APP /apps/refina.brx: re
 ## 237 | Pool supervisor de rede x64 e margem do kernel
 
 Op12 do validador Multiboot exige duas páginas RAM tipo1 completas de 0x225000 até 0x227000, sem sobreposição com intervalos reservados. Após copiar e validar o módulo de boot, checa PDE supervisor RW/NX e zera 8192 bytes. Layout: 0x225000 estado até4000 bytes, 0x226000 requisição TX 520, 0x226208 RX 520, 0x226410 caches UDP 4*520. As verificações NASM/ABI asseguram que não se sobrepõem. O estado não ocupa BSS abaixo de 2 MiB; DMA permanece separado em 0x213000..217000 e reservado op9. Ao desligar driver, zera/verifica pool, inclusive ausência NIC/TCG. Testes de mapa recusam reserva incompleta/sobreposição; QEMU e captura confirmam ausência de transmissão em modo não autorizado. Kernel máximo integrado termina 0x1fb07a.
+
+## 238 | Relógio monotônico Win64 em ring 3
+
+O contador boot_ticks64 é incrementado pelo IRQ0 PIT (~100 Hz) e não reinicia com o runtime de processo. O driver residente de rede usa o mesmo relógio. GetTickCount64 devolve contador*10 em milissegundos; QueryPerformanceCounter escreve LARGE_INTEGER de ticks e QueryPerformanceFrequency escreve 100 Hz. Resolução real ~10 ms, não é contador de alta precisão. As duas consultas validam toda a região de 8 bytes RW antes de escrever; ponteiros supervisor/IAT RO retornam FALSE sem alterar memória. Planner PE admite 15 imports distintos por nome, endereços próprios shim RX, IAT RO/NX, sem DLL externa; prova PE26 verifica monotonicidade, frequência e ponteiros inválidos, status43 e 4096 quadros recuperados. Reproduzir make -C experimentos/x86_64 testar.
+
+## 239 | Cadeias literais P: operações sem alocação
+
+COMPILAR-P usa identificadores de literal como deslocamentos na tabela de texto RX. O modelo i386 em nucleo/p_modelos_x86.S resolve o handle somente após validar índice e terminador NUL dentro da tabela. Tamanho em bytes, igualdade/diferença por conteúdo e contem_texto (busca byte a byte com limites), inclusive vazio e termo ausente; parâmetros e retorno cadeia por valor transportam handle, não endereço arbitrário. Modelo Assembly é idêntico no host e alvo i386, sem relocações; make testar-p-nativo verifica os bytes e execução.
+
+~~~lp
+funcao cadeia nome(cadeia a){retorne a;}
+inicio(){
+    cadeia s=nome("furya os");
+    exibir("txt ");exibir(tamanho_texto(s));exibir(" ");
+    exibir(contem_texto(s,"os"));exibir(" ");
+    exibir(s=="furya os");exibir(" ");exibir(s!="outro");
+    exibir(" ");exibir(contem_texto(s,""));
+    exibir(" ");exibir(contem_texto(s,"ausente"));
+    exibir(" ");exibir(""=="");retorne 0;
+}
+~~~
+
+Salve textoops.lp, COMPILAR-P /textoops.lp textoops, EXECUTAR-APP /apps/textoops.brx: txt 8 1 1 1 1 0 1. Não é contagem de caracteres Unicode, transformação de caso ou normalização; operações dinâmicas suportadas constam nos capítulos242–243.
+
+## 240 | Renovação DHCP ociosa na rede x64
+
+No instante da concessão calcula T1=metade da lease limitada a 86400s e prazo final em ticks de boot. Antes de criar socket, se nenhum TCP/UDP aberto e T1 atingido, driver envia DHCPREQUEST unicast ao gateway virtual validado, fonte/ciaddr igual ao endereço concedido, sem opções de IP solicitado50 ou server identifier54. ACK deve ter mesmo endereço/MAC/XID, opções válidas e lease positiva; só então atualiza T1/prazo. Falha conserva concessão anterior e posterga até 10s ou expiração; no prazo final desativa DMA e retorna ENETDOWN. Atualmente não renova durante conexões ativas, nem trata alteração de endereço ou rebind geral. Teste QEMU força T1 somente depois de todos os FDs fechados, PCAP comprova DORA e novo REQUEST/ACK unicast, depois força expiração. Perfil UDP sozinho também aprovado. Sem rede pública. Reproduzir make -C experimentos/x86_64 RTL64_LOCAL=1 NET64_LOCAL=1 GLIBC_LOCAL=1 MODULO_LIBC=1 testar.
+
+## 241 | GetLastError e SetLastError no perfil PE32+ Win64
+
+Estado DWORD privado da execução PE26, zerado na entrada e na limpeza após recuperar quadros. SetLastError grava valor, GetLastError consulta; sucessos preservam o último erro no recorte testado. Falhas de CreateFileA/ReadFile/CloseHandle/SetFilePointerEx/GetFileSizeEx, WriteFile de arquivo privado, VirtualAlloc/Free/Protect e QPC/QPF mapeiam caminhos específicos: arquivo ausente2, limite de descritores4, acesso negado5, handle inválido6, falta de memória8, parâmetro inválido87, nome inválido123, endereço inválido487, ponteiro não acessível998. Nem todos os casos Win32 são implementados; o estado é por execução do PE de laboratório, não TLS por thread. Importações por nome distintas até17, próprias em shim RX, IAT RO/NX. O executável PE real confirma persistência de erro após sucesso, erro de ponteiro/IAT, acesso negado e retorno43, 92/93 syscalls e quadros livres. Reproduzir make -C experimentos/x86_64 testar.
+
+## 242 | Cadeias dinâmicas nativas, arena e coleta conservadora
+
+Quando o backend usa concatenação/conversão em cadeia, a entrada BRX pede 8 páginas ao alocador nativo pela syscall13: 32 KiB RW exclusivos do processo (i386 sem NX por página). Arena de 64 slots x512 bytes com NUL, conteúdo até511 bytes; handle positivo 0x40010000|slot não é endereço; ponteiro/base/bitmap de ocupação guardados no cabeçalho da página privada USUARIO_DADOS offsets4080–4091. Ao usar operações de cadeia, reserva os últimos 16 bytes (globais até1018 células). Resolver valida tag, slot ocupado, faixa e alinhamento do heap e NUL, ou índice/terminador RX para literal. juntar/operador + e inteiro_para_cadeia (inclui negativo e INT_MIN) alocam slot e copiam conteúdo; exibir, tamanho, igualdade/diferença e contém aceitam os dois tipos de handle. Ao atingir capacidade, GC conservador Assembly marca possíveis handles na pilha alinhada ESP..USUARIO_TOPO, todos os frames/argumentos atualmente vivos, e dados0..4080. Ocupação fica intersectada com marcas; falsos positivos retêm slots, mas não liberam handle vivo. Slot reutilizado é zerado em 512 bytes. Limite de 511 bytes ou 64 slots todos vivos termina status1; alocador do kernel recolhe todas páginas ao sair. Sem GC preciso, movimentação de objetos, alocação além de 64 ou completa biblioteca de strings. Páginas privadas e F7 permanecem independentes.
+
+~~~lp
+cadeia g="fixo";
+inicio(){
+    cadeia a=inteiro_para_cadeia(42);g=juntar(g,a);
+    inteiro i=0;
+    enquanto(i<150){cadeia t=inteiro_para_cadeia(i);i+=1;}
+    exibir("gc ");exibir(a);exibir(" ");exibir(g);retorne 0;
+}
+~~~
+
+Salve arenagc.lp, COMPILAR-P /arenagc.lp arenagc, EXECUTAR-APP /apps/arenagc.brx: gc 42 fixo42. Provas também concatenação em função, duas execuções, 64 slots vivos e comprimento 520 recusados; make testar-p-nativo.
+
+## 243 | Conversões nativas cadeia, inteiro e real
+
+cadeia_para_inteiro resolve handle e valida espaços/tab, sinal opcional, dígitos e fim; acumula em unsigned com guarda 214748364 e último dígito 7/8, aceita INT_MIN e rejeita transbordo. Cadeia_para_real usa modelo Assembly p_real_ler montado dentro da imagem BRX, valida sinal, casas fracionárias até4 e intervalo fixo escala10000. A saída numérica é escrita em célula RW da pilha validada (não confundir retorno negativo com código de erro). real_para_cadeia chama modelo real_texto, limita buffer temporário a 20 bytes na pilha e copia resultado terminado para slot privado; rotinas têm ABI interna, sem libc. Modelo texto é byte a byte igual no host/i386 e sem relocadores externos. Guarda de pilha ampliada no caso real+texto. Erro de conversão imprime diagnóstico e status1 antes de publicar resultado. Sem operações Unicode completas, conversões de formatos externos ou gerência de módulos.
+
+~~~lp
+inicio(){
+    cadeia a=real_para_cadeia(-12.5);
+    exibir("conv ");exibir(a);
+    real x=cadeia_para_real(a);
+    inteiro n=cadeia_para_inteiro(" -2147483648 ");
+    exibir(" ");exibir(x);exibir(" ");exibir(n);retorne 0;
+}
+~~~
+
+Salve converte.lp, COMPILAR-P /converte.lp converte, EXECUTAR-APP /apps/converte.brx: conv -12.5 -12.5 -2147483648. make testar-p-nativo testa overflow "2147483648" e precisão "1.00001" como erros controlados.

@@ -135,9 +135,7 @@ relogio_iniciar:
 irq_relogio:
     push rax
     inc qword [rel ticks64]
-%ifdef RTL64_LOCAL64
-    inc qword [rel net_ticks64]
-%endif
+    inc qword [rel boot_ticks64]
     mov al,0x20
     out 0x20,al
 %ifdef PROC_PREEMPT64
@@ -198,9 +196,7 @@ align 8
 cont_bp dq 0
 cont_ud dq 0
 ticks64 dq 0
-%ifdef RTL64_LOCAL64
-net_ticks64 dq 0 ; monotônico de boot, não reinicia com runtime Linux
-%endif
+boot_ticks64 dq 0 ; monotônico de boot, não reinicia com runtime Linux
 
 section .bss align=16
 idt64: resb 256*16

@@ -34,7 +34,7 @@ win_virtual_alloc:
     inc ecx
     cmp ecx,WIN_MEM_SLOTS
     jb .buscar
-    jmp .falha
+    jmp .memoria
 .livre:
     mov rdi,[rel linux_mmap_base]
     test rdi,WIN_MEM_GRAN-1
@@ -53,14 +53,22 @@ win_virtual_alloc:
     pop rsi
     pop rcx
     test rax,rax
-    js .falha
+    js .map_erro
     lea rbx,[rel win_mem_sizes]
     mov [rbx+rcx*8],rsi
     lea rbx,[rel win_mem_groups]
     mov rdx,[rel mmap_grupo_seq]
     mov [rbx+rcx*8],rdx
     jmp linux_syscall.retorno
+.map_erro:
+    cmp rax,-12
+    jne .falha
+.memoria:
+    mov dword [rel win_last_error],8
+    jmp .ret_erro
 .falha:
+    mov dword [rel win_last_error],87
+.ret_erro:
     xor eax,eax
     jmp linux_syscall.retorno
 
@@ -74,18 +82,18 @@ win_virtual_free:
     cmp edx,0x8000 ; MEM_RELEASE
     jne .falha
     cmp rdi,[rel linux_mmap_base]
-    jb .falha
+    jb .endereco
     mov rax,rdi
     sub rax,[rel linux_mmap_base]
     test rax,WIN_MEM_GRAN-1
-    jnz .falha
+    jnz .endereco
     shr rax,16
     cmp rax,WIN_MEM_SLOTS
-    jae .falha
+    jae .endereco
     lea rbx,[rel win_mem_sizes]
     mov rsi,[rbx+rax*8]
     test rsi,rsi
-    jz .falha
+    jz .endereco
     lea rbx,[rel win_mem_groups]
     mov rdx,[rbx+rax*8]
     test rdx,rdx
@@ -98,7 +106,7 @@ win_virtual_free:
     lea rbx,[rel mmap_grupos]
 .validar:
     cmp [rbx+rcx*8],rdx
-    jne .falha
+    jne .endereco
     inc rcx
     dec r8
     jnz .validar
@@ -113,7 +121,12 @@ win_virtual_free:
     mov qword [rbx+rcx*8],0
     mov eax,1
     jmp linux_syscall.retorno
+.endereco:
+    mov dword [rel win_last_error],487
+    jmp .ret_erro
 .falha:
+    mov dword [rel win_last_error],87
+.ret_erro:
     xor eax,eax
     jmp linux_syscall.retorno
 
@@ -150,28 +163,28 @@ win_virtual_protect:
     jbe .falha
     sub r13,r12 ; tamanho arredondado
     cmp r12,[rel linux_mmap_base]
-    jb .falha
+    jb .endereco
     mov rax,r12
     sub rax,[rel linux_mmap_base]
     mov r8,rax
     shr r8,16
     cmp r8,WIN_MEM_SLOTS
-    jae .falha
+    jae .endereco
     and eax,WIN_MEM_GRAN-1
     lea rbx,[rel win_mem_sizes]
     mov rcx,[rbx+r8*8]
     test rcx,rcx
-    jz .falha
+    jz .endereco
     add rax,r13
     jc .falha
     cmp rax,rcx
-    ja .falha
+    ja .endereco
     ; Validar a saída integralmente antes das PTEs, e impedir sobreposição.
     mov rdi,r15
     mov esi,4
     mov edx,7
     call linux_validar_buffer
-    jc .falha
+    jc .ponteiro
     lea rax,[r12+r13]
     cmp r15,rax
     jae .saida_ok
@@ -238,7 +251,15 @@ win_virtual_protect:
     mov [r15],r8d
     mov eax,1
     jmp linux_syscall.retorno
+.endereco:
+    mov dword [rel win_last_error],487
+    jmp .ret_erro
+.ponteiro:
+    mov dword [rel win_last_error],998
+    jmp .ret_erro
 .falha:
+    mov dword [rel win_last_error],87
+.ret_erro:
     xor eax,eax
     jmp linux_syscall.retorno
 
@@ -249,6 +270,7 @@ win_mem_final:
     xor eax,eax
     cld
     rep stosq
+    mov dword [rel win_last_error],0
     ret
 
 section .bss align=8

@@ -7,7 +7,7 @@ import tempfile
 
 raiz = pathlib.Path(__file__).resolve().parent.parent
 fontes = re.findall(r"^~~~lp\n(.*?)^~~~\s*$", (raiz / "docs/MANUAL.md").read_text(), re.M | re.S)
-esperados = ["Olá, mundo!", "45", "Resultado: 42", "14\n20", "1", "Maior de idade", "15", "720", "15", "Bem-vindo ao P!", "OK", "Ola Pedro!", "resultado 42", "720", "real 2.5 raiz 2.0 pot 8.0 arred -2 ok", "arrays 42 real 2.5", "reg 7 42 42 1.25", "ret 42 1.25", "refs 42 7 7 2.5", "glob 42 7", "refina 7 8.5 42"]
+esperados = ["Olá, mundo!", "45", "Resultado: 42", "14\n20", "1", "Maior de idade", "15", "720", "15", "Bem-vindo ao P!", "OK", "Ola Pedro!", "resultado 42", "720", "real 2.5 raiz 2.0 pot 8.0 arred -2 ok", "arrays 42 real 2.5", "reg 7 42 42 1.25", "ret 42 1.25", "refs 42 7 7 2.5", "glob 42 7", "refina 7 8.5 42", "txt 8 1 1 1 1 0 1", "gc 42 fixo42", "conv -12.5 -12.5 -2147483648"]
 assert len(fontes) == len(esperados), "Atualize os resultados esperados junto com os exemplos."
 ponte = r'''
 #include <stdio.h>

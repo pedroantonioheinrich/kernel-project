@@ -34,26 +34,26 @@ win_file_create:
     jne win_file_nao_suportado
     mov eax,0x80000000
     cmp rsi,rax
-    jne .falha
+    jne .acesso
     cmp rdx,1
-    jne .falha
+    jne .param
     test r10,r10
-    jnz .falha
+    jnz .param
     test r9,r9
-    jnz .falha
+    jnz .param
     mov rax,r8
     shr rax,32
     cmp rax,3
-    jne .falha
+    jne .acesso
     test r8d,r8d
     jz .atributos
     cmp r8d,0x80
-    jne .falha
+    jne .param
 .atributos:
     mov esi,3
     mov edx,5
     call linux_validar_buffer
-    jc .falha
+    jc .ponteiro
     cmp byte [rdi],'C'
     je .drive
     cmp byte [rdi],'c'
@@ -75,7 +75,7 @@ win_file_create:
     mov esi,1
     mov edx,5
     call linux_validar_buffer
-    jc .falha
+    jc .ponteiro
     mov al,[r12]
     test al,al
     jz .fim_caminho
@@ -134,7 +134,7 @@ win_file_create:
     xor r9d,r9d
     call vfs_chamar
     test rax,rax
-    js .falha
+    js .vfs_erro
     mov r14,rax
     mov rsi,rax
     mov edi,2
@@ -143,10 +143,29 @@ win_file_create:
     jne .falha
     call fd_abrir_objeto
     test rax,rax
-    js .falha
+    js .limite_fd
     lea rax,[WIN_HANDLE_BASE+rax*4]
     jmp linux_syscall.retorno
 .falha:
+    mov dword [rel win_last_error],123
+    jmp .ret_erro
+.acesso:
+    mov dword [rel win_last_error],5
+    jmp .ret_erro
+.param:
+    mov dword [rel win_last_error],87
+    jmp .ret_erro
+.ponteiro:
+    mov dword [rel win_last_error],998
+    jmp .ret_erro
+.vfs_erro:
+    cmp rax,-2
+    jne .falha
+    mov dword [rel win_last_error],2
+    jmp .ret_erro
+.limite_fd:
+    mov dword [rel win_last_error],4
+.ret_erro:
     mov rax,-1
     jmp linux_syscall.retorno
 
@@ -165,20 +184,20 @@ win_file_read:
     mov esi,4
     mov edx,7
     call linux_validar_buffer
-    jc .falha
+    jc .ponteiro
     test r9,r9
     jnz .zero
     cmp r14,4096
     ja .zero
     mov rdi,r12
     call win_file_fd
-    jc .zero
+    jc .zero_handle
     mov r12,rdi
     mov rdi,r13
     mov rsi,r14
     mov edx,7
     call linux_validar_buffer
-    jc .zero
+    jc .zero_ptr
     test r14,r14
     jz .ler
     lea rax,[r13+r14]
@@ -202,6 +221,17 @@ win_file_read:
 .zero:
     mov dword [r15],0
 .falha:
+    mov dword [rel win_last_error],87
+    jmp .ret_erro
+.zero_handle:
+    mov dword [r15],0
+    mov dword [rel win_last_error],6
+    jmp .ret_erro
+.zero_ptr:
+    mov dword [r15],0
+.ponteiro:
+    mov dword [rel win_last_error],998
+.ret_erro:
     xor eax,eax
     jmp linux_syscall.retorno
 
@@ -218,6 +248,7 @@ win_file_close:
     mov eax,1
     jmp linux_syscall.retorno
 .falha:
+    mov dword [rel win_last_error],6
     xor eax,eax
     jmp linux_syscall.retorno
 
@@ -233,7 +264,7 @@ win_file_seek:
     cmp r15,2
     ja .falha
     call win_file_fd
-    jc .falha
+    jc .handle
     mov r12,rdi
     test r14,r14
     jz .seek
@@ -241,7 +272,7 @@ win_file_seek:
     mov esi,8
     mov edx,7
     call linux_validar_buffer
-    jc .falha
+    jc .ponteiro
 .seek:
     push r14
     mov rdi,r12
@@ -258,6 +289,14 @@ win_file_seek:
     mov eax,1
     jmp linux_syscall.retorno
 .falha:
+    mov dword [rel win_last_error],87
+    jmp .ret_erro
+.handle:
+    mov dword [rel win_last_error],6
+    jmp .ret_erro
+.ponteiro:
+    mov dword [rel win_last_error],998
+.ret_erro:
     xor eax,eax
     jmp linux_syscall.retorno
 
@@ -269,20 +308,77 @@ win_file_size:
     jne win_file_nao_suportado
     mov r14,rsi
     call win_file_fd
-    jc .falha
+    jc .handle
     mov rdi,r14
     mov esi,8
     mov edx,7
     call linux_validar_buffer
-    jc .falha
+    jc .ponteiro
     call ramfs_objeto
     mov [r14],r11
     mov eax,1
     jmp linux_syscall.retorno
 .falha:
+    mov dword [rel win_last_error],87
+    jmp .ret_erro
+.handle:
+    mov dword [rel win_last_error],6
+    jmp .ret_erro
+.ponteiro:
+    mov dword [rel win_last_error],998
+.ret_erro:
     xor eax,eax
     jmp linux_syscall.retorno
 
 win_file_nao_suportado:
     mov rax,-38
     jmp linux_syscall.retorno
+
+; Relógio monotônico de boot (PIT ~100 Hz): 10 ms por tick.
+; QPC reporta contador bruto e QPF sua frequência; não inventa precisão.
+win_tick_count:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    imul rax,[rel boot_ticks64],10
+    jmp linux_syscall.retorno
+win_qpc:
+    mov r14,[rel boot_ticks64]
+    jmp win_qp_comum
+win_qpf:
+    mov r14d,100
+win_qp_comum:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov esi,8
+    mov edx,7
+    call linux_validar_buffer
+    jc .falha
+    mov [rdi],r14
+    mov eax,1
+    jmp linux_syscall.retorno
+.falha:
+    mov dword [rel win_last_error],998
+    xor eax,eax
+    jmp linux_syscall.retorno
+
+win_get_last_error:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov eax,[rel win_last_error]
+    jmp linux_syscall.retorno
+win_set_last_error:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov [rel win_last_error],edi
+    xor eax,eax
+    jmp linux_syscall.retorno
+section .bss align=4
+win_last_error: resd 1

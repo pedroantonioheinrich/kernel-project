@@ -49,7 +49,7 @@ rtl64_testar:
     call tempo_decimal
     jmp falha64
 rtl64_chamar:
-    lea rsi,[rel net_ticks64]
+    lea rsi,[rel boot_ticks64]
     mov edx,0x213000
     lea rcx,[abs RTL64_ESTADO]
     lea r8,[abs RTL64_REQ]
@@ -64,6 +64,21 @@ rtl64_chamar:
     mov rsp,rbp
     pop rbp
     ret
+%ifdef NET64_LOCAL64
+rtl64_renovar_idle:
+    cmp byte [rel udp64_aberto],0
+    jne .ret
+%ifdef TCP64_LOCAL64
+    cmp byte [rel tcp64_aberto],0
+    jne .ret
+%endif
+    push rsi
+    mov edi,18
+    call rtl64_chamar
+    pop rsi
+.ret:
+    ret
+%endif
 rtl64_final:
     ; Teste de expiração controlada: não esperar 24h da lease QEMU.
     ; A rotina operacional detecta a expiração e encerra DMA.
@@ -75,6 +90,24 @@ rtl64_final:
     cmp eax,1
     jne falha64
     lea rsi,[rel msg_rtl64_retry]
+    call texto64
+%endif
+%ifdef NET64_LOCAL64
+    cmp byte [rel udp64_aberto],0
+    jne falha64
+%ifdef TCP64_LOCAL64
+    cmp byte [rel tcp64_aberto],0
+    jne falha64
+%endif
+    mov edi,19
+    call rtl64_chamar
+    cmp eax,1
+    jne falha64
+    mov edi,18
+    call rtl64_chamar
+    cmp eax,1
+    jne falha64
+    lea rsi,[rel msg_rtl64_renovada]
     call texto64
 %endif
     mov edi,6
@@ -116,6 +149,9 @@ msg_rtl64_tcp db "FURYA64: TCP HTTP VIRTUAL SYN ACK GET FIN REAL OK",10,0
 %endif
 %ifdef TCP64_RETRY_LOCAL64
 msg_rtl64_retry db "FURYA64: TCP SYN DESCARTE INJETADO RETRANSMISSAO REAL OK",10,0
+%endif
+%ifdef NET64_LOCAL64
+msg_rtl64_renovada db "FURYA64: DHCP RENOVACAO OCIOSA REQUEST ACK MESMO IP OK",10,0
 %endif
 msg_rtl64_lease db "FURYA64: DHCP LEASE EXPIRADA DMA DESLIGADO ENETDOWN OK",10,0
 msg_rtl64_limpo db "FURYA64: REDE POOL SUPERVISOR LIMPO OK",10,0

@@ -12,6 +12,7 @@ tcp64_socket:
     jne .down
     cmp byte [rel tcp64_aberto],0
     jne .busy
+    call rtl64_renovar_idle
     push rsi
     mov edi,5
     call rtl64_chamar

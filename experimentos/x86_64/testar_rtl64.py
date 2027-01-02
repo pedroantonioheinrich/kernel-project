@@ -7,7 +7,7 @@ def captura(pcap,udp_socket,tcp_fixture):
     assert len(data)>24 and data[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\xc3\xd4",b"\xa1\xb2\x3c\x4d"),"PCAP inválido"
     endian="<" if data[:1] in (b"\xd4",b"\x4d") else ">"
     assert struct.unpack_from(endian+"I",data,20)[0]==1,"Ethernet esperado"
-    off=24;dhcp=[];arps=[];icmp=[];tftp=[];tftp_socket={};tcp=[];syns={}
+    off=24;dhcp=[];dhcp_packets=[];arps=[];icmp=[];tftp=[];tftp_socket={};tcp=[];syns={}
     while off<len(data):
         assert len(data)-off>=16
         _,_,cap,orig=struct.unpack_from(endian+"IIII",data,off);off+=16
@@ -36,7 +36,7 @@ def captura(pcap,udp_socket,tcp_fixture):
             porto=sp if 49152<=sp<=49215 else dp
             (tftp if porto==49152 else tftp_socket.setdefault(porto,[])).append(op)
         if len(payload)<249 or (sp,dp) not in ((67,68),(68,67)):continue
-        d=payload[8:];i=240
+        d=payload[8:];i=240;opcoes={}
         assert d[236:240]==b"\x63\x82\x53\x63"
         while i<len(d):
             op=d[i];i+=1
@@ -44,10 +44,21 @@ def captura(pcap,udp_socket,tcp_fixture):
             if not op:continue
             assert i<len(d);n=d[i];i+=1
             assert i+n<=len(d)
+            opcoes[op]=d[i:i+n]
             if op==53:
                 assert n==1;dhcp.append(d[i])
             i+=n
-    assert dhcp==[1,2,3,5],dhcp
+        if 53 in opcoes:dhcp_packets.append((d,q[26:30],q[30:34],opcoes))
+    assert dhcp==([1,2,3,5,3,5] if udp_socket else [1,2,3,5]),dhcp
+    if udp_socket:
+        concedido=dhcp_packets[3][0][16:20]
+        req,src,dst,opts=dhcp_packets[4]
+        ack,src2,dst2,opts2=dhcp_packets[5]
+        assert req[12:16]==concedido==src and dst==b"\x0a\0\x02\x02"
+        assert req[10:12]==b"\0\0" and 50 not in opts and 54 not in opts
+        assert ack[16:20]==concedido and req[4:8]==ack[4:8] and src2==dst
+        assert 51 in opts2 and int.from_bytes(opts2[51],"big")>0
+        print("OK PCAP DHCP: REQUEST unicast com ciaddr e ACK da mesma concessão")
     assert 1 in arps and 2 in arps,arps
     assert 8 in icmp and 0 in icmp,icmp
     assert tftp==[1,3,4],tftp
@@ -112,6 +123,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
                 esperado_ip="GLIBC UDP IP TFTP MULTISOCKET POLL EPOLL REAL OK" if rede and tcg else "GLIBC UDP IP SEM PLACA SEGURO OK"
                 assert esperado_ip in txt,txt
                 if rede and tcg:
+                    assert "DHCP RENOVACAO OCIOSA REQUEST ACK MESMO IP OK" in txt,txt
+                    print("OK DHCP renovação ociosa REQUEST/ACK antes da expiração")
                     assert "DHCP LEASE EXPIRADA DMA DESLIGADO ENETDOWN OK" in txt,txt
                     print("OK DHCP lease expirada: interface desativada antes do encerramento")
                 print("OK",esperado_ip)

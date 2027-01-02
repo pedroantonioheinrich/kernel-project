@@ -31,7 +31,7 @@ int main(void){
     compilar(fun);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     compilar(fun);p.instrucoes[0].op=P_SALTO;p.instrucoes[0].arg=(int32_t)p.entrada;falhar();
     compilar(fun);p.funcoes[0].argumentos_celulas=99;falhar();
-    compilar(fun);p.funcoes[0].retorno=P_TIPO_TEXTO;falhar();
+    compilar(fun);p.funcoes[0].retorno=255;falhar();
     compilar(fun);p.instrucoes[p.entrada].op=P_CHAMAR;p.instrucoes[p.entrada].arg=99;falhar();
     compilar("funcao inteiro fat(inteiro n){se(n<=1){retorne 1;}retorne n*fat(n-1);} inicio(){exibir(fat(6));retorne 0;}");
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
@@ -69,6 +69,16 @@ int main(void){
     compilar(rf);p.funcoes[0].refinamento_retorno=99;falhar();
     compilar(rf);for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_GUARDA_REFINAMENTO){p.instrucoes[i].arg=99;break;}falhar();
     puts("OK refinamentos nativos escalares, argumentos, retorno e metadados inválidos.");
+    const char *tx="funcao cadeia nome(cadeia a){retorne a;} inicio(){cadeia s=nome(\"Furya OS\");exibir(tamanho_texto(s));exibir(contem_texto(s,\"OS\"));exibir(s==\"Furya OS\");exibir(s!=\"outro\");retorne 0;}";
+    compilar(tx);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    compilar(tx);for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_TEXTO_CONTEM){p.instrucoes[i].arg=1;break;}falhar();
+    puts("OK literais P por valor e operações de texto sem alocação.");
+    const char *din="funcao cadeia monta(inteiro n){retorne juntar(\"id \",inteiro_para_cadeia(n));} inicio(){cadeia a=monta(-42);cadeia b=juntar(a,\" ok\");exibir(b);exibir(tamanho_texto(b));retorne 0;}";
+    compilar(din);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    puts("OK arena P nativa e modelos de concatenação/conversão inteira.");
+    const char *conv="inicio(){cadeia a=real_para_cadeia(-12.5);exibir(a);real x=cadeia_para_real(a);inteiro n=cadeia_para_inteiro(\" -2147483648 \");exibir(x);exibir(n);retorne 0;}";
+    compilar(conv);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    puts("OK conversões nativas cadeia/inteiro/real e modelo numérico compartilhado.");
     const char *ag="inicio(){inteiro v[3];inteiro m[2][2];v[1]=40;m[1][0]=2;exibir(v[1]+m[1][0]);retorne 0;}";
     compilar(ag);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     compilar(ag);int achou=0;for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_LER_VETOR){p.instrucoes[i].arg=0x4001;achou=1;break;}assert(achou);falhar();
@@ -78,7 +88,7 @@ int main(void){
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     compilar("funcao real dobro(real x){retorne x*2;} inicio(){real x=dobro(1.25);exibir(x);exibir(raiz(4));retorne 0;}");
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
-    compilar("inicio(){real x=1.25;exibir(real_para_cadeia(x));retorne 0;}");
+    compilar("inicio(){exibir(maiusculo(\"a\"));retorne 0;}");
     falhar();
     compilar("inicio(){retorne 0;}");
     p.instrucoes[0].op=P_SALTO;p.instrucoes[0].arg=999999;falhar();

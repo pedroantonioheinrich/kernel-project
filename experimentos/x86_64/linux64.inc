@@ -142,6 +142,16 @@ linux_syscall:
     je win_virtual_free
     cmp rax,0x46590009
     je win_virtual_protect
+    cmp rax,0x4659000a
+    je win_tick_count
+    cmp rax,0x4659000b
+    je win_qpc
+    cmp rax,0x4659000c
+    je win_qpf
+    cmp rax,0x4659000d
+    je win_get_last_error
+    cmp rax,0x4659000e
+    je win_set_last_error
     cmp rax,0
     je .read
     cmp rax,1
@@ -548,13 +558,18 @@ linux_syscall:
     mov esi,4
     mov edx,7
     call linux_validar_buffer
-    jc .win_falha
+    jc .win_ponteiro
     test r9,r9
     jnz .win_zero
     cmp r12,0x100
     je .win_handle
     cmp r12,0x104
-    jne .win_zero
+    je .win_handle
+    mov rdi,r12
+    call win_file_fd
+    jc .win_zero_handle
+    mov dword [rel win_last_error],5
+    jmp .win_zero_preserva
 .win_handle:
     cmp r14,4096
     ja .win_zero
@@ -562,7 +577,7 @@ linux_syscall:
     mov rsi,r14
     mov edx,5
     call linux_validar_buffer
-    jc .win_zero
+    jc .win_zero_ptr
     ; Saída e contador não podem se sobrepor. Zero não lê a fonte.
     test r14,r14
     jz .win_sucesso
@@ -595,6 +610,19 @@ linux_syscall:
 .win_zero:
     mov dword [r15],0
 .win_falha:
+    mov dword [rel win_last_error],87
+    jmp .win_ret_erro
+.win_zero_handle:
+    mov dword [rel win_last_error],6
+    jmp .win_zero_preserva
+.win_zero_ptr:
+    mov dword [r15],0
+.win_ponteiro:
+    mov dword [rel win_last_error],998
+    jmp .win_ret_erro
+.win_zero_preserva:
+    mov dword [r15],0
+.win_ret_erro:
     xor eax,eax
     jmp .retorno
 .win_nao_suportado:

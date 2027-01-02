@@ -225,3 +225,7 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 
 - Marcos 76/79: globais escalares e agregados privadas no BRX, refinamentos assinados e fallthrough controlado em código x86 nativo. Manual233/236, provas host e guest.
 - Marcos 77/78/80: TCP+UDP multiplexados, retransmissão com prazo e perda controlada no laboratório, pool supervisor validado fora da imagem. Manual234/235/237, recuperar margem e manter separação x86-32/x64.
+
+- Marcos 81/83/84: relógio monotônico geral, três APIs de tempo e dois serviços de código de erro Win64 (17 imports próprios), renovação DHCP ociosa e expiração segura. Manual238/240/241; evolução para Win32 completo e renovação ativa ainda pendente.
+
+- Marcos 82/85/86/87: cadeias por handle em código de máquina, modelo Assembly, arena RW privada de 64 slots (i386 sem NX por página) alocada pelo próprio BRX e coleta conservadora, concatenação e conversões texto/inteiro/real. Manual239/242/243; ainda faltam Unicode completo, serviços e frontend em Assembly.

@@ -35,6 +35,11 @@ global demo_arquivos
     lea r8,[rel posicao]
     mov r9d,%2
 %endmacro
+%macro erro_win 1
+    call [rel iat_geterr]
+    cmp eax,%1
+    jne falha
+%endmacro
 section .text code align=16
 demo_arquivos:
     sub rsp,64
@@ -44,9 +49,60 @@ demo_arquivos:
     call [rel iat_pid]
     cmp eax,69
     jne falha
+    mov ecx,0x1234
+    call [rel iat_seterr]
+    erro_win 0x1234
+    xor ecx,ecx
+    call [rel iat_close]
+    test eax,eax
+    jnz falha
+    erro_win 6
+    mov ecx,0x1234
+    call [rel iat_seterr]
+    ; Contador PIT de boot, frequência real e ponteiros inválidos.
+    call [rel iat_tick]
+    mov [rel tick_ini],rax
+    erro_win 0x1234
+    lea rcx,[rel frequencia]
+    call [rel iat_qpf]
+    cmp eax,1
+    jne falha
+    cmp qword [rel frequencia],100
+    jne falha
+    mov ecx,0x100000
+    call [rel iat_qpf]
+    test eax,eax
+    jnz falha
+    erro_win 998
+    lea rcx,[rel contador]
+    call [rel iat_qpc]
+    cmp eax,1
+    jne falha
+    lea rcx,[rel iat_pid] ; IAT RO, não pode ser sobrescrita
+    call [rel iat_qpc]
+    test eax,eax
+    jnz falha
+    erro_win 998
+    call [rel iat_tick]
+    cmp rax,[rel tick_ini]
+    jb falha
+    mov rbx,[rel contador]
+    imul rbx,10
+    cmp rbx,[rel tick_ini]
+    jb falha
+    cmp rbx,rax
+    ja falha
+    lea rcx,[rel contador2]
+    call [rel iat_qpc]
+    cmp eax,1
+    jne falha
+    mov rax,[rel contador2]
+    cmp rax,[rel contador]
+    jb falha
     abrir caminho_ram,0x40000000
     cmp rax,-1
     jne falha
+    erro_win 5
     abrir_args caminho_ram,0x80000000
     mov qword [rsp+32],2 ; CREATE_ALWAYS: recusado, nunca trunca
     call [rel iat_create]
@@ -63,11 +119,13 @@ demo_arquivos:
     abrir ausente,0x80000000
     cmp rax,-1
     jne falha
+    erro_win 2
     abrir_args caminho_ram,0x80000000
     mov ecx,0x100000
     call [rel iat_create]
     cmp rax,-1
     jne falha
+    erro_win 998
     abrir caminho_brfs,0x80000000
     cmp rax,-1
     jne .brfs
@@ -113,6 +171,7 @@ demo_arquivos:
     ler_args 1
     lea rdx,[r14+4100]
     falha_leitura
+    erro_win 998
     lea rcx,[r14+4096]
     mov edx,4096
     mov r8d,4
@@ -136,6 +195,7 @@ demo_arquivos:
     jnz falha
     cmp dword [rel protecao_antiga],0xabad1dea
     jne falha
+    erro_win 487
     mov rcx,r14
     mov edx,4096
     mov r8d,0x40
@@ -145,6 +205,7 @@ demo_arquivos:
     jnz falha
     cmp dword [rel protecao_antiga],0xabad1dea
     jne falha
+    erro_win 87
     mov rcx,r14
     mov edx,4096
     mov r8d,2
@@ -152,6 +213,7 @@ demo_arquivos:
     call [rel iat_vprotect]
     test eax,eax
     jnz falha
+    erro_win 998
     mov rcx,r14
     mov edx,4096
     mov r8d,2
@@ -189,6 +251,7 @@ demo_arquivos:
     call [rel iat_valloc]
     test rax,rax
     jnz falha
+    erro_win 87
     xor ecx,ecx
     mov edx,1
     mov r8d,0x3000
@@ -438,6 +501,7 @@ demo_arquivos:
     jnz falha
     cmp dword [rel lidos],0
     jne falha
+    erro_win 5
     mov rcx,r12
     call [rel iat_close]
     cmp eax,1
@@ -521,6 +585,11 @@ ilt:
     dd nome_valloc wrt ..imagebase,0
     dd nome_vfree wrt ..imagebase,0
     dd nome_vprotect wrt ..imagebase,0
+    dd nome_tick wrt ..imagebase,0
+    dd nome_qpc wrt ..imagebase,0
+    dd nome_qpf wrt ..imagebase,0
+    dd nome_geterr wrt ..imagebase,0
+    dd nome_seterr wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -535,6 +604,11 @@ iat_size: dd nome_size wrt ..imagebase,0
 iat_valloc: dd nome_valloc wrt ..imagebase,0
 iat_vfree: dd nome_vfree wrt ..imagebase,0
 iat_vprotect: dd nome_vprotect wrt ..imagebase,0
+iat_tick: dd nome_tick wrt ..imagebase,0
+iat_qpc: dd nome_qpc wrt ..imagebase,0
+iat_qpf: dd nome_qpf wrt ..imagebase,0
+iat_geterr: dd nome_geterr wrt ..imagebase,0
+iat_seterr: dd nome_seterr wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -573,9 +647,28 @@ nome_vfree: dw 0
 nome_vprotect: dw 0
     db "VirtualProtect",0
     align 2,db 0
+nome_tick: dw 0
+    db "GetTickCount64",0
+    align 2,db 0
+nome_qpc: dw 0
+    db "QueryPerformanceCounter",0
+    align 2,db 0
+nome_qpf: dw 0
+    db "QueryPerformanceFrequency",0
+    align 2,db 0
+nome_geterr: dw 0
+    db "GetLastError",0
+    align 2,db 0
+nome_seterr: dw 0
+    db "SetLastError",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
 ponteiro: dq demo_arquivos
+tick_ini: dq 0
+frequencia: dq 0
+contador: dq 0
+contador2: dq 0
 posicao: dq 0
 tamanho: dq 0
 tamanho2: dq -1

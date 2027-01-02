@@ -17,7 +17,12 @@
 #define SHIM_VALLOC (PE_SHIM64+448)
 #define SHIM_VFREE (PE_SHIM64+512)
 #define SHIM_VPROTECT (PE_SHIM64+576)
-#define MAX_IMPORT 12U
+#define SHIM_TICK (PE_SHIM64+640)
+#define SHIM_QPC (PE_SHIM64+704)
+#define SHIM_QPF (PE_SHIM64+768)
+#define SHIM_GETERR (PE_SHIM64+832)
+#define SHIM_SETERR (PE_SHIM64+896)
+#define MAX_IMPORT 17U
 struct alvo64 {u64 destino,valor;};
 struct reloc64 {u64 quantidade,relro_inicio,relro_fim;struct alvo64 alvos[MAX_RELOC];};
 _Static_assert(sizeof(struct reloc64)==2072,"ABI reloc64");
@@ -43,7 +48,7 @@ static const struct segmento64 *local(const struct plano64 *p,u64 va,u64 n,u64 f
     }
     return 0;
 }
-/* Perfil import restrito: um descritor, 1..12 thunks por nome, terminadores
+/* Perfil import restrito: um descritor, 1..17 thunks por nome, terminadores
  * e IAT não vinculada. Todas as regiões ficam em .idata RO file-backed
  * (não depende do nome da seção). Nenhuma escrita antes da validação. */
 static int igual_ascii(const byte *s,const char *nome,unsigned n,int sem_caixa){
@@ -96,6 +101,11 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
         const byte *va=imp_ptr(f,off,dir,len,v,2+13);
         const byte *vf=imp_ptr(f,off,dir,len,v,2+12);
         const byte *vp=imp_ptr(f,off,dir,len,v,2+15);
+        const byte *tick=imp_ptr(f,off,dir,len,v,2+sizeof("GetTickCount64"));
+        const byte *qpc=imp_ptr(f,off,dir,len,v,2+sizeof("QueryPerformanceCounter"));
+        const byte *qpf=imp_ptr(f,off,dir,len,v,2+sizeof("QueryPerformanceFrequency"));
+        const byte *ge=imp_ptr(f,off,dir,len,v,2+sizeof("GetLastError"));
+        const byte *se=imp_ptr(f,off,dir,len,v,2+sizeof("SetLastError"));
         unsigned bit;
         if(pid&&igual_ascii(pid+2,"GetCurrentProcessId",20,0)){alvos[i]=SHIM_PID;tam[4+i]=22;bit=1;}
         else if(saida&&igual_ascii(saida+2,"ExitProcess",12,0)){alvos[i]=SHIM_EXIT;tam[4+i]=14;bit=2;}
@@ -109,6 +119,11 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
         else if(va&&igual_ascii(va+2,"VirtualAlloc",13,0)){alvos[i]=SHIM_VALLOC;tam[4+i]=15;bit=512;}
         else if(vf&&igual_ascii(vf+2,"VirtualFree",12,0)){alvos[i]=SHIM_VFREE;tam[4+i]=14;bit=1024;}
         else if(vp&&igual_ascii(vp+2,"VirtualProtect",15,0)){alvos[i]=SHIM_VPROTECT;tam[4+i]=17;bit=2048;}
+        else if(tick&&igual_ascii(tick+2,"GetTickCount64",sizeof("GetTickCount64"),0)){alvos[i]=SHIM_TICK;tam[4+i]=2+sizeof("GetTickCount64");bit=4096;}
+        else if(qpc&&igual_ascii(qpc+2,"QueryPerformanceCounter",sizeof("QueryPerformanceCounter"),0)){alvos[i]=SHIM_QPC;tam[4+i]=2+sizeof("QueryPerformanceCounter");bit=8192;}
+        else if(qpf&&igual_ascii(qpf+2,"QueryPerformanceFrequency",sizeof("QueryPerformanceFrequency"),0)){alvos[i]=SHIM_QPF;tam[4+i]=2+sizeof("QueryPerformanceFrequency");bit=16384;}
+        else if(ge&&igual_ascii(ge+2,"GetLastError",sizeof("GetLastError"),0)){alvos[i]=SHIM_GETERR;tam[4+i]=2+sizeof("GetLastError");bit=32768;}
+        else if(se&&igual_ascii(se+2,"SetLastError",sizeof("SetLastError"),0)){alvos[i]=SHIM_SETERR;tam[4+i]=2+sizeof("SetLastError");bit=65536;}
         else return 0;
         if(vistos&bit)return 0;
         vistos|=bit;

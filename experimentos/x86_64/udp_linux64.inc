@@ -39,6 +39,7 @@ linux_socket_ip:
 .flags:
     cmp byte [abs RTL64_ESTADO+54],1
     jne .down
+    call rtl64_renovar_idle
     push rsi
     mov edi,5
     call rtl64_chamar
