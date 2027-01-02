@@ -350,6 +350,8 @@ linux_syscall:
     je .prlimit
     cmp rax,97
     je .getrlimit
+    cmp rax,99
+    je .sysinfo
     cmp rax,63
     je .uname
     cmp rax,102 ; getuid
@@ -690,6 +692,38 @@ linux_syscall:
     mov [rel linux_child_tid],rdi
     call thread_tid
     jmp .retorno
+; sysinfo(99): dados reais do pool físico de usuário, não RAM do host.
+; ABI Linux AMD64 112 bytes, mem_unit=4096, carga/swap não implementados.
+.sysinfo:
+    mov r15,rdi
+    mov esi,112
+    mov edx,7
+    call linux_validar_buffer
+    jc .efault
+    mov edi,3 ; número atual de quadros livres do alocador real
+    xor edx,edx
+    xor ecx,ecx
+    call quadros_chamar
+    cmp rax,4096
+    ja falha64
+    mov r14,rax
+    mov rdi,r15
+    xor eax,eax
+    mov ecx,14
+    cld
+    rep stosq
+    mov rax,[rel boot_ticks64]
+    xor edx,edx
+    mov ecx,100
+    div rcx
+    mov [r15],rax
+    mov qword [r15+32],4096 ; capacidade alocável: 4096 páginas
+    mov [r15+40],r14
+    movzx eax,byte [rel thread_ativo]
+    inc eax ; principal + threads vivas deste perfil, sem contar host
+    mov [r15+80],ax
+    mov dword [r15+104],4096
+    jmp .zero
 .uname:
     mov esi,390 ; new_utsname Linux: 6 campos de65 bytes
     mov edx,7

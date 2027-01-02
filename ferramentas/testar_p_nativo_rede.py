@@ -39,12 +39,22 @@ with tempfile.TemporaryDirectory(prefix="teste-p-brx-rede-") as tmp:
         t.aguardar(lambda:re.search(r"BRX REDIR [1-9][0-9]*",t.ler_serial()) is not None)
         t.exigir("BRX INVALIDA 0");t.exigir("BRX IMAGEM 0")
         t.exigir("[NATIVO 100] Encerrado, retorno 0")
+        antes=len(t.ler_serial())
         q.comando("executar-app /apps/lento.brx");t.exigir("[NATIVO 101] Carregado do disco BRX: lento")
+        t.aguardar(lambda:"TCP: conexão estabelecida" in t.ler_serial()[antes:])
+        q.comando("dhcp renovar")
+        t.exigir("DHCP: renovação confirmada; endereço preservado.")
+        t.aguardar(lambda:"Solicitacao P longa concluida." in t.ler_serial()[antes:])
+        parte=t.ler_serial()[antes:]
+        assert parte.index("TCP: conexão estabelecida")<parte.index("DHCP: renovação confirmada")<parte.index("Solicitacao P longa concluida."),parte
+        t.exigir("[NATIVO 101] Encerrado, retorno 0")
+        print("OK DHCP unicast confirmado durante socket TCP P BRX, mesma resposta integral")
+        q.comando("executar-app /apps/lento.brx");t.exigir("[NATIVO 102] Carregado do disco BRX: lento")
         q.comando("executar /curta.lp");t.exigir("P REDE: solicitação indisponível (-16)");t.exigir("[P 1] Retorno: 0")
-        q.comando("encerrar 101");t.exigir("Processo encerrado.")
+        q.comando("encerrar 102");t.exigir("Processo encerrado.")
         q.comando("executar-app /apps/curta.brx")
         t.aguardar(lambda:re.search(r"curta [1-9][0-9]*",t.ler_serial()) is not None)
-        t.exigir("[NATIVO 102] Encerrado, retorno 0")
+        t.exigir("[NATIVO 103] Encerrado, retorno 0")
         q.comando("paginas");t.exigir(t.quadros_texto())
         assert q.enviar("query-status")["running"]
     except Exception:print(t.ler_serial(),file=sys.stderr);raise

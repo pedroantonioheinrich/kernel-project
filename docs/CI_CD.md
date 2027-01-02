@@ -82,3 +82,11 @@ Validação integrada 135–145 (marco146): 478 linhas OK na suíte rápida i386
 ABNT2 AltGr/NumLock/teclado numérico com QEMU real; getrandom prefixo4KiB com sentinela e flags; VFS statvfs/fsync/fdatasync/syncfs voláteis, testes RO, alias/unlink e erros; scanner P atribuições, 1,5 milhão casos/ABI e Blood BRX; CreateFileW PE25 valida Unicode, path, IAT RO e recurso. Manual302.
 
 Validação integrada 147–151 (marco152): 489 linhas OK i386 (suíte rápida em cópia isolada, 718 fontes conferidas por SHA-256 na árvore principal), 275 + 10 ATA = 285 AMD64; pontes leitura8/transação7, todas exit0. Manual302 capítulos, 28 exemplos e ISO padrão/HD. CI remoto do marco146: AMD64 verde; i386 falhou ao gravar/verificar BRFS na prova P (bloqueio seguro), reexecução solicitada; não confundir a aprovação local com CI remoto.
+
+## Regressões dos marcos 153–155
+
+DHCP T1 durante socket TCP e invalidação antes de RX/TX; host 100 mil prazos, P BRX28 e ponte42, exit0. AMD64 sysinfo com pool real e contagem pthread, perfil máximo276 +10 ATA exit0. Falha remota CI146: volume BRFS bloqueado durante compilação P; reexecução separada sem mascarar o erro. ATA PIO i386 passa a exigir estado DRQ correto por fase, limita polling por PIT/contagem independente e registra falha serial; teste host 512 combinações/100 mil prazos e regressão FAT/BRFS/P em QEMU. Manual303–305.
+
+QEMU blkdebug EIO real: 3 boots, diagnóstico fase/LBA, bloqueio sem retry, banco ativo byte-idêntico e recuperação com nova gravação. make testar-ata-falha passa e entra na suíte rápida.
+
+Validação consolidada 153–155: 214 linhas OK em BRFS/BRFS3/FAT/P nativo e 330 no restante da CI rápida i386 (544 ao somar, inclui provas extras; ambas exit0); AMD64 preempt-ata 286 linhas OK (inclui10 ATA), exit0. Manifesto de 721 fontes SHA-256 conferido na árvore principal; manual305/28 exemplos, ISO SD/HD. CI146 segunda tentativa: prova P passou, mas CreateFileA do PE32 relocável retornou falha (processo retorno24) após importação e realocação, sem detalhe ATA no driver anterior. As duas falhas remotas são de gravação/criação de arquivo em pontos distintos; a causa raiz ainda não foi confirmada. Candidato integrado155 passa localmente e inclui diagnóstico ATA e prova EIO; validação remota em branch de diagnóstico antes de mover master.

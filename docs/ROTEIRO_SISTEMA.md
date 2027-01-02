@@ -263,3 +263,7 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marco146 (integração 135–145): 478 confirmações i386 na árvore de fontes isolada verificada por 716 hashes SHA-256; 275 AMD64/ATA na principal, 278 no laboratório, focos19/42/8 e ISO padrão/HD. Manual297 capítulos/28 exemplos. Mantém limites do VFS, rede restrita e P incremental; próxima edição reforçará teclado ABNT2 e compatibilidade.
 
 - Marcos 147–151: teclado ABNT2 AltGr e numérico, getrandom AMD64 de até4KiB, sincronização VFS RAM apenas, atribuições P em Assembly, CreateFileW com UTF-16/UTF-8 restrito. Manual298–302, próxima etapa: regressão consolidada; manter semântica de Volumes/BRFS, estabilidade e isolamento.
+
+- Marcos 153–155: DHCP em conexões ativas, sysinfo AMD64 real e robustez/diagnóstico ATA PIO i386. Manual303–305. Priorizar estabilidade e testar recuperação de volumes em falhas sem repetir gravações incertas; aguardando CI remoto.
+
+- Prova do marco155: EIO ATA real por blkdebug QEMU, banco BRFS ativo preservado byte a byte, volume protegido e remontagem recuperada.

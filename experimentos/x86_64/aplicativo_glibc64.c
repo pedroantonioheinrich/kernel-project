@@ -22,6 +22,7 @@
 #include "prova_udp64.h"
 #endif
 #include <sys/utsname.h>
+#include <sys/sysinfo.h>
 #include <sys/mman.h>
 #include <sys/vfs.h>
 #include <sys/statvfs.h>
@@ -188,6 +189,31 @@ static int provar_statfs(void){
     static const char msg[]="FURYA64: GLIBC STATFS VFS QUOTA TEMPORARIA REAL OK\n";
     return write(1,msg,sizeof msg-1)==sizeof msg-1?0:194;
 }
+static int provar_sysinfo(void){
+    _Static_assert(sizeof(struct sysinfo)==112,"ABI sysinfo AMD64");
+    _Static_assert(__builtin_offsetof(struct sysinfo,mem_unit)==104,"ABI mem_unit");
+    struct sysinfo a,b,c;struct timespec tempo;
+    memset(&a,0x55,sizeof a);
+    if(sysinfo(&a)||clock_gettime(CLOCK_BOOTTIME,&tempo)||a.uptime>tempo.tv_sec||
+       tempo.tv_sec-a.uptime>1||a.mem_unit!=4096||a.totalram!=4096||!a.freeram||
+       a.freeram>=a.totalram||a.procs!=1||a.bufferram||a.totalswap||a.freeswap||
+       a.totalhigh||a.freehigh||a.sharedram||a.loads[0]||a.loads[1]||a.loads[2])return 222;
+    unsigned char *p=mmap(NULL,16384,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(p==MAP_FAILED||sysinfo(&b)||b.freeram+4>a.freeram||b.totalram!=a.totalram||
+       b.mem_unit!=a.mem_unit||b.uptime<a.uptime)return 223;
+    memset(p,0x34,16384);
+    if(munmap(p,16384)||sysinfo(&c)||c.freeram!=a.freeram||c.uptime<b.uptime)return 224;
+    memset(&a,0x55,sizeof a);
+    errno=0;if(syscall(99,0x100000)!=-1||errno!=EFAULT)return 225;
+    unsigned char *q=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(q==MAP_FAILED||mprotect(q+4096,4096,PROT_NONE))return 226;
+    memset(q+4096-56,0x55,56);
+    errno=0;if(syscall(99,q+4096-56)!=-1||errno!=EFAULT)return 227;
+    for(unsigned i=4096-56;i<4096;i++)if(q[i]!=0x55)return 228;
+    if(munmap(q,8192))return 222;
+    static const char msg[]="FURYA64: GLIBC SYSINFO MEMORIA REAL BOOT TAREFAS OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:223;
+}
 static int provar_sync(void){
     struct statvfs sv;
     if(statvfs("/tmp",&sv)||sv.f_bsize!=4096||sv.f_frsize!=4096||sv.f_blocks!=8||sv.f_bfree!=8||sv.f_files!=8||sv.f_ffree!=8||sv.f_namemax!=63)return 222;
@@ -333,7 +359,7 @@ int main(int argc,char **argv){
         errno=0;if(setrlimit(RLIMIT_NOFILE,&lim)!=-1||errno!=EINVAL)return 198;
         static const char ident[]="FURYA64: GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK\n";
         if(write(1,ident,sizeof ident-1)!=sizeof ident-1)return 199;
-        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_sync();if(r)return r;r=provar_mremap();if(r)return r;r=provar_aleatorio();if(r)return r;
+        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_sync();if(r)return r;r=provar_sysinfo();if(r)return r;r=provar_mremap();if(r)return r;r=provar_aleatorio();if(r)return r;
     }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;

@@ -153,6 +153,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         print("OK glibc getrandom prefixo 4096, flags e sentinela real")
                         print("OK glibc mremap anônimo: crescer, mover, encolher e preservar dados")
                         print("OK glibc statfs/fstatfs quota real do VFS")
+                        assert "GLIBC SYSINFO MEMORIA REAL BOOT TAREFAS OK" in texto
+                        print("OK glibc sysinfo: pool físico e uptime reais, EFAULT transacional")
                         assert "GLIBC FSYNC FDATASYNC SYNCFS VFS RAM OK" in texto
                         print("OK glibc statvfs/fsync/fdatasync/syncfs: RAM, RO e erros sem I/O externo")
                         print("OK glibc ioctl consultas FD e nonblock compartilhado")
@@ -187,9 +189,9 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         print("OK alocador glibc genuíno: brk expandido RW/NX, mmap/munmap, calloc overflow, realloc e free")
                         print("OK brk 1 MiB: limites, falta física parcial e dados preservados")
                         # Três RELRO do loader antecedem uname do aplicativo;
-                        # mais quatro chamadas mprotect são das provas mincore/mremap.
+                        # mais cinco chamadas mprotect são das provas mincore/mremap/sysinfo.
                         assert calls[:calls.index(63)].count(10)==3
-                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==7
+                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==8
                         assert 27 in calls and 28 in calls
                         if cat_local:
                             cat_texto=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",1)[1]
@@ -203,6 +205,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                             assert "PTHREAD TRES TIDS E REUSO SEQUENCIAL OK" in pt_texto
                             assert "PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK" in pt_texto
                             assert "PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK" in pt_texto
+                            assert "PTHREAD SYSINFO QUATRO TAREFAS E UMA APOS JOIN OK" in pt_texto and pt_calls.count(99)==2
                             assert "PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK" in pt_texto
                             assert "PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK" in pt_texto
                             assert "PTHREAD MASCARA SINAIS HERANCA ISOLAMENTO E ERROS OK" in pt_texto

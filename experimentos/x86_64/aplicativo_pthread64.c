@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <sys/syscall.h>
+#include <sys/sysinfo.h>
 #include <stdatomic.h>
 #include <errno.h>
 #include <time.h>
@@ -125,6 +126,8 @@ int main(int argc,char **argv){
         int r=pthread_create(&ts[i],&attr,concorrente,(void*)(uintptr_t)i);
         if(r)return 100+r;
     }
+    struct sysinfo si;
+    if(!host&&(sysinfo(&si)||si.procs!=4))return 84;
     pthread_t excesso;
     if(!host&&pthread_create(&excesso,&attr,concorrente,(void*)(uintptr_t)3)!=EAGAIN)return 83;
     for(unsigned i=0;i<3;i++){
@@ -134,6 +137,7 @@ int main(int argc,char **argv){
         for(unsigned j=0;j<3;j++)if(simultaneos[i]==anteriores[j])return 81;
         for(unsigned j=0;j<i;j++)if(simultaneos[i]==simultaneos[j])return 82;
     }
+    if(!host&&(sysinfo(&si)||si.procs!=1))return 84;
     if(atomic_load(&serial_barreira)!=1||pthread_barrier_destroy(&barreira)||pthread_attr_destroy(&attr))return 74;
     int timeout=prova_timeout(CLOCK_REALTIME);if(timeout)return timeout;
     timeout=prova_timeout(CLOCK_MONOTONIC);if(timeout)return timeout;
@@ -142,7 +146,7 @@ int main(int argc,char **argv){
     static const char msg[]="FURYA64: PTHREAD CREATE JOIN TLS E MEMORIA COMPARTILHADA OK\nFURYA64: PTHREAD TRES TIDS E REUSO SEQUENCIAL OK\nFURYA64: PTHREAD TRES FILHAS SIMULTANEAS BARREIRA REAL OK\nFURYA64: PTHREAD COND TIMEDWAIT MONOTONICO REALTIME OK\nFURYA64: PTHREAD NANOSLEEP COOPERATIVO OUTRA THREAD PROGREDIU OK\nFURYA64: PTHREAD MASCARA SINAIS HERANCA ISOLAMENTO E ERROS OK\nFURYA64: SINAL CLASSICO GLIBC HANDLER PENDENCIA SIGRETURN OK\n";
     if(write(1,msg,sizeof msg-1)!=(ssize_t)(sizeof msg-1))return 77;
     if(!host){
-        static const char limite[]="FURYA64: PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK\n";
+        static const char limite[]="FURYA64: PTHREAD LIMITE EAGAIN SEM THREAD PARCIAL OK\nFURYA64: PTHREAD SYSINFO QUATRO TAREFAS E UMA APOS JOIN OK\n";
         if(write(1,limite,sizeof limite-1)!=(ssize_t)(sizeof limite-1))return 85;
     }
     return 0;

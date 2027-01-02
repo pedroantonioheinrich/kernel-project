@@ -11,8 +11,13 @@ int main(void){
         dhcp_prazos p=dhcp_agendar(agora,segundos,t1);
         assert(p.expira-agora==janela*100u&&p.renova-agora==(t1&&t1<janela?t1*100u:janela*50u));
         assert(!dhcp_vencido(agora,p.expira)&&dhcp_vencido(p.expira,p.expira)&&!dhcp_vencido(p.expira-1,p.expira));
+        assert(dhcp_proceder(p.renova-1,p.expira,p.renova,0,0)==DHCP_AGUARDA);
+        assert(dhcp_proceder(p.renova,p.expira,p.renova,0,0)==DHCP_RENOVAR);
+        assert(dhcp_proceder(p.renova,p.expira,p.renova,p.renova+1,1)==DHCP_AGUARDA);
+        assert(dhcp_proceder(p.renova,p.expira,p.renova,p.renova,1)==DHCP_TIMEOUT);
+        assert(dhcp_proceder(p.expira,p.expira,p.renova,p.expira+1,1)==DHCP_EXPIRAR);
         assert(dhcp_repetir(p.expira-10,p.expira)==p.expira);
         assert(dhcp_repetir(p.expira-1500,p.expira)==p.expira-500);
     }
-    puts("OK DHCP: 100 mil prazos T1/lease, wrap e repetição limitada à concessão.");
+    puts("OK DHCP: 100 mil prazos T1/lease, wrap, repetição limitada e prioridade da expiração.");
 }

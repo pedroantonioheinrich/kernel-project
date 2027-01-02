@@ -64,7 +64,7 @@ static bool udp_enviar(const uint8_t *mac,const uint8_t *orig,const uint8_t *des
     udp_tx++;return true;
 }
 bool rede_tcp_enviar(const uint8_t *segmento,unsigned n){
-    if(dhcp_estado!=3||!resolvido_http||n<20||n>RTL_QUADRO_MAX-34)return false;
+    if(!rede_pronta()||!resolvido_http||n<20||n>RTL_QUADRO_MAX-34)return false;
     uint8_t q[RTL_QUADRO_MAX];ethernet(q,mac_http,0x0800);ipv4(q+14,ip,tcp_destino,n,6);
     memcpy(q+34,segmento,n);return rtl_enviar(q,34+n);
 }
@@ -113,7 +113,7 @@ void rede_dhcp_renovar(void){
         brsh_linha("DHCP: sem concessão válida. Digite DHCP.");return;
     }
     if(dhcp_renovando){brsh_linha("DHCP: renovação em andamento.");return;}
-    if(fase||socket_dono>=0){brsh_linha("DHCP: aguarde a operação de rede.");return;}
+    /* Renovação conserva IP e transporte, independentemente da fase. */
     dhcp_iniciar_renovacao();
 }
 static void dhcp_recomecar(void){
@@ -215,7 +215,7 @@ void rede_status(void){
     if(!rtl_ativo()){brsh_linha("Rede desativada. No Nobara: make executar REDE=1");return;}
     brsh_linha("Ethernet RTL8139 | rede virtual QEMU");
     brsh_escrever("MAC: ");mac_texto(rtl_mac());
-    if(dhcp_estado==3){brsh_escrever("IPv4 DHCP: ");ip_texto(ip);brsh_linha("/24 | Roteador virtual: 10.0.2.2");
+    if(rede_pronta()){brsh_escrever("IPv4 DHCP: ");ip_texto(ip);brsh_linha("/24 | Roteador virtual: 10.0.2.2");
         brsh_escrever("Concessão anunciada: ");brsh_numero(concessao);brsh_linha(" s");
         brsh_escrever("Renovações DHCP: ");brsh_numero(dhcp_renovacoes);brsh_linha("");}
     else brsh_linha(dhcp_estado?"DHCP: adquirindo endereço...":"DHCP: sem endereço. Digite DHCP.");
@@ -230,7 +230,7 @@ void rede_status(void){
 }
 static bool pronta(void){
     if(!rtl_ativo()){rede_status();return false;}
-    if(dhcp_estado!=3){brsh_linha("Rede: aguarde o DHCP ou digite DHCP.");return false;}
+    if(!rede_pronta()){brsh_linha("Rede: aguarde o DHCP ou digite DHCP.");return false;}
     if(fase||socket_dono>=0){brsh_linha("Rede: aguarde a operação atual.");return false;}return true;
 }
 static bool dns_enviar(void){
@@ -285,7 +285,7 @@ void rede_http(const char *rota){
     if(!arp_enviar(1,broadcast,servidor_http)){fase=0;brsh_linha("HTTP: falha ao enviar ARP.");}
 }
 void rede_tcp(void){tcp_http_status();}
-bool rede_pronta(void){return rtl_ativo()&&dhcp_estado==3;}
+bool rede_pronta(void){return rtl_ativo()&&dhcp_estado==3&&!dhcp_vencido(relogio_pulsos(),expira);}
 void rede_informacoes(rede_info *saida){
     if(!saida)return;
     memset(saida,0,sizeof *saida);saida->placa=rtl_ativo();saida->dhcp=rede_pronta();
@@ -297,7 +297,7 @@ void rede_informacoes(rede_info *saida){
 }
 int32_t rede_socket_abrir(unsigned dono){
     if(socket_dono>=0||fase)return -16;
-    if(!rtl_ativo()||dhcp_estado!=3)return -100;
+    if(!rede_pronta())return -100;
     socket_dono=(int)dono;socket_direto=false;memcpy(tcp_destino,servidor_http,4);socket_falha=false;resolvido_http=false;fase=7;prazo=relogio_pulsos()+200;
     if(!arp_enviar(1,broadcast,servidor_http)){fase=0;socket_dono=-1;return -5;}
     return 1;
@@ -322,7 +322,7 @@ int32_t rede_socket_abrir_direto(unsigned dono,const char *nome){
 static bool socket_proprio(unsigned dono,uint32_t d){return socket_dono==(int)dono&&d==1;}
 int32_t rede_socket_estado(unsigned dono,uint32_t d){
     if(!socket_proprio(dono,d))return -9;
-    if(socket_falha)return -5;
+    if(socket_falha||!rede_pronta())return -5;
     return fase==7||fase==8||fase==9||fase==10?0:tcp_socket_estado();
 }
 int32_t rede_socket_enviar(unsigned dono,uint32_t d,const uint8_t *dados,unsigned n){
@@ -344,7 +344,7 @@ int32_t rede_socket_fechar(unsigned dono,uint32_t d){
     rede_socket_liberar(dono);return 0;
 }
 static void receber_arp(const uint8_t *q,unsigned n){
-    if(dhcp_estado!=3||n<42||ler16(q+14)!=1||ler16(q+16)!=0x0800||q[18]!=6||q[19]!=4||
+    if(!rede_pronta()||n<42||ler16(q+14)!=1||ler16(q+16)!=0x0800||q[18]!=6||q[19]!=4||
        !iguais(q+6,q+22,6)||(!iguais(q+28,roteador,4)&&!iguais(q+28,servidor_http,4)&&!iguais(q+28,servidor_dns,4))||!iguais(q+38,ip,4)){ignorados++;return;}
     unsigned op=ler16(q+20);
     if(op==1){if(!arp_enviar(2,q+22,q+28))ignorados++;return;}
@@ -379,7 +379,7 @@ static void receber_ip(const uint8_t *q,unsigned n){
     const uint8_t *p=h+ihl;unsigned bytes=total-ihl;
     if(h[9]==6){
         // O SLIRP anuncia o MAC virtual .100 por ARP, mas entrega TCP pelo MAC do gateway.
-        if(fase==6&&dhcp_estado==3&&resolvido_http&&iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&(iguais(q+6,mac_http,6)||iguais(q+6,mac_gateway_qemu,6)))
+        if(fase==6&&rede_pronta()&&resolvido_http&&iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&(iguais(q+6,mac_http,6)||iguais(q+6,mac_gateway_qemu,6)))
             tcp_http_receber(p,bytes);
         else ignorados++;
         return;
@@ -391,6 +391,7 @@ static void receber_ip(const uint8_t *q,unsigned n){
             if(!iguais(h+12,roteador,4)||!iguais(q+6,mac_gateway_qemu,6)){ignorados++;return;}
             receber_dhcp(p+8,bytes-8,h+16);return;
         }
+        if(!rede_pronta()){ignorados++;return;}
         if(fase==9&&po==53&&pd==dns_porta&&iguais(h+12,servidor_dns,4)&&iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&
            (iguais(q+6,mac_dns,6)||iguais(q+6,mac_gateway_qemu,6))){
             uint32_t ttl;int r=dns_resposta_ttl(p+8,bytes-8,dns_id,nome_dns,ultimo_dns_ip,&ttl);
@@ -402,18 +403,23 @@ static void receber_ip(const uint8_t *q,unsigned n){
             return;
         }
 
-        if(dhcp_estado==3&&iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&iguais(q+6,mac_roteador,6))
+        if(iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&iguais(q+6,mac_roteador,6))
             receber_tftp(p+8,bytes-8,po,pd);
         else ignorados++;
         return;
     }
-    if(h[9]!=1||fase!=2||!resolvido||bytes!=12||!iguais(h+16,ip,4)||!iguais(q,rtl_mac(),6)||!iguais(q+6,mac_roteador,6)){ignorados++;return;}
+    if(h[9]!=1||!rede_pronta()||fase!=2||!resolvido||bytes!=12||!iguais(h+16,ip,4)||!iguais(q,rtl_mac(),6)||!iguais(q+6,mac_roteador,6)){ignorados++;return;}
     uint8_t esperado[4];por32(esperado,nonce);
     if(p[0]!=0||p[1]||ler16(p+4)!=0x4252||ler16(p+6)!=sequencia||!iguais(p+8,esperado,4)||checksum(p,12)){ignorados++;return;}
     fase=0;respostas++;
     brsh_escrever("Resposta ICMP de 10.0.2.2 | ");brsh_numero((relogio_pulsos()-inicio)*10u);brsh_linha(" ms");
 }
 void rede_atualizar(void){
+    /* Antes de RX, nenhuma conexão antiga pode aceitar dados com lease
+       vencida. XID novo também invalida ACKs da concessão anterior. */
+    if(rtl_ativo()&&dhcp_estado==3&&dhcp_vencido(relogio_pulsos(),expira)){
+        brsh_linha("DHCP: concessão vencida; solicitando novamente.");dhcp_recomecar();
+    }
     if(rtl_ativo())for(unsigned i=0;i<8;i++){
         unsigned n=rtl_receber(quadro,sizeof quadro);if(!n)break;
         if(n<14){ignorados++;continue;}
@@ -425,9 +431,12 @@ void rede_atualizar(void){
         if(++dhcp_tentativas>3){dhcp_estado=0;brsh_linha("DHCP: tempo limite. Digite DHCP para tentar novamente.");}
         else dhcp_enviar();
     }else if(dhcp_estado==3){
-        if(dhcp_vencido(agora,expira)){brsh_linha("DHCP: concessão vencida; solicitando novamente.");dhcp_recomecar();}
-        else if(dhcp_renovando){if(dhcp_vencido(agora,dhcp_prazo))dhcp_falha_renovacao();}
-        else if(!fase&&socket_dono<0&&dhcp_vencido(agora,dhcp_proxima))dhcp_iniciar_renovacao();
+        switch(dhcp_proceder(agora,expira,dhcp_proxima,dhcp_prazo,dhcp_renovando)){
+        case DHCP_EXPIRAR:brsh_linha("DHCP: concessão vencida; solicitando novamente.");dhcp_recomecar();break;
+        case DHCP_TIMEOUT:dhcp_falha_renovacao();break;
+        case DHCP_RENOVAR:dhcp_iniciar_renovacao();break;
+        default:break;
+        }
     }
     if(fase==6){tcp_http_atualizar();if(!tcp_http_ativo())fase=0;}
     else if(fase&&(int32_t)(agora-prazo)>=0){
