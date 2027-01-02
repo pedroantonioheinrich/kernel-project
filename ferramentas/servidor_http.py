@@ -5,6 +5,7 @@ import os, signal, time, sys
 from urllib.parse import unquote, unquote_plus
 import gateway_web
 internet = sys.argv[1:] == ["--internet"]
+prazo_processo=time.monotonic()+(12 if internet else 6)
 signal.alarm(12 if internet else 6)
 def escrever(dados):
     while dados:
@@ -28,7 +29,9 @@ try:
                 leitura=linha.startswith(b"GET /ler?url=")
                 prefixo=b"GET /ler?url=" if leitura else b"GET /abrir?url="
                 endereco=unquote(linha[len(prefixo):-len(b" HTTP/1.0")].decode("ascii"),errors="strict")
-                status,tipo,corpo,extra=gateway_web.resposta(endereco,leitura)
+                # Reservar 1,5 s do watchdog externo para devolver HTTP 504/resultado.
+                tempo=min(gateway_web.PRAZO_FETCH,prazo_processo-time.monotonic()-1.5)
+                status,tipo,corpo,extra=gateway_web.resposta_limitada(endereco,leitura,tempo)
             except (ValueError,UnicodeError):
                 status=b"400 Bad Request";corpo=b"Endereco invalido."
     elif linha==b"GET / HTTP/1.0":

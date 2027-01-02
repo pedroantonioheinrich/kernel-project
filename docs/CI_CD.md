@@ -147,3 +147,5 @@ Candidato205 run53305835513: x64 padrão aprovado, preempt-ATA falhou no ld.bfd 
 - Marco207: o alvo `testar-tcp64-host` compila o parser e gerador TCP64 reais com UBSan, recusa oito opções malformadas e confirma não publicação de estado, MSS e checksums. Integra o alvo `testar` AMD64. A captura PCAP do perfil preempt-ATA confere MSS512 nos SYN HTTP e DNS (incluindo retransmissão), e TX até512. A nuvem executa provas sem rede; o gate remoto verifica integração de rede virtual e disco.
 
 - Marco208: CI rápido i386 incorpora `testar-web-parser` (11 testes Python de gateway e provas C de HTTP/HTML) e mantém `testar-http-direto-parser`. Casos sintéticos negativos verificam controles, duplicatas, trailers e publicação transacional. `ferramentas/medir_web_parser.c` mede CPU sem rede; não é gate temporal determinístico.
+
+- Marco209: 16 testes Python do gateway incluindo timeout real do worker sem rede, envelope binário limitado, resposta 504 e servidor guestfwd recusando IP privado. Integra o alvo testar-web-parser do CI rápido.

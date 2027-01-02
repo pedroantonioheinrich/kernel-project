@@ -8,6 +8,12 @@ import re
 import socket
 import ssl
 import zlib
+import json
+import pathlib
+import struct
+import signal
+import subprocess
+import sys
 import leitor_html
 from urllib.parse import urlsplit, urlunsplit, urljoin
 
@@ -19,6 +25,9 @@ MAX_COMP = MAX_HTML_ORIG + 64 * 1024
 TIPOS_JSON = ("application/json", "application/problem+json")
 TIPOS_IMAGEM = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp")
 TIMEOUT = 5
+PRAZO_FETCH = 9.0
+LIMITES_WORKER = (64,128,MAX_CORPO,768)
+CAB_WORKER = struct.Struct('!4H')
 
 class Bloqueado(ValueError):
     pass
@@ -224,3 +233,78 @@ def resposta(url,forcar_leitura=False):
         return b"403 Forbidden", b"text/plain", "Endereço ou conteúdo bloqueado pelo gateway de segurança.".encode(), b""
     except (OSError, http.client.HTTPException):
         return b"502 Bad Gateway", b"text/plain", "Falha na conexão pública ou na verificação TLS.".encode(), b""
+
+def empacotar_worker(resultado):
+    if len(resultado)!=4 or any(not isinstance(x,bytes) for x in resultado):
+        raise ValueError("Resposta do worker inválida.")
+    tamanhos=tuple(map(len,resultado))
+    if any(n>lim for n,lim in zip(tamanhos,LIMITES_WORKER)):
+        raise ValueError("Resposta do worker excede o limite.")
+    return CAB_WORKER.pack(*tamanhos)+b"".join(resultado)
+
+def desempacotar_worker(dados):
+    if len(dados)<CAB_WORKER.size or len(dados)>CAB_WORKER.size+sum(LIMITES_WORKER):
+        raise ValueError("Envelope inválido.")
+    tamanhos=CAB_WORKER.unpack_from(dados)
+    if any(n>lim for n,lim in zip(tamanhos,LIMITES_WORKER)) or CAB_WORKER.size+sum(tamanhos)!=len(dados):
+        raise ValueError("Envelope inválido.")
+    campos=[];p=CAB_WORKER.size
+    for n in tamanhos:
+        campos.append(dados[p:p+n]);p+=n
+    if not re.fullmatch(rb"[2-5][0-9]{2} [ -~]+",campos[0]):
+        raise ValueError("Status inválido.")
+    if campos[1] not in (b"text/html",b"text/plain",b"application/json",b"application/problem+json",b"image/x-portable-pixmap",b"image/bmp"):
+        raise ValueError("Tipo inválido.")
+    # Metadados produzidos exclusivamente pelo worker local.
+    if campos[3]:
+        if not campos[3].endswith(b"\r\n"):raise ValueError("Metadados inválidos.")
+        vistos=set()
+        for linha in campos[3][:-2].split(b"\r\n"):
+            nome,separador,valor=linha.partition(b": ")
+            if nome in vistos or not separador or not valor or any(c<33 or c>126 for c in valor):
+                raise ValueError("Metadados inválidos.")
+            vistos.add(nome)
+            if nome==b"X-Furya-URL":validar(valor.decode("ascii"))
+            elif nome==b"X-Furya-Truncated" and valor in (b"0",b"1"):pass
+            elif nome==b"X-Furya-Reader" and valor==b"1":pass
+            else:raise ValueError("Metadados inválidos.")
+    return tuple(campos)
+
+def executar_worker(comando,entrada,tempo):
+    # Sem shell. Popen.communicate aplica prazo total; run mata e recolhe
+    # o filho em TimeoutExpired mesmo se preso no resolver ou em I/O C.
+    return subprocess.run(comando,input=entrada,stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL,timeout=tempo,check=True).stdout
+
+def resposta_limitada(url,forcar_leitura=False,tempo=PRAZO_FETCH):
+    """Isola a duração da busca do processo que atende o socket do guest."""
+    if tempo<=0:
+        return b"504 Gateway Timeout",b"text/plain","Tempo limite de consulta atingido.".encode(),b""
+    try:validar(url)
+    except (Bloqueado,ValueError,UnicodeError):
+        return b"403 Forbidden",b"text/plain","Endereço ou conteúdo bloqueado pelo gateway de segurança.".encode(),b""
+    try:
+        entrada=json.dumps([url,bool(forcar_leitura)],ensure_ascii=True).encode("ascii")
+        dados=executar_worker([sys.executable,str(pathlib.Path(__file__).resolve()),"--worker"],entrada,min(tempo,PRAZO_FETCH))
+        return desempacotar_worker(dados)
+    except subprocess.TimeoutExpired:
+        return b"504 Gateway Timeout",b"text/plain","Tempo limite de consulta atingido.".encode(),b""
+    except Bloqueado:
+        return b"403 Forbidden",b"text/plain","Endereço ou conteúdo bloqueado pelo gateway de segurança.".encode(),b""
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return b"502 Bad Gateway",b"text/plain","Falha no processo de consulta.".encode(),b""
+
+def worker():
+    # Watchdog próprio: se o pai perder o prazo ou morrer, não deixar
+    # consulta órfã indefinidamente. Mantém ação padrão SIGALRM.
+    signal.signal(signal.SIGALRM,signal.SIG_DFL)
+    signal.alarm(math.ceil(PRAZO_FETCH)+1)
+    entrada=sys.stdin.buffer.read(1025)
+    if not entrada or len(entrada)>1024:raise ValueError("Pedido inválido.")
+    url,leitura=json.loads(entrada)
+    if not isinstance(url,str) or not isinstance(leitura,bool):raise ValueError("Pedido inválido.")
+    sys.stdout.buffer.write(empacotar_worker(resposta(url,leitura)))
+
+if __name__=="__main__":
+    if sys.argv[1:]!=["--worker"]:sys.exit(2)
+    worker()

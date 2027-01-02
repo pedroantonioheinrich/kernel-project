@@ -1,10 +1,15 @@
 """Teste de segurança determinístico: nenhum tráfego externo."""
 import io
+import json
+import pathlib
 import gzip
 import zlib
 import unittest
 from unittest.mock import patch, Mock
 import socket
+import subprocess
+import sys
+import time
 import ssl
 import gateway_web as g
 
@@ -128,6 +133,51 @@ class Gateway(unittest.TestCase):
         dados,parcial=g.leitor_html.reduzir(html)
         self.assertFalse(parcial);self.assertIn(b"<title>Guia</title>",dados);self.assertIn("Texto útil".encode(),dados)
         self.assertNotIn(b"MENU ANTES",dados);self.assertNotIn(b"MENU DEPOIS",dados);self.assertNotIn(b"EDITAR",dados)
+    def test_worker_bloqueado_real(self):
+        # O processo real termina pela validação local, sem DNS ou rede.
+        dados=g.executar_worker([sys.executable,g.__file__,"--worker"],json.dumps(["file:///etc/passwd",False]).encode(),2)
+        status,tipo,corpo,extra=g.desempacotar_worker(dados)
+        self.assertEqual((status,tipo,extra),(b"403 Forbidden",b"text/plain",b""))
+        self.assertTrue(corpo)
+        with patch.object(g,"executar_worker") as exec_:
+            self.assertEqual(g.resposta_limitada("file:///etc/passwd")[0],b"403 Forbidden")
+            exec_.assert_not_called()
+    def test_worker_prazo_real(self):
+        # Simular uma origem que nunca termina, sem abrir sockets.
+        t=time.monotonic()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            g.executar_worker([sys.executable,"-c","import time; print('parcial',flush=True); time.sleep(30)"],b"",0.15)
+        self.assertLess(time.monotonic()-t,5)
+    def test_timeout_sem_publicar_parcial(self):
+        with patch.object(g,"executar_worker",side_effect=subprocess.TimeoutExpired("worker",0.1,output=b"parcial")) as exec_:
+            status,tipo,corpo,extra=g.resposta_limitada("https://example.com",tempo=0.1)
+            self.assertEqual((status,tipo,extra),(b"504 Gateway Timeout",b"text/plain",b""))
+            self.assertNotIn(b"parcial",corpo)
+            self.assertEqual(exec_.call_args.args[2],0.1)
+        with patch.object(g,"executar_worker") as exec_:
+            self.assertEqual(g.resposta_limitada("https://example.com",tempo=0)[0],b"504 Gateway Timeout")
+            exec_.assert_not_called()
+    def test_worker_envelope(self):
+        resultado=(b"200 Gateway",b"text/plain",b"\x00\xff",b"X-Furya-URL: https://example.com/\r\n")
+        dados=g.empacotar_worker(resultado)
+        self.assertEqual(g.desempacotar_worker(dados),resultado)
+        for ruim in (dados[:-1],dados+b"x",b"",b"0"* (g.MAX_CORPO+2048)):
+            with self.assertRaises(ValueError):g.desempacotar_worker(ruim)
+        with patch.object(g,"executar_worker",return_value=b"quebrado"):
+            self.assertEqual(g.resposta_limitada("https://example.com")[0],b"502 Bad Gateway")
+        with patch.object(g,"executar_worker",return_value=dados) as exec_:
+            self.assertEqual(g.resposta_limitada("https://example.com",tempo=90),resultado)
+            self.assertEqual(exec_.call_args.args[2],g.PRAZO_FETCH)
+    def test_servidor_worker_sem_rede_externa(self):
+        # Endereço literal privado: resolução local, recusa antes de conectar.
+        servidor=pathlib.Path(g.__file__).with_name("servidor_http.py")
+        p=subprocess.run([sys.executable,str(servidor),"--internet"],
+                         input=b"GET /abrir?url=http%3A%2F%2F127.0.0.1%2F HTTP/1.0\r\n\r\n",
+                         capture_output=True,timeout=6,check=True)
+        cab,corpo=p.stdout.split(b"\r\n\r\n",1)
+        self.assertTrue(cab.startswith(b"HTTP/1.0 403 Forbidden\r\n"))
+        self.assertNotIn(b"X-Furya-URL:",cab)
+        self.assertIn(b"Content-Length: "+str(len(corpo)).encode(),cab)
     def test_certificado(self):
         self.assertEqual(ssl.create_default_context().verify_mode,ssl.CERT_REQUIRED)
         self.assertTrue(ssl.create_default_context().check_hostname)

@@ -687,3 +687,5 @@ Marco206: reserva supervisor de 12 KiB para planos de carregamento ELF/PE e BRFS
 - Marco207: TCP64 anuncia MSS512 nos SYN e respeita MSS remoto válido e janela na quantidade escrita pela ABI Linux. Opções malformadas são rejeitadas antes de alterar estado. Ainda limitado a uma conexão nas fixtures HTTP/DNS restritas; não fornece TLS, rede pública segura ou compatibilidade com Chromium.
 
 - Marco208: reforço independente do leitor i386 Furya Web: status/campos HTTP validados, CRLF limitado, rejeição de duplicatas e trailers ambíguos; resultado publicado apenas após validação, benchmark parser host. Não confundir com sandbox multiprocesso, TLS nativo ou execução de Chromium.
+
+- Marco209: prazo total do gateway de leitura (até 9 s, worker descartável), HTTP 504 sem conteúdo parcial. Isolamento de duração e envelope limitado, não sandbox de renderer, TLS nativo ou compatibilidade Chromium.
