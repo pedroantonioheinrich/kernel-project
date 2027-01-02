@@ -15,6 +15,14 @@ static int provar_udp_rede(void){
     socklen_t n=sizeof peer;char buf[512];
     const char req[]={0,1,'p','r','o','v','a','6','4','.','t','x','t',0,'o','c','t','e','t',0};
     const char resp[]="\0\3\0\1FURYA-X64 UDP TFTP PROVA\n";
+    int opt=-1;socklen_t on=4;
+    if(getsockopt(fd,SOL_SOCKET,SO_TYPE,&opt,&on)||opt!=SOCK_DGRAM||on!=4||
+       getsockopt(fd,SOL_SOCKET,SO_DOMAIN,&opt,&on)||opt!=AF_INET||
+       getsockopt(fd,SOL_SOCKET,SO_PROTOCOL,&opt,&on)||opt!=IPPROTO_UDP)return 173;
+    struct sockaddr_in local;socklen_t ln=sizeof local;
+    if(getsockname(fd,(void*)&local,&ln)||ln!=16||local.sin_family!=AF_INET||
+       ntohs(local.sin_port)<49153||ntohs(local.sin_port)>49215||local.sin_addr.s_addr!=htonl(0x0a00020f))return 174;
+    errno=0;ln=sizeof local;if(getpeername(fd,(void*)&local,&ln)!=-1||errno!=ENOTCONN||ln!=16)return 175;
     if(fcntl(fd,F_GETFD)!=FD_CLOEXEC)return 73;
     struct stat st;if(fstat(fd,&st)||!S_ISSOCK(st.st_mode))return 74;
     errno=0;if(recvfrom(fd,buf,sizeof buf,MSG_DONTWAIT,(void*)&peer,&n)!=-1||errno!=EAGAIN)return 75;
@@ -77,6 +85,13 @@ static int provar_tcp_rede(void){
         static const char m[]="FURYA64: GLIBC TCP IP SEM PLACA SEGURO OK\n";
         return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:122;
     }
+    int opt=-1;socklen_t on=4;
+    if(getsockopt(fd,SOL_SOCKET,SO_TYPE,&opt,&on)||opt!=SOCK_STREAM||
+       getsockopt(fd,SOL_SOCKET,SO_DOMAIN,&opt,&on)||opt!=AF_INET||
+       getsockopt(fd,SOL_SOCKET,SO_PROTOCOL,&opt,&on)||opt!=IPPROTO_TCP)return 176;
+    struct sockaddr_in local,remote;socklen_t ln=sizeof local;
+    if(getsockname(fd,(void*)&local,&ln)||ln!=16||local.sin_addr.s_addr||local.sin_port)return 177;
+    ln=sizeof remote;errno=0;if(getpeername(fd,(void*)&remote,&ln)!=-1||errno!=ENOTCONN)return 178;
     int udp=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0);if(udp<0)return 123;
     struct sockaddr_in ud={.sin_family=AF_INET,.sin_port=htons(69),.sin_addr.s_addr=htonl(0x0a000202)},peer;
     const char rrq[]={0,1,'p','r','o','v','a','6','4','.','t','x','t',0,'o','c','t','e','t',0};
@@ -100,6 +115,13 @@ static int provar_tcp_rede(void){
     int err=-1;socklen_t len=sizeof err;
     errno=0;if(syscall(SYS_getsockopt,fd,SOL_SOCKET,SO_ERROR,0x100000,&len)!=-1||errno!=EFAULT)return 131;
     if(getsockopt(fd,SOL_SOCKET,SO_ERROR,&err,&len)||err||len!=4)return 132;
+    ln=sizeof local;if(getsockname(fd,(void*)&local,&ln)||ln!=16||local.sin_family!=AF_INET||
+       ntohs(local.sin_port)<49216||ntohs(local.sin_port)>49231||local.sin_addr.s_addr!=htonl(0x0a00020f))return 179;
+    ln=sizeof remote;if(getpeername(fd,(void*)&remote,&ln)||ln!=16||memcmp(&remote,&dest,sizeof dest))return 180;
+    ln=2;remote.sin_family=0;if(getpeername(fd,(void*)&remote,&ln)||ln!=16||remote.sin_family!=AF_INET)return 181;
+    ln=16;errno=0;if(syscall(SYS_getpeername,fd,0x100000,&ln)!=-1||errno!=EFAULT||ln!=16)return 182;
+    static const char meta[]="FURYA64: SOCKET METADADOS IPv4 ENDERECOS REAIS OK\n";
+    if(write(1,meta,sizeof meta-1)!=sizeof meta-1)return 183;
     errno=0;if(connect(fd,(void*)&dest,sizeof dest)!=-1||errno!=EISCONN)return 133;
     static const char req[]="GET /prova64 HTTP/1.0\r\nHost: 10.0.2.100\r\nConnection: close\r\n\r\n";
     static const char resp[]="HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 18\r\nConnection: close\r\n\r\nFURYA-X64 HTTP OK\n";
@@ -130,5 +152,35 @@ static int provar_tcp_rede(void){
     static const char m[]="FURYA64: GLIBC TCP IP CONNECT SO_ERROR HTTP POLL EPOLL FIN MULTIPLEX REAL OK\n";
     return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:145;
 }
+#ifdef DNS64_COM_LIBC
+/* DNS/TCP sintético: apenas a fixture virtual, sem resolvedor público. */
+static int provar_dns_rede(void){
+    int fd=socket(AF_INET,SOCK_STREAM|SOCK_NONBLOCK,0);
+    if(fd<0){
+        if(errno!=ENETDOWN)return 155;
+        static const char m[]="FURYA64: GLIBC DNS TCP SEM PLACA SEGURO OK\n";
+        return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:156;
+    }
+    struct sockaddr_in dest={.sin_family=AF_INET,.sin_port=htons(53),.sin_addr.s_addr=htonl(0x0a000264)};
+    errno=0;if(connect(fd,(void*)&dest,sizeof dest)!=-1||errno!=EINPROGRESS)return 157;
+    struct pollfd p={fd,POLLOUT,0};
+    if(poll(&p,1,1500)!=1||p.revents!=POLLOUT)return 158;
+    int erro;socklen_t len=sizeof erro;if(getsockopt(fd,SOL_SOCKET,SO_ERROR,&erro,&len)||erro)return 159;
+    const unsigned char query[]={0,33,0x42,0x42,1,0,0,1,0,0,0,0,0,0,4,'d','e','m','o',5,'f','u','r','y','a',4,'t','e','s','t',0,0,1,0,1};
+    const unsigned char answer[]={0,49,0x42,0x42,0x81,0x80,0,1,0,1,0,0,0,0,4,'d','e','m','o',5,'f','u','r','y','a',4,'t','e','s','t',0,0,1,0,1,0xc0,0x0c,0,1,0,1,0,0,0,60,0,4,10,0,2,100};
+    if(write(fd,query,sizeof query)!=sizeof query)return 160;
+    unsigned char buf[80];size_t n=0;
+    for(unsigned i=0;i<20;i++){
+        p.events=POLLIN|POLLRDHUP;p.revents=0;
+        if(poll(&p,1,1500)!=1||!(p.revents&POLLIN))return 161;
+        ssize_t k=read(fd,buf+n,11);if(k<0)return 162;if(!k)break;n+=(size_t)k;
+        if(n>=sizeof buf-11)return 163;
+    }
+    if(n!=sizeof answer||memcmp(buf,answer,n)||read(fd,buf,1)!=0)return 164;
+    if(shutdown(fd,SHUT_WR)||close(fd))return 165;
+    static const char m[]="FURYA64: GLIBC DNS TCP VIRTUAL QUERY ANSWER A REAL OK\n";
+    return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:166;
+}
+#endif
 #endif
 #endif

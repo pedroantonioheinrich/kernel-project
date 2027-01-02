@@ -77,8 +77,17 @@ tcp64_connect:
     jne .af
     cmp dword [rdi+4],0x6402000a
     jne .denied
-    cmp word [rdi+2],0x901f
-    jne .denied
+    mov ax,[rdi+2]
+    ror ax,8
+    cmp ax,8080
+    je .porta_ok
+%ifdef DNS64_LOCAL64
+    cmp ax,53
+    je .porta_ok
+%endif
+    jmp .denied
+.porta_ok:
+    mov [abs RTL64_REQ],ax
     mov edi,7
     call rtl64_chamar
     cdqe

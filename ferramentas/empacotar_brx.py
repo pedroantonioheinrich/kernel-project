@@ -10,18 +10,18 @@ def fnv(dados):
     return h
 
 def validar(pacote):
-    if not 24 < len(pacote) <= 24+4096:
+    if not 24 < len(pacote) <= 24+32768:
         raise ValueError("Pacote fora dos limites BRFS")
     marca, versao, abi, tamanho, entrada, checksum=struct.unpack("<6I", pacote[:24])
     codigo=pacote[24:]
-    if (marca,versao,abi)!=(MAGIC,1,1) or tamanho!=len(codigo) or entrada>=tamanho or checksum!=fnv(codigo):
+    if marca!=MAGIC or versao not in (1,2) or abi!=1 or tamanho>(4096 if versao==1 else 32768) or tamanho!=len(codigo) or entrada>=tamanho or checksum!=fnv(codigo):
         raise ValueError("Cabeçalho BRX, ABI ou checksum inválido")
     return codigo
 
-def empacotar(codigo):
-    if not 0<len(codigo)<=4096 or codigo.startswith(b"\x7fELF"):
-        raise ValueError("Use binário x86 plano de 1 a 4096 bytes")
-    return struct.pack("<6I",MAGIC,1,1,len(codigo),0,fnv(codigo))+codigo
+def empacotar(codigo,versao=1):
+    if versao not in (1,2) or not 0<len(codigo)<=(4096 if versao==1 else 32768) or codigo.startswith(b"\x7fELF"):
+        raise ValueError("Use binário x86 plano no limite da versão BRX")
+    return struct.pack("<6I",MAGIC,versao,1,len(codigo),0,fnv(codigo))+codigo
 
 if __name__=="__main__":
     origem,destino=map(pathlib.Path,sys.argv[1:3])

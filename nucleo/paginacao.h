@@ -26,6 +26,7 @@ bool paginacao_leitura_usuario(uint32_t endereco,uint32_t quantidade);
 bool paginacao_escrita_usuario(uint32_t endereco,uint32_t quantidade);
 void paginacao_encerrar(unsigned slot);
 bool paginacao_carregar_imagem(unsigned slot,const uint8_t *dados,const uint8_t *permissoes);
+bool paginacao_carregar_codigo(unsigned slot,const uint8_t *dados,size_t tamanho);
 int32_t paginacao_liberar_bloco(unsigned slot,uint32_t endereco);
 int32_t paginacao_alocar(unsigned slot,uint32_t paginas);
 int32_t paginacao_liberar(unsigned slot,uint32_t endereco,uint32_t paginas);

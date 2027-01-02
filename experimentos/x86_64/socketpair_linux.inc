@@ -438,3 +438,199 @@ sock_tamanho: dq 0,0
 sock_vivos: db 0
 sock_rd_fechado: db 0
 sock_wr_fechado: db 0
+
+section .text
+bits 64
+; Metadados de sockets. SO_TYPE/DOMAIN/PROTOCOL, SO_ERROR.
+; TCP consulta erro latente real, AF_UNIX/UDP sem fila de erros assíncrona.
+; EFAULT antes de resetar SO_ERROR; comprimento de opção >=4.
+linux_getsockopt:
+    call fd_validar
+    jc .bad
+    lea rbx,[rel fd_tipo]
+    movzx eax,byte [rbx+r12]
+    mov r13d,1 ; tipo STREAM
+    mov r14d,1 ; AF_UNIX
+    xor r15d,r15d ; protocolo
+    cmp eax,FD_SOCKET64
+    je .tipo
+%ifdef NET64_LOCAL64
+    mov r14d,2
+    cmp eax,FD_UDP64
+    jne .tcp
+    mov r13d,2
+    mov r15d,17
+    jmp .tipo
+.tcp:
+%ifdef TCP64_LOCAL64
+    cmp eax,FD_TCP64
+    jne .notsock
+    mov r15d,6
+    cmp esi,1
+    jne .opt
+    cmp edx,4
+    je tcp64_getsockopt
+    jmp .tipo
+%endif
+%endif
+    jmp .notsock
+.tipo:
+    cmp esi,1
+    jne .opt
+    cmp edx,3
+    je .valor
+    cmp edx,39
+    je .dominio
+    cmp edx,38
+    je .protocolo
+    cmp edx,4
+    jne .opt
+    xor r13d,r13d
+    jmp .valor
+.dominio:
+    mov r13d,r14d
+    jmp .valor
+.protocolo:
+    mov r13d,r15d
+.valor:
+    mov r14,r10
+    mov r15,r8
+    mov rdi,r15
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .fault
+    cmp dword [r15],4
+    jb mem_einval
+    mov rdi,r14
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .fault
+    mov [r14],r13d
+    mov dword [r15],4
+    xor eax,eax
+    ret
+.opt:
+    mov rax,-92
+    ret
+.bad:
+    mov rax,-9
+    ret
+.notsock:
+    mov rax,-88
+    ret
+.fault:
+    mov rax,-14
+    ret
+
+; getsockname/getpeername. EAX=0/1, FD RDI, addr RSI, socklen* RDX.
+; Constrói sockaddr exclusivamente em pilha supervisor. Cópia parcial
+; quando cap<16 (AF_INET) ou <2 (UNIX sem nome); len recebe tamanho real.
+linux_sockname:
+    mov r15d,eax
+    mov r13,rsi
+    mov r14,rdx
+    call fd_validar
+    jc .bad
+    sub rsp,16
+    xor eax,eax
+    mov [rsp],rax
+    mov [rsp+8],rax
+    lea rbx,[rel fd_tipo]
+    movzx eax,byte [rbx+r12]
+    cmp eax,FD_SOCKET64
+    jne .ip
+    mov word [rsp],1
+    mov r15d,2
+    jmp .entregar
+.ip:
+%ifdef NET64_LOCAL64
+    cmp eax,FD_UDP64
+    jne .tcp
+    test r15d,r15d
+    jnz .notconn
+    cmp byte [abs RTL64_ESTADO+54],1
+    jne .down
+    call udp64_slot
+    lea rbx,[rel udp64_ports]
+    mov ax,[rbx+rax*2]
+    ror ax,8
+    mov [rsp+2],ax
+    mov eax,[abs RTL64_ESTADO+32]
+    mov [rsp+4],eax
+    jmp .inet
+.tcp:
+%ifdef TCP64_LOCAL64
+    cmp eax,FD_TCP64
+    jne .notsock
+    mov edi,20
+    call rtl64_chamar
+    test eax,eax
+    js .neg
+    test r15d,r15d
+    jnz .peer
+    mov ax,[abs RTL64_REQ]
+    ror ax,8
+    mov [rsp+2],ax
+    mov eax,[abs RTL64_REQ+8]
+    mov [rsp+4],eax
+    jmp .inet
+.peer:
+    mov ax,[abs RTL64_REQ+4]
+    test ax,ax
+    jz .notconn
+    ror ax,8
+    mov [rsp+2],ax
+    mov dword [rsp+4],0x6402000a
+.inet:
+    mov word [rsp],2
+    mov r15d,16
+    jmp .entregar
+%else
+.inet:
+    mov word [rsp],2
+    mov r15d,16
+    jmp .entregar
+%endif
+%endif
+.notsock:
+    mov rax,-88
+    jmp .fim
+.down:
+    mov rax,-100
+    jmp .fim
+.notconn:
+    mov rax,-107
+    jmp .fim
+.neg:
+    cdqe
+    jmp .fim
+.entregar:
+    mov rdi,r14
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .fault
+    mov esi,[r14]
+    cmp esi,r15d
+    cmova esi,r15d
+    mov rdi,r13
+    mov edx,7
+    call linux_validar_buffer
+    jc .fault
+    mov rcx,rsi
+    mov rsi,rsp
+    cld
+    rep movsb
+    mov [r14],r15d
+    xor eax,eax
+.fim:
+    add rsp,16
+    ret
+.bad:
+    mov rax,-9
+    ret
+.fault:
+    mov rax,-14
+    jmp .fim

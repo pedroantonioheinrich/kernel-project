@@ -229,3 +229,8 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos 81/83/84: relógio monotônico geral, três APIs de tempo e dois serviços de código de erro Win64 (17 imports próprios), renovação DHCP ociosa e expiração segura. Manual238/240/241; evolução para Win32 completo e renovação ativa ainda pendente.
 
 - Marcos 82/85/86/87: cadeias por handle em código de máquina, modelo Assembly, arena RW privada de 64 slots (i386 sem NX por página) alocada pelo próprio BRX e coleta conservadora, concatenação e conversões texto/inteiro/real. Manual239/242/243; ainda faltam Unicode completo, serviços e frontend em Assembly.
+
+- Marcos 88–92: Unicode seletivo e operações P de texto; tempo e RTC por syscalls; BRX2 multipágina até32 KiB mantendo BRX1; arquivos privados via FD transacional. Manual244–247. Continuar migração do frontend e backend sem suprimir F7 antes da paridade.
+- Marcos 93–95: DNS/TCP em fixture virtual, IPC P nativo entre BRX/ELF, argumentos e ambiente privados. Manual248–250. Próximos: metadados de sockets, compatibilidade de APIs, serviços P e revisão de segurança. Não anunciar Chromium, TLS público ou substituição completa da VM P.
+
+- Marcos 96–98: metadados de sockets reais, getpeername/getsockname, tempo UTC e Sleep Win64, parser JSON P nativo de validação/contagem. Manual251–253; próximos JSON extração, IO/console, revisão de kernel e mais APIs, preservando recortes e testes.

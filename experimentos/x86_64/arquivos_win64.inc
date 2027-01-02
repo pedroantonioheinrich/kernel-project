@@ -380,5 +380,65 @@ win_set_last_error:
     mov [rel win_last_error],edi
     xor eax,eax
     jmp linux_syscall.retorno
+; UTC FILETIME: 100 ns desde 1601, resolução efetiva PIT 10 ms.
+; RTC validado 1970..2099 e contador monotônico desde a amostra.
+win_filetime:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov esi,8
+    mov edx,7
+    call linux_validar_buffer
+    jc .ponteiro
+    cmp qword [rel rtc_disponivel],1
+    jne .rtc
+    imul rax,[rel rtc_epoch],10000000
+    mov rdx,116444736000000000
+    add rax,rdx
+    imul rdx,[rel ticks64],100000
+    add rax,rdx
+    mov [rdi],rax
+    jmp .fim
+.ponteiro:
+    mov dword [rel win_last_error],998
+    jmp .fim
+.rtc:
+    mov dword [rel win_last_error],1117
+.fim:
+    xor eax,eax
+    jmp linux_syscall.retorno
+
+; Sleep(0..2000 ms) bloqueante no perfil PE de laboratório.
+; Não implementar INFINITE sem threads Win64/escalonador compatível.
+win_sleep:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    cmp edi,2000
+    ja .invalido
+    test edi,edi
+    jz .fim
+    lea eax,[rdi+9]
+    xor edx,edx
+    mov ecx,10
+    div ecx
+    inc eax
+    add rax,[rel boot_ticks64]
+    mov r12,rax
+.espera:
+    cli
+    cmp [rel boot_ticks64],r12
+    jae .fim
+    sti
+    hlt
+    jmp .espera
+.invalido:
+    mov dword [rel win_last_error],87
+.fim:
+    xor eax,eax
+    jmp linux_syscall.retorno
+
 section .bss align=4
 win_last_error: resd 1

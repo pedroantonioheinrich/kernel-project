@@ -7,7 +7,7 @@ def captura(pcap,udp_socket,tcp_fixture):
     assert len(data)>24 and data[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\xc3\xd4",b"\xa1\xb2\x3c\x4d"),"PCAP inválido"
     endian="<" if data[:1] in (b"\xd4",b"\x4d") else ">"
     assert struct.unpack_from(endian+"I",data,20)[0]==1,"Ethernet esperado"
-    off=24;dhcp=[];dhcp_packets=[];arps=[];icmp=[];tftp=[];tftp_socket={};tcp=[];syns={}
+    off=24;dhcp=[];dhcp_packets=[];arps=[];icmp=[];tftp=[];tftp_socket={};tcp=[];dns=[];syns={}
     while off<len(data):
         assert len(data)-off>=16
         _,_,cap,orig=struct.unpack_from(endian+"IIII",data,off);off+=16
@@ -22,6 +22,7 @@ def captura(pcap,udp_socket,tcp_fixture):
         if q[23]==1 and len(payload)>=8:icmp.append(payload[0])
         if q[23]==6 and len(payload)>=20:
             sp=int.from_bytes(payload[:2],"big");dp=int.from_bytes(payload[2:4],"big")
+            if 53 in (sp,dp):dns.append((sp,dp,payload[13],payload[(payload[12]>>4)*4:]))
             if 8080 in (sp,dp):
                 tcp.append((sp,dp,payload[13],payload[(payload[12]>>4)*4:]))
                 if dp==8080 and payload[13]==2:syns.setdefault(sp,[]).append(int.from_bytes(payload[4:8],"big"))
@@ -80,6 +81,14 @@ def captura(pcap,udp_socket,tcp_fixture):
             assert syns[49216] and len(set(syns[49216]))==1,syns
             print("OK PCAP TCP: SYN enviado pelo temporizador e handshake após descarte antes de DMA")
         print("OK PCAP virtual TCP: SYN/SYN-ACK, GET, resposta, FIN de ambos")
+    if "--dns-tcp" in sys.argv:
+        assert any(sp==49217 and dp==53 and f==2 for sp,dp,f,d in dns),dns
+        pergunta=b"".join(d for sp,dp,f,d in dns if dp==53 and d)
+        resposta=b"".join(d for sp,dp,f,d in dns if sp==53 and d)
+        assert pergunta.startswith(b"\0\x21\x42\x42") and b"\x04demo\x05furya\x04test\0" in pergunta
+        assert resposta.startswith(b"\0\x31\x42\x42\x81\x80") and resposta.endswith(b"\x0a\0\x02\x64")
+        assert any(sp==53 and f&1 for sp,dp,f,d in dns) and any(dp==53 and f&1 for sp,dp,f,d in dns)
+        print("OK PCAP DNS TCP: protocolo real, ID, pergunta, resposta A sintética e FIN")
     if udp_socket:
         esperados={49153:[1,3,4],49154:[1,3,4],49155:[1,3,4]}
         if tcp_fixture:esperados[49161]=[1,3,4]
@@ -95,6 +104,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
         pcap=pathlib.Path(tmp)/("rede.pcap" if tcg else "sem-tcg.pcap")
         netarg="user,id=rede,restrict=on,tftp="+tmp
         if tcp_fixture:netarg+=",guestfwd=tcp:10.0.2.100:8080-cmd:python3 "+str(pathlib.Path(__file__).resolve().with_name("servidor_http64.py"))
+        if "--dns-tcp" in sys.argv:netarg+=",guestfwd=tcp:10.0.2.100:53-cmd:python3 "+str(pathlib.Path(__file__).resolve().with_name("servidor_dns64.py"))
         args=["-netdev",netarg,"-device","rtl8139,netdev=rede","-object","filter-dump,id=captura,netdev=rede,file="+str(pcap)] if rede else ["-nic","none"]
         vm=subprocess.Popen(["qemu-system-x86_64","-cpu","qemu64,+rdrand"+("" if tcg else ",-hypervisor"),"-m","64M","-accel","tcg","-boot","d","-cdrom",str(iso),*args,"-display","none","-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
@@ -119,6 +129,13 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
                 esperado_tcp="GLIBC TCP IP CONNECT SO_ERROR HTTP POLL EPOLL FIN MULTIPLEX REAL OK" if rede and tcg else "GLIBC TCP IP SEM PLACA SEGURO OK"
                 assert esperado_tcp in txt,txt
                 print("OK",esperado_tcp)
+                if rede and tcg:
+                    assert "SOCKET METADADOS IPv4 ENDERECOS REAIS OK" in txt,txt
+                    print("OK metadados de sockets IPv4 e endereços reais")
+            if "--dns-tcp" in sys.argv:
+                esperado_dns="GLIBC DNS TCP VIRTUAL QUERY ANSWER A REAL OK" if rede and tcg else "GLIBC DNS TCP SEM PLACA SEGURO OK"
+                assert esperado_dns in txt,txt
+                print("OK",esperado_dns)
             if udp_socket:
                 esperado_ip="GLIBC UDP IP TFTP MULTISOCKET POLL EPOLL REAL OK" if rede and tcg else "GLIBC UDP IP SEM PLACA SEGURO OK"
                 assert esperado_ip in txt,txt

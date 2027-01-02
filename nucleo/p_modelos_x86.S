@@ -346,6 +346,8 @@ p_modelo_texto_op_inicio:
     mov esp,ebp
     pop ebp
     ret
+.globl p_modelo_texto_resolver
+p_modelo_texto_resolver:
 .op_resolver:
     cmp eax,0x40010000
     jae .op_dinamico
@@ -392,6 +394,8 @@ p_modelo_texto_op_inicio:
  * pilha de usuário ATUAL (todos os frames, inclusive args deste helper),
  * página de dados privada até o cabeçalho da arena. Falsos positivos
  * mantêm slots, nunca liberam um handle realmente alcançável. */
+.globl p_modelo_texto_alocar
+p_modelo_texto_alocar:
 .op_alocar:
     xor ecx,ecx
 .op_busca:
@@ -469,4 +473,1452 @@ p_modelo_texto_op_inicio:
 .op_marcado:
     ret
 p_modelo_texto_op_fim:
+/* Unicode seletivo, só anexado quando o código pede.
+ * cdecl: op,a,b,c,base,tamanho,resolver RX,alocar RX.
+ * EBP-44/-40 reservados para marcas do GC do alocador compartilhado. */
+.globl p_modelo_unicode_inicio,p_modelo_unicode_fim
+p_modelo_unicode_inicio:
+    push ebp
+    mov ebp,esp
+    sub esp,64
+    mov eax,[ebp+12]
+    mov edx,[ebp+24]
+    mov ecx,[ebp+28]
+    call dword ptr [ebp+32]
+    jc .u_erro
+    mov [ebp-4],esi
+    mov [ebp-8],ecx
+    cmp dword ptr [ebp+8],8
+    je .u_trocar
+    call .u_contar
+    jc .u_erro
+    mov [ebp-20],eax
+    cmp dword ptr [ebp+8],0
+    je .u_fim
+    cmp dword ptr [ebp+8],3
+    je .u_trecho
+    cmp dword ptr [ebp+8],4
+    je .u_caso
+    cmp dword ptr [ebp+8],5
+    je .u_caso
+    cmp dword ptr [ebp+8],6
+    je .u_aparar
+    cmp dword ptr [ebp+8],7
+    je .u_repetir
+    mov eax,[ebp+16]
+    mov edx,[ebp+24]
+    mov ecx,[ebp+28]
+    call dword ptr [ebp+32]
+    jc .u_erro
+    mov [ebp-12],esi
+    mov [ebp-16],ecx
+    call .u_contar
+    jc .u_erro
+    cmp dword ptr [ebp+8],9
+    je .u_partes
+    cmp dword ptr [ebp+8],10
+    je .u_partes
+    mov ecx,[ebp-16]
+    test ecx,ecx
+    jz .u_verdade
+    cmp ecx,[ebp-8]
+    ja .u_falso
+    mov esi,[ebp-4]
+    cmp dword ptr [ebp+8],2
+    jne .u_comparar
+    add esi,[ebp-8]
+    sub esi,ecx
+.u_comparar:
+    mov edi,[ebp-12]
+    cld
+    repe cmpsb
+    sete al
+    movzx eax,al
+    jmp .u_fim
+.u_trecho:
+    mov eax,[ebp+16]
+    mov edx,[ebp+20]
+    test eax,eax
+    js .u_erro
+    test edx,edx
+    js .u_erro
+    add edx,eax
+    jc .u_erro
+    cmp edx,[ebp-20]
+    ja .u_erro
+    mov esi,[ebp-4]
+    mov ecx,[ebp-8]
+    mov [ebp-24],eax
+    call .u_avancar
+    mov [ebp-28],esi
+    mov eax,[ebp+20]
+    mov [ebp-24],eax
+    call .u_avancar
+    sub esi,[ebp-28]
+    mov [ebp-32],esi
+    jmp .u_copiar
+.u_avancar:
+    cmp dword ptr [ebp-24],0
+    je .u_avancou
+    call .u_passo
+    add esi,eax
+    sub ecx,eax
+    dec dword ptr [ebp-24]
+    jmp .u_avancar
+.u_avancou:
+    ret
+.u_aparar:
+    mov esi,[ebp-4]
+    mov edi,esi
+    add edi,[ebp-8]
+.u_ini:
+    cmp esi,edi
+    jae .u_trim_pronto
+    mov al,[esi]
+    call .u_branco
+    jnc .u_fim_trim
+    inc esi
+    jmp .u_ini
+.u_fim_trim:
+    cmp esi,edi
+    jae .u_trim_pronto
+    mov al,[edi-1]
+    call .u_branco
+    jnc .u_trim_pronto
+    dec edi
+    jmp .u_fim_trim
+.u_trim_pronto:
+    mov [ebp-28],esi
+    sub edi,esi
+    mov [ebp-32],edi
+.u_copiar:
+    call dword ptr [ebp+36]
+    jc .u_arena
+    mov esi,[ebp-28]
+    mov ecx,[ebp-32]
+    cld
+    rep movsb
+    mov byte ptr [edi],0
+    jmp .u_fim
+.u_branco:
+    cmp al,' '
+    je .u_sim_branco
+    cmp al,9
+    je .u_sim_branco
+    cmp al,10
+    je .u_sim_branco
+    cmp al,13
+    je .u_sim_branco
+    clc
+    ret
+.u_sim_branco:
+    stc
+    ret
+.u_repetir:
+    mov ebx,[ebp+16]
+    test ebx,ebx
+    js .u_erro
+    mov eax,[ebp-8]
+    mul ebx
+    test edx,edx
+    jnz .u_arena
+    cmp eax,511
+    ja .u_arena
+    test eax,eax
+    jz .u_vazio
+    mov [ebp-24],ebx
+    call dword ptr [ebp+36]
+    jc .u_arena
+.u_repete:
+    mov esi,[ebp-4]
+    mov ecx,[ebp-8]
+    cld
+    rep movsb
+    dec dword ptr [ebp-24]
+    jnz .u_repete
+    mov byte ptr [edi],0
+    jmp .u_fim
+.u_vazio:
+    call dword ptr [ebp+36]
+    jc .u_arena
+    mov byte ptr [edi],0
+    jmp .u_fim
+.u_caso:
+    call dword ptr [ebp+36]
+    jc .u_arena
+    mov [ebp-48],eax
+    mov [ebp-28],edi
+    mov esi,[ebp-4]
+    mov ecx,[ebp-8]
+    cld
+    rep movsb
+    mov byte ptr [edi],0
+    mov esi,[ebp-28]
+    mov ecx,[ebp-8]
+.u_caso_loop:
+    test ecx,ecx
+    jz .u_caso_fim
+    mov al,[esi]
+    cmp al,0xc3
+    je .u_latino
+    cmp dword ptr [ebp+8],4
+    jne .u_minus_ascii
+    cmp al,'a'
+    jb .u_caso_prox
+    cmp al,'z'
+    ja .u_caso_prox
+    sub byte ptr [esi],32
+    jmp .u_caso_prox
+.u_minus_ascii:
+    cmp al,'A'
+    jb .u_caso_prox
+    cmp al,'Z'
+    ja .u_caso_prox
+    add byte ptr [esi],32
+    jmp .u_caso_prox
+.u_latino:
+    mov al,[esi+1]
+    cmp dword ptr [ebp+8],4
+    jne .u_minus_latino
+    cmp al,0xa0
+    jb .u_latino_prox
+    cmp al,0xbe
+    ja .u_latino_prox
+    cmp al,0xb7
+    je .u_latino_prox
+    sub byte ptr [esi+1],32
+    jmp .u_latino_prox
+.u_minus_latino:
+    cmp al,0x80
+    jb .u_latino_prox
+    cmp al,0x9e
+    ja .u_latino_prox
+    cmp al,0x97
+    je .u_latino_prox
+    add byte ptr [esi+1],32
+.u_latino_prox:
+    inc esi
+    dec ecx
+.u_caso_prox:
+    inc esi
+    dec ecx
+    jmp .u_caso_loop
+.u_caso_fim:
+    mov eax,[ebp-48]
+    jmp .u_fim
+/* Match bytes at position, bounded by remaining haystack.
+ * CF=1 if full nonempty needle matches; ESI/EDI/ECX are volatile. */
+.u_match:
+    cmp ecx,[ebp-16]
+    jb .u_sem_match
+    mov edi,[ebp-12]
+    mov ecx,[ebp-16]
+    cld
+    repe cmpsb
+    jne .u_sem_match
+    stc
+    ret
+.u_sem_match:
+    clc
+    ret
+.u_partes:
+    cmp dword ptr [ebp-16],0
+    je .u_erro
+    cmp dword ptr [ebp+8],10
+    jne .u_part_ini
+    cmp dword ptr [ebp+20],0
+    jl .u_erro
+.u_part_ini:
+    mov dword ptr [ebp-24],0 /* posição */
+    mov dword ptr [ebp-28],0 /* início da parte */
+    mov dword ptr [ebp-32],0 /* índice da parte */
+.u_part_loop:
+    mov eax,[ebp-24]
+    cmp eax,[ebp-8]
+    je .u_part_delim
+    mov esi,[ebp-4]
+    add esi,eax
+    mov ecx,[ebp-8]
+    sub ecx,eax
+    call .u_match
+    jc .u_part_delim
+    inc dword ptr [ebp-24]
+    jmp .u_part_loop
+.u_part_delim:
+    cmp dword ptr [ebp+8],10
+    jne .u_part_proxima
+    mov eax,[ebp-32]
+    cmp eax,[ebp+20]
+    jne .u_part_proxima
+    mov eax,[ebp-24]
+    sub eax,[ebp-28]
+    mov [ebp-32],eax
+    mov eax,[ebp-4]
+    add [ebp-28],eax
+    jmp .u_copiar
+.u_part_proxima:
+    inc dword ptr [ebp-32]
+    mov eax,[ebp-24]
+    cmp eax,[ebp-8]
+    je .u_part_fim
+    add eax,[ebp-16]
+    mov [ebp-24],eax
+    mov [ebp-28],eax
+    jmp .u_part_loop
+.u_part_fim:
+    cmp dword ptr [ebp+8],9
+    jne .u_erro
+    mov eax,[ebp-32]
+    jmp .u_fim
+.u_trocar:
+    mov eax,[ebp+16]
+    mov edx,[ebp+24]
+    mov ecx,[ebp+28]
+    call dword ptr [ebp+32]
+    jc .u_erro
+    test ecx,ecx
+    jz .u_erro
+    mov [ebp-12],esi
+    mov [ebp-16],ecx
+    mov eax,[ebp+20]
+    mov edx,[ebp+24]
+    mov ecx,[ebp+28]
+    call dword ptr [ebp+32]
+    jc .u_erro
+    mov [ebp-52],esi
+    mov [ebp-56],ecx
+    mov dword ptr [ebp-24],0
+    mov dword ptr [ebp-32],0
+.u_trocar_medir:
+    mov eax,[ebp-24]
+    cmp eax,[ebp-8]
+    jae .u_trocar_alocar
+    mov esi,[ebp-4]
+    add esi,eax
+    mov ecx,[ebp-8]
+    sub ecx,eax
+    call .u_match
+    jnc .u_trocar_um
+    mov eax,[ebp-16]
+    add [ebp-24],eax
+    mov eax,[ebp-56]
+    add [ebp-32],eax
+    jmp .u_trocar_limite
+.u_trocar_um:
+    inc dword ptr [ebp-24]
+    inc dword ptr [ebp-32]
+.u_trocar_limite:
+    cmp dword ptr [ebp-32],511
+    ja .u_arena
+    jmp .u_trocar_medir
+.u_trocar_alocar:
+    call dword ptr [ebp+36]
+    jc .u_arena
+    mov [ebp-48],eax
+    mov [ebp-28],edi
+    mov dword ptr [ebp-24],0
+.u_trocar_copiar:
+    mov eax,[ebp-24]
+    cmp eax,[ebp-8]
+    jae .u_trocar_fim
+    mov esi,[ebp-4]
+    add esi,eax
+    mov ecx,[ebp-8]
+    sub ecx,eax
+    call .u_match
+    jnc .u_trocar_byte
+    mov eax,[ebp-16]
+    add [ebp-24],eax
+    mov esi,[ebp-52]
+    mov ecx,[ebp-56]
+    mov edi,[ebp-28]
+    cld
+    rep movsb
+    mov [ebp-28],edi
+    jmp .u_trocar_copiar
+.u_trocar_byte:
+    mov esi,[ebp-4]
+    add esi,[ebp-24]
+    mov edi,[ebp-28]
+    mov al,[esi]
+    mov [edi],al
+    inc dword ptr [ebp-24]
+    inc dword ptr [ebp-28]
+    jmp .u_trocar_copiar
+.u_trocar_fim:
+    mov edi,[ebp-28]
+    mov byte ptr [edi],0
+    mov eax,[ebp-48]
+    jmp .u_fim
+.u_verdade:
+    mov eax,1
+    jmp .u_fim
+.u_falso:
+    xor eax,eax
+    jmp .u_fim
+.u_arena:
+    mov eax,-2
+    jmp .u_fim
+.u_erro:
+    mov eax,-4
+.u_fim:
+    mov esp,ebp
+    pop ebp
+    ret
+/* Valida UTF-8, rejeita overlong, surrogates e pontos > U+10FFFF. */
+.globl p_modelo_unicode_contar
+p_modelo_unicode_contar:
+.u_contar:
+    cmp ecx,511
+    ja .u_invalido
+    mov dword ptr [ebp-24],0
+.u_conta:
+    test ecx,ecx
+    jz .u_total
+    call .u_passo
+    test eax,eax
+    jz .u_invalido
+    add esi,eax
+    sub ecx,eax
+    inc dword ptr [ebp-24]
+    jmp .u_conta
+.u_total:
+    mov eax,[ebp-24]
+    clc
+    ret
+.u_invalido:
+    stc
+    ret
+.u_passo:
+    test ecx,ecx
+    jz .u_passo_falha
+    movzx ebx,byte ptr [esi]
+    mov eax,1
+    cmp ebx,128
+    jb .u_passo_ok
+    cmp ebx,0xc2
+    jb .u_passo_falha
+    mov eax,2
+    cmp ebx,0xdf
+    jbe .u_mult
+    mov eax,3
+    cmp ebx,0xef
+    jbe .u_mult
+    mov eax,4
+    cmp ebx,0xf4
+    ja .u_passo_falha
+.u_mult:
+    cmp eax,ecx
+    ja .u_passo_falha
+    movzx edx,byte ptr [esi+1]
+    cmp edx,0x80
+    jb .u_passo_falha
+    cmp edx,0xbf
+    ja .u_passo_falha
+    cmp ebx,0xe0
+    jne .u_ed
+    cmp edx,0xa0
+    jb .u_passo_falha
+.u_ed:
+    cmp ebx,0xed
+    jne .u_f0
+    cmp edx,0xa0
+    jae .u_passo_falha
+.u_f0:
+    cmp ebx,0xf0
+    jne .u_f4
+    cmp edx,0x90
+    jb .u_passo_falha
+.u_f4:
+    cmp ebx,0xf4
+    jne .u_continuacao
+    cmp edx,0x90
+    jae .u_passo_falha
+.u_continuacao:
+    mov edi,2
+.u_cont:
+    cmp edi,eax
+    jae .u_passo_ok
+    movzx edx,byte ptr [esi+edi]
+    and edx,0xc0
+    cmp edx,0x80
+    jne .u_passo_falha
+    inc edi
+    jmp .u_cont
+.u_passo_ok:
+    ret
+.u_passo_falha:
+    xor eax,eax
+    ret
+p_modelo_unicode_fim:
+/* Serviços de arquivos BRX privados. cdecl: op,a,b,c,base,tamanho,
+ * resolver RX, alocar RX, saída escalar/handle. Retorna 0/-1/-2.
+ * Nunca aceita caminho de host; identidade e nomes são conferidos pelo kernel.
+ * EBP-44/-40 reservados à coleta conservadora compartilhada. */
+.globl p_modelo_fs_inicio,p_modelo_fs_fim
+p_modelo_fs_inicio:
+    push ebp
+    mov ebp,esp
+    sub esp,80
+    mov edi,[ebp+40]
+    cmp edi,0x40003000
+    jb .fs_erro
+    cmp edi,0x40004000-4
+    ja .fs_erro
+    test edi,3
+    jnz .fs_erro
+    cmp dword ptr [ebp+8],4
+    je .fs_listar
+    mov eax,[ebp+12]
+    mov edx,[ebp+24]
+    mov ecx,[ebp+28]
+    call dword ptr [ebp+32]
+    jc .fs_erro
+    mov [ebp-4],esi /* nome */
+    cmp dword ptr [ebp+8],0
+    je .fs_existe
+    cmp dword ptr [ebp+8],1
+    je .fs_tamanho
+    cmp dword ptr [ebp+8],2
+    je .fs_ler
+    cmp dword ptr [ebp+8],5
+    je .fs_remover
+    cmp dword ptr [ebp+8],8
+    je .fs_trecho
+    mov eax,[ebp+16]
+    mov edx,[ebp+24]
+    mov ecx,[ebp+28]
+    call dword ptr [ebp+32]
+    jc .fs_erro
+    mov [ebp-8],esi /* texto ou destino */
+    mov [ebp-12],ecx
+    cmp dword ptr [ebp+8],6
+    je .fs_renomear
+    cmp ecx,511
+    ja .fs_erro
+    cmp dword ptr [ebp+8],7
+    je .fs_anexar
+    jmp .fs_escrever
+.fs_existe:
+    mov ebx,[ebp-4]
+    mov ecx,1
+    mov eax,64
+    int 0x80
+    cmp eax,-2
+    je .fs_falso
+    test eax,eax
+    js .fs_erro
+    mov ebx,eax
+    mov eax,69
+    int 0x80
+    test eax,eax
+    jnz .fs_erro
+    mov eax,1
+    jmp .fs_resultado
+.fs_falso:
+    xor eax,eax
+    jmp .fs_resultado
+.fs_tamanho:
+    mov ebx,[ebp-4]
+    mov eax,86
+    int 0x80
+    jmp .fs_resultado
+.fs_remover:
+    mov ebx,[ebp-4]
+    mov eax,83
+    int 0x80
+    jmp .fs_resultado
+.fs_renomear:
+    mov ebx,[ebp-4]
+    mov ecx,[ebp-8]
+    mov eax,84
+    int 0x80
+    jmp .fs_resultado
+.fs_anexar:
+    mov ebx,[ebp-4]
+    mov ecx,[ebp-8]
+    mov edx,[ebp-12]
+    mov eax,85
+    int 0x80
+    jmp .fs_resultado
+.fs_ler:
+    mov ebx,[ebp-4]
+    mov ecx,1
+    mov eax,64
+    int 0x80
+    test eax,eax
+    js .fs_erro
+    mov [ebp-16],eax /* descritor snapshot */
+    mov ebx,eax
+    mov eax,68
+    int 0x80
+    cmp eax,511
+    ja .fs_abortar
+    mov [ebp-20],eax /* tamanho válido unsigned */
+    call dword ptr [ebp+36]
+    jc .fs_abortar_arena
+    mov [ebp-48],eax /* handle final */
+    mov [ebp-28],edi /* buffer privado */
+    mov dword ptr [ebp-24],0 /* offset */
+.fs_ler_loop:
+    mov edx,[ebp-20]
+    sub edx,[ebp-24]
+    jz .fs_validar_texto
+    mov eax,256
+    cmp edx,eax
+    cmova edx,eax
+    mov [ebp-32],edx
+    mov ecx,[ebp-28]
+    add ecx,[ebp-24]
+    mov ebx,[ebp-16]
+    mov eax,65
+    int 0x80
+    cmp eax,[ebp-32]
+    jne .fs_abortar
+    add [ebp-24],eax
+    jmp .fs_ler_loop
+.fs_validar_texto:
+    mov edi,[ebp-28]
+    mov ecx,[ebp-20]
+    test ecx,ecx
+    jz .fs_terminar_texto
+    xor eax,eax
+    cld
+    repne scasb
+    je .fs_abortar
+.fs_terminar_texto:
+    mov edi,[ebp-28]
+    add edi,[ebp-20]
+    mov byte ptr [edi],0
+    mov ebx,[ebp-16]
+    mov eax,69
+    int 0x80
+    test eax,eax
+    jnz .fs_abortar
+    mov eax,[ebp-48]
+    jmp .fs_resultado
+.fs_escrever:
+    mov ebx,[ebp-4]
+    mov ecx,2
+    mov eax,64
+    int 0x80
+    test eax,eax
+    js .fs_erro
+    mov [ebp-16],eax
+    mov dword ptr [ebp-24],0
+.fs_grava_loop:
+    mov edx,[ebp-12]
+    sub edx,[ebp-24]
+    jz .fs_confirmar
+    mov eax,256
+    cmp edx,eax
+    cmova edx,eax
+    mov [ebp-32],edx
+    mov ecx,[ebp-8]
+    add ecx,[ebp-24]
+    mov ebx,[ebp-16]
+    mov eax,66
+    int 0x80
+    cmp eax,[ebp-32]
+    jne .fs_abortar
+    add [ebp-24],eax
+    jmp .fs_grava_loop
+.fs_confirmar:
+    mov ebx,[ebp-16]
+    mov eax,69
+    int 0x80
+    test eax,eax
+    jnz .fs_abortar
+    xor eax,eax
+    jmp .fs_resultado
+.fs_listar:
+    call dword ptr [ebp+36]
+    jc .fs_arena
+    mov [ebp-48],eax
+    mov ebx,edi
+    mov ecx,512
+    mov eax,82
+    int 0x80
+    cmp eax,511
+    ja .fs_erro
+    mov eax,[ebp-48]
+    jmp .fs_resultado
+.fs_trecho:
+    mov eax,[ebp+16]
+    test eax,eax
+    js .fs_erro
+    mov [ebp-72],eax
+    mov eax,[ebp+20]
+    cmp eax,511
+    ja .fs_erro
+    mov [ebp-68],eax
+    call dword ptr [ebp+36]
+    jc .fs_arena
+    mov [ebp-48],eax
+    mov [ebp-64],edi
+    mov ebx,[ebp-4]
+    lea ecx,[ebp-72]
+    mov eax,87
+    int 0x80
+    cmp eax,511
+    ja .fs_erro
+    mov eax,[ebp-48]
+    jmp .fs_resultado
+.fs_abortar_arena:
+    mov ebx,[ebp-16]
+    mov eax,70
+    int 0x80
+    jmp .fs_arena
+.fs_abortar:
+    mov ebx,[ebp-16]
+    mov eax,70
+    int 0x80
+    jmp .fs_erro
+.fs_arena:
+    mov eax,-2
+    jmp .fs_fim
+.fs_erro:
+    mov eax,-1
+    jmp .fs_fim
+.fs_resultado:
+    mov edi,[ebp+40]
+    mov [edi],eax
+    xor eax,eax
+.fs_fim:
+    mov esp,ebp
+    pop ebp
+    ret
+p_modelo_fs_fim:
+/* IPC nativo; cdecl op,a,b,base,n,resolver,alocar,contar,saida.
+ * Dados privados: status 4072, origem 4076. Buffer máximo 128 bytes.
+ * EBP-24 reservado ao validador UTF8 e -44/-40 ao coletor. */
+.globl p_modelo_ipc_inicio,p_modelo_ipc_fim
+p_modelo_ipc_inicio:
+    push ebp
+    mov ebp,esp
+    sub esp,208
+    mov edi,[ebp+40]
+    cmp edi,0x40003000
+    jb .ip_erro
+    cmp edi,0x40003ffc
+    ja .ip_erro
+    test edi,3
+    jnz .ip_erro
+    mov eax,[ebp+8]
+    cmp eax,6
+    je .ip_fechar
+    cmp eax,4
+    jae .ip_receber
+    cmp eax,2
+    jb .ip_nome
+    mov eax,[ebp+16]
+    call .ip_resolver
+    jc .ip_erro
+    test ecx,ecx
+    jz .ip_invalido
+    cmp dword ptr [ebp+12],0
+    jle .ip_invalido
+    cmp dword ptr [ebp+8],3
+    je .ip_hex
+    cmp ecx,128
+    ja .ip_invalido
+    mov [ebp-4],esi
+    mov [ebp-8],ecx
+    call .ip_texto
+    jc .ip_invalido
+    mov ecx,[ebp-4]
+    mov edx,[ebp-8]
+    jmp .ip_enviar
+.ip_hex:
+    cmp ecx,256
+    ja .ip_invalido
+    test ecx,1
+    jnz .ip_invalido
+    shr ecx,1
+    mov [ebp-8],ecx
+    lea edi,[ebp-208]
+.ip_hex_loop:
+    movzx eax,byte ptr [esi]
+    call .ip_dig
+    jc .ip_invalido
+    shl eax,4
+    mov ebx,eax
+    movzx eax,byte ptr [esi+1]
+    call .ip_dig
+    jc .ip_invalido
+    or eax,ebx
+    stosb
+    add esi,2
+    loop .ip_hex_loop
+    lea ecx,[ebp-208]
+    mov edx,[ebp-8]
+.ip_enviar:
+    mov ebx,[ebp+12]
+    mov eax,22
+    int 0x80
+    jmp .ip_status
+.ip_nome:
+    mov eax,[ebp+12]
+    call .ip_resolver
+    jc .ip_erro
+    mov ebx,esi
+    mov eax,[ebp+8]
+    add eax,20
+    int 0x80
+    jmp .ip_status
+.ip_fechar:
+    mov eax,24
+    int 0x80
+.ip_status:
+    mov [0x40001fe8],eax
+    jmp .ip_resultado
+.ip_invalido:
+    mov eax,-22
+    jmp .ip_status
+.ip_receber:
+    mov dword ptr [0x40001fec],0
+    mov dword ptr [ebp-12],0
+    lea ebx,[ebp-208]
+    mov ecx,128
+    lea edx,[ebp-12]
+    mov eax,23
+    int 0x80
+    mov [0x40001fe8],eax
+    mov dword ptr [ebp-8],0
+    test eax,eax
+    jle .ip_alocar
+    cmp eax,128
+    ja .ip_recebe_invalido
+    mov [ebp-8],eax
+    cmp dword ptr [ebp+8],5
+    je .ip_origem
+    mov ecx,eax
+    lea esi,[ebp-208]
+    call .ip_texto
+    jc .ip_recebe_invalido
+.ip_origem:
+    mov eax,[ebp-12]
+    mov [0x40001fec],eax
+    jmp .ip_alocar
+.ip_recebe_invalido:
+    mov dword ptr [0x40001fe8],-22
+    mov dword ptr [ebp-8],0
+.ip_alocar:
+    call dword ptr [ebp+32]
+    jc .ip_arena
+    mov [ebp-16],eax
+    lea esi,[ebp-208]
+    mov ecx,[ebp-8]
+    cmp dword ptr [ebp+8],5
+    jne .ip_copiar
+    test ecx,ecx
+    jz .ip_fim_texto
+.ip_hex_saida:
+    movzx eax,byte ptr [esi]
+    shr eax,4
+    call .ip_hexchar
+    stosb
+    lodsb
+    and eax,15
+    call .ip_hexchar
+    stosb
+    loop .ip_hex_saida
+    jmp .ip_fim_texto
+.ip_copiar:
+    cld
+    rep movsb
+.ip_fim_texto:
+    mov byte ptr [edi],0
+    mov eax,[ebp-16]
+.ip_resultado:
+    mov edi,[ebp+40]
+    mov [edi],eax
+    xor eax,eax
+    jmp .ip_fim
+.ip_arena:
+    mov eax,-2
+    jmp .ip_fim
+.ip_erro:
+    mov eax,-1
+.ip_fim:
+    mov esp,ebp
+    pop ebp
+    ret
+.ip_resolver:
+    mov edx,[ebp+20]
+    mov ecx,[ebp+24]
+    call dword ptr [ebp+28]
+    ret
+.ip_texto:
+    /* Controles proibidos, exceto TAB, LF, CR; UTF-8 estrito. */
+    xor edi,edi
+.ip_controle:
+    cmp edi,ecx
+    jae .ip_utf8
+    mov al,[esi+edi]
+    cmp al,127
+    je .ip_texto_ruim
+    cmp al,32
+    jae .ip_prox
+    cmp al,9
+    je .ip_prox
+    cmp al,10
+    je .ip_prox
+    cmp al,13
+    jne .ip_texto_ruim
+.ip_prox:
+    inc edi
+    jmp .ip_controle
+.ip_utf8:
+    call dword ptr [ebp+36]
+    ret
+.ip_texto_ruim:
+    stc
+    ret
+.ip_dig:
+    sub eax,'0'
+    cmp eax,9
+    jbe .ip_dig_ok
+    add eax,'0'
+    or eax,32
+    sub eax,'a'
+    cmp eax,5
+    ja .ip_dig_ruim
+    add eax,10
+.ip_dig_ok:
+    clc
+    ret
+.ip_dig_ruim:
+    stc
+    ret
+.ip_hexchar:
+    add al,'0'
+    cmp al,'9'
+    jbe .ip_char_ok
+    add al,39
+.ip_char_ok:
+    ret
+p_modelo_ipc_fim:
+/* Args P: syscall 71 (ASCII, 127 bytes), gramática de aspas e
+ * escapes equivalente ao parser P, máximo 9 tokens de 95 bytes.
+ * Op 0 contar; 1 obter (0 = nome BRX via 81); 2 ambiente (76).
+ * cdecl: op,a,base,n,resolver,alocar,saida. Saída negativa é erro.
+ * -44/-40 reservados ao GC. Buffers de entrada128/selecionado96. */
+.globl p_modelo_args_inicio,p_modelo_args_fim
+p_modelo_args_inicio:
+    push ebp
+    mov ebp,esp
+    sub esp,288
+    mov edi,[ebp+32]
+    cmp edi,0x40003000
+    jb .pa_erro
+    cmp edi,0x40003ffc
+    ja .pa_erro
+    test edi,3
+    jnz .pa_erro
+    cmp dword ptr [ebp+8],2
+    je .pa_ambiente
+    cmp dword ptr [ebp+12],9
+    ja .pa_erro
+    lea ebx,[ebp-288]
+    mov ecx,128
+    mov eax,71
+    int 0x80
+    cmp eax,127
+    ja .pa_erro
+    lea esi,[ebp-288]
+    mov dword ptr [ebp-4],0
+    mov byte ptr [ebp-160],0
+.pa_pular:
+    mov al,[esi]
+    test al,al
+    jz .pa_analisado
+    cmp al,32
+    je .pa_espaco
+    cmp al,9
+    jne .pa_token
+.pa_espaco:
+    inc esi
+    jmp .pa_pular
+.pa_token:
+    inc dword ptr [ebp-4]
+    cmp dword ptr [ebp-4],9
+    ja .pa_erro
+    mov dword ptr [ebp-8],0
+    mov byte ptr [ebp-12],0
+.pa_char:
+    mov al,[esi]
+    test al,al
+    jz .pa_token_fim
+    cmp byte ptr [ebp-12],0
+    jne .pa_consume
+    cmp al,32
+    je .pa_token_fim
+    cmp al,9
+    je .pa_token_fim
+.pa_consume:
+    inc esi
+    cmp al,92
+    jne .pa_aspas
+    cmp byte ptr [ebp-12],39
+    je .pa_gravar
+    mov al,[esi]
+    test al,al
+    jz .pa_erro
+    inc esi
+    jmp .pa_gravar
+.pa_aspas:
+    cmp al,39
+    je .pa_quote
+    cmp al,34
+    jne .pa_gravar
+.pa_quote:
+    cmp byte ptr [ebp-12],0
+    jne .pa_fecha
+    mov [ebp-12],al
+    jmp .pa_char
+.pa_fecha:
+    cmp [ebp-12],al
+    jne .pa_gravar
+    mov byte ptr [ebp-12],0
+    jmp .pa_char
+.pa_gravar:
+    mov ecx,[ebp-8]
+    cmp ecx,95
+    jae .pa_erro
+    mov edx,[ebp-4]
+    cmp edx,[ebp+12]
+    jne .pa_incrementar
+    mov [ebp+ecx-160],al
+.pa_incrementar:
+    inc dword ptr [ebp-8]
+    jmp .pa_char
+.pa_token_fim:
+    cmp byte ptr [ebp-12],0
+    jne .pa_erro
+    mov edx,[ebp-4]
+    cmp edx,[ebp+12]
+    jne .pa_pular
+    mov ecx,[ebp-8]
+    mov byte ptr [ebp+ecx-160],0
+    jmp .pa_pular
+.pa_analisado:
+    mov eax,[ebp-4]
+    cmp dword ptr [ebp+8],0
+    je .pa_resultado
+    cmp [ebp+12],eax
+    ja .pa_erro
+    cmp dword ptr [ebp+12],0
+    jne .pa_copiar
+    lea ebx,[ebp-160]
+    mov ecx,25
+    mov eax,81
+    int 0x80
+    cmp eax,24
+    ja .pa_erro
+.pa_copiar:
+    call dword ptr [ebp+28]
+    jc .pa_arena
+    lea esi,[ebp-160]
+    mov [ebp-16],eax
+.pa_copiar_loop:
+    lodsb
+    stosb
+    test al,al
+    jnz .pa_copiar_loop
+    mov eax,[ebp-16]
+    jmp .pa_resultado
+.pa_ambiente:
+    mov eax,[ebp+12]
+    mov edx,[ebp+16]
+    mov ecx,[ebp+20]
+    call dword ptr [ebp+24]
+    jc .pa_erro
+    mov byte ptr [ebp-160],0
+    test ecx,ecx
+    jz .pa_copiar
+    cmp ecx,31
+    ja .pa_copiar
+    mov ebx,esi
+    lea ecx,[ebp-160]
+    mov edx,96
+    mov eax,76
+    int 0x80
+    cmp eax,95
+    jbe .pa_copiar
+    mov byte ptr [ebp-160],0
+    jmp .pa_copiar
+.pa_resultado:
+    mov edi,[ebp+32]
+    mov [edi],eax
+    xor eax,eax
+    jmp .pa_fim
+.pa_arena:
+    mov eax,-2
+    jmp .pa_fim
+.pa_erro:
+    mov eax,-1
+.pa_fim:
+    mov esp,ebp
+    pop ebp
+    ret
+p_modelo_args_fim:
+/* JSON validar/tamanho, gramática RFC 8259 limitada como VM P:
+ * UTF-8 estrito, 511 bytes, 16 níveis, sem alocação nem libc.
+ * cdecl op,doc,base,n,resolver,contar,saida. Retorna 0/-1/-2.
+ * ESI cursor; EBP-4 fim; EBP-24 reservado ao validador UTF8.
+ * Recursão em pilha privada: cada nível preserva EBX/EDI e
+ * guarda tipo/delimitador em 8 bytes, profundidade verificada. */
+.globl p_modelo_json_inicio,p_modelo_json_fim
+p_modelo_json_inicio:
+    push ebp
+    mov ebp,esp
+    sub esp,48
+    mov edi,[ebp+32]
+    cmp edi,0x40003000
+    jb .j_erro
+    cmp edi,0x40003ffc
+    ja .j_erro
+    test edi,3
+    jnz .j_erro
+    mov eax,[ebp+12]
+    mov edx,[ebp+16]
+    mov ecx,[ebp+20]
+    call dword ptr [ebp+24]
+    jc .j_erro
+    cmp ecx,511
+    ja .j_invalido
+    mov [ebp-8],esi
+    lea eax,[esi+ecx]
+    mov [ebp-4],eax
+    call dword ptr [ebp+28]
+    jc .j_invalido
+    mov esi,[ebp-8]
+    xor eax,eax
+    call .j_valor
+    jc .j_invalido
+    push eax
+    call .j_branco
+    pop eax
+    cmp esi,[ebp-4]
+    jne .j_invalido
+    cmp dword ptr [ebp+8],0
+    je .j_sim
+    test eax,eax
+    jz .j_tipo
+    mov eax,ecx
+    jmp .j_resultado
+.j_sim:
+    mov eax,1
+    jmp .j_resultado
+.j_invalido:
+    cmp dword ptr [ebp+8],0
+    jne .j_erro
+    xor eax,eax
+.j_resultado:
+    mov edi,[ebp+32]
+    mov [edi],eax
+    xor eax,eax
+    jmp .j_fim
+.j_tipo:
+    mov eax,-2
+    jmp .j_fim
+.j_erro:
+    mov eax,-1
+.j_fim:
+    mov esp,ebp
+    pop ebp
+    ret
+/* Consome espaço JSON, preserva ECX e EAX. */
+.j_branco:
+    cmp esi,[ebp-4]
+    jae .j_wsret
+    mov dl,[esi]
+    cmp dl,32
+    je .j_wsp
+    cmp dl,9
+    je .j_wsp
+    cmp dl,10
+    je .j_wsp
+    cmp dl,13
+    jne .j_wsret
+.j_wsp:
+    inc esi
+    jmp .j_branco
+.j_wsret:
+    ret
+/* EAX profundidade; saída EAX tipo0/1/2, ECX quantidade, CF erro. */
+.j_valor:
+    push ebx
+    push edi
+    mov ebx,eax
+    cmp ebx,16
+    ja .j_vbad
+    call .j_branco
+    cmp esi,[ebp-4]
+    jae .j_vbad
+    mov al,[esi]
+    cmp al,34
+    je .j_string
+    cmp al,123
+    je .j_objeto
+    cmp al,91
+    je .j_vetor
+    cmp al,'t'
+    je .j_true
+    cmp al,'f'
+    je .j_false
+    cmp al,'n'
+    je .j_null
+    call .j_numero
+    jc .j_vbad
+    jmp .j_escalar
+.j_string:
+    call .j_cadeia
+    jc .j_vbad
+    jmp .j_escalar
+.j_true:
+    mov eax,0x65757274
+    jmp .j_word4
+.j_null:
+    mov eax,0x6c6c756e
+.j_word4:
+    lea edx,[esi+4]
+    cmp edx,[ebp-4]
+    ja .j_vbad
+    cmp [esi],eax
+    jne .j_vbad
+    add esi,4
+    jmp .j_escalar
+.j_false:
+    lea edx,[esi+5]
+    cmp edx,[ebp-4]
+    ja .j_vbad
+    cmp dword ptr [esi],0x736c6166
+    jne .j_vbad
+    cmp byte ptr [esi+4],'e'
+    jne .j_vbad
+    add esi,5
+.j_escalar:
+    xor eax,eax
+    xor ecx,ecx
+    jmp .j_vok
+.j_objeto:
+    push 1
+    push 125
+    jmp .j_cont
+.j_vetor:
+    push 2
+    push 93
+.j_cont:
+    inc esi
+    xor edi,edi
+    call .j_branco
+    cmp esi,[ebp-4]
+    jae .j_cbad
+    movzx eax,byte ptr [esi]
+    cmp eax,[esp]
+    je .j_cfim
+.j_item:
+    cmp dword ptr [esp+4],1
+    jne .j_sub
+    call .j_cadeia
+    jc .j_cbad
+    call .j_branco
+    cmp esi,[ebp-4]
+    jae .j_cbad
+    cmp byte ptr [esi],58
+    jne .j_cbad
+    inc esi
+.j_sub:
+    lea eax,[ebx+1]
+    call .j_valor
+    jc .j_cbad
+    inc edi
+    call .j_branco
+    cmp esi,[ebp-4]
+    jae .j_cbad
+    movzx eax,byte ptr [esi]
+    cmp eax,[esp]
+    je .j_cfim
+    cmp al,44
+    jne .j_cbad
+    inc esi
+    call .j_branco
+    jmp .j_item
+.j_cfim:
+    inc esi
+    add esp,4
+    pop eax
+    mov ecx,edi
+.j_vok:
+    pop edi
+    pop ebx
+    clc
+    ret
+.j_cbad:
+    add esp,8
+.j_vbad:
+    pop edi
+    pop ebx
+    stc
+    ret
+/* O documento inteiro já foi validado UTF-8. Valida escapes, pares
+ * surrogate e controles literais. NUL escapado é válido no documento. */
+.j_cadeia:
+    cmp esi,[ebp-4]
+    jae .j_sbad
+    cmp byte ptr [esi],34
+    jne .j_sbad
+    inc esi
+.j_sloop:
+    cmp esi,[ebp-4]
+    jae .j_sbad
+    lodsb
+    cmp al,34
+    je .j_sok
+    cmp al,32
+    jb .j_sbad
+    cmp al,92
+    jne .j_sloop
+    cmp esi,[ebp-4]
+    jae .j_sbad
+    lodsb
+    cmp al,34
+    je .j_sloop
+    cmp al,92
+    je .j_sloop
+    cmp al,47
+    je .j_sloop
+    cmp al,'b'
+    je .j_sloop
+    cmp al,'f'
+    je .j_sloop
+    cmp al,'n'
+    je .j_sloop
+    cmp al,'r'
+    je .j_sloop
+    cmp al,'t'
+    je .j_sloop
+    cmp al,'u'
+    jne .j_sbad
+    call .j_unicode4
+    jc .j_sbad
+    cmp edx,0xd800
+    jb .j_sloop
+    cmp edx,0xdfff
+    ja .j_sloop
+    cmp edx,0xdbff
+    ja .j_sbad
+    lea eax,[esi+2]
+    cmp eax,[ebp-4]
+    ja .j_sbad
+    cmp word ptr [esi],0x755c
+    jne .j_sbad
+    add esi,2
+    call .j_unicode4
+    jc .j_sbad
+    cmp edx,0xdc00
+    jb .j_sbad
+    cmp edx,0xdfff
+    ja .j_sbad
+    jmp .j_sloop
+.j_sok:
+    clc
+    ret
+.j_sbad:
+    stc
+    ret
+.j_unicode4:
+    lea eax,[esi+4]
+    cmp eax,[ebp-4]
+    ja .j_sbad
+    mov ecx,4
+    xor edx,edx
+.j_hex:
+    movzx eax,byte ptr [esi]
+    inc esi
+    sub eax,'0'
+    cmp eax,9
+    jbe .j_hexok
+    add eax,'0'
+    or eax,32
+    sub eax,'a'
+    cmp eax,5
+    ja .j_sbad
+    add eax,10
+.j_hexok:
+    shl edx,4
+    or edx,eax
+    loop .j_hex
+    clc
+    ret
+.j_numero:
+    cmp byte ptr [esi],45
+    jne .j_numint
+    inc esi
+.j_numint:
+    cmp esi,[ebp-4]
+    jae .j_sbad
+    mov al,[esi]
+    cmp al,'0'
+    jne .j_nonzero
+    inc esi
+    jmp .j_fracao
+.j_nonzero:
+    cmp al,'1'
+    jb .j_sbad
+    cmp al,'9'
+    ja .j_sbad
+    call .j_digits
+.j_fracao:
+    cmp esi,[ebp-4]
+    jae .j_sok
+    cmp byte ptr [esi],46
+    jne .j_exp
+    inc esi
+    call .j_digits
+    test ecx,ecx
+    jz .j_sbad
+.j_exp:
+    cmp esi,[ebp-4]
+    jae .j_sok
+    mov al,[esi]
+    cmp al,'e'
+    je .j_expd
+    cmp al,'E'
+    jne .j_sok
+.j_expd:
+    inc esi
+    cmp esi,[ebp-4]
+    jae .j_sbad
+    mov al,[esi]
+    cmp al,43
+    je .j_exps
+    cmp al,45
+    jne .j_expn
+.j_exps:
+    inc esi
+.j_expn:
+    call .j_digits
+    test ecx,ecx
+    jz .j_sbad
+    clc
+    ret
+.j_digits:
+    xor ecx,ecx
+.j_dloop:
+    cmp esi,[ebp-4]
+    jae .j_dret
+    mov al,[esi]
+    cmp al,'0'
+    jb .j_dret
+    cmp al,'9'
+    ja .j_dret
+    inc esi
+    inc ecx
+    jmp .j_dloop
+.j_dret:
+    ret
+p_modelo_json_fim:
 .section .note.GNU-stack,"",@progbits

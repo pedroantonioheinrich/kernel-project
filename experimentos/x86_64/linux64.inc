@@ -152,6 +152,10 @@ linux_syscall:
     je win_get_last_error
     cmp rax,0x4659000e
     je win_set_last_error
+    cmp rax,0x4659000f
+    je win_filetime
+    cmp rax,0x46590010
+    je win_sleep
     cmp rax,0
     je .read
     cmp rax,1
@@ -192,10 +196,14 @@ linux_syscall:
 %ifdef TCP64_LOCAL64
     cmp rax,42
     je .connect_tcp
+%endif
+%endif
+    cmp rax,51
+    je .getsockname
+    cmp rax,52
+    je .getpeername
     cmp rax,55
-    je .getsockopt_tcp
-%endif
-%endif
+    je .getsockopt
     cmp rax,44
     je .sendto
     cmp rax,45
@@ -371,10 +379,18 @@ linux_syscall:
 .connect_tcp:
     call tcp64_connect
     jmp .retorno
-.getsockopt_tcp:
-    call tcp64_getsockopt
-    jmp .retorno
 %endif
+.getsockname:
+    xor eax,eax
+    call linux_sockname
+    jmp .retorno
+.getpeername:
+    mov eax,1
+    call linux_sockname
+    jmp .retorno
+.getsockopt:
+    call linux_getsockopt
+    jmp .retorno
 .sendto:
     call linux_sendto
     jmp .retorno

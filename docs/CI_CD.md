@@ -26,3 +26,7 @@ Os testes x86-32 são executados em série, pois compartilham arquivos de diagn�
 TCP64_LOCAL=1 no perfil preempt-ata valida conexão glibc CPL3 com fixture HTTP restrita, SO_ERROR, poll/epoll, EFAULT, FIN/SHUT_WR e captura PCAP de duas sessões. Não acessa sites públicos. Os exemplos P de retorno agregado e referências locais são verificados com testar-manual e testar-p-nativo.
 
 O perfil preempt-ata usa TCP64_RETRY_LOCAL=1 para descarte inicial de SYN antes de DMA, retransmissão real, multiplexação TCP/UDP e limpeza do pool supervisor op12. Perfil normal sem injeção continua testável; make testar-manual incorpora globais e refinamentos.
+
+## Regressões dos marcos 88–98
+
+O alvo x86-32 testar-p-nativo inclui validação BRX1/BRX2, escrita negada na segunda página, modelos Assembly byte a byte host/i386, guest P sem dependência de compilador host, Unicode, tempo, arquivo privado, IPC, argumentos/ambiente e JSON. O perfil x64 preempt-ata ativa DNS64_LOCAL=1 e confirma DNS/TCP sintético em PCAP, metadados de sockets e 19 imports Win64; rede sempre restrict=on, disco físico não acessado.

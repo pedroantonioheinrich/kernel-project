@@ -8,7 +8,7 @@ void brsh_escrever(const char *s){fputs(s,stdout);}
 void brsh_linha(const char *s){puts(s);}
 void brsh_numero(uint32_t n){printf("%u",n);}
 static p_codigo p;
-static uint8_t b[4096];
+static uint8_t b[32768];
 static p_erro_nativo e;
 static unsigned n;
 static void compilar(const char *fonte){
@@ -23,7 +23,7 @@ static void falhar(void){
 int main(void){
     compilar("inicio(){inteiro x=20;inteiro y=22;exibir(\"Resultado: \");exibir(x+y);retorne 0;}");
     if(!p_emitir_x86(&p,b,sizeof b,&n,&e)){fprintf(stderr,"%s linha %u\n",e.mensagem,e.linha);return 1;}
-    assert(n>0&&n<=4096&&b[0]==0xfc);
+    assert(n>0&&n<=32768&&b[0]==0xfc);
     compilar("inicio(){inteiro i=0;inteiro soma=0;enquanto(i<7){soma+=i;i+=1;}se(soma==21){exibir(soma);}retorne 0;}");
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     printf("OK geração de código nativo P de %u bytes, com salto e variáveis.\n",n);
@@ -79,6 +79,18 @@ int main(void){
     const char *conv="inicio(){cadeia a=real_para_cadeia(-12.5);exibir(a);real x=cadeia_para_real(a);inteiro n=cadeia_para_inteiro(\" -2147483648 \");exibir(x);exibir(n);retorne 0;}";
     compilar(conv);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     puts("OK conversões nativas cadeia/inteiro/real e modelo numérico compartilhado.");
+    const char *uni="inicio(){cadeia a=aparar_texto(\"  ação café  \");exibir(maiusculo(a));exibir(tamanho_caracteres(a));exibir(comeca_com(a,\"ação\"));exibir(termina_com(a,\"café\"));exibir(trecho_texto(a,0,4));exibir(repetir_texto(\"ç\",3));retorne 0;}";
+    compilar(uni);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    puts("OK modelo Unicode seletivo, validação e operações PT-BR.");
+    const char *part="inicio(){cadeia a=substituir_texto(\"a|a|c\",\"a\",\"ação\");exibir(a);exibir(contar_partes(a,\"|\"));exibir(parte_texto(a,\"|\",1));retorne 0;}";
+    compilar(part);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    puts("OK substituição, partes e separadores via modelo Assembly.");
+    const char *tempo="inicio(){inteiro a=agora();esperar(30);inteiro b=agora();inteiro r=aleatorio();cadeia d=data_hora();exibir(b-a);exibir(r);exibir(d);retorne 0;}";
+    compilar(tempo);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    puts("OK serviços P nativos: PIT, espera cooperativa, aleatório e RTC.");
+    const char *fs="inicio(){escrever_arquivo(\"teste.txt\",\"a\");exibir(arquivo_existe(\"teste.txt\"));exibir(ler_arquivo(\"teste.txt\"));exibir(anexar_arquivo(\"teste.txt\",\"b\"));exibir(tamanho_arquivo(\"teste.txt\"));exibir(ler_trecho_arquivo(\"teste.txt\",1,1));exibir(renomear_arquivo(\"teste.txt\",\"outro.txt\"));exibir(listar_arquivos());exibir(remover_arquivo(\"outro.txt\"));retorne 0;}";
+    compilar(fs);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    puts("OK serviços de arquivos privados no backend BRX2.");
     const char *ag="inicio(){inteiro v[3];inteiro m[2][2];v[1]=40;m[1][0]=2;exibir(v[1]+m[1][0]);retorne 0;}";
     compilar(ag);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     compilar(ag);int achou=0;for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_LER_VETOR){p.instrucoes[i].arg=0x4001;achou=1;break;}assert(achou);falhar();
@@ -88,7 +100,11 @@ int main(void){
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     compilar("funcao real dobro(real x){retorne x*2;} inicio(){real x=dobro(1.25);exibir(x);exibir(raiz(4));retorne 0;}");
     assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
-    compilar("inicio(){exibir(maiusculo(\"a\"));retorne 0;}");
+    compilar("inicio(){exibir(quantidade_argumentos());exibir(argumento(0));exibir(ambiente(\"x\"));retorne 0;}");n=0;assert(p_emitir_x86(&p,b,sizeof b,&n,&e)&&n>0);
+    puts("OK argumentos e ambiente privado no backend BRX2.");
+    compilar("inicio(){exibir(json_valido(\"[1,null]em\"));exibir(json_tamanho(\"[1,2]\"));retorne 0;}");n=0;assert(p_emitir_x86(&p,b,sizeof b,&n,&e)&&n>0);
+    puts("OK JSON validar e tamanho no backend BRX2.");
+    compilar("inicio(){exibir(json_obter(\"{}\",\"x\"));retorne 0;}");
     falhar();
     compilar("inicio(){retorne 0;}");
     p.instrucoes[0].op=P_SALTO;p.instrucoes[0].arg=999999;falhar();

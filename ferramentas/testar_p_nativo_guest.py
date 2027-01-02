@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix="furya-p-nativo-") as tmp:
         editar("soma.lp",'inicio(){inteiro x=;retorne 0;}')
         comando("compilar-p /soma.lp soma --substituir","Compilação P:")
         rodar("soma","resultado 21")
-        editar("soma.lp",'inicio(){exibir(maiusculo("a"));retorne 0;}')
+        editar("soma.lp",'inicio(){exibir(json_obter("{}","x"));retorne 0;}')
         comando("compilar-p /soma.lp soma --substituir","P nativo: instrução fora do recorte x86")
         rodar("soma","resultado 21")
         editar("erro.lp",'inicio(){inteiro x=0;exibir(42/x);retorne 0;}')

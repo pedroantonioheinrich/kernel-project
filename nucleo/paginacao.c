@@ -169,6 +169,21 @@ bool paginacao_carregar_imagem(unsigned slot,const uint8_t *dados,const uint8_t 
     }
     return true;
 }
+/* BRX2: código puro RO em páginas consecutivas da janela de imagem.
+ * Sem cabeçalho executável, sem flags do arquivo, rollback integral. */
+bool paginacao_carregar_codigo(unsigned slot,const uint8_t *dados,size_t tamanho){
+    if(slot>=NATIVOS_MAX||!processo_ativo[slot]||!dados||!tamanho||tamanho>8u*PAGINA)return false;
+    unsigned inicio=(USUARIO_IMAGEM-USUARIO_CODIGO)/PAGINA;
+    unsigned n=(unsigned)((tamanho+PAGINA-1)/PAGINA);
+    for(unsigned i=0;i<n;i++)if(tabelas_usuario[slot][inicio+i])return false;
+    for(unsigned i=0;i<n;i++){
+        if(!mapear(slot,inicio+i,0)){while(i)desmapear(slot,inicio+--i);return false;}
+        size_t parte=tamanho-i*PAGINA;if(parte>PAGINA)parte=PAGINA;
+        uint8_t *d=(uint8_t*)(uintptr_t)(tabelas_usuario[slot][inicio+i]&~0xfffu);
+        memcpy(d,dados+i*PAGINA,parte);if(parte<PAGINA)memset(d+parte,0,PAGINA-parte);
+    }
+    return true;
+}
 uint32_t paginacao_diretorio(unsigned slot){return slot<NATIVOS_MAX&&processo_ativo[slot]?(uint32_t)(uintptr_t)diretorios[slot]:0;}
 static int32_t alocar_area(unsigned slot,uint32_t n,uint32_t base,unsigned limite,uint16_t *g){
     if(!processo_ativo[slot]||!n||n>limite)return -22;

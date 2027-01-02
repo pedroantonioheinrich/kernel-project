@@ -570,3 +570,13 @@ Op12 reserva 0x225000..227000 como RAM tipo1, duas páginas supervisor RW/NX, se
 ## Marcos 81/83/84: relógio Win64, renovação DHCP e códigos de erro
 
 GetTickCount64, QPC e QPF usam contador PIT monotônico geral (100 Hz, 10ms/tick, sem resolução inventada); QPC/QPF validam 8 bytes RW. GetLastError/SetLastError têm DWORD privado da execução PE26, zerado na entrada e final, sucessos preservam, falhas de arquivo/memória/relógio/escrita mapeiam códigos Win64 2/4/5/6/8/87/123/487/998 nos caminhos implementados. Não é TLS per-thread ou API Win32 geral. Planner 17 imports distintos, shim RX, IAT RO/NX; PE real 92/93 chamadas, status43 e recuperação de quadros, mutações de import recusadas. DHCP renovação T1 ociosa antes de abrir socket, REQUEST unicast com ciaddr IP concedido, sem opções50/54, ACK mesmo IP/XID/MAC e lease válida, atualização monotônica, erro preserva concessão até expiração; sem rebind/renovação ativa. PCAP confirma REQUEST/ACK real depois DORA, perfil UDP sem TCP passa. Perfil máximo integrado: 228 confirmações +10 ATA/ponte; dez perfis regressivos 173/176/188/178/193/195/194/196/196/197, todos exit0; kernel fim0x1fc07e. Manual238/240/241.
+
+## Marco 93: DNS virtual sobre TCP
+
+DNS64_LOCAL=1 exige TCP64_LOCAL=1, opt-in. Destinos autorizados no driver/kernel: fixture 10.0.2.100 porta8080 e porta53 somente com DNS. O servidor de prova é Python stdio via guestfwd QEMU restrict=on. glibc real ring3 abre nova conexão após HTTP, valida resposta DNS A a consulta demo.furya.test com ID/pergunta e resposta comprimida, FIN. PCAP verifica SYN, consulta, resposta e FIN. Perfil máximo experimental 232 confirmações +10 ATA/ponte; perfil TCP sem DNS 211 confirmações, isolados passaram. Sem resolução geral getaddrinfo, DNS público ou TLS.
+
+## Marcos 96/97: metadados de sockets e tempo Win64
+
+getsockopt SO_TYPE/DOMAIN/PROTOCOL/ERROR com AF_UNIX e IPv4; getname/getpeername, sockaddr truncado, PTEs e len conferidos, TCP state via op20 com porta/IP DHCP reais. UDP tem porta reservada antes do envio, getpeername sem connect ENOTCONN; sem bind público. GetSystemTimeAsFileTime UTC RTC+PIT e Sleep0..2000 ms, 19 imports próprios, LastError preservado nos sucessos/998/1117/87 nas falhas selecionadas. PE real106/107 syscalls, IAT RO/NX, status43 e 4096 quadros. Perfil máximo experimental 235 confirmações +10 ATA, padrão178; DNS/PCAP e rede restrita. Manual251/252.
+
+Validação integrada 93–97: 235 confirmações no perfil máximo +10 ATA/ponte, kernel fim 0x1fe07e abaixo de 2 MiB. Nove perfis regressivos padrão175, loader181, glibc193, BRFS183, combinado198, cat200, pthread199, tudo201, ATA211 incluindo hardware, todos exit0.

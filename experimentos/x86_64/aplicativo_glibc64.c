@@ -117,6 +117,9 @@ int main(int argc,char **argv){
     t=provar_udp_rede();if(t)return t;
 #ifdef TCP64_COM_LIBC
     t=provar_tcp_rede();if(t)return t;
+#ifdef DNS64_COM_LIBC
+    t=provar_dns_rede();if(t)return t;
+#endif
 #endif
 #endif
     }

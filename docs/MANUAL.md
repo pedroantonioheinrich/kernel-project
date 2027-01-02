@@ -3163,3 +3163,82 @@ inicio(){
 ~~~
 
 Salve converte.lp, COMPILAR-P /converte.lp converte, EXECUTAR-APP /apps/converte.brx: conv -12.5 -12.5 -2147483648. make testar-p-nativo testa overflow "2147483648" e precisão "1.00001" como erros controlados.
+
+## 244 | Texto Unicode P em código de máquina
+
+O modelo i386 seletivo valida UTF-8 (1–4 bytes por ponto de código, rejeita overlong, surrogate e > U+10FFFF), com entradas resolvidas por handle RX/arena. tamanho_caracteres conta pontos de código, não grafemas; comeca_com e termina_com comparam bytes após validar ambas cadeias. trecho_texto recebe início a partir de zero e quantidade de pontos de código. maiusculo/minusculo convertem ASCII e Latin-1 (sequências C3 implementadas), não todos os idiomas. aparar_texto remove espaço, TAB, LF e CR das bordas; repetir_texto verifica multiplicação e o teto de 511 bytes. substituir_texto faz substituição byte a byte sem sobreposição; contar_partes e parte_texto validam UTF-8, delimitador não vazio, índice base zero, preservam partes vazias. Retorno de cadeia ocupa slot privado; tamanho inválido/UTF-8 malformado sai status1. Sem normalização Unicode nem segmentação de grafemas.
+
+~~~lp
+inicio(){
+    cadeia a=aparar_texto("  ação café  ");
+    exibir(tamanho_caracteres(a));exibir(" ");
+    exibir(maiusculo(a));exibir(" ");
+    exibir(trecho_texto(a,0,4));exibir(" ");
+    exibir(repetir_texto("ç",3));retorne 0;
+}
+~~~
+
+Salve unicode.lp com UTF-8, COMPILAR-P /unicode.lp unicode, EXECUTAR-APP /apps/unicode.brx: 9 AÇÃO CAFÉ ação ççç. Teste QEMU com FAT descartável usa fontes com acentos e UTF-8 malformado, partes, separador vazio, índices e excesso de 511 bytes.
+
+## 245 | Tempo, relógio e aleatório P nativos
+
+agora() chama syscall4 e multiplica ticks PIT por10 (ms, contador 32 bits com wrap). esperar(ms) aceita 0..600000, arredonda para cima a ticks, dorme cooperativamente via syscall12 em blocos de até1000 ticks e não retorna valor; o kernel continua escalonando outros processos. aleatorio() usa estado xorshift32 privado (USUARIO_DADOS+4092), inicializado a partir de PID e ticks, retorna 0..2147483647. Não é gerador criptográfico. data_hora() usa RTC syscall88, cadeia de19 bytes, sem fuso horário automatizado.
+
+Exemplo: inicio(){inteiro a=agora();esperar(30);exibir(agora()-a>=30);exibir(" ");exibir(tamanho_texto(data_hora()));retorne 0;} Saída esperada 1 19. QEMU também prova espera de10010 ms em dois blocos e rejeição de espera negativa.
+
+## 246 | BRX2: código i386 multipágina
+
+Cabeçalho continua família BRX1, versão2/ABI1, tamanho de código e checksum verificados, entrada menor que o comprimento. Imagem de código/textos/rotinas até32768 bytes (8 páginas) mapeada em USUARIO_IMAGEM 0x40020000, apenas leitura para CPL3. Última página é zerada além do comprimento; falha de alocação reverte os quadros; base/entrada conferidas. Página BRX1 em 0x40000000 mantém ABI antiga de 4096 bytes, e em BRX2 recebe uma instrução de erro UD2 para não executar conteúdo antigo. Pilha, dados e heap privados preservados; o i386 sem NX por página não oferece o bit NX do laboratório x64. O limite de armazenamento é também condicionado ao volume BRFS (BRFS2 ~6 KiB por arquivo; BRFS3 suporta arquivos maiores). COMPILAR-P publica BRX2, apenas após validar toda imagem. VER exibe versão/bytes. SDK externo BRX1 permanece padrão.
+
+Reproduzir make testar-p-nativo: cabeçalhos e mutações host, BRX2 Unicode >4096 bytes em QEMU, BRX1 cálculo 42, tentativa de escrever segunda página RX gera PF vetor14 código7 (somente processo termina), kernel ativo, todos os quadros recuperados. Não é ELF dinâmico nem compatibilidade Linux geral.
+
+## 247 | Arquivos privados P nativos
+
+ler_arquivo(nome), escrever_arquivo(nome, texto), arquivo_existe(nome), listar_arquivos(), remover_arquivo(nome), renomear_arquivo(origem,destino), anexar_arquivo(nome,texto), tamanho_arquivo(nome), ler_trecho_arquivo(nome,início,quantidade). Modelo Assembly usa syscalls BRX64–70, 82–87 no ring3. Escrita transacional e leitura snapshot em blocos até256 bytes; fechamento confirma, erro aborta. Cadeia de texto no máximo511 bytes, sem NUL interno; nomes validados pelo kernel, sem travessia de diretórios. Namespace BRX /dados-apps/<nome do BRX>, distinto da VM P /dados-p/<fonte>.lp. Não acessa disco real nem arquivos pessoais do hospedeiro.
+
+Exemplo: inicio(){escrever_arquivo("nota.txt","Furya");exibir(tamanho_arquivo("nota.txt"));exibir(" ");exibir(ler_arquivo("nota.txt"));remover_arquivo("nota.txt");retorne 0;} Compilar/rodar como BRX: 5 Furya. QEMU prova escrita em dois blocos, anexar, renomear, listar, reexecução, isolamento entre apps e rejeição de ../escape.txt.
+
+## 248 | IPC entre programas P e executáveis nativos
+
+ipc_publicar(nome) cria endpoint próprio (nome ASCII minúsculo, dígitos, _ e -, até24 bytes); ipc_localizar(nome) devolve PID ou errno negativo; ipc_enviar(pid,texto) aceita 1..128 bytes UTF-8 válido, sem NUL/DEL ou controles exceto TAB/LF/CR. ipc_enviar_hex(pid,hex) aceita pares hexadecimais 2..256 caracteres, incluindo bytes NUL. ipc_receber() e ipc_receber_hex() retornam cadeia (hex minúsculo). ipc_status() consulta último resultado e ipc_origem() último PID recebido; valores negativos indicam erro (fila vazia -11, payload inválido -22, endpoint inexistente -2). O modelo i386 usa syscalls20–24, offsets dados4072/4076 separados das globais, fila kernel8 mensagens por canal. IPC não abre rede; ipc_fechar() encerra, saída de processo limpa caixa. Texto recebido inválido é consumido, status -22 e origem0; recebimento sem dados retorna cadeia vazia. Sem bloco de espera implícito: esperar(10) em laço se status -11.
+
+Exemplo: inicio(){ipc_publicar("p_self");inteiro p=ipc_localizar("p_self");ipc_enviar_hex(p,"4f4b002a");exibir(ipc_receber_hex());ipc_fechar();retorne 0;} Saída BRX: 4f4b002a. QEMU confirma BRX↔ELF, UTF-8, hex misto, origem, fila vazia, controles rejeitados, ciclo de vida e quadros recuperados.
+
+## 249 | Argumentos e ambiente privado P nativos
+
+quantidade_argumentos() e argumento(i) analisam linha ASCII até127 bytes obtida pela syscall71, até9 itens de95 bytes, aspas simples/duplas, escapes fora de aspas simples, vazio permitido; índice0 é nome próprio do BRX pela syscall81 (na VM P é o caminho da fonte). Índices negativos, acima da quantidade, aspas/escape incompletos e décimo argumento causam diagnóstico e status1. EXECUTAR-APP expande parâmetros do shell e reconstrói linha com aspas; EXECUTAR preserva sintaxe literal. ambiente(nome) consulta snapshot privado recebido na criação por syscall76: nome até31, valor até95 bytes, ausente/inválido retorna cadeia vazia. Não lê ambiente do Linux host. Reprodução: EXPORTAR MODO=primeiro; EXECUTAR-APP /apps/args.brx "texto com espacos" "" terceiro. A prova QEMU verifica nome, contagem3, vazio, mudança de snapshot entre execuções, 9 argumentos e erro no décimo.
+
+~~~lp
+inicio(){
+    exibir(quantidade_argumentos());exibir(" ");
+    exibir(tamanho_texto(ambiente("AUSENTE")));retorne 0;
+}
+~~~
+
+Sem argumentos e variável ausente: 0 0.
+
+## 250 | DNS sobre TCP no laboratório x64
+
+DNS64_LOCAL=1 exige TCP64_LOCAL=1. Mantém política de rede virtual: conexão somente 10.0.2.100:8080 (HTTP) ou 10.0.2.100:53 (DNS). O servidor de prova QEMU guestfwd usa stdin/stdout, sem rede pública. O aplicativo glibc em CPL3 abre segundo socket TCP após fechar HTTP: consulta DNS com prefixo de comprimento, ID 0x4242, pergunta A demo.furya.test, valida resposta completa e ponteiro comprimido, A 10.0.2.100, FIN. Captura PCAP comprova protocolo real e dados sintéticos. Sem resolvedor getaddrinfo, DNS público, DNS/UDP, TLS ou Chrome. Reproduzir make -C experimentos/x86_64 GLIBC_LOCAL=1 MODULO_LIBC=1 RTL64_LOCAL=1 NET64_LOCAL=1 TCP64_LOCAL=1 DNS64_LOCAL=1 testar.
+
+## 251 | Metadados de sockets Linux AMD64
+
+getsockopt(55) SOL_SOCKET: SO_TYPE, SO_DOMAIN, SO_PROTOCOL e SO_ERROR para socketpair AF_UNIX e sockets IPv4 UDP/TCP no laboratório; TCP consulta e limpa erro latente via driver após validar ambas regiões de escrita, UDP/UNIX sem fila assíncrona de erros. Opção não suportada retorna ENOPROTOOPT. getsockname(51)/getpeername(52) geram sockaddr em pilha supervisor, validam len e cada página de saída antes da cópia, aceitam truncamento consciente e devolvem comprimento real (AF_UNIX sem nome2, IPv4 16). TCP consulta porta local e remota reais via op20 do driver, IP concedido DHCP; sem conexão local 0.0.0.0:0 e getpeername ENOTCONN; UDP recebe porta local reservada desde socket() (diferença do Linux unbound), aprendizado TFTP não é connect e getpeername retorna ENOTCONN. Não permite novo destino, bind geral, listen ou opções de controle não implementadas. QEMU prova getpeername após HTTP, portas reais, EFAULT preserva len, cópia truncada, metadados UDP e AF_UNIX. Sem comunicação pública.
+
+## 252 | FILETIME UTC e espera Win64
+
+GetSystemTimeAsFileTime devolve FILETIME de 64 bits: segundos UTC desde 1970 (amostra RTC CMOS validada 1970–2099) ×10000000 +116444736000000000 + ticks PIT×100000 (100 ns por unidade FILETIME, resolução efetiva ~10 ms). Não há ajuste NTP, sincronização permanente nem precisão de 100 ns; tempo aproxima a amostra por ticks enquanto o PIT avança. Valida 8 bytes RW, ponteiro inválido preserva memória/LastError998; RTC indisponível mantém saída e LastError1117. Sleep(0..2000 ms) no perfil PE26 de laboratório usa ticks de boot com arredondamento conservador e espera sti/hlt; zero retorna imediatamente, intervalo fora do recorte (incluindo INFINITE) retorna sem esperar com LastError87. Sucessos preservam último erro; APIs são void e o comportamento de erro é recorte Furya, não SEH/Win32 geral. Até19 imports distintos próprios em IAT RO/NX e código RX. Prova PE real verifica diferença de pelo menos35 ms no relógio e FILETIME, erros e status43, 106/107 syscalls, 4096 quadros recuperados.
+
+## 253 | Validação JSON nativa P
+
+json_valido(cadeia) retorna 1 ou 0; json_tamanho(cadeia) conta elementos imediatos de vetor ou campos de objeto (duplicatas contam como campos nesta operação), JSON001 para documento inválido e JSON003 para tipo escalar. Modelo Assembly i386 valida documento completo, bytes UTF-8, whitespace, escapes, par surrogate alto/baixo, literais true/false/null, inteiro/fração/expoente sem avaliar valor numérico, vírgulas, chaves/colchetes e ausência de lixo após o documento. Máximo511 bytes, profundidade16 e recursão com guarda de pilha. NUL escapado é permitido em JSON válido, não NUL literal. Ainda não implementa json_obter/json_existe/json_indice nativos; esses permanecem disponíveis na VM P. Reproduzir make testar-p-nativo; QEMU testa casos válidos/inválidos, acentos, escapes, profundidade limite, tipo e quadros recuperados.
+
+~~~lp
+inicio(){
+    exibir(json_valido("[1,true,null]"));exibir(" ");
+    exibir(json_tamanho("[0,[],{},null]"));exibir(" ");
+    exibir(json_valido("[1,]"));retorne 0;
+}
+~~~
+
+Salve json.lp, COMPILAR-P /json.lp json, EXECUTAR-APP /apps/json.brx: 1 4 0.

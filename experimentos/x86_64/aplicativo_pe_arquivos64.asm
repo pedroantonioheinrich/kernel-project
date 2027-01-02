@@ -99,6 +99,39 @@ demo_arquivos:
     mov rax,[rel contador2]
     cmp rax,[rel contador]
     jb falha
+    mov ecx,0x1234
+    call [rel iat_seterr]
+    lea rcx,[rel filetime1]
+    call [rel iat_filetime]
+    erro_win 0x1234
+    mov rax,116444736000000000
+    cmp [rel filetime1],rax
+    jb falha
+    call [rel iat_tick]
+    mov [rel tick_ini],rax
+    mov ecx,35
+    call [rel iat_sleep]
+    call [rel iat_tick]
+    sub rax,[rel tick_ini]
+    cmp rax,35
+    jb falha
+    lea rcx,[rel filetime2]
+    call [rel iat_filetime]
+    erro_win 0x1234
+    mov rax,[rel filetime2]
+    sub rax,[rel filetime1]
+    cmp rax,350000
+    jb falha
+    mov ecx,0x100000
+    call [rel iat_filetime]
+    erro_win 998
+    mov ecx,-1
+    call [rel iat_sleep]
+    erro_win 87
+    xor ecx,ecx
+    call [rel iat_sleep]
+    erro_win 87
+    ; Sucessos preservam LastError; validação de tempo real e ponteiro.
     abrir caminho_ram,0x40000000
     cmp rax,-1
     jne falha
@@ -590,6 +623,8 @@ ilt:
     dd nome_qpf wrt ..imagebase,0
     dd nome_geterr wrt ..imagebase,0
     dd nome_seterr wrt ..imagebase,0
+    dd nome_filetime wrt ..imagebase,0
+    dd nome_sleep wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -609,6 +644,8 @@ iat_qpc: dd nome_qpc wrt ..imagebase,0
 iat_qpf: dd nome_qpf wrt ..imagebase,0
 iat_geterr: dd nome_geterr wrt ..imagebase,0
 iat_seterr: dd nome_seterr wrt ..imagebase,0
+iat_filetime: dd nome_filetime wrt ..imagebase,0
+iat_sleep: dd nome_sleep wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -662,9 +699,17 @@ nome_geterr: dw 0
 nome_seterr: dw 0
     db "SetLastError",0
     align 2,db 0
+nome_filetime: dw 0
+    db "GetSystemTimeAsFileTime",0
+    align 2,db 0
+nome_sleep: dw 0
+    db "Sleep",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
 ponteiro: dq demo_arquivos
+filetime1: dq 0
+filetime2: dq 0
 tick_ini: dq 0
 frequencia: dq 0
 contador: dq 0

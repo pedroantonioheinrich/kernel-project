@@ -257,3 +257,19 @@ Validação integrada: 339 confirmações na suíte rápida estável, 21 exemplo
 Handle literal resolve tabela RX com índice/terminador checados; modelo i386 em p_modelos_x86.S fornece tamanho em bytes, igualdade/diferença e busca por conteúdo. Cadeias por parâmetro/retorno por valor, não ponteiro físico. Para cadeias dinâmicas, entrada BRX syscall13 aloca 8 páginas privadas RW (i386 sem NX por página), 64 slots x512, handle tag 0x40010000|slot. Header dados+4080 (base e bitmap), reduz capacidade de globais para 1018 células quando operações de cadeia presentes. Aloca slot livre, limpa 512 bytes; GC conservador escaneia pilha alinhada ESP..topo e dados0..4080, intersecta ocupação com marcas dos handles. Falsos positivos só retêm; nunca libera raiz encontrada. 150 temporárias com raízes local/global mantidas; 64 slots vivos e >511 bytes falham status1. Concatenação, inteiro_para_cadeia, real_para_cadeia (modelo numérico), cadeia_para_inteiro (CMP sinal/limite) e cadeia_para_real (p_real_ler) em código real. Modelo texto 1165 bytes host/i386 idênticos sem reloc, stack128/192 para os helpers. QEMU txt8 1 1 1 1 0 1, din id -42 ok 9 1 1, gc42 fixo42, conv -12.5 -12.5 -2147483648 e erros. Não é GC preciso, não cobre toda biblioteca Unicode/serviços; frontend C e F7 preservados. Manual239/242/243.
 
 Validação integrada: 349 confirmações na suíte rápida x86-32, 24 exemplos técnicos e ISO reconstruída; GC, conversão e erros reais passaram no QEMU. Para respeitar o limite de entradas BRFS2 do fixture, o teste remove somente executáveis sintéticos já verificados antes dos grupos seguintes.
+
+## Marcos 88–95: backend P nativo com Unicode, BRX2 e serviços
+
+- Unicode seletivo em Assembly: contagem de pontos de código, prefixo/sufixo, substring, caso ASCII/Latin-1, aparar/repetir, substituir/partes. UTF-8 estrito, capacidade da arena e índices verificados. Não há segmentação de grafemas ou todas as regras de caso.
+- agora/esperar/aleatorio/data_hora em instruções i386 e syscalls do kernel, PIT/RTC, xorshift32 não criptográfico, espera cooperativa até600s.
+- BRX2: até32 KiB de código/rotinas/textos em oito páginas RO em 0x40020000, validação/rollback, BRX1 e SDK preservados. Capacidade de arquivo depende de BRFS. Não alterar discos existentes automaticamente.
+- Arquivos privados: syscalls FD e dados BRX, escrita transacional em blocos, leitura snapshot e isolamento por aplicação; VM P namespace distinto. Limite de cadeia511.
+- IPC: syscalls20–24, texto/hex, UTF-8 e controles validados, status/origem próprios. Fila8 e payload128; sem acesso à rede. BRX↔ELF conferido.
+- Argumentos: parser Assembly da linha de127 bytes, nove itens de95, aspas/escape; nome do BRX por syscall81; ambiente privado exportado por syscall76. Ausência produz vazio.
+- QEMU: provas específicas de Unicode/BRX2, PF de escrita em segunda página, tempo10010ms, FS em dois blocos, IPC BRX↔ELF e argumentos/ambiente passaram em cópia experimental. Manter testes do frontend, F7 e depurador. Manual244–250. O frontend e parte do emissor permanecem C; não declarar reescrita integral.
+
+## Marco 98: parser JSON nativo de validação e contagem
+
+JSON validar/tamanho em modelo i386, reutiliza validação UTF-8, gramática de número/escape/surrogate/recipiente e limite de profundidade16, 511 bytes, sem alocação; erros JSON001/JSON003 e retorno falso em json_valido. QEMU casos válidos/inválidos e recuperação de quadros aprovados. Extração de campo/índice e existência permanecem na VM P; frontend C ainda preservado. Manual253.
+
+Validação integrada 88–98: 376 confirmações na suíte rápida estável, 27 exemplos técnicos e ISO reconstruída. Provas BRX2, Unicode, tempo, arquivos, IPC, argumentos e JSON validar/tamanho aprovadas no checkout principal.

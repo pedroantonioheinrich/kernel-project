@@ -24,6 +24,7 @@
 typedef struct {int32_t retorno;uint32_t tipo,vetor,erro;} resultado_filho;
 typedef struct {uint32_t pid;bool terminou;resultado_filho resultado;} registro_filho;
 _Static_assert(sizeof(resultado_filho)==16,"ABI filho incompatível");
+_Static_assert(BRX_COD_MAX_P==8u*PAGINA,"Limite BRX2 e paginação devem coincidir");
 typedef struct {info_nativo info;contexto_usuario contexto;uint32_t acordar,filho_espera;registro_filho filhos[FILHOS_MAX];unsigned tipo;const char *base_dados;bool win_dialogo,ipc_espera;uint32_t win_erro,win_modo,win_pos;char win_caminho[CAMINHO_MAX];char nome[BRX_NOME_MAX],pasta[CAMINHO_MAX],argumentos[ARGUMENTOS_MAX+1];ambiente_processo ambiente;} processo;
 static processo lista[NATIVOS_MAX];
 static int atual=-1;
@@ -68,13 +69,15 @@ static bool argumentos_validos(const char *s){
     for(unsigned i=0;s[i];i++)if(i>=ARGUMENTOS_MAX||(uint8_t)s[i]<32||(uint8_t)s[i]>126)return false;
     return true;
 }
-static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho,uint32_t entrada,bool disco,const imagem_exec *img,uint32_t pai,const char *argumentos,const ambiente_processo *ambiente){
+static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho,uint32_t entrada,bool disco,bool extenso,const imagem_exec *img,uint32_t pai,const char *argumentos,const ambiente_processo *ambiente){
     if(!argumentos_validos(argumentos))return -22;
     unsigned slot=0;while(slot<NATIVOS_MAX&&vivo(lista[slot].info.estado))slot++;
     if(slot>=NATIVOS_MAX){brsh_linha("Limite de processos nativos.");return -11;}
     if(proximo_pid>=IPC_PID_P_BASE){brsh_linha("Limite de PIDs atingido; reinicie o sistema.");return -11;}
     if(entrada>=tamanho)return -8;
-    if(!paginacao_processo(slot,codigo,tamanho))return -12;
+    const uint8_t stub[]={0x0f,0x0b}; // janela legada, nunca entrada BRX2
+    if(!paginacao_processo(slot,extenso?stub:codigo,extenso?sizeof stub:tamanho))return -12;
+    if(extenso&&!paginacao_carregar_codigo(slot,codigo,tamanho)){paginacao_encerrar(slot);brsh_linha("Memória insuficiente para BRX2.");return -12;}
     if(img&&!paginacao_carregar_imagem(slot,img->dados,img->permissoes)){paginacao_encerrar(slot);brsh_linha("Memória insuficiente para a imagem.");return -12;}
     grafico_resetar(slot);arquivo_fd_resetar(slot);ipc_resetar(slot);fpu_novo(slot);processo *p=&lista[slot];memset(p,0,sizeof *p);p->info.pid=proximo_pid++;p->info.pai=pai;
     copiar_texto(p->nome,nome,sizeof p->nome);p->info.nome=p->nome;p->info.estado=NAT_PRONTO;
@@ -82,13 +85,13 @@ static int32_t iniciar_codigo(const char *nome,const void *codigo,size_t tamanho
     if(ambiente&&ambiente->n<=AMBIENTE_MAX)p->ambiente=*ambiente;
     p->tipo=img?img->tipo:0;
     if(disco){p->base_dados=p->tipo==EXEC_ELF?ELF_DADOS:p->tipo==EXEC_PE?PE_DADOS:BRX_DADOS;copiar_texto(p->pasta,p->base_dados,sizeof p->pasta);size_t n=comprimento(p->pasta);p->pasta[n++]='/';copiar_texto(p->pasta+n,nome,sizeof p->pasta-n);}
-    p->contexto.eip=img?img->entrada:USUARIO_CODIGO+entrada;p->contexto.cs=0x1b;p->contexto.eflags=0x202;p->contexto.esp=USUARIO_TOPO-4u;p->contexto.ss=0x23;
+    p->contexto.eip=img?img->entrada:(extenso?USUARIO_IMAGEM:USUARIO_CODIGO)+entrada;p->contexto.cs=0x1b;p->contexto.eflags=0x202;p->contexto.esp=USUARIO_TOPO-4u;p->contexto.ss=0x23;
     // O último dword da pilha recém-zerada é o retorno fictício do _start C.
     // Prólogos de alinhamento do GCC podem ler [ESP] mesmo sem CALL inicial.
     if(img&&img->tipo==EXEC_PE&&img->base_preferida!=USUARIO_IMAGEM){brsh_escrever("PE32: referências realocadas: ");brsh_numero(img->realocacoes);brsh_linha("");}
     prefixo(p);brsh_escrever(img?(img->tipo==EXEC_ELF?"Carregado do disco ELF32: ":"Carregado do disco PE32: "):disco?"Carregado do disco BRX: ":"Criado em modo usuário: ");brsh_linha(nome);return (int32_t)p->info.pid;
 }
-bool nativo_iniciar_ambiente(const char *nome,const ambiente_processo *ambiente){const binario_nativo *b=buscar_binario(nome);return b&&iniciar_codigo(b->nome,b->codigo,b->tamanho,0,false,0,0,"",ambiente)>0;}
+bool nativo_iniciar_ambiente(const char *nome,const ambiente_processo *ambiente){const binario_nativo *b=buscar_binario(nome);return b&&iniciar_codigo(b->nome,b->codigo,b->tamanho,0,false,false,0,0,"",ambiente)>0;}
 bool nativo_iniciar(const char *nome){return nativo_iniciar_ambiente(nome,0);}
 bool nativo_instalar(const char *nome){
     const binario_nativo *b=buscar_binario(nome);
@@ -101,10 +104,10 @@ static int32_t iniciar_arquivo_pid(const char *caminho,uint32_t pai,const char *
     const entrada_arquivo *e=arquivos_obter(caminho);
     if(!e||e->tipo!=1){brsh_linha("Aplicativo BRX não encontrado.");return -2;}
     unsigned tipo=executavel_tipo(caminho);
-    if(tipo){const imagem_exec *img=executavel_preparar(tipo,e->dados,e->tamanho);if(!img){brsh_linha(executavel_erro());return -8;}const uint8_t vazio[]={0x0f,0x0b};return iniciar_codigo(nome,vazio,sizeof vazio,0,true,img,pai,argumentos,ambiente);}
-    const uint8_t *codigo;uint32_t n,entrada;
-    if(!brx_validar(e->dados,e->tamanho,&codigo,&n,&entrada)){brsh_linha(brx_erro());return -8;}
-    return iniciar_codigo(nome,codigo,n,entrada,true,0,pai,argumentos,ambiente);
+    if(tipo){const imagem_exec *img=executavel_preparar(tipo,e->dados,e->tamanho);if(!img){brsh_linha(executavel_erro());return -8;}const uint8_t vazio[]={0x0f,0x0b};return iniciar_codigo(nome,vazio,sizeof vazio,0,true,false,img,pai,argumentos,ambiente);}
+    const uint8_t *codigo;uint32_t n,entrada;unsigned versao;
+    if(!brx_validar_versao(e->dados,e->tamanho,&codigo,&n,&entrada,&versao)){brsh_linha(brx_erro());return -8;}
+    return iniciar_codigo(nome,codigo,n,entrada,true,versao==2,0,pai,argumentos,ambiente);
 }
 bool nativo_iniciar_arquivo(const char *caminho){return iniciar_arquivo_pid(caminho,0,"",0)>0;}
 bool nativo_iniciar_arquivo_args_ambiente(const char *caminho,const char *args,const ambiente_processo *ambiente){

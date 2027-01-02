@@ -391,6 +391,9 @@ testar-p-rede-publica: iso p-host
 	python3 ferramentas/testar_p_rede.py $(PASTA)/kernel.iso --internet
 .PHONY: testar-p-nativo testar-p-numerico testar-p-reais
 testar-p-nativo: iso
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -ffunction-sections -fdata-sections -Wl,--gc-sections -I nucleo ferramentas/testar_brx_formato.c nucleo/brx.c -o $(PASTA)/teste_brx_formato
+	$(PASTA)/teste_brx_formato
+	python3 ferramentas/testar_brx2_vm.py $(PASTA)/kernel.iso
 	$(CC) -c -I nucleo nucleo/p_modelos_real_x86.S -o $(PASTA)/modelo_real_host.o
 	$(CC) -m32 -c -I nucleo nucleo/p_modelos_real_x86.S -o $(PASTA)/modelo_real_i386.o
 	objcopy -O binary --only-section=.rodata $(PASTA)/modelo_real_host.o $(PASTA)/modelo_real_host.bin
@@ -406,6 +409,12 @@ testar-p-nativo: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_emitir_x86.c nucleo/p_emitir_x86.c nucleo/p_modelos_x86.S nucleo/p_modelos_real_x86.S nucleo/compilador_p.c nucleo/p_lexer.S nucleo/p_numerico.S -o $(PASTA)/teste_p_emitir_x86
 	$(PASTA)/teste_p_emitir_x86
 	python3 ferramentas/testar_p_nativo_guest.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_unicode.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_tempo.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_arquivos.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_ipc.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_args.py $(PASTA)/kernel.iso
+	python3 ferramentas/testar_p_nativo_json.py $(PASTA)/kernel.iso
 testar-p-numerico: | $(PASTA)
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_numerico_asm.c ferramentas/p_real_referencia.c nucleo/p_numerico.S -o $(PASTA)/teste_p_numerico
 	$(PASTA)/teste_p_numerico

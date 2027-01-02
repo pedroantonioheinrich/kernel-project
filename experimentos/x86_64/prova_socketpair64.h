@@ -15,6 +15,16 @@ static int provar_socketpair(void){
     errno=0;if(socketpair(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK,1,s)!=-1||errno!=EPROTONOSUPPORT)return 72;
     errno=0;if(syscall(SYS_socketpair,AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK,0,0x100000)!=-1||errno!=EFAULT)return 73;
     if(socketpair(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0,s)||s[0]==s[1])return 74;
+    int opt=-1;socklen_t on=sizeof opt;
+    if(getsockopt(s[0],SOL_SOCKET,SO_TYPE,&opt,&on)||opt!=SOCK_STREAM||
+       getsockopt(s[0],SOL_SOCKET,SO_DOMAIN,&opt,&on)||opt!=AF_UNIX||
+       getsockopt(s[0],SOL_SOCKET,SO_PROTOCOL,&opt,&on)||opt||
+       getsockopt(s[0],SOL_SOCKET,SO_ERROR,&opt,&on)||opt)return 109;
+    struct sockaddr sa={0};socklen_t sl=sizeof sa;
+    if(getsockname(s[0],&sa,&sl)||sl!=2||sa.sa_family!=AF_UNIX)return 110;
+    sl=sizeof sa;sa.sa_family=0;if(getpeername(s[1],&sa,&sl)||sl!=2||sa.sa_family!=AF_UNIX)return 111;
+    sl=0;if(getsockname(s[1],0,&sl)||sl!=2)return 112;
+    sl=0;errno=0;if(getsockopt(s[0],SOL_SOCKET,SO_TYPE,&opt,&sl)!=-1||errno!=EINVAL||sl)return 113;
     if(fcntl(s[0],F_GETFD)!=FD_CLOEXEC||fcntl(s[1],F_GETFL)!=(O_RDWR|O_NONBLOCK))return 75;
     struct stat st,st2;if(fstat(s[0],&st)||!S_ISSOCK(st.st_mode)||fstat(s[1],&st2)||st.st_ino==st2.st_ino)return 76;
     errno=0;if(socketpair(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK,0,t)!=-1||errno!=EMFILE||t[0]!=-3)return 77;
