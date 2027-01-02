@@ -49,6 +49,8 @@ linux_epoll_ctl:
     je .alvo_ok
     cmp byte [rbx+r12],FD_EVENT64
     je .alvo_ok
+    cmp byte [rbx+r12],FD_SOCKET64
+    je .alvo_ok
     cmp byte [rbx+r12],FD_TIMER64
     jne ep_eperm
 .alvo_ok:
@@ -97,7 +99,7 @@ linux_epoll_ctl:
     pop rbx
     jc ep_efault
     mov edx,[r15]
-    test edx,~0x1d ; IN OUT ERR HUP
+    test edx,~0x201d ; IN OUT ERR HUP RDHUP
     jnz mem_einval
     mov rax,[r15+4]
     mov [rbx+8],rax
@@ -206,6 +208,8 @@ ep_prontidao:
     je .pipe_rd
     cmp byte [rbx+r12],3
     je .pipe_wr
+    cmp byte [rbx+r12],FD_SOCKET64
+    je socket_ready
     cmp byte [rbx+r12],FD_TIMER64
     je timerfd_ready
     cmp byte [rbx+r12],FD_EVENT64

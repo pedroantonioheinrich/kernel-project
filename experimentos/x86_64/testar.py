@@ -119,8 +119,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QUADROS LIVRES OK" in texto
                 print("OK PE32+ WriteFile real stdout/stderr, erros e IAT protegida")
                 assert "WIN64 VFS RAMFS LEITURA REAL OK" in texto
-                assert "WIN64 VFS 11 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
-                print("OK Win64 arquivo real via CreateFileA/ReadFile/CloseHandle/SetFilePointerEx/GetFileSizeEx/VirtualAlloc/VirtualFree")
+                assert "WIN64 VFS 12 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
+                print("OK Win64 arquivo real via CreateFileA/ReadFile/CloseHandle/SetFilePointerEx/GetFileSizeEx/VirtualAlloc/VirtualFree/VirtualProtect")
                 assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==24+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")+(pthread_local and cpu=="qemu64,+rdrand")+(preempt_local and cpu=="qemu64,+rdrand")
                 if modulo is not None:
                     assert f"MODULO LIBC RAMFS RO NX FNV {hash_mod}" in texto
@@ -139,6 +139,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "GLIBC EPOLL EVENTFD PIPE PRONTIDAO ALIASES OK" in texto
                         assert "GLIBC TIMERFD PIT POLL EPOLL PERIODICO ABSOLUTO OK" in texto
                         assert "GLIBC POLL EPOLL PWAIT TIMEOUT PIT EVENTO REAL OK" in texto
+                        assert "GLIBC SOCKETPAIR UNIX STREAM SEND RECV PEEK SHUTDOWN RDHUP OK" in texto
                         assert "APP GLIBC EXIT 0" in texto and "APP GLIBC VETOR 0" in texto
                         assert "APP GLIBC RELRO MAIN E INTERP RO NX OK" in texto
                         assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in texto

@@ -77,9 +77,17 @@ quadros_iniciar:
     test rax,rax
     jz .sem_mapa
 %endif
+    mov eax,[rel multiboot_ptr]
+    mov ecx,[rax+44]
+    mov edx,[rax+48]
+    mov edi,10 ; duas filas socketpair e quatro páginas trace
+    call quadros_chamar
+    test rax,rax
+    jz .sem_mapa
     ; Só após copiar e validar o módulo do boot, cuja fonte pode ocupar
     ; esta região temporária. Nenhum dado da fonte volta a ser usado.
     call temporarios_iniciar
+    call socketpair_iniciar
     ; Scratch dos testes de pressão: mapa validado, módulo já copiado,
     ; supervisor RW/NX e fora do pool de quadros.
     mov rax,[rel pd+8]

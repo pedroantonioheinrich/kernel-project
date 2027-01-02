@@ -13,6 +13,7 @@
 #include "prova_epoll64.h"
 #include "prova_timerfd64.h"
 #include "prova_espera64.h"
+#include "prova_socketpair64.h"
 #include <sys/utsname.h>
 #ifdef BRFS_COM_LIBC
 #include <fcntl.h>
@@ -108,7 +109,7 @@ int main(int argc,char **argv){
     errno=0;
     void *invalido=calloc(enorme,2);
     if(invalido||errno!=ENOMEM){free(invalido);return 92;}
-    if(argc==1){int t=provar_temporarios();if(t)return t;t=provar_temporarios_ops();if(t)return t;t=provar_vetores();if(t)return t;t=provar_dup();if(t)return t;t=provar_epoll();if(t)return t;t=provar_timerfd();if(t)return t;t=provar_espera();if(t)return t;t=provar_eventfd();if(t)return t;}
+    if(argc==1){int t=provar_temporarios();if(t)return t;t=provar_temporarios_ops();if(t)return t;t=provar_vetores();if(t)return t;t=provar_dup();if(t)return t;t=provar_epoll();if(t)return t;t=provar_timerfd();if(t)return t;t=provar_espera();if(t)return t;t=provar_eventfd();if(t)return t;t=provar_socketpair();if(t)return t;}
     const char *mensagem="FURYA64: APLICATIVO LINUX GLIBC WRITE STRLEN OK\n"
                          "FURYA64: GLIBC MALLOC CALLOC REALLOC FREE HEAP MMAP OK\n";
     size_t n=strlen(mensagem);

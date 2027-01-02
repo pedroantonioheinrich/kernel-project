@@ -199,3 +199,7 @@ CALL/RET i386 reais, argumentos escalares, frame EBP privado e recursão limitad
 ## Scanner e memória da VM P em Assembly (Marcos 55/56)
 
 Sete rotinas de pilha, saltos e endereçamento validadas por oráculo e execução P; scanner ASCII de whitespace/comentários, tokens, identificadores e números migrado para Assembly em duas ABIs. F7, depurador e compilação BRX permanecem. Próximo: migrar emissão/dispatch e gramática por módulos com testes de equivalência e ampliar backend nativo (reais e agregados).
+
+## Conectividade e IPC Linux/Windows x64 (Marcos 57–60)
+
+DHCP DORA/ARP/ICMP real validados na rede virtual restrita, quatro TSD sequenciais e PCAP. Socketpair AF_UNIX privado, buffers supervisor, read/write/send/recv/peek/shutdown, aliases, poll/epoll RDHUP; trace 1024 entradas. Win64 VirtualProtect RO/RW NX com grupo privado, 12 APIs importadas. Próximo: driver residente e socket UDP real, política de portas e descritores de rede, evolução TCP e segurança; ampliar parser/backend P nativo. Não confundir compatibilidade de provas com Chrome/Windows/Linux completos.

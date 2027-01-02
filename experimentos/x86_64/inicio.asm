@@ -3,6 +3,8 @@
 %define FD_EVENT64 5
 %define FD_EPOLL64 6
 %define FD_TIMER64 7
+%define FD_SOCKET64 8
+%define SOCK_BASE64 0x217000
 ; Prova independente de inicialização x86-64. Não substitui o kernel Furya.
 bits 32
 section .multiboot align=4
@@ -395,6 +397,7 @@ pilha_topo:
 %include "arquivos_win64.inc"
 %include "memoria_win64.inc"
 %include "ipc_linux.inc"
+%include "socketpair_linux.inc"
 %include "eventfd_linux.inc"
 %include "epoll_linux.inc"
 %include "timerfd_linux.inc"

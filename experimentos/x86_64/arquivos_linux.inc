@@ -409,6 +409,8 @@ linux_read:
     call fd_validar
     jc .ebadf
     lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],FD_SOCKET64
+    je socket_read
     cmp byte [rbx+r12],2
     je pipe_read
     cmp byte [rbx+r12],FD_EVENT64
@@ -552,8 +554,13 @@ linux_close:
     jmp .tipo_restaurar
 .ver_timer:
     cmp byte [rbx+r12],FD_TIMER64
-    jne .limpar_tipo
+    jne .ver_socket
     call timerfd_fechar
+    jmp .tipo_restaurar
+.ver_socket:
+    cmp byte [rbx+r12],FD_SOCKET64
+    jne .limpar_tipo
+    call socket_fechar
 .tipo_restaurar:
     lea rbx,[rel fd_tipo]
 .limpar_tipo:
@@ -607,6 +614,8 @@ linux_fstat:
     je .evento
     cmp byte [rbx+r12],FD_TIMER64
     je .evento
+    cmp byte [rbx+r12],FD_SOCKET64
+    je .socket
     cmp byte [rbx+r12],VFS_REG
     jne .ebadf
     call ramfs_objeto
@@ -617,6 +626,12 @@ linux_fstat:
     jae .modo_reg
     mov r14d,0x8180 ; S_IFREG | 0600
 .modo_reg:
+    mov rdi,rsi
+    jmp ramfs_stat_objeto
+.socket:
+    lea r13d,[r12+0x30000]
+    mov r14d,0xc180 ; S_IFSOCK | 0600
+    xor r11d,r11d
     mov rdi,rsi
     jmp ramfs_stat_objeto
 .evento:
@@ -760,6 +775,8 @@ linux_fcntl:
     cmp byte [rbx+r12],3
     je .pipe
     cmp byte [rbx+r12],FD_EVENT64
+    je .pipe
+    cmp byte [rbx+r12],FD_SOCKET64
     je .pipe
     cmp byte [rbx+r12],FD_TIMER64
     jne .mudar_status

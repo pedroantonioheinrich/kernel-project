@@ -233,9 +233,18 @@ linux_poll:
     je .pipe_escrita
     cmp byte [rbx+r12],FD_EVENT64
     je .evento
+    cmp byte [rbx+r12],FD_SOCKET64
+    je .socket
     cmp byte [rbx+r12],FD_TIMER64
     je .timer
     jmp .invalido
+.socket:
+    call socket_ready
+    movzx edx,word [r14+4]
+    or edx,0x18
+    and eax,edx
+    mov [r14+6],ax
+    jmp .contar
 .timer:
     call timerfd_ready
     test eax,eax
@@ -311,6 +320,7 @@ linux_poll:
     ret
 
 ipc_final:
+    call socket_final
     call eventfd_final
     call epoll_final
     call timerfd_final

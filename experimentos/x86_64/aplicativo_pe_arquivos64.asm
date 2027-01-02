@@ -98,6 +98,71 @@ demo_arquivos:
     jne falha
     mov qword [r14],0x12345678
     mov qword [r14+8184],0x654321
+    ; VirtualProtect em intervalo byte-alinhado de uma página de um grupo.
+    lea rcx,[r14+4100]
+    mov edx,10
+    mov r8d,2
+    lea r9,[rel protecao_antiga]
+    mov dword [rel protecao_antiga],0xdeadbeef
+    call [rel iat_vprotect]
+    cmp eax,1
+    jne falha
+    cmp dword [rel protecao_antiga],4
+    jne falha
+    ; Escrita de kernel em página recém RO recusada sem avançar FD.
+    ler_args 1
+    lea rdx,[r14+4100]
+    falha_leitura
+    lea rcx,[r14+4096]
+    mov edx,4096
+    mov r8d,4
+    lea r9,[rel protecao_antiga]
+    call [rel iat_vprotect]
+    cmp eax,1
+    jne falha
+    cmp dword [rel protecao_antiga],2
+    jne falha
+    cmp qword [r14+8184],0x654321
+    jne falha
+    mov qword [r14+4100],0x11223344
+    ; Intervalo fora do grupo, proteção executável e saída inválida.
+    lea rcx,[r14+4096]
+    mov edx,4097
+    mov r8d,2
+    lea r9,[rel protecao_antiga]
+    mov dword [rel protecao_antiga],0xabad1dea
+    call [rel iat_vprotect]
+    test eax,eax
+    jnz falha
+    cmp dword [rel protecao_antiga],0xabad1dea
+    jne falha
+    mov rcx,r14
+    mov edx,4096
+    mov r8d,0x40
+    lea r9,[rel protecao_antiga]
+    call [rel iat_vprotect]
+    test eax,eax
+    jnz falha
+    cmp dword [rel protecao_antiga],0xabad1dea
+    jne falha
+    mov rcx,r14
+    mov edx,4096
+    mov r8d,2
+    mov r9d,0x100000
+    call [rel iat_vprotect]
+    test eax,eax
+    jnz falha
+    mov rcx,r14
+    mov edx,4096
+    mov r8d,2
+    lea r9,[r14+4]
+    call [rel iat_vprotect]
+    test eax,eax
+    jnz falha
+    cmp qword [r14],0x12345678
+    jne falha
+    mov qword [r14],0x12345678
+    mov qword [r14+8184],0x654321
     ; Segunda reserva somente leitura, também alinhada.
     xor ecx,ecx
     mov edx,1
@@ -455,6 +520,7 @@ ilt:
     dd nome_size wrt ..imagebase,0
     dd nome_valloc wrt ..imagebase,0
     dd nome_vfree wrt ..imagebase,0
+    dd nome_vprotect wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -468,6 +534,7 @@ iat_seek: dd nome_seek wrt ..imagebase,0
 iat_size: dd nome_size wrt ..imagebase,0
 iat_valloc: dd nome_valloc wrt ..imagebase,0
 iat_vfree: dd nome_vfree wrt ..imagebase,0
+iat_vprotect: dd nome_vprotect wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -503,6 +570,9 @@ nome_valloc: dw 0
 nome_vfree: dw 0
     db "VirtualFree",0
     align 2,db 0
+nome_vprotect: dw 0
+    db "VirtualProtect",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
 ponteiro: dq demo_arquivos
@@ -511,4 +581,5 @@ tamanho: dq 0
 tamanho2: dq -1
 alocacoes: times 7 dq 0
 lidos: dd 0
+protecao_antiga: dd 0
 buffer: times 64 db 0

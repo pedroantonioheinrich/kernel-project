@@ -89,22 +89,23 @@ if len(sys.argv)>4:
     tab={bytes(f[i:i+8]).rstrip(b"\0").decode():i for i in range(sections,sections+40*le(pe+6,"H"),40)}
     d=le(opt+112+8);a=le(opt+112+12*8);h=off(d)
     ilt=le(h);iat=le(h+16)
-    nomes=[le(off(ilt)+8*i) for i in range(11)]
+    nomes=[le(off(ilt)+8*i) for i in range(12)]
     p,r=call(f,True)
-    assert q(r,0)==12
-    for i,v in enumerate((0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200)):
+    assert q(r,0)==13
+    for i,v in enumerate((0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240)):
         assert q(r,40+16*i)==base+iat+8*i and q(r,48+16*i)==v
     assert p[776+(base+iat-0x400000)//4096]==4
-    print("OK onze imports reais incluindo VFS e IAT RO")
+    print("OK doze imports reais incluindo VFS e IAT RO")
+    mut("VirtualProtect desconhecida",[(off(nomes[11])+2,"B",ord("X"))])
     mut("GetFileSizeEx desconhecida",[(off(nomes[8])+2,"B",ord("X"))])
     mut("CreateFileA desconhecida",[(off(nomes[4])+2,"B",ord("X"))])
-    mut("onze imports duplicados",[(off(ilt)+56,"Q",nomes[6]),(off(iat)+56,"Q",nomes[6])])
-    mut("onze ILT sem terminador",[(off(ilt)+88,"Q",nomes[10])])
-    mut("onze IAT sem terminador",[(off(iat)+88,"Q",nomes[10])])
-    mut("IAT de onze incompleta",[(opt+116+12*8,"I",88)])
+    mut("doze imports duplicados",[(off(ilt)+56,"Q",nomes[6]),(off(iat)+56,"Q",nomes[6])])
+    mut("doze ILT sem terminador",[(off(ilt)+96,"Q",nomes[11])])
+    mut("doze IAT sem terminador",[(off(iat)+96,"Q",nomes[11])])
+    mut("IAT de doze incompleta",[(opt+116+12*8,"I",96)])
 
-    # Subconjuntos não contíguos, de um a onze, incluindo ordens diferentes.
-    for indices in ([10],[9,1,4],[8,3,10,1,0],[10,9,8,7,6,5,4,3,2,1,0]):
+    # Subconjuntos não contíguos, de um a doze, incluindo ordens diferentes.
+    for indices in ([11],[9,1,4],[8,3,11,1,0],[11,10,9,8,7,6,5,4,3,2,1,0]):
         b=f[:]
         struct.pack_into("<I",b,opt+116+12*8,8*(len(indices)+1))
         for i,j in enumerate(indices):
@@ -114,8 +115,8 @@ if len(sys.argv)>4:
         struct.pack_into("<Q",b,off(iat)+8*len(indices),0)
         pp,rr=call(b,True)
         assert q(rr,0)==len(indices)+1
-        expected=(0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200)
+        expected=(0x4a0000,0x4a0010,0x4a0020,0x4a0050,0x4a0080,0x4a00c0,0x4a0100,0x4a0140,0x4a0180,0x4a01c0,0x4a0200,0x4a0240)
         for i,j in enumerate(indices):
             assert q(rr,40+16*i)==base+iat+8*i and q(rr,48+16*i)==expected[j]
         print("OK subconjunto PE independente e ordem livre:",indices)
-    mut("IAT acima de onze imports",[(opt+116+12*8,"I",104)])
+    mut("IAT acima de doze imports",[(opt+116+12*8,"I",112)])

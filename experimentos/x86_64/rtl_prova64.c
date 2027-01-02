@@ -1,5 +1,5 @@
-/* Driver de prova x64 RTL8139. A única comunicação é ARP ao gateway
- * virtual 10.0.2.2 em QEMU restrict=on. Sem DNS/TCP, sem rede externa.
+/* Prova x64 RTL8139: DHCPv4, ARP, ICMP ao gateway QEMU restrict=on.
+ * Sem DNS/TCP, sem rede externa.
  * DMA em quatro páginas supervisor já validadas, sem alterar disco real. */
 typedef __UINT8_TYPE__ u8;
 typedef __UINT16_TYPE__ u16;
@@ -8,8 +8,8 @@ typedef __UINT64_TYPE__ u64;
 #define RX_BYTES 8192u
 #define TX_OFF 12288u
 #define DMA_BYTES 16384u
-struct rtl_result64 {u32 pci_count,pci_id,io,tx,rx;u8 mac[6],gateway[6];};
-_Static_assert(sizeof(struct rtl_result64)==32,"ABI RTL64");
+struct rtl_result64 {u32 pci_count,pci_id,io,tx,rx;u8 mac[6],gateway[6],ip[4];u32 lease;};
+_Static_assert(sizeof(struct rtl_result64)==40,"ABI RTL64");
 static inline void out8(u16 p,u8 v){__asm__ volatile("outb %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline void out16(u16 p,u16 v){__asm__ volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline void out32(u16 p,u32 v){__asm__ volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
@@ -27,21 +27,103 @@ static int reset(u16 base){
 static u8 rx8(volatile const u8 *dma,u32 off){return dma[off&(RX_BYTES-1)];}
 static u16 rx16(volatile const u8 *dma,u32 off){return (u16)(rx8(dma,off)|(u16)rx8(dma,off+1)<<8);}
 static void tick(void){__asm__ volatile("sti; hlt; cli":::"memory");}
-static int resposta_arp(volatile const u8 *dma,u32 inicio,u32 n,const struct rtl_result64 *r,u8 *gateway){
-    if(n<42||rx8(dma,inicio+12)!=8||rx8(dma,inicio+13)!=6||
-       rx8(dma,inicio+14)||rx8(dma,inicio+15)!=1||
-       rx8(dma,inicio+16)!=8||rx8(dma,inicio+17)||
-       rx8(dma,inicio+18)!=6||rx8(dma,inicio+19)!=4||
-       rx8(dma,inicio+20)||rx8(dma,inicio+21)!=2)return 0;
-    if(rx8(dma,inicio+28)!=10||rx8(dma,inicio+29)||rx8(dma,inicio+30)!=2||rx8(dma,inicio+31)!=2||
-       rx8(dma,inicio+38)!=10||rx8(dma,inicio+39)||rx8(dma,inicio+40)!=2||rx8(dma,inicio+41)!=15)return 0;
-    unsigned nao_zero=0,nao_ff=0;
-    for(unsigned i=0;i<6;i++){
-        u8 m=rx8(dma,inicio+22+i);
-        if(rx8(dma,inicio+i)!=r->mac[i]||rx8(dma,inicio+32+i)!=r->mac[i]||rx8(dma,inicio+6+i)!=m)return 0;
-        nao_zero|=m;nao_ff|=(u8)~m;gateway[i]=m;
+static int iguais(const u8 *a,const u8 *b,u32 n){for(u32 i=0;i<n;i++)if(a[i]!=b[i])return 0;return 1;}
+static void copiar(u8 *a,const u8 *b,u32 n){for(u32 i=0;i<n;i++)a[i]=b[i];}
+static u16 b16(const u8 *a){return (u16)((u16)a[0]<<8|a[1]);}
+static u32 b32(const u8 *a){return (u32)b16(a)<<16|b16(a+2);}
+static void p16(u8 *a,u16 v){a[0]=(u8)(v>>8);a[1]=(u8)v;}
+static void p32(u8 *a,u32 v){p16(a,(u16)(v>>16));p16(a+2,(u16)v);}
+static u32 soma(const u8 *a,u32 n){u32 s=0;while(n>=2){s+=b16(a);a+=2;n-=2;}if(n)s+=(u16)a[0]<<8;return s;}
+static u16 chk(u32 s){while(s>>16)s=(s&0xffff)+(s>>16);return (u16)~s;}
+static const u8 gw[4]={10,0,2,2},bcip[4]={255,255,255,255},bcmac[6]={255,255,255,255,255,255},zero[4]={0};
+static void eth(u8 *q,const struct rtl_result64 *r,const u8 *dest,u16 tipo){copiar(q,dest,6);copiar(q+6,r->mac,6);p16(q+12,tipo);}
+static void ip4(u8 *h,const u8 *origem,const u8 *dest,u8 proto,u16 id,u16 n){
+    h[0]=0x45;p16(h+2,(u16)(20+n));p16(h+4,id);h[8]=64;h[9]=proto;
+    copiar(h+12,origem,4);copiar(h+16,dest,4);p16(h+10,chk(soma(h,20)));
+}
+static int ipval(const u8 *q,u32 n,u8 proto,const u8 **p,u32 *tam){
+    if(n<34||b16(q+12)!=0x0800)return 0;
+    const u8 *h=q+14;u32 ih=(h[0]&15u)*4u,t=b16(h+2);
+    if((h[0]>>4)!=4||ih<20||ih>60||t<ih||t>n-14||h[9]!=proto||(b16(h+6)&0x3fffu)||chk(soma(h,ih)))return 0;
+    *p=h+ih;*tam=t-ih;return 1;
+}
+/* Espera a posse do descritor, escreve buffer DMA e transmite.
+ * Uma única fila é usada em sequência. */
+static int enviar(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_result64 *r,const u8 *q,u32 n){
+    if(n<14||n>1514)return 0;
+    unsigned slot=r->tx&3u;u64 prazo=*ticks+100;
+    // A placa avança circularmente entre os quatro TSD; o buffer único
+    // só é reusado após a posse voltar ao host no descritor anterior.
+    if(r->tx)while(!(in32(base+0x10+4*((slot+3)&3u))&(1u<<13))){if(*ticks>=prazo)return 0;tick();}
+    while(!(in32(base+0x10+4*slot)&(1u<<13))){if(*ticks>=prazo)return 0;tick();}
+    volatile u8 *t=dma+TX_OFF;
+    for(u32 i=0;i<n;i++)t[i]=q[i];
+    for(u32 i=n;i<60;i++)t[i]=0;
+    __asm__ volatile("":::"memory");out32(base+0x10+4*slot,n<60?60:n);r->tx++;return 1;
+}
+/* Retorna 0 quando vazio, -1 em erro DMA, ou comprimento Ethernet sem FCS. */
+static int receber(u16 base,volatile u8 *dma,struct rtl_result64 *r,u32 *off,u8 *q){
+    if(in16(base+0x3e)&0x50)return -1;
+    if(in8(base+0x37)&1)return 0;
+    u16 st=rx16(dma,*off),n=rx16(dma,*off+2);
+    if(n==0xfff0)return 0;
+    if(n<18||n>1518||r->rx>=32)return -1;
+    for(u32 i=0;i<n-4u;i++)q[i]=rx8(dma,*off+4+i);
+    *off=(*off+4+n+3)&~3u;*off&=RX_BYTES-1;
+    out16(base+0x38,(u16)(*off-16));out16(base+0x3e,3);r->rx++;
+    return (st&1)?(int)n-4:-1;
+}
+static int dhcp_tx(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_result64 *r,u32 xid,u8 tipo){
+    u8 q[342];for(u32 j=0;j<sizeof q;j++)q[j]=0;
+    eth(q,r,bcmac,0x0800);u8 *h=q+14,*u=h+20,*d=u+8;
+    ip4(h,zero,bcip,17,(u16)tipo,308);
+    p16(u,68);p16(u+2,67);p16(u+4,308);
+    d[0]=1;d[1]=1;d[2]=6;p32(d+4,xid);p16(d+10,0x8000);copiar(d+28,r->mac,6);
+    p32(d+236,0x63825363);u32 i=240;d[i++]=53;d[i++]=1;d[i++]=tipo;
+    d[i++]=61;d[i++]=7;d[i++]=1;copiar(d+i,r->mac,6);i+=6;
+    if(tipo==3){d[i++]=50;d[i++]=4;copiar(d+i,r->ip,4);i+=4;d[i++]=54;d[i++]=4;copiar(d+i,gw,4);i+=4;}
+    d[i++]=55;d[i++]=3;d[i++]=1;d[i++]=3;d[i++]=51;d[i++]=255;
+    u16 cs=chk(soma(h+12,8)+17u+308u+soma(u,308));p16(u+6,cs?cs:0xffff);
+    return enviar(base,dma,ticks,r,q,sizeof q);
+}
+static int dhcp_rx(const u8 *q,u32 n,struct rtl_result64 *r,u32 xid,u8 esperado){
+    const u8 *u;u32 m;if(!ipval(q,n,17,&u,&m)||m<8||!iguais(q+26,gw,4))return 0;
+    if(!iguais(q,r->mac,6)&&!iguais(q,bcmac,6))return 0;
+    u32 tam=b16(u+4);if(b16(u)!=67||b16(u+2)!=68||tam<249||tam!=m)return 0;
+    if(b16(u+6)&&chk(soma(q+26,8)+17u+tam+soma(u,tam)))return 0;
+    const u8 *d=u+8;u32 dn=tam-8;
+    if(d[0]!=2||d[1]!=1||d[2]!=6||b32(d+4)!=xid||!iguais(d+28,r->mac,6)||b32(d+236)!=0x63825363||
+       d[16]!=10||d[17]!=0||d[18]!=2||d[19]<4||d[19]==255||
+       (!iguais(q+30,bcip,4)&&!iguais(q+30,d+16,4)))return 0;
+    unsigned tipo=0,serv=0,masc=0,router=0,ls=0,fim=0;u32 lease=0;
+    for(u32 i=240;i<dn;){
+        u32 op=d[i++];if(!op)continue;if(op==255){fim=1;break;}
+        if(i>=dn)return 0;
+        u32 l=d[i++];if(l>dn-i)return 0;
+        if(op==53){if(l!=1||tipo)return 0;tipo=d[i];}
+        else if(op==54){if(l!=4||serv||!iguais(d+i,gw,4))return 0;serv=1;}
+        else if(op==1){if(l!=4||masc||b32(d+i)!=0xffffff00u)return 0;masc=1;}
+        else if(op==3){if(l<4||l%4||router||!iguais(d+i,gw,4))return 0;router=1;}
+        else if(op==51){if(l!=4||ls)return 0;ls=1;lease=b32(d+i);}
+        i+=l;
     }
-    return nao_zero&&nao_ff&&!(gateway[0]&1);
+    if(!fim||!serv||!masc||!ls||!lease||tipo!=esperado)return 0;
+    if(esperado==5&&!iguais(d+16,r->ip,4))return 0;
+    copiar(r->ip,d+16,4);r->lease=lease;return 1;
+}
+static int arp_rx(const u8 *q,u32 n,struct rtl_result64 *r){
+    if(n<42||b16(q+12)!=0x806||b16(q+14)!=1||b16(q+16)!=0x800||
+       q[18]!=6||q[19]!=4||b16(q+20)!=2||!iguais(q+28,gw,4)||!iguais(q+38,r->ip,4)||
+       !iguais(q,r->mac,6)||!iguais(q+32,r->mac,6)||!iguais(q+6,q+22,6))return 0;
+    unsigned nz=0,nf=0;for(unsigned i=0;i<6;i++){nz|=q[22+i];nf|=(u8)~q[22+i];}
+    if(!nz||!nf||(q[22]&1))return 0;
+    copiar(r->gateway,q+22,6);return 1;
+}
+static int icmp_rx(const u8 *q,u32 n,const struct rtl_result64 *r,u32 xid){
+    const u8 *p;u32 m;
+    return ipval(q,n,1,&p,&m)&&m==12&&iguais(q+26,gw,4)&&iguais(q+30,r->ip,4)&&
+       iguais(q,r->mac,6)&&iguais(q+6,r->gateway,6)&&!p[0]&&!p[1]&&
+       b16(p+4)==0x4252&&b16(p+6)==1&&b32(p+8)==xid&&!chk(soma(p,m));
 }
 __attribute__((used,section(".text.entrada64")))
 int rtl_prova64(volatile u64 *ticks,volatile u8 *dma,struct rtl_result64 *r){
@@ -74,36 +156,38 @@ int rtl_prova64(volatile u64 *ticks,volatile u8 *dma,struct rtl_result64 *r){
     out16(base+0x3c,0);
     out16(base+0x3e,0xffff);
     out32(base+0x30,(u32)(u64)dma);
-    out32(base+0x20,(u32)(u64)(dma+TX_OFF));
+    for(unsigned slot=0;slot<4;slot++)out32(base+0x20+4*slot,(u32)(u64)(dma+TX_OFF));
     out16(base+0x38,0xfff0);
     out8(base+0x37,0x0c);
     out32(base+0x44,(7u<<13)|(7u<<8)|0x0au);
     out32(base+0x40,(3u<<24)|(6u<<8));
-    if(!(in32(base+0x10)&(1u<<13))){rc=-7;goto fim_dma;}
-    volatile u8 *t=dma+TX_OFF;
-    for(unsigned i=0;i<6;i++){t[i]=0xff;t[6+i]=r->mac[i];t[22+i]=r->mac[i];}
-    t[12]=8;t[13]=6;t[14]=0;t[15]=1;t[16]=8;t[17]=0;t[18]=6;t[19]=4;t[20]=0;t[21]=1;
-    t[28]=10;t[29]=0;t[30]=2;t[31]=15;
-    t[38]=10;t[39]=0;t[40]=2;t[41]=2;
-    __asm__ volatile("":::"memory");
-    out32(base+0x10,60);r->tx=1;
-    u64 prazo=*ticks+200;u32 off=0;
-    rc=-8;
-    while(*ticks<prazo){
-        if(in16(base+0x3e)&0x50){rc=-9;break;}
-        if(in8(base+0x37)&1){tick();continue;}
-        u16 status=rx16(dma,off),n=rx16(dma,off+2);
-        if(n==0xfff0){tick();continue;}
-        if(n<18||n>1522){rc=-10;break;}
-        if((status&1)&&resposta_arp(dma,off+4,n-4,r,r->gateway)){
-            ++r->rx;rc=1;break;
-        }
-        off=((off+4+n+3)&~3u)&(RX_BYTES-1);
-        out16(base+0x38,(u16)(off-16));
-        out16(base+0x3e,3);
-        ++r->rx;
-        if(r->rx>=32){rc=-11;break;}
+    /* DORA real com validação de checksum, xid, MAC, lease, máscara e router. */
+    u8 q[1514];u32 off=0,xid=0x46555259u^(u32)*ticks^((u32)r->mac[5]<<8);
+    for(unsigned fase=0;fase<2;fase++){
+        rc=-7-(int)fase;
+        if(!dhcp_tx(base,dma,ticks,r,xid,fase?3:1))goto fim_dma;
+        u64 prazo=*ticks+200;int ok=0;
+        while(*ticks<prazo){int n=receber(base,dma,r,&off,q);if(n<0)goto fim_dma;
+            if(n&&dhcp_rx(q,(u32)n,r,xid,fase?5:2)){ok=1;break;}if(!n)tick();}
+        if(!ok)goto fim_dma;
     }
+    /* ARP usa o endereço concedido, não um IP presumido. */
+    for(u32 j=0;j<42;j++)q[j]=0;
+    eth(q,r,bcmac,0x0806);p16(q+14,1);p16(q+16,0x0800);q[18]=6;q[19]=4;p16(q+20,1);
+    copiar(q+22,r->mac,6);copiar(q+28,r->ip,4);copiar(q+38,gw,4);
+    rc=-9;if(!enviar(base,dma,ticks,r,q,42))goto fim_dma;
+    u64 prazo=*ticks+200;int ok=0;
+    while(*ticks<prazo){int n=receber(base,dma,r,&off,q);if(n<0)goto fim_dma;
+        if(n&&arp_rx(q,(u32)n,r)){ok=1;break;}if(!n)tick();}
+    if(!ok)goto fim_dma;
+    /* ICMP echo de 12 bytes, nonce/endereço/MAC/checksum conferidos. */
+    for(u32 j=0;j<46;j++)q[j]=0;
+    eth(q,r,r->gateway,0x0800);ip4(q+14,r->ip,gw,1,4,12);
+    u8 *p=q+34;p[0]=8;p16(p+4,0x4252);p16(p+6,1);p32(p+8,xid);p16(p+2,chk(soma(p,12)));
+    rc=-10;if(!enviar(base,dma,ticks,r,q,46))goto fim_dma;
+    prazo=*ticks+200;
+    while(*ticks<prazo){int n=receber(base,dma,r,&off,q);if(n<0)goto fim_dma;
+        if(n&&icmp_rx(q,(u32)n,r,xid)){rc=1;break;}if(!n)tick();}
 fim_dma:
     out16(base+0x3c,0);
     out8(base+0x37,0);

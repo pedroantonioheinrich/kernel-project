@@ -45,6 +45,7 @@ def prova(iso,d,ram,esperada,geracao,conteudo,alterou,cat_local,pthread_local,st
             assert "GLIBC EPOLL EVENTFD PIPE PRONTIDAO ALIASES OK" in txt,txt
             assert "GLIBC TIMERFD PIT POLL EPOLL PERIODICO ABSOLUTO OK" in txt,txt
             assert "GLIBC POLL EPOLL PWAIT TIMEOUT PIT EVENTO REAL OK" in txt,txt
+            assert "GLIBC SOCKETPAIR UNIX STREAM SEND RECV PEEK SHUTDOWN RDHUP OK" in txt,txt
             if cat_local:assert "CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in txt
             if pthread_local:assert "PTHREAD GLIBC EXIT0 E 4096 QUADROS LIVRES OK" in txt
             if "--proc-preempt" in sys.argv[3:]:

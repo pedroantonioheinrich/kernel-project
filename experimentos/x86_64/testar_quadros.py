@@ -97,3 +97,8 @@ assert reserva(9,valido)==1
 assert reserva(9,entrada(0x213000,0x3000,1))==0
 assert reserva(9,valido+entrada(0x216000,4096,2))==0
 print("OK reserva DMA RTL64 quatro páginas, insuficiente/ocupada recusada")
+
+assert reserva(10,valido)==1
+assert reserva(10,entrada(0x217000,0x5000,1))==0
+assert reserva(10,valido+entrada(0x21c000,4096,2))==0
+print("OK reserva socketpair e trace seis páginas supervisor")

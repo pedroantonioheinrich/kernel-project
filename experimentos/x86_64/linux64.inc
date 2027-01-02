@@ -4,8 +4,8 @@
 %define AUX_GID 1000
 section .text
 bits 64
-%define TRACE_MAX64 512
-%define TRACE_BASE64 0x209000
+%define TRACE_MAX64 1024
+%define TRACE_BASE64 0x219000
 %define TRACE_RET_BASE64 (TRACE_BASE64+TRACE_MAX64*8)
 linux_iniciar:
     mov ecx,0x80000001
@@ -140,6 +140,8 @@ linux_syscall:
     je win_virtual_alloc
     cmp rax,0x46590008
     je win_virtual_free
+    cmp rax,0x46590009
+    je win_virtual_protect
     cmp rax,0
     je .read
     cmp rax,1
@@ -174,6 +176,14 @@ linux_syscall:
     je .getdents64
     cmp rax,7
     je .poll
+    cmp rax,44
+    je .sendto
+    cmp rax,45
+    je .recvfrom
+    cmp rax,48
+    je .shutdown
+    cmp rax,53
+    je .socketpair
     cmp rax,293
     je .pipe2
     cmp rax,290
@@ -331,6 +341,18 @@ linux_syscall:
     jmp .retorno
 .poll:
     call linux_poll
+    jmp .retorno
+.sendto:
+    call linux_sendto
+    jmp .retorno
+.recvfrom:
+    call linux_recvfrom
+    jmp .retorno
+.shutdown:
+    call linux_shutdown
+    jmp .retorno
+.socketpair:
+    call linux_socketpair
     jmp .retorno
 .pipe2:
     call linux_pipe2
@@ -634,6 +656,8 @@ linux_syscall:
     call fd_validar
     jc .ebadf
     lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],FD_SOCKET64
+    je .socket_write
     cmp byte [rbx+r12],3
     je .pipe
     cmp byte [rbx+r12],FD_EVENT64
@@ -643,6 +667,9 @@ linux_syscall:
     cmp byte [rbx+r12],1
     jne .ebadf
     call temporario_write
+    jmp .retorno
+.socket_write:
+    call socket_write
     jmp .retorno
 .pipe:
     call pipe_write

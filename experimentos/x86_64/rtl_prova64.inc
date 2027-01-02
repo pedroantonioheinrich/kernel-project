@@ -1,4 +1,4 @@
-; PCI bus 0 / RTL8139 real em QEMU, somente ARP do gateway virtual.
+; PCI bus 0 / RTL8139 real em QEMU, DHCP, ARP e ICMP do gateway virtual.
 section .text
 bits 64
 rtl64_testar:
@@ -20,10 +20,14 @@ rtl64_testar:
     test eax,eax
     js .falhou
     jz .ausente
-    cmp dword [rel rtl64_resultado+12],1
+    cmp dword [rel rtl64_resultado+12],4
     jne falha64
-    cmp dword [rel rtl64_resultado+16],1
+    cmp dword [rel rtl64_resultado+16],4
     jb falha64
+    cmp dword [rel rtl64_resultado+32],0x0f02000a
+    jne falha64
+    cmp dword [rel rtl64_resultado+36],0
+    je falha64
     lea rsi,[rel msg_rtl64]
     call texto64
     ret
@@ -42,8 +46,8 @@ rtl64_testar:
 align 16
 rtl64_c: incbin ARQUIVO_RTL64
 section .rodata
-msg_rtl64 db "FURYA64: PCI RTL8139 DMA TX RX ARP GATEWAY VIRTUAL OK",10,0
+msg_rtl64 db "FURYA64: PCI RTL8139 DMA DHCP DORA ARP ICMP GATEWAY VIRTUAL OK",10,0
 msg_rtl64_ausente db "FURYA64: PCI RTL8139 AUSENTE SEM DMA OK",10,0
 msg_rtl64_falha db "FURYA64: RTL8139 FALHA CODIGO ",0
 section .bss align=8
-rtl64_resultado: resb 32
+rtl64_resultado: resb 40

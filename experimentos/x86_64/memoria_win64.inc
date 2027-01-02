@@ -117,6 +117,131 @@ win_virtual_free:
     xor eax,eax
     jmp linux_syscall.retorno
 
+; VirtualProtect(lpAddress, dwSize, flNewProtect, lpflOldProtect).
+; Intervalo arredondado deve pertencer a um único grupo VirtualAlloc.
+; Só PAGE_READONLY/READWRITE (NX); saída validada e disjunta das páginas
+; alteradas, inclusive quando o buffer de saída está em outra alocação.
+win_virtual_protect:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    test rsi,rsi
+    jz .falha
+    cmp edx,2
+    je .ro
+    cmp edx,4
+    jne .falha
+    mov r14d,3
+    jmp .limites
+.ro:
+    mov r14d,1
+.limites:
+    mov r15,r10
+    mov r12,rdi
+    and r12,-4096
+    mov r13,rdi
+    add r13,rsi
+    jc .falha
+    add r13,4095
+    jc .falha
+    and r13,-4096
+    cmp r13,r12
+    jbe .falha
+    sub r13,r12 ; tamanho arredondado
+    cmp r12,[rel linux_mmap_base]
+    jb .falha
+    mov rax,r12
+    sub rax,[rel linux_mmap_base]
+    mov r8,rax
+    shr r8,16
+    cmp r8,WIN_MEM_SLOTS
+    jae .falha
+    and eax,WIN_MEM_GRAN-1
+    lea rbx,[rel win_mem_sizes]
+    mov rcx,[rbx+r8*8]
+    test rcx,rcx
+    jz .falha
+    add rax,r13
+    jc .falha
+    cmp rax,rcx
+    ja .falha
+    ; Validar a saída integralmente antes das PTEs, e impedir sobreposição.
+    mov rdi,r15
+    mov esi,4
+    mov edx,7
+    call linux_validar_buffer
+    jc .falha
+    lea rax,[r12+r13]
+    cmp r15,rax
+    jae .saida_ok
+    lea rax,[r15+4]
+    cmp rax,r12
+    ja .falha
+.saida_ok:
+    mov r8,r12
+    sub r8,[rel linux_mmap_base]
+    shr r8,16
+    lea rbx,[rel win_mem_groups]
+    mov r9,[rbx+r8*8]
+    test r9,r9
+    jz .falha
+    mov r8,r12
+    sub r8,[rel linux_mmap_base]
+    shr r8,12
+    mov rcx,r13
+    shr rcx,12
+    mov rdi,r12
+    mov r11,[rel linux_pd_ativo]
+    xor esi,esi ; proteção antiga da primeira página
+.validar:
+    lea rbx,[rel mmap_grupos]
+    cmp [rbx+r8*8],r9
+    jne .falha
+    mov rax,rdi
+    call linux_pte_buscar
+    test rax,rax
+    jz .falha
+    mov rax,[rax]
+    test rax,rax ; NX deve estar marcado
+    jns .falha
+    mov edx,eax
+    and edx,5
+    cmp edx,5 ; PRESENTE e USUÁRIO
+    jne .falha
+    mov rdx,rax
+    and edx,0xfffff000
+    lea rbx,[rel mmap_frames]
+    cmp rdx,[rbx+r8*8]
+    jne .falha
+    test esi,esi
+    jnz .proxima
+    mov esi,2
+    test eax,2
+    jz .proxima
+    mov esi,4
+.proxima:
+    inc r8
+    add rdi,4096
+    dec rcx
+    jnz .validar
+    push rsi
+    push r15
+    mov rdi,r12
+    mov rsi,r13
+    mov edx,r14d
+    call linux_mprotect
+    pop r15
+    pop r8
+    test rax,rax
+    jnz .falha
+    mov [r15],r8d
+    mov eax,1
+    jmp linux_syscall.retorno
+.falha:
+    xor eax,eax
+    jmp linux_syscall.retorno
+
 ; Após recolhimento genérico dos quadros do processo já suspenso.
 win_mem_final:
     lea rdi,[rel win_mem_sizes]

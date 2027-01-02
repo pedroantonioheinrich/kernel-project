@@ -38,7 +38,7 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_
             else:
                 assert "ELF EXTERNO BRFS EXECUTADO" not in txt and "PE EXTERNO BRFS EXECUTADO" not in txt,txt
             assert ("WIN64 VFS RAMFS LEITURA REAL OK" if ger is None else f"WIN64 VFS BRFS {tag} LEITURA REAL OK") in txt,txt
-            assert "WIN64 VFS 11 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in txt,txt
+            assert "WIN64 VFS 12 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in txt,txt
             if com_libc:
                 assert "APP GLIBC ENCERRADO E 4096 QUADROS LIVRES OK" in txt,txt
                 assert "GLIBC TEMPORARIOS RAM CRIAR ESCREVER LER LIMITES OK" in txt,txt
@@ -49,6 +49,7 @@ def executar(iso,d,ram,ger,banco_i,tag,imagem_existente=None,com_libc=False,cat_
                 assert "GLIBC EPOLL EVENTFD PIPE PRONTIDAO ALIASES OK" in txt,txt
                 assert "GLIBC TIMERFD PIT POLL EPOLL PERIODICO ABSOLUTO OK" in txt,txt
                 assert "GLIBC POLL EPOLL PWAIT TIMEOUT PIT EVENTO REAL OK" in txt,txt
+                assert "GLIBC SOCKETPAIR UNIX STREAM SEND RECV PEEK SHUTDOWN RDHUP OK" in txt,txt
                 assert "MODULO SUPERVISOR PF RING3 E 4096 QUADROS LIVRES OK" in txt,txt
                 if ger is None:
                     assert "GLIBC BRFS VFS " not in txt,txt
