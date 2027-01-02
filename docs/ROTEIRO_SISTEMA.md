@@ -291,3 +291,4 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos184–186: limites adicionais da ABI Linux v2, parser IPv4 com prova exaustiva de invariantes e caixa PT-BR da VM P em Assembly. Manual327–329; integração187 validada localmente: 518 i386 +297 AMD64/ATA confirmações, preservar CI candidato antes de publicar.
 
 - Marcos188–190: handshake e diagnóstico ATA AMD64 com EIO físico QEMU, plano UDP validado e repetir_texto P em Assembly. Manual330–332; integração191: 520 confirmações i386 e 299 AMD64 preempt-ATA; CI remoto em validação.
+- Marco196: RWF_APPEND Linux AMD64 com trace ampliado e RAM validada, opções DHCP TLV com plano transacional. Manual333–334; integração AMD64 local aprovada e CI Fedora em validação. Linguagem P preservada no estado do marco191.

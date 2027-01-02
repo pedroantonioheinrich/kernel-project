@@ -107,6 +107,13 @@ quadros_iniciar:
     call quadros_chamar
     test rax,rax
     jz .sem_mapa
+    mov eax,[rel multiboot_ptr]
+    mov ecx,[rax+44]
+    mov edx,[rax+48]
+    mov edi,14 ; trace ampliado: 8 páginas supervisor RW/NX
+    call quadros_chamar
+    test rax,rax
+    jz .sem_mapa
     ; Só após copiar e validar o módulo do boot, cuja fonte pode ocupar
     ; esta região temporária. Nenhum dado da fonte volta a ser usado.
     call temporarios_iniciar

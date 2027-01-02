@@ -4,8 +4,8 @@
 %define AUX_GID 1000
 section .text
 bits 64
-%define TRACE_MAX64 1024
-%define TRACE_BASE64 0x219000
+%define TRACE_MAX64 2048
+%define TRACE_BASE64 0x234000 ; oito páginas RAM supervisor verificadas por op14
 %define TRACE_RET_BASE64 (TRACE_BASE64+TRACE_MAX64*8)
 linux_iniciar:
     mov ecx,0x80000001

@@ -125,6 +125,25 @@ static int provar_vetores_v2(void){
     errno=0;if(pwritev2(alias,in,2,-2,0)!=-1||errno!=EINVAL||lseek(f,0,SEEK_CUR)!=4096)return 161;
     errno=0;if(syscall(SYS_preadv2,99,out,2,-1L,0L,0L)!=-1||errno!=EBADF)return 162;
     errno=0;if(syscall(SYS_pwritev2,f,in,17,-1L,0L,0L)!=-1||errno!=EINVAL||lseek(alias,0,SEEK_CUR)!=4096)return 163;
+    /* RWF_APPEND por chamada: offset explícito conserva descrição;
+       -1 avança ao EOF. F_GETFL não é alterado, writev normal não vaza flag. */
+    if(ftruncate(f,0)||lseek(alias,0,SEEK_SET)!=0||write(f,"abc",3)!=3||lseek(alias,1,SEEK_SET)!=1)return 164;
+    if(pwritev2(alias,in,2,0,RWF_APPEND)!=3||lseek(f,0,SEEK_CUR)!=1||
+       (fcntl(f,F_GETFL)&O_APPEND)||preadv2(f,out,2,2,0)!=4||memcmp(a,"cX",2)||memcmp(b,"YZ",2))return 165;
+    if(pwritev2(f,in,2,-1,RWF_APPEND)!=3||lseek(alias,0,SEEK_CUR)!=9||(fcntl(alias,F_GETFL)&O_APPEND))return 166;
+    if(lseek(f,1,SEEK_SET)!=1||writev(alias,in,2)!=3||lseek(f,0,SEEK_CUR)!=4||
+       preadv2(f,out,2,0,0)!=4||memcmp(a,"aX",2)||memcmp(b,"YZ",2))return 167;
+    errno=0;if(preadv2(f,out,2,-1,RWF_APPEND)!=-1||errno!=EOPNOTSUPP||lseek(f,0,SEEK_CUR)!=4)return 168;
+    errno=0;if(pwritev2(f,ruim,2,-1,RWF_APPEND)!=-1||errno!=EFAULT||lseek(alias,0,SEEK_CUR)!=4)return 169;
+    errno=0;if(pwritev2(f,in,2,-2,RWF_APPEND)!=-1||errno!=EINVAL||lseek(f,0,SEEK_CUR)!=4)return 174;
+    if(pwritev2(f,zero,2,-1,RWF_APPEND)||lseek(alias,0,SEEK_CUR)!=4)return 175;
+    if(ftruncate(f,4095)||pwritev2(alias,in,2,0,RWF_APPEND)!=1||lseek(f,0,SEEK_CUR)!=4)return 176;
+    errno=0;if(pwritev2(f,in,2,-1,RWF_APPEND)!=-1||errno!=ENOSPC||lseek(alias,0,SEEK_CUR)!=4)return 177;
+    if(preadv2(f,out,2,4095,0)!=1||a[0]!='X'||(fcntl(f,F_GETFL)&O_APPEND))return 178;
+    errno=0;if(pwritev2(f,in,2,-1,RWF_APPEND|0x40000000)!=-1||errno!=EOPNOTSUPP||lseek(f,0,SEEK_CUR)!=4)return 179;
+    errno=0;if(pwritev2(ro,in,2,-1,RWF_APPEND)!=-1||errno!=EBADF)return 180;
+    static const char append_msg[]="FURYA64: GLIBC RWF APPEND POR CHAMADA OK\n";
+    if(write(1,append_msg,sizeof append_msg-1)!=(ssize_t)(sizeof append_msg-1))return 181;
     if(close(ro)||close(alias)||close(f))return 154;
     static const char msg[]="FURYA64: GLIBC PREADV2 PWRITEV2 OFFSET CORRENTE FLAGS OK\n";
     return write(1,msg,sizeof msg-1)==(ssize_t)(sizeof msg-1)?0:155;

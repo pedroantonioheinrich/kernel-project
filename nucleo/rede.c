@@ -6,6 +6,7 @@
 #include "rtl8139_fila.h"
 #include "rede_ipv4.h"
 #include "rede_udp.h"
+#include "rede_dhcp.h"
 #include "arquitetura.h"
 #include "brsh.h"
 // Laboratório QEMU restrito: DHCPv4, Ethernet, ARP, IPv4, ICMP e UDP/TFTP.
@@ -132,19 +133,10 @@ void rede_dhcp(void){
 static void receber_dhcp(const uint8_t *d,unsigned n,const uint8_t *dest){
     if((dhcp_estado!=1&&dhcp_estado!=2&&!(dhcp_estado==3&&dhcp_renovando))||n<241||d[0]!=2||d[1]!=1||d[2]!=6||
        ler32(d+4)!=xid||!iguais(d+28,rtl_mac(),6)||ler32(d+236)!=0x63825363){ignorados++;return;}
-    unsigned tipo=0;bool fim=false,servidor=false,mascara=false,lease=false,t1_visto=false;uint32_t segundos=0,t1=0;
-    for(unsigned i=240;i<n;){
-        unsigned op=d[i++];if(op==0)continue;if(op==255){fim=true;break;}
-        if(i>=n){ignorados++;return;}unsigned tam=d[i++];if(tam>n-i){ignorados++;return;}
-        if(op==53){if(tam!=1||tipo){ignorados++;return;}tipo=d[i];}
-        else if(op==54){if(tam!=4||servidor||!iguais(d+i,roteador,4)){ignorados++;return;}servidor=true;}
-        else if(op==1){if(tam!=4||mascara||ler32(d+i)!=0xffffff00u){ignorados++;return;}mascara=true;}
-        else if(op==3){if(tam<4||tam%4||!iguais(d+i,roteador,4)){ignorados++;return;}}
-        else if(op==51){if(tam!=4||lease){ignorados++;return;}lease=true;segundos=ler32(d+i);}
-        else if(op==58){if(tam!=4||t1_visto){ignorados++;return;}t1_visto=true;t1=ler32(d+i);}
-        i+=tam;
-    }
-    if(!fim||!servidor){ignorados++;return;}
+    rede_dhcp_plano plano;
+    if(!rede_dhcp_opcoes(d+240,n-240,ler32(roteador),&plano)){ignorados++;return;}
+    unsigned tipo=plano.tipo;bool mascara=plano.mascara,lease=plano.lease;
+    uint32_t segundos=plano.segundos,t1=plano.t1;
     if(dhcp_renovando){
         if(dhcp_vencido(relogio_pulsos(),expira)||(!iguais(dest,todos,4)&&!iguais(dest,ip,4))){ignorados++;return;}
         if(tipo==6){brsh_linha("DHCP: renovação recusada; nova descoberta.");dhcp_recomecar();return;}

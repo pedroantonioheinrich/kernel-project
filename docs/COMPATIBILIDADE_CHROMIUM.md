@@ -673,3 +673,5 @@ Marco180: preadv2/pwritev2 AMD64 (327/328) restritos a flags0 e arquivo regular,
 Marco184: testes de vetores v2 cobrem transferência parcial, ENOSPC, EOF, zero, FD inválido e contagem limite. Marco185: comprimentos IPv4 validados em plano transacional, filtros de endereço permanecem. Manual327/328; não adiciona compatibilidade de TLS/Chromium nem fragmentação IPv4.
 
 Marcos188/189: reforço de espera PIO AMD64 e teste EIO real; plano UDP IPv4 na edição i386, comprimento/pseudoheader validados antes de DHCP/DNS/TFTP. Manual330–331. Não implica TLS/Chromium, permanência de limites de rede e VFS.
+
+Marcos192/193: pwritev2 RWF_APPEND por chamada para VFS RAM AMD64, preservação de flags da descrição e prova glibc; parser DHCP TLV transacional da edição i386, rejeita truncamentos, duplicatas e overload não implementado. Manual333–334. Não disponibiliza TLS ou Chromium.

@@ -1,6 +1,7 @@
 #include "rtl8139_fila.h"
 #include "rede_ipv4.h"
 #include "rede_udp.h"
+#include "rede_dhcp.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -76,8 +77,50 @@ static void testar_udp(void){
     assert(rede_udp_validar(a,b,u,10,&r)&&r.dados==2);
     puts("OK UDP RX: 1473 extensões pares/ímpares, pseudoheader, checksum ausente/zero/ffff, corrupção e plano transacional.");
 }
+static void testar_dhcp(void){
+    const uint8_t base[]={0,53,1,5,54,4,10,0,2,2,1,4,255,255,255,0,3,4,10,0,2,2,51,4,0,0,0,60,58,4,0,0,0,30,255};
+    const uint32_t gw=0x0a000202u;
+    const rede_dhcp_plano sent={99,98,97,96,95,94};
+    rede_dhcp_plano r=sent;uint8_t b[1233];
+    for(unsigned n=0;n<sizeof base;n++){
+        assert(!rede_dhcp_opcoes(base,n,gw,&r)&&!memcmp(&r,&sent,sizeof r));
+    }
+    assert(rede_dhcp_opcoes(base,sizeof base,gw,&r)&&r.tipo==5&&r.mascara&&r.lease&&r.t1_visto&&r.segundos==60&&r.t1==30);
+    const unsigned offsets[]={1,4,10,16,22,28};
+    for(unsigned k=0;k<sizeof offsets/sizeof *offsets;k++){
+        unsigned i=offsets[k],tam=base[i+1];
+        for(unsigned len=0;len<256;len++){
+            memcpy(b,base,sizeof base);b[i+1]=(uint8_t)len;r=sent;
+            if(len==tam)assert(rede_dhcp_opcoes(b,sizeof base,gw,&r));
+            /* router aceita comprimento múltiplo de4, mas o pacote truncado
+               ou a absorção de uma opção obrigatória não é sempre inválida. */
+            else if(k!=3)assert(!rede_dhcp_opcoes(b,sizeof base,gw,&r)&&!memcmp(&r,&sent,sizeof r));
+        }
+        memcpy(b,base,sizeof base-1);memcpy(b+sizeof base-1,base+i,tam+2);
+        b[sizeof base-1+tam+2]=255;r=sent;
+        assert(!rede_dhcp_opcoes(b,sizeof base+tam+2,gw,&r)&&!memcmp(&r,&sent,sizeof r));
+    }
+    for(unsigned t=0;t<256;t++){
+        memcpy(b,base,sizeof base);b[3]=(uint8_t)t;r=sent;
+        int ok=rede_dhcp_opcoes(b,sizeof base,gw,&r);assert(ok==(t==2||t==5||t==6));
+        assert(ok?r.tipo==t:!memcmp(&r,&sent,sizeof r));
+    }
+    memcpy(b,base,sizeof base-1);b[sizeof base-1]=52;b[sizeof base]=1;b[sizeof base+1]=3;b[sizeof base+2]=255;r=sent;
+    assert(!rede_dhcp_opcoes(b,sizeof base+3,gw,&r)&&!memcmp(&r,&sent,sizeof r));
+    for(unsigned n=0;n<256;n++){
+        memcpy(b,base,sizeof base-1);b[sizeof base-1]=200;b[sizeof base]=(uint8_t)n;
+        memset(b+sizeof base+1,0xff,n);b[sizeof base+1+n]=255;
+        assert(rede_dhcp_opcoes(b,sizeof base+2+n,gw,&r)&&r.tipo==5);
+        r=sent;assert(!rede_dhcp_opcoes(b,sizeof base+1+n,gw,&r)&&!memcmp(&r,&sent,sizeof r));
+    }
+    memset(b,0,sizeof b);memcpy(b,base,sizeof base);assert(rede_dhcp_opcoes(b,1232,gw,&r));
+    r=sent;assert(!rede_dhcp_opcoes(b,1233,gw,&r)&&!memcmp(&r,&sent,sizeof r));
+    assert(!rede_dhcp_opcoes(b,sizeof base,gw+1,&r)&&!memcmp(&r,&sent,sizeof r));
+    assert(!rede_dhcp_opcoes(NULL,1,gw,&r)&&!rede_dhcp_opcoes(b,1,gw,NULL));
+    puts("OK DHCP TLV: truncamentos, 1536 extensões, 256 tipos, duplicatas, PAD/END, desconhecidas, overload e saída transacional.");
+}
 int main(void){
-    testar_ipv4();testar_udp();
+    testar_ipv4();testar_udp();testar_dhcp();
     uint32_t s[4];
     for(unsigned mascara=0;mascara<16;mascara++)for(unsigned ini=0;ini<4;ini++){
         for(unsigned i=0;i<4;i++)s[i]=(mascara&(1u<<i)?(1u<<13):0)|0x8000u|i;

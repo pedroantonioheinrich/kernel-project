@@ -12,6 +12,7 @@ iov_reset:
     cld
     rep stosq
     mov byte [rel iov_direcao],0
+    mov byte [rel iov_append],0
     ret
 
 linux_pwrite64:
@@ -50,7 +51,8 @@ linux_pwritev:
     jmp linux_iov_posicional
 ; v2 usa R9D para flags e R10 para offset completo. Offset -1 usa
 ; posição compartilhada; outros offsets preservam posição, inclusive erros.
-; Recorte: somente arquivos regulares, sem RWF_* nem I/O vetorial em pipe.
+; RWF_APPEND (0x10) somente pwritev2: append por chamada, sem alterar
+; F_GETFL/O_APPEND. Outras flags e I/O vetorial em pipe não suportados.
 linux_preadv2:
     xor r11d,r11d
     jmp linux_iov_v2
@@ -58,7 +60,13 @@ linux_pwritev2:
     mov r11d,1
 linux_iov_v2:
     test r9d,r9d
-    jnz .eopnotsupp
+    jz .offset
+    cmp r9d,0x10
+    jne .eopnotsupp
+    test r11b,1
+    jz .eopnotsupp
+    or r11d,4 ; append desta chamada
+.offset:
     cmp r10,-1
     jne linux_iov_posicional
     or r11d,2 ; posição corrente, preservar bit de direção
@@ -86,6 +94,11 @@ linux_iov_posicional:
 .regular:
     cmp byte [rbx+r12],VFS_REG
     jne .espipe
+    mov byte [rel iov_append],0
+    test r11b,4
+    jz .modo
+    mov byte [rel iov_append],1
+.modo:
     test r11b,2
     jnz .corrente
     test r10,r10
@@ -99,7 +112,7 @@ linux_iov_posicional:
     call linux_readv
     jmp .restaurar
 .escrever:
-    call linux_writev_arquivo
+    call linux_writev_selecionado
 .restaurar:
     pop rcx
     pop r12
@@ -108,7 +121,7 @@ linux_iov_posicional:
     ret
 .corrente:
     test r11b,1
-    jnz linux_writev_arquivo
+    jnz linux_writev_selecionado
     jmp linux_readv
 .espipe:
     mov rax,-29
@@ -141,6 +154,8 @@ linux_readv:
     ret
 
 linux_writev_arquivo:
+    mov byte [rel iov_append],0
+linux_writev_selecionado:
     call fd_validar
     jc iov_ebadf
     lea rbx,[rel fd_tipo]
@@ -253,7 +268,10 @@ iov_escrever:
     mov r9,[rbx+r12*8]
     lea rbx,[rel fd_flags]
     test dword [rbx+r12*4],0x400
-    jz .pos
+    jnz .append
+    cmp byte [rel iov_append],0
+    je .pos
+.append:
     mov r9,[r8]
 .pos:
     cmp r9,TMP_CAP
@@ -313,3 +331,4 @@ alignb 8
 iov_cache: resq IOV_MAX64*2
 iov_limite: resq 1
 iov_direcao: resb 1
+iov_append: resb 1
