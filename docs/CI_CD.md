@@ -76,3 +76,9 @@ ioctl FIONREAD/FIONBIO em arquivo/pipe/socket e rede virtual; 24 imports PE32+ i
 statfs real com quota/FD desvinculado e snapshot BRFS RO; mremap grow/shrink/move com ENOMEM sob pressão, grupo uniforme e guardas de clone3. P1,4 milhão de casos/ABI (curto-circuito, laços, saídas transacionais). Host PS/2 100 mil pacotes 3/4 bytes e prefixos; teste rápido inclui PS/2. QEMU mouse/desktop/IDE/configuração e rede restrita, manual297/28 exemplos.
 
 Validação integrada 135–145 (marco146): 478 linhas OK na suíte rápida i386 com fontes de cópia isolada idênticas por manifesto SHA-256 de 716 arquivos; ISO principal reconstruída, 19 provas host/PS2/scroll, 42 rede e 8 ajuda aprovadas diretamente. AMD64 máximo integrado na árvore principal 265 + 10 ATA = 275 linhas OK (incremental); cópia isolada 268 + 10 ATA = 278, todas exit0. Manual297/28 exemplos e ISO padrão/HD.
+
+## Regressões dos marcos 147–151
+
+ABNT2 AltGr/NumLock/teclado numérico com QEMU real; getrandom prefixo4KiB com sentinela e flags; VFS statvfs/fsync/fdatasync/syncfs voláteis, testes RO, alias/unlink e erros; scanner P atribuições, 1,5 milhão casos/ABI e Blood BRX; CreateFileW PE25 valida Unicode, path, IAT RO e recurso. Manual302.
+
+Validação integrada 147–151 (marco152): 489 linhas OK i386 (suíte rápida em cópia isolada, 718 fontes conferidas por SHA-256 na árvore principal), 275 + 10 ATA = 285 AMD64; pontes leitura8/transação7, todas exit0. Manual302 capítulos, 28 exemplos e ISO padrão/HD. CI remoto do marco146: AMD64 verde; i386 falhou ao gravar/verificar BRFS na prova P (bloqueio seguro), reexecução solicitada; não confundir a aprovação local com CI remoto.

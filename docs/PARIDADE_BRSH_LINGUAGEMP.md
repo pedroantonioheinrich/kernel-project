@@ -315,3 +315,7 @@ Validação integrada 127–134: 468 confirmações i386, todos os testes rápid
 Callback preparar de p_parse_binarios chama emissão de salto antes do RHS em E/OU, preserva curto-circuito; pilha de8 laços/ESCOLHA, 64 PARE, busca reversa CONTINUE, fechamento e correção de saídas em lote transacional no código Assembly. Oráculo 300 mil casos adicionais, total1,4 milhão por ABI; VM fluxo/escolha/cadeias27, ALU4, Blood15 e módulos24 em provas isoladas. Semântica C e depurador F7 preservados. Manual294/296.
 
 Validação integrada 135–145: suíte rápida i386 exit0, 478 confirmações, executada na árvore de laboratório cujos 716 arquivos fonte foram verificados SHA-256 iguais à principal; manual297/28 exemplos e ISO padrão/HD reconstruídas.
+
+## Marco 150: atribuições no lexer Assembly
+
+Família5 códigos14..21 para ++ -- += -= *= /= %= =. Cursor transacional e byte/lexema, oráculo100 mil a mais (1,5 milhão por ABI). VM F7 e BRX compartilham scanner, semântica C preservada. Provas de compostos, concatenação e reais; manual301.

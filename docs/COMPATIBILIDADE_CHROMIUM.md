@@ -636,3 +636,7 @@ statfs/fstatfs com magic específico e quota RAM temporária 8×4KiB; snapshot B
 Paridade/timeout descartam bytes, pacote parcial expira e sincroniza; Pause não cria Ctrl fictício, CapsLock não alterna no repeat. ACK auxiliar e RESEND limitado, roda preservada. Host100 mil pacotes, QEMU52 provas mouse/desktop/IDE/configuração. Manual297.
 
 Validação integrada 135–145: laboratório AMD64 na árvore principal 265 confirmações +10 ATA (275), árvore de fontes isolada idêntica 268 +10 ATA (278), ambas exit0. Testes estáveis i386 em árvore equivalente byte a byte: 478; focos rede42/entrada19/ajuda8 na principal. Imagem máxima do laboratório 0x1f9556.
+
+## Marcos 148/149/151: entropia, sincronização VFS e caminhos Unicode PE
+
+getrandom318 retorna prefixo até4096 bytes RDRAND, com EAGAIN/ENOSYS e sem fabricar entropia. fsync/fdatasync/syncfs são síncronos em RAM, não promessa de durabilidade nem flush ATA. CreateFileW Win64 25º import traduz UTF-16 válido para caminho UTF-8 limitado e read-only, com alias sintético real e validação de traversal/ponteiro. Manual299/300/302; não é TLS, Win32, Linux completo nem execução Chromium.

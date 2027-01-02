@@ -190,7 +190,8 @@ typedef struct {const char *tok;unsigned familia,codigo,palavra;} op_esperado;
 static const op_esperado ops_lex[]={
     {"*",0,1,0},{"/",0,2,0},{"%",0,3,0},{"+",1,4,0},{"-",1,5,0},
     {"==",2,6,0},{"!=",2,7,0},{"<=",2,8,0},{">=",2,9,0},{"<",2,10,0},{">",2,11,0},
-    {"&&",3,12,0},{"e",3,12,1},{"E",3,12,1},{"||",4,13,0},{"ou",4,13,1},{"OU",4,13,1}
+    {"&&",3,12,0},{"e",3,12,1},{"E",3,12,1},{"||",4,13,0},{"ou",4,13,1},{"OU",4,13,1},
+    {"++",5,14,0},{"--",5,15,0},{"+=",5,16,0},{"-=",5,17,0},{"*=",5,18,0},{"/=",5,19,0},{"%=",5,20,0},{"=",5,21,0}
 };
 static int operar(const char **p,unsigned familia){
     for(unsigned i=0;i<sizeof ops_lex/sizeof ops_lex[0];i++){
@@ -225,9 +226,22 @@ static void testar_expressoes(void){
             const char *tok=ops_lex[(rand32()>>12)%(sizeof ops_lex/sizeof ops_lex[0])].tok;
             unsigned j=0;while(tok[j]){s[j]=tok[j];j++;}if(j>n)s[j]=0;
         }
-        unsigned g=(rand32()>>12)%6;const char *a=s,*b=s;
+        unsigned g=(rand32()>>12)%7;const char *a=s,*b=s;
         assert(p_lex_operador(&a,g)==operar(&b,g)&&a==b);
     }
+    /* Bytes arbitrários, inclusive NUL na primeira/segunda posição,
+       100 mil lexemas de atribuição focais com cauda sintética. */
+    for(unsigned i=0;i<100000;i++){
+        unsigned n=rand32()%7;
+        for(unsigned j=0;j<n;j++)s[j]=(char)((rand32()>>12)&255);
+        s[n]=0;
+        if(i&1){const char *tok=ops_lex[17+((rand32()>>12)%8)].tok;
+            unsigned j=0;while(tok[j]){s[j]=tok[j];j++;}if(j>n)s[j]=0;}
+        const char *a=s,*b=s;
+        assert(p_lex_operador(&a,5)==operar(&b,5)&&a==b);
+    }
+    const char *atrib[]={"","=","==","++","--","+=","-=","*=","/=","%=","+","-","*","/","%","!","++=","+ =","+\0="," x",0};
+    for(unsigned i=0;atrib[i];i++){const char *a=atrib[i],*b=a;assert(p_lex_operador(&a,5)==operar(&b,5)&&a==b);}
     const pl_parse_cadeia r={cb_ler,cb_op,cb_combinar,cb_continuar,0};
     for(unsigned i=0;i<100000;i++){
         ctx_bin a={0};a.n=1+(rand32()>>8)%8;
@@ -318,7 +332,7 @@ int main(void){
     comparar_texto("a\"resto",1);comparar_texto("a\"resto",2);
     pl_u32 v=8;char nome_buf[24];assert(!p_lex_espaco(0)&&!p_lex_casar(0,"x",0)&&!p_lex_nome(0,nome_buf)&&!p_lex_numero(0,&v)&&v==8&&!p_lex_decimal(0));
     assert(!p_lex_texto(0,nome_buf,24,&v)&&v==8&&p_lex_posicao(0,0)==0x10001);
-    puts("OK Lexer Assembly: 300 mil fontes + 100 mil textos + 100 mil numéricos + 100 mil tabelas de nomes + 100 mil emissões + 100 mil blocos/correções + 100 mil registros de relocalização + 100 mil operadores + 100 mil cadeias associativas + 100 mil cadeias com preparação antes de RHS + 100 mil pilhas de laço + 100 mil correções de saídas, escapes, posição e capacidade; comparação diferencial dual ABI.");
+    puts("OK Lexer Assembly: 300 mil fontes + 100 mil textos + 100 mil numéricos + 100 mil tabelas de nomes + 100 mil emissões + 100 mil blocos/correções + 100 mil registros de relocalização + 100 mil operadores + 100 mil atribuições + 100 mil cadeias associativas + 100 mil cadeias com preparação antes de RHS + 100 mil pilhas de laço + 100 mil correções de saídas, escapes, posição e capacidade; comparação diferencial dual ABI.");
     return 0;
 }
 #ifdef P_TESTE_I386

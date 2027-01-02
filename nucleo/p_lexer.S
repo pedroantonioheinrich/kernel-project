@@ -893,6 +893,8 @@ inicio p_lex_operador
     je .op_cmp
     cmp ecx,3
     je .op_e
+    cmp ecx,5
+    je .op_atrib
     cmp ecx,4
     jne .op_nao
     cmp al,'|'
@@ -996,6 +998,52 @@ inicio p_lex_operador
     cmp byte ptr [SI+1],'='
     jne .op_nao
     mov eax,7
+    jmp .op_dois
+/* Atribuição: primeiro os lexemas de dois bytes, '=' simples por último.
+ * A semântica decide se ++/-- é permitido; o scanner não faz conversões. */
+.op_atrib:
+    cmp al,'='
+    je .op_atrib_simples
+    cmp al,'+'
+    je .op_atrib_mais
+    cmp al,'-'
+    je .op_atrib_menos
+    cmp al,'*'
+    je .op_atrib_mul
+    cmp al,'/'
+    je .op_atrib_div
+    cmp al,'%'
+    jne .op_nao
+    mov eax,20
+    jmp .op_atrib_igual
+.op_atrib_mais:
+    cmp byte ptr [SI+1],'+'
+    je .op_atrib_inc
+    mov eax,16
+    jmp .op_atrib_igual
+.op_atrib_menos:
+    cmp byte ptr [SI+1],'-'
+    je .op_atrib_dec
+    mov eax,17
+    jmp .op_atrib_igual
+.op_atrib_mul:
+    mov eax,18
+    jmp .op_atrib_igual
+.op_atrib_div:
+    mov eax,19
+.op_atrib_igual:
+    cmp byte ptr [SI+1],'='
+    jne .op_nao
+    jmp .op_dois
+.op_atrib_inc:
+    mov eax,14
+    jmp .op_dois
+.op_atrib_dec:
+    mov eax,15
+    jmp .op_dois
+.op_atrib_simples:
+    mov eax,21
+    jmp .op_um
 .op_dois:
     inc SI
 .op_um:

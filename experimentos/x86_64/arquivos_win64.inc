@@ -27,7 +27,12 @@ win_file_fd:
 
 ; CreateFileA: caminho, GENERIC_READ, SHARE_READ, segurança NULL,
 ; (disposição <<32 | atributos), template NULL.
+win_file_create_w:
+    mov r11d,1
+    jmp win_file_create.comum
 win_file_create:
+    xor r11d,r11d
+.comum:
     cmp qword [rel modo_amplo],1
     jne win_file_nao_suportado
     cmp qword [rel amplo_passo],26
@@ -50,6 +55,8 @@ win_file_create:
     cmp r8d,0x80
     jne .param
 .atributos:
+    test r11d,r11d
+    jnz .wide_prefixo
     mov esi,3
     mov edx,5
     call linux_validar_buffer
@@ -64,6 +71,23 @@ win_file_create:
     cmp byte [rdi+2],0x5c
     jne .falha
     lea r12,[rdi+3]
+    jmp .prefixo_ok
+.wide_prefixo:
+    mov esi,6
+    mov edx,5
+    call linux_validar_buffer
+    jc .ponteiro
+    cmp word [rdi],'C'
+    je .wide_drive
+    cmp word [rdi],'c'
+    jne .falha
+.wide_drive:
+    cmp word [rdi+2],':'
+    jne .falha
+    cmp word [rdi+4],0x5c
+    jne .falha
+    lea r12,[rdi+6]
+.prefixo_ok:
     mov r13d,1
     xor r14d,r14d
     xor r15d,r15d
@@ -73,18 +97,57 @@ win_file_create:
     jae .falha
     mov rdi,r12
     mov esi,1
+    test r11d,r11d
+    jz .ler_ptr
+    mov esi,2
+.ler_ptr:
     mov edx,5
     call linux_validar_buffer
     jc .ponteiro
-    mov al,[r12]
-    test al,al
+    test r11d,r11d
+    jnz .wide_unidade
+    movzx eax,byte [r12]
+    inc r12
+    jmp .caractere
+.wide_unidade:
+    movzx eax,word [r12]
+    add r12,2
+    cmp eax,0xd800
+    jb .caractere
+    cmp eax,0xdfff
+    ja .caractere
+    cmp eax,0xdbff
+    ja .unicode_erro
+    mov r10d,eax
+    mov rdi,r12
+    mov esi,2
+    mov edx,5
+    call linux_validar_buffer
+    jc .ponteiro
+    movzx eax,word [r12]
+    cmp eax,0xdc00
+    jb .unicode_erro
+    cmp eax,0xdfff
+    ja .unicode_erro
+    add r12,2
+    sub r10d,0xd800
+    shl r10d,10
+    lea eax,[r10+rax-0xdc00+0x10000]
+.caractere:
+    test eax,eax
     jz .fim_caminho
-    cmp al,0x5c
+    cmp eax,0x5c
     je .separador
-    cmp al,0x20
+    cmp eax,0x20
     jb .falha
-    cmp al,0x7e
-    ja .falha
+    cmp eax,0x7e
+    jbe .ascii_validar
+    test r11d,r11d
+    jz .falha
+    cmp eax,0x7f
+    je .falha
+    jmp .utf8
+.ascii_validar:
     cmp al,'/'
     je .falha
     cmp al,':'
@@ -102,14 +165,14 @@ win_file_create:
     cmp al,'|'
     je .falha
     inc r14
-    mov r15b,al
+    mov r15d,eax
     jmp .gravar
 .separador:
     test r14,r14
     jz .falha
-    cmp r15b,'.'
+    cmp r15d,'.'
     je .falha
-    cmp r15b,' '
+    cmp r15d,' '
     je .falha
     xor r14d,r14d
     mov al,'/'
@@ -117,14 +180,74 @@ win_file_create:
     mov rbx,VFS_SCRATCH64
     mov [rbx+r13],al
     inc r13
-    inc r12
     jmp .capturar
+.utf8:
+    ; Reserva o comprimento UTF-8 inteiro antes de escrever no scratch.
+    mov r15d,eax
+    inc r14
+    mov r10d,eax
+    mov ecx,2
+    cmp eax,0x7ff
+    jbe .utf8_limite
+    inc ecx
+    cmp eax,0xffff
+    jbe .utf8_limite
+    inc ecx
+.utf8_limite:
+    lea edx,[r13+rcx]
+    cmp edx,255
+    ja .falha
+    cmp ecx,2
+    je .utf8_dois
+    cmp ecx,3
+    je .utf8_tres
+    mov eax,r10d
+    shr eax,18
+    or al,0xf0
+    call .utf8_byte
+    mov eax,r10d
+    shr eax,12
+    and al,0x3f
+    or al,0x80
+    call .utf8_byte
+    jmp .utf8_cauda2
+.utf8_tres:
+    mov eax,r10d
+    shr eax,12
+    or al,0xe0
+    call .utf8_byte
+.utf8_cauda2:
+    mov eax,r10d
+    shr eax,6
+    and al,0x3f
+    or al,0x80
+    call .utf8_byte
+    jmp .utf8_cauda
+.utf8_dois:
+    mov eax,r10d
+    shr eax,6
+    or al,0xc0
+    call .utf8_byte
+.utf8_cauda:
+    mov eax,r10d
+    and al,0x3f
+    or al,0x80
+    call .utf8_byte
+    jmp .capturar
+.utf8_byte:
+    mov rbx,VFS_SCRATCH64
+    mov [rbx+r13],al
+    inc r13
+    ret
+.unicode_erro:
+    mov dword [rel win_last_error],1113
+    jmp .ret_erro
 .fim_caminho:
     test r14,r14
     jz .falha
-    cmp r15b,'.'
+    cmp r15d,'.'
     je .falha
-    cmp r15b,' '
+    cmp r15d,' '
     je .falha
     mov rdx,VFS_SCRATCH64
     mov byte [rdx+r13],0

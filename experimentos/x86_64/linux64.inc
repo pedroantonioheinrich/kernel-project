@@ -162,6 +162,8 @@ linux_syscall:
     je win_file_type
     cmp rax,0x46590013
     je win_console_w
+    cmp rax,0x46590014
+    je win_file_create_w
     cmp rax,0
     je .read
     cmp rax,1
@@ -200,6 +202,12 @@ linux_syscall:
     je .newfstatat
     cmp rax,332
     je .statx
+    cmp rax,74
+    je .fsync
+    cmp rax,75
+    je .fsync
+    cmp rax,306
+    je .syncfs
     cmp rax,137
     je .statfs
     cmp rax,138
@@ -423,6 +431,12 @@ linux_syscall:
     jmp .retorno
 .statx:
     call linux_statx
+    jmp .retorno
+.fsync:
+    call linux_fsync
+    jmp .retorno
+.syncfs:
+    call linux_syncfs
     jmp .retorno
 .statfs:
     call linux_statfs

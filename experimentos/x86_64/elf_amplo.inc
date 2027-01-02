@@ -115,7 +115,7 @@ amplo_testar:
 .pe_contagem:
     cmp qword [rel amplo_passo],26
     jne .pe_contagem_final
-    mov eax,25
+    mov eax,26
 .pe_contagem_final:
     cmp [abs AMPLA_RELOC64],rax
     jne falha64
@@ -1049,9 +1049,9 @@ amplo_retorno:
     jne .pe_console
     cmp qword [rel linux_exit_status],43
     jne .pe_arq_falha
-    cmp qword [rel chamadas_linux],138
+    cmp qword [rel chamadas_linux],151
     je .pe_checar_iat
-    cmp qword [rel chamadas_linux],139
+    cmp qword [rel chamadas_linux],152
     je .pe_checar_iat
 .pe_arq_falha:
     lea rsi,[rel msg_pe_arq_falha]
@@ -2699,7 +2699,7 @@ msg_pe_console db "FURYA64: WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QU
 align 16
 amplo_pe_arquivos: incbin ARQUIVO_PE_ARQUIVOS64
 amplo_pe_arquivos_fim:
-msg_pe_arquivos db "FURYA64: WIN64 VFS 24 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
+msg_pe_arquivos db "FURYA64: WIN64 VFS 25 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
 msg_pe_arq_falha db "FURYA64: WIN64 VFS FALHA STATUS CHAMADAS",10,0
 align 16
 amplo_win_shim:
@@ -2935,6 +2935,24 @@ amplo_win_shim:
     mov r10,r9
     mov r8,rax
     mov eax,0x46590013
+    syscall
+    pop rsi
+    pop rdi
+    ret
+    times 1408-($-amplo_win_shim) db 0xcc
+    ; CreateFileW: compacto sete argumentos em seis da syscall privada.
+    push rdi
+    push rsi
+    mov rdi,rcx
+    mov rsi,rdx
+    mov edx,r8d
+    mov r10,r9
+    mov eax,[rsp+56]
+    shl rax,32
+    mov r8d,[rsp+64]
+    or r8,rax
+    mov r9,[rsp+72]
+    mov eax,0x46590014
     syscall
     pop rsi
     pop rdi

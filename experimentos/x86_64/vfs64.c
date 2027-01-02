@@ -41,6 +41,7 @@ static const struct entrada entradas[]={
     {USR,BIBLIOTECAS,VFS_DIR,1,0,"lib64"},
     {COMPAT_LINUX,BIBLIOTECAS,VFS_DIR,1,0,"lib64"},
     {VFS_ROOT,1,VFS_REG,0,0,"furya-fixture.txt"},
+    {VFS_ROOT,1,VFS_REG,0,0,"ação-😀.txt"}, /* alias sintético UTF-8, mesmo inode */
     {VFS_ROOT,2,VFS_REG,0,0,"libfurya-demo.so"},
     {VFS_ROOT,3,VFS_REG,0,VFS_MODULO,"libc.so.6"}
 };

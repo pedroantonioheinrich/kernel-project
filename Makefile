@@ -201,6 +201,9 @@ testar-rede-ponte: iso testar-pci-topologia testar-dhcp-prazos
 
 testar-drivers: iso testar-rtl-fila testar-pci-topologia testar-dhcp-prazos testar-ps2
 	python3 ferramentas/testar_drivers.py $(PASTA)/kernel.iso
+testar-teclado-abnt: iso
+	python3 ferramentas/testar_teclado_abnt.py $(PASTA)/kernel.iso
+.PHONY: testar-teclado-abnt
 testar-ps2: | $(PASTA)
 	$(CC) -std=c11 -Wall -Wextra -Werror $(SANITIZADORES) -I nucleo ferramentas/testar_ps2.c -o $(PASTA)/testar_ps2
 	$(PASTA)/testar_ps2

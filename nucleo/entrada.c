@@ -3,12 +3,13 @@
 #include "arquivos.h"
 #include "aplicativos.h"
 #include "ps2_estado.h"
+#include "ps2_layout.h"
 static volatile uint16_t fila[128];static volatile uint8_t inicio,fim;
-static bool shift_e,shift_d,ctrl_e,ctrl_d,alt_e,abnt;
+static bool shift_e,shift_d,ctrl_e,ctrl_d,alt_e,alt_d,abnt;
 static uint8_t acento;
 static ps2_mouse dec_mouse={.tamanho=3};
 static ps2_prefixo prefixo_tecla;
-static ps2_caps caps;
+static ps2_caps caps,numlock={.ativo=true};
 static volatile int roda;
 static volatile int mouse_x,mouse_y;
 static volatile bool mouse_botao,mouse_ok;
@@ -31,16 +32,46 @@ static uint8_t compor(uint8_t a,uint8_t c){
     const uint8_t grave[]={224,232,236,242,249,192,200,204,210,217};
     const uint8_t circ[]={226,234,238,244,251,194,202,206,212,219};
     const uint8_t til[]={227,0,0,245,0,195,0,0,213,0};
-    for(unsigned i=0;vogais[i];i++)if((uint8_t)vogais[i]==c){if(a==1)return agudo[i];if(a==2)return grave[i];if(a==3)return circ[i];return til[i];}
+    const uint8_t trema[]={228,235,239,246,252,196,203,207,214,220};
+    for(unsigned i=0;vogais[i];i++)if((uint8_t)vogais[i]==c){if(a==1)return agudo[i];if(a==2)return grave[i];if(a==3)return circ[i];if(a==5)return trema[i];return til[i];}
     return 0;
+}
+static bool alt_atalho(void){return alt_e||(alt_d&&!abnt);}
+static bool tecla_navegacao(uint8_t c){
+    bool shift=shift_e||shift_d,ctrl=ctrl_e||ctrl_d,encaixar=alt_atalho()&&ctrl;
+    switch(c){
+    case 0x48:enfileirar(encaixar?TECLA_ENCAIXAR_MAX:shift?TECLA_SHIFT_CIMA:TECLA_CIMA);break;
+    case 0x50:enfileirar(encaixar?TECLA_ENCAIXAR_RESTAURAR:shift?TECLA_SHIFT_BAIXO:TECLA_BAIXO);break;
+    case 0x4b:enfileirar(encaixar?TECLA_ENCAIXAR_ESQ:shift?TECLA_SHIFT_ESQUERDA:TECLA_ESQUERDA);break;
+    case 0x4d:enfileirar(encaixar?TECLA_ENCAIXAR_DIR:shift?TECLA_SHIFT_DIREITA:TECLA_DIREITA);break;
+    case 0x53:enfileirar(TECLA_DELETE);break;
+    case 0x49:enfileirar(ctrl?TECLA_CTRL_PGUP:TECLA_PGUP);break;
+    case 0x51:enfileirar(ctrl?TECLA_CTRL_PGDN:TECLA_PGDN);break;
+    case 0x47:enfileirar(shift?TECLA_SHIFT_HOME:TECLA_HOME);break;
+    case 0x4f:enfileirar(shift?TECLA_SHIFT_END:TECLA_END);break;
+    default:return false;
+    }return true;
 }
 static void tecla(uint8_t c){
     int classe=ps2_prefixo_byte(&prefixo_tecla,c,relogio_pulsos());
     if(!classe)return;
     bool soltou=(c&0x80)!=0;c&=0x7f;
-    if(classe==2){if(c==29){ctrl_d=!soltou;return;}if(!soltou){if(c==0x5b||c==0x5c)enfileirar(TECLA_MENU);else if(c==0x48&&alt_e&&(ctrl_e||ctrl_d))enfileirar(TECLA_ENCAIXAR_MAX);else if(c==0x48)enfileirar((shift_e||shift_d)?TECLA_SHIFT_CIMA:TECLA_CIMA);else if(c==0x50&&alt_e&&(ctrl_e||ctrl_d))enfileirar(TECLA_ENCAIXAR_RESTAURAR);else if(c==0x50)enfileirar((shift_e||shift_d)?TECLA_SHIFT_BAIXO:TECLA_BAIXO);else if(c==0x4b&&alt_e&&(ctrl_e||ctrl_d))enfileirar(TECLA_ENCAIXAR_ESQ);else if(c==0x4b)enfileirar((shift_e||shift_d)?TECLA_SHIFT_ESQUERDA:TECLA_ESQUERDA);else if(c==0x4d&&alt_e&&(ctrl_e||ctrl_d))enfileirar(TECLA_ENCAIXAR_DIR);else if(c==0x4d)enfileirar((shift_e||shift_d)?TECLA_SHIFT_DIREITA:TECLA_DIREITA);else if(c==0x53)enfileirar(TECLA_DELETE);else if(c==0x49)enfileirar((ctrl_e||ctrl_d)?TECLA_CTRL_PGUP:TECLA_PGUP);else if(c==0x51)enfileirar((ctrl_e||ctrl_d)?TECLA_CTRL_PGDN:TECLA_PGDN);else if(c==0x47)enfileirar((shift_e||shift_d)?TECLA_SHIFT_HOME:TECLA_HOME);else if(c==0x4f)enfileirar((shift_e||shift_d)?TECLA_SHIFT_END:TECLA_END);else if(c==0x1c)enfileirar(10);}return;}
-    if(c==56){alt_e=!soltou;return;}if(c==29){ctrl_e=!soltou;return;}if(c==42){shift_e=!soltou;return;}if(c==54){shift_d=!soltou;return;}if(c==58){ps2_caps_byte(&caps,soltou);return;}if(soltou)return;
-    if(alt_e&&!(ctrl_e||ctrl_d)){if(c==15){enfileirar(TECLA_ALT_TAB);return;}if(c==62){enfileirar(TECLA_ALT_F4);return;}}
+    if(classe==2){
+        if(c==29){ctrl_d=!soltou;return;}
+        if(c==56){alt_d=!soltou;return;}
+        if(!soltou){
+            if(c==0x5b||c==0x5c)enfileirar(TECLA_MENU);
+            else if(c==0x1c)enfileirar((ctrl_e||ctrl_d)?TECLA_CTRL_ENTER:10);
+            else if(c==0x35)enfileirar((ctrl_e||ctrl_d)?TECLA_CTRL_BARRA:'/');
+            else tecla_navegacao(c);
+        }return;
+    }
+    if(c==56){alt_e=!soltou;return;}if(c==29){ctrl_e=!soltou;return;}if(c==42){shift_e=!soltou;return;}if(c==54){shift_d=!soltou;return;}
+    if(c==58){ps2_caps_byte(&caps,soltou);return;}if(c==69){ps2_caps_byte(&numlock,soltou);return;}if(soltou)return;
+    uint8_t kp=ps2_numpad(c,abnt);
+    if(kp){if(numlock.ativo^(shift_e||shift_d))enfileirar(kp);else tecla_navegacao(c);return;}
+    if(abnt&&alt_d){uint8_t k=ps2_altgr_abnt(c,shift_e||shift_d);if(k){acento=0;enfileirar(k);}return;}
+    if(alt_atalho()&&!(ctrl_e||ctrl_d)){if(c==15){enfileirar(TECLA_ALT_TAB);return;}if(c==62){enfileirar(TECLA_ALT_F4);return;}}
     if(c==1){enfileirar((ctrl_e||ctrl_d)?TECLA_MENU:TECLA_ESC);return;} if(c>=59&&c<=68){enfileirar(TECLA_F1+c-59);return;}if(c==87||c==88){enfileirar(c==87?TECLA_F11:TECLA_F12);return;}
     bool shift=shift_e||shift_d;uint8_t k=normal[c];
     if(ctrl_e||ctrl_d){
@@ -50,6 +81,7 @@ static void tecla(uint8_t c){
     else if(shift&&shifted[c])k=shifted[c];
     if(abnt){
         if(c==39)k=shift^caps.ativo?199:231;
+        if(c==7&&shift){acento=5;return;}
         if(c==26){acento=shift?2:1;return;}if(c==40){acento=shift?3:4;return;}
         if(c==27)k=shift?'{':'[';
         if(c==43)k=shift?'}':']';
@@ -58,7 +90,7 @@ static void tecla(uint8_t c){
         if(c==115)k=shift?'?':'/';
         if(c==53)k=shift?':':';';
     }
-    if(acento&&k>=32){uint8_t resultado=compor(acento,k);if(resultado)k=resultado;else enfileirar(acento==1?180:acento==2?'`':acento==3?'^':'~');acento=0;}
+    if(acento&&k>=32){uint8_t resultado=compor(acento,k);if(resultado)k=resultado;else enfileirar(acento==1?180:acento==2?'`':acento==3?'^':acento==5?168:'~');acento=0;}
     if(k==9&&shift)enfileirar(TECLA_SHIFT_TAB);else if(k)enfileirar(k);
 }
 static bool aguardar_escrita(void){for(unsigned i=0;i<100000;i++)if(!(porta_ler(0x64)&2))return true;return false;}
@@ -141,13 +173,13 @@ void entrada_tratar_byte(void){
         /* Paridade/timeout não vira tecla nem posição. Evita modificador
            preso após perda de make/break, sem alternar o Caps Lock. */
         if(status&0x20)ps2_mouse_reset(&dec_mouse);
-        else{ps2_prefixo_reset(&prefixo_tecla);shift_e=shift_d=ctrl_e=ctrl_d=alt_e=false;caps.pressionado=false;acento=0;}
+        else{ps2_prefixo_reset(&prefixo_tecla);shift_e=shift_d=ctrl_e=ctrl_d=alt_e=alt_d=false;caps.pressionado=numlock.pressionado=false;acento=0;}
         return;
     }
     if(status&0x20)mouse_byte(c);else tecla(c);
 }
 uint16_t teclado_ler(void){uint32_t f=suspender_interrupcoes();uint16_t t=0;if(inicio!=fim){t=fila[inicio];inicio=(uint8_t)((inicio+1)&127);}restaurar_interrupcoes(f);return t;}
-void teclado_layout(bool b){uint32_t f=suspender_interrupcoes();abnt=b;acento=0;restaurar_interrupcoes(f);}
+void teclado_layout(bool b){uint32_t f=suspender_interrupcoes();abnt=b;acento=0;alt_d=false;restaurar_interrupcoes(f);}
 bool teclado_abnt(void){return abnt;}
 bool mouse_ativo(void){return mouse_ok;}
 unsigned mouse_coletar(borda_mouse bordas[MOUSE_BORDAS_MAX],estado_mouse *vivo,uint32_t *pulso){

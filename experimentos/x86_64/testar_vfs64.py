@@ -15,6 +15,7 @@ def resolver(p,base=16,mod=1):
 assert resolver("/")==16 and resolver("/sistema")==17 and resolver("/sistema/bibliotecas")==18
 assert resolver("/usuarios/sessao/documentos/furya-fixture.txt")==1
 assert resolver("furya-fixture.txt")==1
+assert resolver("/ação-😀.txt")==1
 assert resolver("/lib64/libc.so.6")==resolver("/usr/lib64/libc.so.6")==resolver("/sistema/bibliotecas/libc.so.6")==3
 assert resolver("/compat/linux/lib64/libc.so.6")==resolver("libc.so.6")==3
 assert resolver("/lib64/libc.so.6",mod=0)==-2

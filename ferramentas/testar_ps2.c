@@ -1,4 +1,5 @@
 #include "ps2_estado.h"
+#include "ps2_layout.h"
 #include <assert.h>
 #include <stdio.h>
 int main(void){
@@ -33,5 +34,9 @@ int main(void){
     ps2_caps c={0};ps2_caps_byte(&c,false);assert(c.ativo);
     for(unsigned i=0;i<100;i++){ps2_caps_byte(&c,false);assert(c.ativo);}
     ps2_caps_byte(&c,true);ps2_caps_byte(&c,false);assert(!c.ativo);ps2_caps_byte(&c,true);
-    puts("OK PS/2: 100 mil pacotes 3/4 bytes, sinal/overflow/roda, timeout wrap, Pause, prefixos e CapsLock.");
+    assert(ps2_altgr_abnt(16,false)=='/'&&ps2_altgr_abnt(17,true)=='?'&&ps2_altgr_abnt(3,false)==178&&ps2_altgr_abnt(6,true)==0);
+    assert(ps2_altgr_abnt(7,true)==168&&ps2_altgr_abnt(40,true)=='^'&&ps2_altgr_abnt(115,true)==191);
+    assert(ps2_numpad(71,false)=='7'&&ps2_numpad(82,true)=='0'&&ps2_numpad(83,true)==','&&ps2_numpad(83,false)=='.');
+    assert(!ps2_numpad(74,true)&&!ps2_altgr_abnt(0,false));
+    puts("OK PS/2: 100 mil pacotes 3/4 bytes, sinal/overflow/roda, timeout wrap, Pause, prefixos e CapsLock, AltGr/numérico.");
 }

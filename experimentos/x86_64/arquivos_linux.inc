@@ -1017,6 +1017,13 @@ linux_statfs:
     ret
 linux_fstatfs:
     mov r15,rsi
+    mov edi,edi
+    cmp edi,3
+    jae .arquivo
+    bt dword [rel std_ativos],edi
+    jnc .ebadf
+    jmp .nao
+.arquivo:
     call fd_validar
     jc .ebadf
     lea rbx,[rel fd_tipo]
@@ -1028,6 +1035,47 @@ linux_fstatfs:
     lea rbx,[rel fd_objeto]
     movzx eax,byte [rbx+r12]
     jmp linux_statfs.objeto
+.ebadf:
+    mov rax,-9
+    ret
+.nao:
+    mov rax,-95
+    ret
+
+; fsync(74)/fdatasync(75)/syncfs(306): VFS privado em RAM/snapshot RO.
+; Escritas temporárias já são síncronas na RAM. Não prometem durabilidade,
+; não acionam ATA, não publicam snapshot, não propagam nada ao host.
+linux_fsync:
+    call linux_syncfs
+    cmp rax,-95
+    jne .fim
+    mov rax,-22 ; descritor existente sem método fsync (pipe/console/socket)
+.fim:
+    ret
+
+linux_syncfs:
+    mov edi,edi
+    cmp edi,3
+    jae .arquivo
+    bt dword [rel std_ativos],edi
+    jnc .ebadf
+    jmp .nao
+.arquivo:
+    call fd_validar
+    jc .ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_REG
+    je .id
+    cmp byte [rbx+r12],VFS_DIR
+    jne .nao
+.id:
+    lea rbx,[rel fd_objeto]
+    movzx esi,byte [rbx+r12]
+    mov edi,9 ; VFS_STATFS valida objeto vivo, inclusive unlink + FD aberto
+    xor edx,edx
+    xor ecx,ecx
+    mov r9d,VFS_RENAME64
+    jmp vfs_chamar ; retorna estado real do namespace, sem I/O
 .ebadf:
     mov rax,-9
     ret

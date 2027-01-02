@@ -11,12 +11,15 @@ aleatorio_iniciar:
     ret
 
 linux_getrandom:
+    cmp rdx,1 ; 0 ou GRND_NONBLOCK; bits desconhecidos mesmo com zero
+    ja mem_einval
     test rsi,rsi
     jz .zero
-    cmp rsi,256
-    ja mem_einval
-    cmp rdx,1 ; 0 ou GRND_NONBLOCK
-    ja mem_einval
+    ; Linux permite retorno parcial; limita trabalho por chamada e
+    ; valida exatamente o prefixo que pode ser escrito.
+    mov eax,4096
+    cmp rsi,rax
+    cmova rsi,rax
     cmp byte [rel rng_disponivel],1
     jne .enosys
     mov edx,7

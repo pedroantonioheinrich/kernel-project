@@ -24,6 +24,7 @@
 #include <sys/utsname.h>
 #include <sys/mman.h>
 #include <sys/vfs.h>
+#include <sys/statvfs.h>
 #include <sys/ioctl.h>
 #include <stdio.h>
 #include <sys/time.h>
@@ -187,6 +188,28 @@ static int provar_statfs(void){
     static const char msg[]="FURYA64: GLIBC STATFS VFS QUOTA TEMPORARIA REAL OK\n";
     return write(1,msg,sizeof msg-1)==sizeof msg-1?0:194;
 }
+static int provar_sync(void){
+    struct statvfs sv;
+    if(statvfs("/tmp",&sv)||sv.f_bsize!=4096||sv.f_frsize!=4096||sv.f_blocks!=8||sv.f_bfree!=8||sv.f_files!=8||sv.f_ffree!=8||sv.f_namemax!=63)return 222;
+    int d=open("/tmp",O_RDONLY|O_DIRECTORY),fd=open("/tmp/sync.txt",O_CREAT|O_RDWR,0600);
+    if(d<0||fd<0||write(fd,"abc",3)!=3||fsync(fd)||fdatasync(fd)||syncfs(fd)||fsync(d)||syncfs(d))return 223;
+    int alias=dup(fd);if(alias<0||unlink("/tmp/sync.txt")||fsync(alias)||fdatasync(fd)||syncfs(alias)||lseek(fd,0,SEEK_CUR)!=3)return 224;
+    char c[3];if(pread(alias,c,3,0)!=3||memcmp(c,"abc",3)||close(fd)||fsync(alias)||close(alias)||close(d))return 225;
+    errno=0;if(fsync(fd)!=-1||errno!=EBADF)return 226;
+    errno=0;if(fdatasync(255)!=-1||errno!=EBADF)return 227;
+    errno=0;if(syncfs(-1)!=-1||errno!=EBADF)return 228;
+    struct statfs fs;memset(&fs,0x55,sizeof fs);
+    errno=0;if(fstatfs(1,&fs)!=-1||errno!=EOPNOTSUPP||fs.f_type!=0x5555555555555555L)return 222;
+    errno=0;if(fsync(1)!=-1||errno!=EINVAL)return 223;
+    errno=0;if(syncfs(1)!=-1||errno!=EOPNOTSUPP)return 224;
+    int pp[2];if(pipe2(pp,O_NONBLOCK)||write(pp[1],"x",1)!=1)return 225;
+    errno=0;if(fdatasync(pp[1])!=-1||errno!=EINVAL)return 226;
+    errno=0;if(syncfs(pp[0])!=-1||errno!=EOPNOTSUPP||read(pp[0],c,1)!=1||c[0]!='x'||close(pp[0])||close(pp[1]))return 227;
+    fd=open("/usuarios/sessao/documentos/furya-fixture.txt",O_RDONLY);
+    if(fd<0||fsync(fd)||fdatasync(fd)||syncfs(fd)||close(fd))return 228;
+    static const char msg[]="FURYA64: GLIBC FSYNC FDATASYNC SYNCFS VFS RAM OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:222;
+}
 static int provar_mremap(void){
     unsigned char *p=mmap(NULL,12288,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
     if(p==MAP_FAILED||munmap(p+8192,4096))return 195;
@@ -213,6 +236,18 @@ static int provar_mremap(void){
     errno=0;if(mremap(p,4096,8192,MREMAP_MAYMOVE)!=MAP_FAILED||errno!=EINVAL||memcmp(p,"Furya",5)||munmap(p,4096))return 213;
     static const char msg[]="FURYA64: GLIBC MREMAP CRESCER MOVER ENCOLHER OK\n";
     return write(1,msg,sizeof msg-1)==sizeof msg-1?0:214;
+}
+static int provar_aleatorio(void){
+    unsigned char dados[4200],outro[32];
+    memset(dados,0x5a,sizeof dados);
+    if(syscall(318,NULL,0,0)!=0)return 215;
+    errno=0;if(syscall(318,NULL,0,2)!=-1||errno!=EINVAL)return 216;
+    errno=0;if(syscall(318,0x100000,32,0)!=-1||errno!=EFAULT)return 217;
+    if(syscall(318,dados,sizeof dados,1)!=4096)return 218;
+    for(unsigned i=4096;i<sizeof dados;i++)if(dados[i]!=0x5a)return 219;
+    if(syscall(318,outro,sizeof outro,0)!=sizeof outro||!memcmp(dados,outro,sizeof outro))return 220;
+    static const char msg[]="FURYA64: GLIBC GETRANDOM PREFIXO 4096 RDRAND OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:221;
 }
 static int provar_statx(void){
     char cwd[16]={0};if(!getcwd(cwd,sizeof cwd)||strcmp(cwd,"/"))return 184;
@@ -258,7 +293,7 @@ static int provar_volume(void){
     if(read(fd,buf,sizeof buf)!=st.st_size||read(fd,prefixo,1)!=0)return 97;
     const char *tag=!strcmp(buf,"FURYA-BRFS3-ATUAL\n")?"ATUAL":
                     !strcmp(buf,"FURYA-BRFS3-ANTIGO\n")?"ANTIGO":NULL;
-    if(!tag||close(fd))return 98;
+    if(!tag||fsync(fd)||fdatasync(fd)||syncfs(fd)||syncfs(d)||close(fd))return 98;
     errno=0;
     if(openat(d,arquivo,O_WRONLY)!=-1||errno!=EROFS||close(d))return 101;
     DIR *dir=opendir("/volumes/brfs/usuarios/sessao/documentos");
@@ -298,7 +333,7 @@ int main(int argc,char **argv){
         errno=0;if(setrlimit(RLIMIT_NOFILE,&lim)!=-1||errno!=EINVAL)return 198;
         static const char ident[]="FURYA64: GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK\n";
         if(write(1,ident,sizeof ident-1)!=sizeof ident-1)return 199;
-        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_mremap();if(r)return r;
+        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_sync();if(r)return r;r=provar_mremap();if(r)return r;r=provar_aleatorio();if(r)return r;
     }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;

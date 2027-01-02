@@ -127,7 +127,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                 assert "WIN64 UTF16: ação Ω 😀" in texto and "WIN64 UTF16 opcional" in texto
                 assert "WIN64 NAO EMITIR" not in texto
                 print("OK Win64 WriteConsoleW UTF-16/UTF-8 e erro sem emissão parcial")
-                assert "WIN64 VFS 24 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
+                assert "WIN64 VFS 25 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK" in texto
+                print("OK Win64 CreateFileW: UTF-16 válido, alias UTF-8 lido, erros e IAT RO")
                 print("OK Win64 arquivo real via CreateFileA/ReadFile/CloseHandle/SetFilePointerEx/GetFileSizeEx/VirtualAlloc/VirtualFree/VirtualProtect/QPC/QPF/GetTickCount64/GetLastError/SetLastError/GetSystemTimeAsFileTime/Sleep/GetSystemInfo/GetNativeSystemInfo/GetFileType/GetCurrentThreadId")
                 assert texto.count("PIPE2 READ WRITE POLL EAGAIN EOF HUP OK")==24+(versao is not None and cpu=="qemu64,+rdrand")+(modulo is not None)+(modulo is not None and cpu=="qemu64,+rdrand")+(cat_local and cpu=="qemu64,+rdrand")+(pthread_local and cpu=="qemu64,+rdrand")+(preempt_local and cpu=="qemu64,+rdrand")
                 if modulo is not None:
@@ -148,8 +149,12 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "GLIBC IOCTL FIONREAD FIONBIO FD REAL OK" in texto
                         assert "GLIBC STATFS VFS QUOTA TEMPORARIA REAL OK" in texto
                         assert "GLIBC MREMAP CRESCER MOVER ENCOLHER OK" in texto
+                        assert "GLIBC GETRANDOM PREFIXO 4096 RDRAND OK" in texto
+                        print("OK glibc getrandom prefixo 4096, flags e sentinela real")
                         print("OK glibc mremap anônimo: crescer, mover, encolher e preservar dados")
                         print("OK glibc statfs/fstatfs quota real do VFS")
+                        assert "GLIBC FSYNC FDATASYNC SYNCFS VFS RAM OK" in texto
+                        print("OK glibc statvfs/fsync/fdatasync/syncfs: RAM, RO e erros sem I/O externo")
                         print("OK glibc ioctl consultas FD e nonblock compartilhado")
                         print("OK glibc mincore/madvise: residência real e descarte anônimo transacional")
                         print("OK glibc faccessat/faccessat2, AT_EMPTY_PATH e permissões VFS reais")

@@ -24,6 +24,8 @@ int main(void){
     rodar("inicio(){real x=-214748.3648;cadeia s=real_para_cadeia(x);se(s==\"-214748.3648\"){retorne 42;}retorne 0;}",42);
     rodar("inicio(){real x=1.25;cadeia s=real_para_cadeia(x);se(s==\"1.25\"){retorne 42;}retorne 0;}",42);
     rodar("inicio(){real x=1.2;se(2147483647>x&&-1000000<x){retorne 42;}retorne 0;}",42);
+    rodar("inicio(){inteiro x=10;x++;x--;x+=4;x-=2;x*=3;x/=2;x%=7;cadeia t=\"a\";t+=\"b\";real r=2.5;r*=2;r/=2;r++;r--;se(x==4&&t==\"ab\"&&r==2.5){retorne 42;}retorne 0;}",42);
+    assert(!p_compilar(&p.codigo,"inicio(){inteiro x=1;x+ =2;}"));
     assert(!p_compilar(&p.codigo,"inicio(){real x=214748.3648;}"));
     assert(!p_compilar(&p.codigo,"inicio(){real x=1.23456;}"));
     assert(!p_compilar(&p.codigo,"inicio(){real x=1.0%2;}"));

@@ -281,6 +281,53 @@ demo_arquivos:
     cmp rax,-1
     jne falha
     erro_win 998
+    ; CreateFileW: alias UTF-8 real (acentos + surrogate), handle RO.
+    abrir_args caminho_wide,0x80000000
+    call [rel iat_createw]
+    cmp rax,-1
+    je falha
+    mov r12,rax
+    ler_args 5
+    call [rel iat_read]
+    test eax,eax
+    jz falha
+    cmp dword [rel lidos],5
+    jne falha
+    cmp dword [rel buffer],0x79727546 ; "Fury"
+    jne falha
+    cmp byte [rel buffer+4],'a'
+    jne falha
+    mov rcx,r12
+    call [rel iat_close]
+    test eax,eax
+    jz falha
+    abrir_args caminho_wide_invalido,0x80000000
+    call [rel iat_createw]
+    cmp rax,-1
+    jne falha
+    erro_win 1113
+    abrir_args caminho_wide_escape,0x80000000
+    call [rel iat_createw]
+    cmp rax,-1
+    jne falha
+    erro_win 123
+    abrir_args caminho_wide,0x80000000
+    mov ecx,0x100000
+    call [rel iat_createw]
+    cmp rax,-1
+    jne falha
+    erro_win 998
+    abrir_args caminho_wide,0x40000000
+    call [rel iat_createw]
+    cmp rax,-1
+    jne falha
+    erro_win 5
+    ; Caminho maior que 255 bytes UTF-8 é recusado antes de abrir.
+    abrir_args caminho_wide_longo,0x80000000
+    call [rel iat_createw]
+    cmp rax,-1
+    jne falha
+    erro_win 123
     abrir caminho_brfs,0x80000000
     cmp rax,-1
     jne .brfs
@@ -756,6 +803,7 @@ ilt:
     dd nome_filetype wrt ..imagebase,0
     dd nome_tid wrt ..imagebase,0
     dd nome_consolew wrt ..imagebase,0
+    dd nome_createw wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -782,6 +830,7 @@ iat_nativeinfo: dd nome_nativeinfo wrt ..imagebase,0
 iat_filetype: dd nome_filetype wrt ..imagebase,0
 iat_tid: dd nome_tid wrt ..imagebase,0
 iat_consolew: dd nome_consolew wrt ..imagebase,0
+iat_createw: dd nome_createw wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -856,8 +905,17 @@ nome_tid: dw 0
 nome_consolew: dw 0
     db "WriteConsoleW",0
     align 2,db 0
+nome_createw: dw 0
+    db "CreateFileW",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
+caminho_wide: dw 'C',':',0x5c,'a',0xe7,0xe3,'o','-',0xd83d,0xde00,'.','t','x','t',0
+caminho_wide_invalido: dw 'C',':',0x5c,0xd800,'x',0
+caminho_wide_escape: dw 'C',':',0x5c,'.','.',0x5c,'a',0
+caminho_wide_longo: dw 'C',':',0x5c
+    times 128 dw 0xe7
+    dw 0
 wide_msg: dw 'W','I','N','6','4',' ','U','T','F','1','6',':',' ','a',0xe7,0xe3,'o',' ',0x3a9,' ',0xd83d,0xde00,10
 wide_msg_fim:
 wide_op: dw 'W','I','N','6','4',' ','U','T','F','1','6',' ','o','p','c','i','o','n','a','l',10

@@ -45,7 +45,8 @@ typedef struct {__UINT16_TYPE__ pos,alvo;unsigned char absoluto,reservado;} pl_r
 typedef struct {pl_u32 pos,alvo,absoluto;} pl_relocacao_entrada;
 int p_x86_registrar(pl_relocacao *base,pl_u32 *usado,pl_u32 cap,pl_u32 codigo,const pl_relocacao_entrada *r);
 /* Operadores por família: 0 multiplicativos, 1 aditivos, 2 comparação,
- * 3 E, 4 OU. Resultado 1..13, 0 ausência (cursor não muda). */
+ * 3 E, 4 OU, 5 atribuição (++ -- += -= *= /= %= = em 14..21).
+ * Resultado 1..21, 0 ausência (cursor não muda). */
 int p_lex_operador(const char **cursor,pl_u32 familia);
 /* Laço associativo à esquerda. Callbacks semânticos C opacos, ordem:
  * ler, enquanto continuar: operador (-1 ausência), ler, combinar. */

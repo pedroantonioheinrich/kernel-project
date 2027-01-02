@@ -637,12 +637,12 @@ static void atribuicao(compilador *c,simbolo_p *s){
     if(s->vetor){if(!s->campo_indexado)indices(c,s);exigir(c,"=");
         bool anterior=c->proibir_alias;c->proibir_alias=true;tipo_p recebido=expressao(c);c->proibir_alias=anterior;exigir_tipo(c,recebido,s->tipo);if(s->logico)emitir(c,P_BOOL,0);
         if(s->global)emitir(c,P_GUARDAR_GLOBAL_INDICE,(int32_t)s->base);else emitir(c,s->colunas?P_GUARDAR_MATRIZ:P_GUARDAR_VETOR,s->colunas?matriz_arg(s):vetor_arg(s));return;}
-    p_operacao op=P_VALOR;bool uni=false;
-    if(simbolo(c,"++")){op=P_SOMAR;uni=true;}else if(simbolo(c,"--")){op=P_SUBTRAIR;uni=true;}
-    else if(simbolo(c,"+="))op=P_SOMAR;else if(simbolo(c,"-="))op=P_SUBTRAIR;
-    else if(simbolo(c,"*="))op=P_MULTIPLICAR;else if(simbolo(c,"/="))op=P_DIVIDIR;
-    else if(simbolo(c,"%="))op=P_RESTO;
-    else exigir(c,"=");
+    /* Reconhece a atribuição no scanner Assembly; tipo, posse e emissão
+     * continuam validados aqui, inclusive ++/-- em reais e concatenação. */
+    static const p_operacao mapa_atrib[]={P_SOMAR,P_SUBTRAIR,P_SOMAR,P_SUBTRAIR,P_MULTIPLICAR,P_DIVIDIR,P_RESTO,P_VALOR};
+    int lex=operador_lex(c,5);
+    p_operacao op=P_VALOR;bool uni=lex==14||lex==15;
+    if(lex>=14&&lex<=21)op=mapa_atrib[lex-14];else exigir(c,"=");
     if(op!=P_VALOR){
         if(s->refinamento>=0){erro(c,"REF001: use atribuição simples para alterar valor refinado");return;}
         if(s->tipo==TEXTO&&op==P_SOMAR&&!uni)op=P_JUNTAR;
