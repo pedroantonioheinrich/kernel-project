@@ -5,6 +5,7 @@
 %define FD_TIMER64 7
 %define FD_SOCKET64 8
 %define FD_UDP64 9
+%define FD_TCP64 10
 %define SOCK_BASE64 0x217000
 %define PIPE_BUFFER64 0x21d000
 %define PIPE_CAP 4096
@@ -414,6 +415,7 @@ pilha_topo:
 %include "ipc_linux.inc"
 %include "socketpair_linux.inc"
 %include "udp_linux64.inc"
+%include "tcp_linux64.inc"
 %include "eventfd_linux.inc"
 %include "epoll_linux.inc"
 %include "timerfd_linux.inc"

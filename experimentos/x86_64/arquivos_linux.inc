@@ -411,6 +411,10 @@ linux_read:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],FD_SOCKET64
     je socket_read
+%ifdef TCP64_LOCAL64
+    cmp byte [rbx+r12],FD_TCP64
+    je tcp64_read
+%endif
     cmp byte [rbx+r12],2
     je pipe_read
     cmp byte [rbx+r12],FD_EVENT64
@@ -565,8 +569,17 @@ linux_close:
 .ver_udp:
 %ifdef NET64_LOCAL64
     cmp byte [rbx+r12],FD_UDP64
-    jne .limpar_tipo
+    jne .ver_tcp
     call udp64_fechar
+    jmp .tipo_restaurar
+.ver_tcp:
+%ifdef TCP64_LOCAL64
+    cmp byte [rbx+r12],FD_TCP64
+    jne .limpar_tipo
+    call tcp64_fechar
+%else
+    jmp .limpar_tipo
+%endif
 %else
     jmp .limpar_tipo
 %endif
@@ -631,6 +644,8 @@ linux_fstat:
     cmp byte [rbx+r12],FD_SOCKET64
     je .socket
     cmp byte [rbx+r12],FD_UDP64
+    je .socket
+    cmp byte [rbx+r12],FD_TCP64
     je .socket
     cmp byte [rbx+r12],VFS_REG
     jne .ebadf
@@ -795,6 +810,8 @@ linux_fcntl:
     cmp byte [rbx+r12],FD_SOCKET64
     je .pipe
     cmp byte [rbx+r12],FD_UDP64
+    je .pipe
+    cmp byte [rbx+r12],FD_TCP64
     je .pipe
     cmp byte [rbx+r12],FD_TIMER64
     jne .mudar_status

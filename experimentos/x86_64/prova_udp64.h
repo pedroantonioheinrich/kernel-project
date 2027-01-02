@@ -68,4 +68,55 @@ static int provar_udp_rede(void){
     static const char m[]="FURYA64: GLIBC UDP IP TFTP MULTISOCKET POLL EPOLL REAL OK\n";
     return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:83;
 }
+#ifdef TCP64_COM_LIBC
+/* A rede é exclusivamente a fixture QEMU. Sem tráfego no teste host. */
+static int provar_tcp_rede(void){
+    int fd=socket(AF_INET,SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
+    if(fd<0){
+        if(errno!=ENETDOWN)return 121;
+        static const char m[]="FURYA64: GLIBC TCP IP SEM PLACA SEGURO OK\n";
+        return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:122;
+    }
+    errno=0;if(socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0)!=-1||errno!=EBUSY)return 123;
+    errno=0;if(socket(AF_INET,SOCK_STREAM|SOCK_NONBLOCK,0)!=-1||errno!=EBUSY)return 124;
+    if(fcntl(fd,F_GETFD)!=FD_CLOEXEC||fcntl(fd,F_GETFL)!=(O_RDWR|O_NONBLOCK))return 125;
+    struct stat st;if(fstat(fd,&st)||!S_ISSOCK(st.st_mode))return 126;
+    struct sockaddr_in dest={.sin_family=AF_INET,.sin_port=htons(8080),.sin_addr.s_addr=htonl(0x0a000202)};
+    errno=0;if(connect(fd,(void*)&dest,sizeof dest)!=-1||errno!=EACCES)return 127;
+    dest.sin_addr.s_addr=htonl(0x0a000264);
+    errno=0;if(syscall(SYS_connect,fd,0x100000,16)!=-1||errno!=EFAULT)return 128;
+    errno=0;if(connect(fd,(void*)&dest,sizeof dest)!=-1||errno!=EINPROGRESS)return 129;
+    struct pollfd p={fd,POLLOUT,0};
+    if(poll(&p,1,1500)!=1||p.revents!=POLLOUT)return 130;
+    int err=-1;socklen_t len=sizeof err;
+    errno=0;if(syscall(SYS_getsockopt,fd,SOL_SOCKET,SO_ERROR,0x100000,&len)!=-1||errno!=EFAULT)return 131;
+    if(getsockopt(fd,SOL_SOCKET,SO_ERROR,&err,&len)||err||len!=4)return 132;
+    errno=0;if(connect(fd,(void*)&dest,sizeof dest)!=-1||errno!=EISCONN)return 133;
+    static const char req[]="GET /prova64 HTTP/1.0\r\nHost: 10.0.2.100\r\nConnection: close\r\n\r\n";
+    static const char resp[]="HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 18\r\nConnection: close\r\n\r\nFURYA-X64 HTTP OK\n";
+    char buf[512],peek[4];
+    errno=0;if(syscall(SYS_write,fd,0x100000,1)!=-1||errno!=EFAULT)return 134;
+    if(write(fd,req,sizeof req-1)!=sizeof req-1)return 135;
+    int e=epoll_create1(0);struct epoll_event ev={.events=EPOLLIN|EPOLLRDHUP,.data.u64=0x544350},out;
+    if(e<0||epoll_ctl(e,EPOLL_CTL_ADD,fd,&ev)||epoll_wait(e,&out,1,1500)!=1||!(out.events&EPOLLIN)||out.data.u64!=ev.data.u64)return 136;
+    errno=0;if(syscall(SYS_read,fd,0x100000,1)!=-1||errno!=EFAULT)return 137;
+    if(recv(fd,peek,sizeof peek,MSG_PEEK)!=sizeof peek||memcmp(peek,"HTTP",4))return 138;
+    size_t total=0;for(unsigned i=0;i<20;i++){
+        p.events=POLLIN|POLLRDHUP;p.revents=0;
+        if(poll(&p,1,1500)!=1||!(p.revents&POLLIN))return 139;
+        ssize_t n=read(fd,buf+total,7);
+        if(n<0)return 140;
+        if(!n)break;
+        total+=(size_t)n;if(total>=sizeof buf-7)return 141;
+    }
+    if(total!=sizeof resp-1||memcmp(buf,resp,total)||read(fd,buf,1)!=0)return 142;
+    errno=0;if(shutdown(fd,3)!=-1||errno!=EINVAL)return 146;
+    if(shutdown(fd,SHUT_WR)||shutdown(fd,SHUT_WR))return 147;
+    errno=0;if(send(fd,"x",1,MSG_NOSIGNAL)!=-1||errno!=EPIPE)return 148;
+    int alias=dup(fd);if(alias<0||close(fd)||close(e)||close(alias))return 143;
+    fd=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0);if(fd<0||close(fd))return 144;
+    static const char m[]="FURYA64: GLIBC TCP IP CONNECT SO_ERROR HTTP POLL EPOLL FIN REAL OK\n";
+    return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:145;
+}
+#endif
 #endif

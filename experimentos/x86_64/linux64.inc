@@ -179,6 +179,12 @@ linux_syscall:
 %ifdef NET64_LOCAL64
     cmp rax,41
     je .socket_ip
+%ifdef TCP64_LOCAL64
+    cmp rax,42
+    je .connect_tcp
+    cmp rax,55
+    je .getsockopt_tcp
+%endif
 %endif
     cmp rax,44
     je .sendto
@@ -349,6 +355,14 @@ linux_syscall:
 %ifdef NET64_LOCAL64
 .socket_ip:
     call linux_socket_ip
+    jmp .retorno
+%endif
+%ifdef TCP64_LOCAL64
+.connect_tcp:
+    call tcp64_connect
+    jmp .retorno
+.getsockopt_tcp:
+    call tcp64_getsockopt
     jmp .retorno
 %endif
 .sendto:
@@ -667,6 +681,10 @@ linux_syscall:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],FD_SOCKET64
     je .socket_write
+%ifdef TCP64_LOCAL64
+    cmp byte [rbx+r12],FD_TCP64
+    je .tcp_write
+%endif
     cmp byte [rbx+r12],3
     je .pipe
     cmp byte [rbx+r12],FD_EVENT64
@@ -677,6 +695,11 @@ linux_syscall:
     jne .ebadf
     call temporario_write
     jmp .retorno
+%ifdef TCP64_LOCAL64
+.tcp_write:
+    call tcp64_write
+    jmp .retorno
+%endif
 .socket_write:
     call socket_write
     jmp .retorno

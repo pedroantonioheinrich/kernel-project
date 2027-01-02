@@ -21,6 +21,14 @@ udp64_slot:
 linux_socket_ip:
     cmp edi,2
     jne .af
+%ifdef TCP64_LOCAL64
+    cmp esi,0x801
+    je tcp64_socket
+    cmp esi,0x80801
+    je tcp64_socket
+    cmp byte [rel tcp64_aberto],0
+    jne .busy
+%endif
     cmp edx,0
     je .tipo
     cmp edx,17
@@ -90,6 +98,9 @@ linux_socket_ip:
     mov word [rbx+r14*2],0
     pop rax
 .ret:
+    ret
+.busy:
+    mov rax,-16
     ret
 .af:
     mov rax,-97

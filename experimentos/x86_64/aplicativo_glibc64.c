@@ -115,6 +115,9 @@ int main(int argc,char **argv){
     if(argc==1){int t=provar_temporarios();if(t)return t;t=provar_temporarios_ops();if(t)return t;t=provar_vetores();if(t)return t;t=provar_dup();if(t)return t;t=provar_epoll();if(t)return t;t=provar_timerfd();if(t)return t;t=provar_espera();if(t)return t;t=provar_eventfd();if(t)return t;t=provar_socketpair();if(t)return t;
 #ifdef NET64_COM_LIBC
     t=provar_udp_rede();if(t)return t;
+#ifdef TCP64_COM_LIBC
+    t=provar_tcp_rede();if(t)return t;
+#endif
 #endif
     }
     const char *mensagem="FURYA64: APLICATIVO LINUX GLIBC WRITE STRLEN OK\n"

@@ -219,3 +219,6 @@ Driver RTL8139 mantém estado em QEMU TCG opt-in; app glibc ring3 usa socket(AF_
 ## Agregados P nativos e TCP virtual (Marcos 68–72)
 
 Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saída, verificação de limites e erros controlados. UDP múltiplos sockets, cache por porta, lease expirada desliga DMA; TCP HTTP virtual interno com handshake e FIN, sem internet pública. Próximo: socket TCP de ring3 e fluxo de HTTP por aplicação; retorno agregado P e referências com validação.
+
+- Marco 73/75: retorno agregado por valor e referências locais de um/dois níveis em BRX i386 compilados no guest, com checagem de largura, frame, escopo e limites. Manual230/232 e provas host/QEMU.
+- Marco 74: conexão TCP real de aplicação glibc em CPL3, exclusivamente fixture 10.0.2.100:8080, poll/epoll, SO_ERROR, FIN/SHUT_WR, captura PCAP. Próximos: multiplexação TCP/UDP, retransmissões e depois DNS/TLS, sem alegar navegador x64 completo.

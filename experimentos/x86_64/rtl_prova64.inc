@@ -98,6 +98,10 @@ msg_rtl64_tcp db "FURYA64: TCP HTTP VIRTUAL SYN ACK GET FIN REAL OK",10,0
 msg_rtl64_lease db "FURYA64: DHCP LEASE EXPIRADA DMA DESLIGADO ENETDOWN OK",10,0
 msg_rtl64_falha db "FURYA64: RTL8139 FALHA CODIGO ",0
 section .bss align=8
+%ifdef TCP64_LOCAL64
+rtl64_resultado: resb 1200
+%else
 rtl64_resultado: resb 64
+%endif
 rtl64_req: resb 520
 rtl64_req_rx: resb 520

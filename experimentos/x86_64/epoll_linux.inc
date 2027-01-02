@@ -52,6 +52,10 @@ linux_epoll_ctl:
 %ifdef NET64_LOCAL64
     cmp byte [rbx+r12],FD_UDP64
     je .alvo_ok
+%ifdef TCP64_LOCAL64
+    cmp byte [rbx+r12],FD_TCP64
+    je .alvo_ok
+%endif
 %endif
     cmp byte [rbx+r12],FD_SOCKET64
     je .alvo_ok
@@ -215,6 +219,10 @@ ep_prontidao:
 %ifdef NET64_LOCAL64
     cmp byte [rbx+r12],FD_UDP64
     je udp64_ready
+%ifdef TCP64_LOCAL64
+    cmp byte [rbx+r12],FD_TCP64
+    je tcp64_ready
+%endif
 %endif
     cmp byte [rbx+r12],FD_SOCKET64
     je socket_ready

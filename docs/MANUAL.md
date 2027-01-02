@@ -3010,3 +3010,46 @@ inicio(){
 ~~~
 
 Resultado reg 7 42 42 1.25; a alteração do parâmetro não modifica o argumento do chamador. Prova QEMU verifica vetor de registros e cópia independente, código inválido não publica BRX parcial. make testar-p-nativo.
+
+## 230 | Retorno de registros P em código de máquina
+
+COMPILAR-P suporta agora função que devolve registro local por valor. A largura (1..64 células de 32 bits) é deduzida dos P_RETORNAR_REGISTRO e verificada em todo o domínio antes de validar as chamadas, inclusive recursivas. O callee conserva EBP do chamador e endereço de retorno em registradores; REP MOVSD copia as células da pilha de operandos para a região do chamador, substituindo os argumentos. A origem termina abaixo de EBP-256; o destino inicia no mínimo em EBP-248. O callee restaura ESP/EBP, decrementa o contador de quadros e executa RET real. Sem apontadores para kernel, sem alias e sem extensão do frame. Retorno ausente em caminho alcançável termina com diagnóstico e status 1. Limites: 64 células/128 operandos/12 quadros, BRX 4 KiB; módulos, globais, cadeias dinâmicas e empréstimos ainda no F7.
+
+~~~lp
+registro item{inteiro n;real x;}
+funcao item criar(inteiro n){
+    item r;r.n=n;r.x=1.25;retorne r;
+}
+inicio(){
+    item a=criar(42);
+    exibir("ret ");exibir(a.n);exibir(" ");exibir(a.x);
+    retorne 0;
+}
+~~~
+
+Salve regret.lp, COMPILAR-P /regret.lp regret, EXECUTAR-APP /apps/regret.brx. Saída: ret 42 1.25. Provas incluem recursão, retorno de função sem argumentos e caminho sem retorno (status 1). make testar-p-nativo e make testar-manual.
+
+## 231 | Socket TCP de aplicação Linux x64
+
+TCP64_LOCAL=1 mantém opt-in, exige NET64_LOCAL/RTL64_LOCAL/GLIBC_LOCAL/MODULO_LIBC. Aplicação glibc em CPL3 abre AF_INET SOCK_STREAM|SOCK_NONBLOCK (CLOEXEC opcional, protocolo 0/6), conecta somente a 10.0.2.100:8080, EINPROGRESS até SYN-ACK confirmado. Um socket TCP, portas locais 49216..49231 rotativas; EBUSY se outro TCP ou UDP aberto, para não disputar DMA. Máquina de estados supervisor: fechado, SYN_SENT, estabelecido, erro; valida MAC/IP/portas, checksum, sequência e ACK. RX privado 1024 bytes, TX até 512 bytes, janela anunciada e controle de um envio pendente, prazos PIT; sem retransmissões gerais. poll/epoll indicam POLLOUT após handshake, POLLIN e RDHUP para dados/FIN, POLLERR em falha. getsockopt SOL_SOCKET/SO_ERROR devolve erro; send/recv, read/write e MSG_PEEK com PTEs validadas, EFAULT não consome dados; EOF após FIN e drenagem. shutdown(SHUT_WR) envia FIN, EPIPE em novo envio; último close limpa estado e tenta confirmar FIN dentro do prazo. fstat e dup/alias preservam descrição; sem bind/listen/accept, SHUT_RD ou TLS. Não é TCP geral nem acesso a sites públicos; servidor Python stdio e PCAP QEMU restrict=on confirmam duas conexões reais (driver e usuário), GET/resposta/FIN, ausência de NIC e bloqueio sem assinatura TCG. Reproduzir: make -C experimentos/x86_64 RTL64_LOCAL=1 NET64_LOCAL=1 TCP64_LOCAL=1 GLIBC_LOCAL=1 MODULO_LIBC=1 testar.
+
+## 232 | Referências P locais de um e dois níveis em código x86
+
+P_LER_REF e P_GUARDAR_REF passam a gerar instruções reais: referência é índice de célula 0..63, não endereço de memória arbitrário. Descritor estático verifica base e nível 1/2; MOV carrega índice, CMP unsigned/JAE rejeita negativo ou fora de limite antes de cada desreferência, NEG e SIB EBP-4-4*índice acessam somente frame privado. Valor a gravar fica em EBX; nenhum destino é alterado antes de validar toda a cadeia. Frontend preserva verificações de tipo, escopo e posse. Não permite ponteiros de hardware, referências a outro frame, globais, parâmetros por referência ou empréstimos. Erro controlado status 1.
+
+~~~lp
+funcao inteiro muda(inteiro n){
+    inteiro a=n;inteiro b=1;
+    inteiro *p=&a;inteiro **q=&p;
+    **q=42;p=&b;*p=7;
+    exibir("refs ");exibir(a);exibir(" ");exibir(**q);
+    retorne b;
+}
+inicio(){
+    real x=1.25;real *rp=&x;*rp=2.5;
+    inteiro z=muda(40);exibir(" ");exibir(z);exibir(" ");exibir(x);
+    retorne 0;
+}
+~~~
+
+Salve refs.lp, COMPILAR-P /refs.lp refs, EXECUTAR-APP /apps/refs.brx. Saída: refs 42 7 7 2.5. make testar-p-nativo valida no QEMU e rejeita descritores adulterados no host; make testar-manual valida a semântica no interpretador F7.

@@ -235,12 +235,21 @@ linux_poll:
 %ifdef NET64_LOCAL64
     cmp byte [rbx+r12],FD_UDP64
     je .udp
+%ifdef TCP64_LOCAL64
+    cmp byte [rbx+r12],FD_TCP64
+    je .tcp
+%endif
 %endif
     cmp byte [rbx+r12],FD_SOCKET64
     je .socket
     cmp byte [rbx+r12],FD_TIMER64
     je .timer
     jmp .invalido
+%ifdef TCP64_LOCAL64
+.tcp:
+    call tcp64_ready
+    jmp .socket_mask
+%endif
 .udp:
 %ifdef NET64_LOCAL64
     call udp64_ready
@@ -332,6 +341,9 @@ ipc_final:
     call socket_final
 %ifdef NET64_LOCAL64
     call udp64_final
+%ifdef TCP64_LOCAL64
+    call tcp64_final
+%endif
 %endif
     call eventfd_final
     call epoll_final

@@ -267,6 +267,10 @@ linux_sendto:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],FD_UDP64
     je udp64_sendto
+%ifdef TCP64_LOCAL64
+    cmp byte [rbx+r12],FD_TCP64
+    je tcp64_sendto
+%endif
 %endif
     call socket_fd_validar
     jc .ret
@@ -296,6 +300,10 @@ linux_recvfrom:
     lea rbx,[rel fd_tipo]
     cmp byte [rbx+r12],FD_UDP64
     je udp64_recvfrom
+%ifdef TCP64_LOCAL64
+    cmp byte [rbx+r12],FD_TCP64
+    je tcp64_recvfrom
+%endif
 %endif
     call socket_fd_validar
     jc .ret
@@ -317,6 +325,13 @@ linux_recvfrom:
     ret
 %endif
 linux_shutdown:
+%ifdef TCP64_LOCAL64
+    call fd_validar
+    jc tcp64_ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],FD_TCP64
+    je tcp64_shutdown
+%endif
     call socket_fd_validar
     jc .ret
     cmp esi,2

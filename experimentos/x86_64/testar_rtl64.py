@@ -51,6 +51,13 @@ def captura(pcap,udp_socket,tcp_fixture):
     assert 8 in icmp and 0 in icmp,icmp
     assert tftp==[1,3,4],tftp
     if tcp_fixture:
+        for porta in (49160,49216):
+            sessao=[(sp,dp,f,d) for sp,dp,f,d in tcp if porta in (sp,dp)]
+            assert any(dp==8080 and f==2 for sp,dp,f,d in sessao),sessao
+            assert any(sp==8080 and f&0x12==0x12 for sp,dp,f,d in sessao),sessao
+            assert any(dp==8080 and b"GET /prova64 HTTP/1.0" in d for sp,dp,f,d in sessao),sessao
+            assert b"FURYA-X64 HTTP OK\n" in b"".join(d for sp,dp,f,d in sessao if sp==8080 and d),sessao
+            assert any(sp==8080 and f&1 for sp,dp,f,d in sessao) and any(dp==8080 and f&1 for sp,dp,f,d in sessao),sessao
         assert any(dp==8080 and f==2 for sp,dp,f,d in tcp)
         assert any(sp==8080 and f&0x12==0x12 for sp,dp,f,d in tcp)
         assert any(dp==8080 and b"GET /prova64 HTTP/1.0" in d for sp,dp,f,d in tcp)
@@ -86,6 +93,10 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
             if rede and tcg and tcp_fixture:
                 assert "TCP HTTP VIRTUAL SYN ACK GET FIN REAL OK" in txt,txt
                 print("OK TCP HTTP virtual, resposta e encerramento")
+            if tcp_fixture:
+                esperado_tcp="GLIBC TCP IP CONNECT SO_ERROR HTTP POLL EPOLL FIN REAL OK" if rede and tcg else "GLIBC TCP IP SEM PLACA SEGURO OK"
+                assert esperado_tcp in txt,txt
+                print("OK",esperado_tcp)
             if udp_socket:
                 esperado_ip="GLIBC UDP IP TFTP MULTISOCKET POLL EPOLL REAL OK" if rede and tcg else "GLIBC UDP IP SEM PLACA SEGURO OK"
                 assert esperado_ip in txt,txt
