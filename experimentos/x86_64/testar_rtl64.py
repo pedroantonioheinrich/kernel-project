@@ -7,7 +7,7 @@ def captura(pcap,udp_socket,tcp_fixture):
     assert len(data)>24 and data[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\xc3\xd4",b"\xa1\xb2\x3c\x4d"),"PCAP inválido"
     endian="<" if data[:1] in (b"\xd4",b"\x4d") else ">"
     assert struct.unpack_from(endian+"I",data,20)[0]==1,"Ethernet esperado"
-    off=24;dhcp=[];arps=[];icmp=[];tftp=[];tftp_socket={};tcp=[]
+    off=24;dhcp=[];arps=[];icmp=[];tftp=[];tftp_socket={};tcp=[];syns={}
     while off<len(data):
         assert len(data)-off>=16
         _,_,cap,orig=struct.unpack_from(endian+"IIII",data,off);off+=16
@@ -24,6 +24,7 @@ def captura(pcap,udp_socket,tcp_fixture):
             sp=int.from_bytes(payload[:2],"big");dp=int.from_bytes(payload[2:4],"big")
             if 8080 in (sp,dp):
                 tcp.append((sp,dp,payload[13],payload[(payload[12]>>4)*4:]))
+                if dp==8080 and payload[13]==2:syns.setdefault(sp,[]).append(int.from_bytes(payload[4:8],"big"))
         if q[23]!=17 or len(payload)<8:continue
         sp=int.from_bytes(payload[:2],"big");dp=int.from_bytes(payload[2:4],"big")
         if 49152<=sp<=49215 or 49152<=dp<=49215:
@@ -64,10 +65,15 @@ def captura(pcap,udp_socket,tcp_fixture):
         resposta=b"".join(d for sp,dp,f,d in tcp if sp==8080 and d)
         assert b"HTTP/1.0 200 OK" in resposta and b"FURYA-X64 HTTP OK\n" in resposta
         assert any(sp==8080 and f&1 for sp,dp,f,d in tcp) and any(dp==8080 and f&1 for sp,dp,f,d in tcp)
+        if "--tcp-retry" in sys.argv:
+            assert syns[49216] and len(set(syns[49216]))==1,syns
+            print("OK PCAP TCP: SYN enviado pelo temporizador e handshake após descarte antes de DMA")
         print("OK PCAP virtual TCP: SYN/SYN-ACK, GET, resposta, FIN de ambos")
     if udp_socket:
-        assert tftp_socket=={49153:[1,3,4],49154:[1,3,4],49155:[1,3,4]},tftp_socket
-        print("OK PCAP virtual: três transferências TFTP por sockets AF_INET de ring3, duas simultâneas")
+        esperados={49153:[1,3,4],49154:[1,3,4],49155:[1,3,4]}
+        if tcp_fixture:esperados[49161]=[1,3,4]
+        assert tftp_socket==esperados,tftp_socket
+        print("OK PCAP virtual: transferências TFTP por sockets AF_INET de ring3, duas simultâneas" + (" e TCP/UDP multiplexados" if tcp_fixture else ""))
     print("OK PCAP virtual: DORA 1/2/3/5, ARP request/reply, ICMP echo/reply, TFTP RRQ/DATA/ACK")
 udp_socket="--udp-socket" in sys.argv
 tcp_fixture="--tcp-fixture" in sys.argv
@@ -90,11 +96,16 @@ with tempfile.TemporaryDirectory(prefix="furya64-rtl-") as tmp:
             else:raise AssertionError("tempo: "+txt)
             esperado="PCI RTL8139 DMA DHCP DORA ARP ICMP UDP TFTP GATEWAY VIRTUAL OK" if rede and tcg else "PCI RTL8139 AUSENTE SEM DMA OK"
             assert esperado in txt,txt
+            assert "REDE POOL SUPERVISOR RAM RW NX OK" in txt and "REDE POOL SUPERVISOR LIMPO OK" in txt,txt
+            print("OK pool rede supervisor validado e zerado")
             if rede and tcg and tcp_fixture:
                 assert "TCP HTTP VIRTUAL SYN ACK GET FIN REAL OK" in txt,txt
                 print("OK TCP HTTP virtual, resposta e encerramento")
+                if "--tcp-retry" in sys.argv:
+                    assert "TCP SYN DESCARTE INJETADO RETRANSMISSAO REAL OK" in txt,txt
+                    print("OK descarte inicial de SYN antes de DMA, temporizador recuperou conexão")
             if tcp_fixture:
-                esperado_tcp="GLIBC TCP IP CONNECT SO_ERROR HTTP POLL EPOLL FIN REAL OK" if rede and tcg else "GLIBC TCP IP SEM PLACA SEGURO OK"
+                esperado_tcp="GLIBC TCP IP CONNECT SO_ERROR HTTP POLL EPOLL FIN MULTIPLEX REAL OK" if rede and tcg else "GLIBC TCP IP SEM PLACA SEGURO OK"
                 assert esperado_tcp in txt,txt
                 print("OK",esperado_tcp)
             if udp_socket:

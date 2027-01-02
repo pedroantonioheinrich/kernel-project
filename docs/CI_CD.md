@@ -24,3 +24,5 @@ bash ferramentas/ci_furya.sh x86-64 preempt-ata
 Os testes x86-32 são executados em série, pois compartilham arquivos de diagnóstico. O workflow usa permissões de leitura do repositório e ações de checkout/upload fixadas pelo SHA. O `make executar` e os alvos de disco real não fazem parte do CI.
 
 TCP64_LOCAL=1 no perfil preempt-ata valida conexão glibc CPL3 com fixture HTTP restrita, SO_ERROR, poll/epoll, EFAULT, FIN/SHUT_WR e captura PCAP de duas sessões. Não acessa sites públicos. Os exemplos P de retorno agregado e referências locais são verificados com testar-manual e testar-p-nativo.
+
+O perfil preempt-ata usa TCP64_RETRY_LOCAL=1 para descarte inicial de SYN antes de DMA, retransmissão real, multiplexação TCP/UDP e limpeza do pool supervisor op12. Perfil normal sem injeção continua testável; make testar-manual incorpora globais e refinamentos.

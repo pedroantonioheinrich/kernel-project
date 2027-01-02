@@ -10,15 +10,16 @@ typedef __UINT64_TYPE__ u64;
 #define DMA_BYTES 16384u
 struct rtl_result64 {u32 pci_count,pci_id,io,tx,rx;u8 mac[6],gateway[6],ip[4];u32 lease;};
 _Static_assert(sizeof(struct rtl_result64)==40,"ABI RTL64");
-struct tcp_state64 {u32 seq,ack,pendente,erro;u64 prazo;u16 porta,n,janela;u8 estado,fin,fin_enviado;u8 dados[1024];};
+struct udp_req64 {u16 porta,tamanho,origem,reservado;u8 dados[512];};
+_Static_assert(sizeof(struct udp_req64)==520,"ABI UDP64");
+struct tcp_state64 {u32 seq,ack,pendente,erro;u64 prazo,retry_at;u32 tx_seq;u16 porta,n,janela,tx_n;u8 estado,fin,fin_enviado,tx_flags,retries,prova_ignorada,prova_reenvio;u8 dados[1024],tx_data[512];};
 struct rtl_ctx64 {struct rtl_result64 r;u32 pci_end,off;u16 base,anterior,porta_remota;u8 ativo;u64 lease_prazo;
 #ifdef TCP64_TEST
     u8 http_mac[6];u16 tcp_next;struct tcp_state64 tcp;
+    struct udp_req64 udp_pend[4];u16 udp_ports[4];u8 udp_mask,tcp_retry_provado;
 #endif
 };
-_Static_assert(__builtin_offsetof(struct rtl_ctx64,ativo)==54 && sizeof(struct rtl_ctx64)<=1200,"ABI estado RTL64");
-struct udp_req64 {u16 porta,tamanho,origem,reservado;u8 dados[512];};
-_Static_assert(sizeof(struct udp_req64)==520,"ABI UDP64");
+_Static_assert(__builtin_offsetof(struct rtl_ctx64,ativo)==54 && sizeof(struct rtl_ctx64)<=4000,"ABI estado RTL64");
 static inline void out8(u16 p,u8 v){__asm__ volatile("outb %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline void out16(u16 p,u16 v){__asm__ volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
 static inline void out32(u16 p,u32 v){__asm__ volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
@@ -238,14 +239,100 @@ static int tcp_provar(u16 base,volatile u8 *dma,volatile u64 *ticks,struct rtl_r
 }
 /* Somente uma conexão de usuário, portas próprias fora dos slots UDP.
  * Estado 0 fechado, 1 SYN_SENT, 2 estabelecido, 3 erro. Janela RX fixa.
- * Sem retransmissão: prazo finito e erro observável. */
+ * Stop-and-wait com até três retransmissões, prazo finito. */
 static int tcp_emitir(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,u8 flags,const u8 *dados,u32 n){
     struct tcp_state64 *t=&s->tcp;
     return tcp_tx(s->base,dma,ticks,&s->r,s->http_mac,t->porta,(u16)(sizeof t->dados-t->n),t->seq,t->ack,flags,dados,n);
 }
 static int tcp_erro(struct tcp_state64 *t,int erro){t->erro=(u32)erro;t->estado=3;return -erro;}
+static void tcp_confirmado(struct tcp_state64 *t){
+    t->pendente=0;t->tx_seq=0;t->tx_n=0;t->tx_flags=0;t->retries=0;t->retry_at=0;
+    for(unsigned i=0;i<sizeof t->tx_data;i++)t->tx_data[i]=0;
+}
+static int tcp_reservar_envio(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,u8 flags,const u8 *dados,u16 n,u64 limite){
+    struct tcp_state64 *t=&s->tcp;
+    if(n>sizeof t->tx_data||t->pendente)return -11;
+#ifdef TCP64_RETRY_PROOF
+    /* Perda controlada antes de DMA: só o SYN do socket de teste. */
+    if(flags==2&&!t->prova_ignorada)t->prova_ignorada=1;
+    else
+#endif
+    if(!tcp_emitir(ticks,dma,s,flags,dados,n))return tcp_erro(t,5);
+    t->tx_seq=t->seq;t->tx_n=n;t->tx_flags=flags;t->retries=0;
+    if(n)copiar(t->tx_data,dados,n);
+    t->seq+=n+((flags&3)?1u:0u);t->pendente=1;t->prazo=*ticks+limite;t->retry_at=*ticks+25;
+    return 0;
+}
+static int tcp_retransmitir(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s){
+    struct tcp_state64 *t=&s->tcp;
+    if(!t->pendente)return 0;
+    if(*ticks>=t->prazo)return tcp_erro(t,110);
+    if(*ticks<t->retry_at||t->retries>=3)return 0;
+    if(!tcp_tx(s->base,dma,ticks,&s->r,s->http_mac,t->porta,(u16)(sizeof t->dados-t->n),
+               t->tx_seq,t->ack,t->tx_flags,t->tx_data,t->tx_n))return tcp_erro(t,5);
+    if(t->tx_flags==2&&t->prova_ignorada)t->prova_reenvio=1;
+    t->retries++;t->retry_at=*ticks+(25u<<t->retries);return 0;
+}
+/* Decodificador UDP compartilhado: só gateway virtual validado. */
+static int udp_decodificar(const u8 *q,u32 n,struct rtl_ctx64 *s,struct udp_req64 *u){
+    const u8 *p;u32 m;
+    if(!ipval(q,n,17,&p,&m)||m<8||m>520||
+       !iguais(q+26,gw,4)||!iguais(q+30,s->r.ip,4)||
+       !iguais(q,s->r.mac,6)||!iguais(q+6,s->r.gateway,6)||
+       b16(p+2)<49153||b16(p+2)>49215||b16(p+4)!=m||!b16(p)||
+       (b16(p+6)&&chk(soma(q+26,8)+17u+m+soma(p,m))))return -11;
+    unsigned slot=4;for(unsigned i=0;i<4;i++)if(s->udp_ports[i]==b16(p+2)){slot=i;break;}
+    if(slot==4)return -11;
+    u->origem=b16(p);u->reservado=b16(p+2);u->tamanho=(u16)(m-8);
+    copiar(u->dados,p+8,m-8);return (int)(m-8);
+}
+static void udp_enfileirar(const u8 *q,u32 n,struct rtl_ctx64 *s){
+    struct udp_req64 u;for(unsigned j=0;j<sizeof u;j++)((volatile u8*)&u)[j]=0;if(udp_decodificar(q,n,s,&u)<0)return;
+    for(unsigned i=0;i<4;i++)if(s->udp_ports[i]==u.reservado){
+        if(!(s->udp_mask&(1u<<i))){copiar((u8*)&s->udp_pend[i],(const u8*)&u,sizeof u);s->udp_mask|=1u<<i;}
+        return;
+    }
+}
+static int udp_desenfileirar(struct rtl_ctx64 *s,struct udp_req64 *u){
+    for(unsigned i=0;i<4;i++)if(s->udp_mask&(1u<<i)){
+        copiar((u8*)u,(const u8*)&s->udp_pend[i],sizeof *u);
+        for(unsigned j=0;j<sizeof *u;j++)((u8*)&s->udp_pend[i])[j]=0;
+        s->udp_mask&=(u8)~(1u<<i);return u->tamanho;
+    }
+    return -11;
+}
+static int tcp_processar(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,const u8 *q,u32 n){
+    struct tcp_state64 *t=&s->tcp;struct tcp_seg seg;
+    if(!t->estado||t->estado==3||!tcp_rx(q,n,&s->r,s->http_mac,t->porta,&seg))return 0;
+    if(t->estado==1){
+        if((seg.flags&0x14)==0x14&&seg.ack==t->seq)return tcp_erro(t,111);
+        if((seg.flags&0x3f)!=0x12||seg.ack!=t->seq||seg.n)return 0;
+#ifdef TCP64_RETRY_PROOF
+        if(t->prova_ignorada&&t->prova_reenvio)s->tcp_retry_provado=1;
+#endif
+        t->ack=seg.seq+1;t->janela=seg.janela;tcp_confirmado(t);t->estado=2;
+        if(!tcp_emitir(ticks,dma,s,0x10,0,0))return tcp_erro(t,5);
+        return 0;
+    }
+    if(seg.seq!=t->ack){
+        if((seg.n||seg.flags&1)&&!tcp_emitir(ticks,dma,s,0x10,0,0))return tcp_erro(t,5);
+        return 0;
+    }
+    if(seg.flags&4)return tcp_erro(t,104);
+    if(!(seg.flags&0x10)||(seg.flags&2)||seg.ack!=t->seq)return 0;
+    if(t->pendente)tcp_confirmado(t);
+    t->janela=seg.janela;
+    if(seg.n>sizeof t->dados-t->n||((seg.n||seg.flags&1)&&t->fin)){
+        if(!tcp_emitir(ticks,dma,s,0x10,0,0))return tcp_erro(t,5);
+        return 0;
+    }
+    if(seg.n){copiar(t->dados+t->n,seg.dados,seg.n);t->n+=(u16)seg.n;t->ack+=seg.n;}
+    if(seg.flags&1){t->fin=1;t->ack++;}
+    if((seg.n||seg.flags&1)&&!tcp_emitir(ticks,dma,s,0x10,0,0))return tcp_erro(t,5);
+    return 0;
+}
 static int tcp_pump(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s){
-    struct tcp_state64 *t=&s->tcp;u8 q[1514];struct tcp_seg seg;
+    struct tcp_state64 *t=&s->tcp;u8 q[1514];
     if(!s->ativo)return -100;
     if(t->estado==3)return -(int)(t->erro?t->erro:107);
     if(!t->estado)return -107;
@@ -253,31 +340,11 @@ static int tcp_pump(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s){
         int n=receber(s->base,dma,&s->r,&s->off,q,0);
         if(n<0)return tcp_erro(t,5);
         if(!n)break;
-        if(!tcp_rx(q,(u32)n,&s->r,s->http_mac,t->porta,&seg))continue;
-        if(t->estado==1){
-            if((seg.flags&0x14)==0x14&&seg.ack==t->seq)return tcp_erro(t,111);
-            if((seg.flags&0x3f)!=0x12||seg.ack!=t->seq||seg.n)continue;
-            t->ack=seg.seq+1;t->janela=seg.janela;t->pendente=0;t->estado=2;
-            if(!tcp_emitir(ticks,dma,s,0x10,0,0))return tcp_erro(t,5);
-            continue;
-        }
-        if(seg.seq!=t->ack){
-            if((seg.n||seg.flags&1)&&!tcp_emitir(ticks,dma,s,0x10,0,0))return tcp_erro(t,5);
-            continue;
-        }
-        if(seg.flags&4)return tcp_erro(t,104);
-        if(!(seg.flags&0x10)||(seg.flags&2)||seg.ack!=t->seq)continue;
-        t->pendente=0;t->janela=seg.janela;
-        if(seg.n>sizeof t->dados-t->n||((seg.n||seg.flags&1)&&t->fin)){
-            if(!tcp_emitir(ticks,dma,s,0x10,0,0))return tcp_erro(t,5);
-            continue;
-        }
-        if(seg.n){copiar(t->dados+t->n,seg.dados,seg.n);t->n+=(u16)seg.n;t->ack+=seg.n;}
-        if(seg.flags&1){t->fin=1;t->ack++;}
-        if((seg.n||seg.flags&1)&&!tcp_emitir(ticks,dma,s,0x10,0,0))return tcp_erro(t,5);
+        /* UDP já é validado antes de persistir na fila privada. */
+        udp_enfileirar(q,(u32)n,s);
+        int rc=tcp_processar(ticks,dma,s,q,(u32)n);if(rc<0)return rc;
     }
-    if((t->estado==1||t->pendente)&&*ticks>=t->prazo)return tcp_erro(t,110);
-    return 0;
+    return tcp_retransmitir(ticks,dma,s);
 }
 static int tcp_runtime(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u){
     struct tcp_state64 *t=&s->tcp;
@@ -288,15 +355,12 @@ static int tcp_runtime(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ct
         if(t->estado==3)return -(int)(t->erro?t->erro:107);
         if(++s->tcp_next<49216||s->tcp_next>49231)s->tcp_next=49216;
         t->porta=s->tcp_next;t->seq=(u32)*ticks^((u32)t->porta<<16)^0xf0643572u;
-        t->prazo=*ticks+200;t->estado=1;
-        if(!tcp_emitir(ticks,dma,s,2,0,0))return tcp_erro(t,5);
-        t->seq++;return -115;
+        t->estado=1;
+        int rc=tcp_reservar_envio(ticks,dma,s,2,0,0,200);return rc<0?rc:-115;
     }
     if(op==11){
         if(t->estado==2&&!t->pendente&&!t->fin_enviado){
-            if(tcp_emitir(ticks,dma,s,0x11,0,0)){
-                t->seq++;t->pendente=1;t->fin_enviado=1;t->prazo=*ticks+100;
-            }
+            if(tcp_reservar_envio(ticks,dma,s,0x11,0,0,100)==0)t->fin_enviado=1;
         }
         if(t->fin_enviado)while(t->pendente&&*ticks<t->prazo&&tcp_pump(ticks,dma,s)==0){if(t->pendente)tick();}
         for(unsigned i=0;i<sizeof *t;i++)((u8*)t)[i]=0;
@@ -315,8 +379,7 @@ static int tcp_runtime(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ct
     if(op==13){
         if(t->fin_enviado)return 0;
         if(t->pendente)return -11;
-        if(!tcp_emitir(ticks,dma,s,0x11,0,0))return tcp_erro(t,5);
-        t->seq++;t->pendente=1;t->fin_enviado=1;t->prazo=*ticks+100;return 0;
+        int rc=tcp_reservar_envio(ticks,dma,s,0x11,0,0,100);if(rc<0)return rc;t->fin_enviado=1;return 0;
     }
     if(!u||u->tamanho>512)return -22;
     if(op==9){
@@ -324,8 +387,7 @@ static int tcp_runtime(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ct
         if(t->fin_enviado)return -32;
         if(t->pendente||!t->janela)return -11;
         u16 n=u->tamanho;if(n>t->janela)n=t->janela;
-        if(!tcp_emitir(ticks,dma,s,0x18,u->dados,n))return tcp_erro(t,5);
-        t->seq+=n;t->pendente=1;t->prazo=*ticks+200;return n;
+        int rc=tcp_reservar_envio(ticks,dma,s,0x18,u->dados,n,200);return rc<0?rc:n;
     }
     if(op==10){
         if(!u->tamanho)return 0;
@@ -465,14 +527,24 @@ static int runtime_send(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s
     if(!udp_tx(s->base,dma,ticks,&s->r,u->reservado,u->porta,u->dados,u->tamanho))return -5;
     return u->tamanho;
 }
-static int runtime_recv(volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u){
+static int runtime_recv(volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u){
     if(!s->ativo)return -100;
     if(!u)return -22;
+#ifdef TCP64_TEST
+    int pend=udp_desenfileirar(s,u);if(pend>=0)return pend;
+#else
+    (void)ticks;
+#endif
     u8 q[1514];
     for(unsigned i=0;i<8;i++){
         int n=receber(s->base,dma,&s->r,&s->off,q,0);
         if(n<0)return -5;
         if(!n)return -11;
+#ifdef TCP64_TEST
+        int rc=udp_decodificar(q,(u32)n,s,u);if(rc>=0)return rc;
+        (void)tcp_processar(ticks,dma,s,q,(u32)n);
+        continue;
+#else
         const u8 *p;u32 m;
         if(!ipval(q,(u32)n,17,&p,&m)||m<8||m>520||
            !iguais(q+26,gw,4)||!iguais(q+30,s->r.ip,4)||
@@ -481,6 +553,7 @@ static int runtime_recv(volatile u8 *dma,struct rtl_ctx64 *s,struct udp_req64 *u
            (b16(p+6)&&chk(soma(q+26,8)+17u+m+soma(p,m))))continue;
         u->origem=b16(p);u->reservado=b16(p+2);u->tamanho=(u16)(m-8);
         copiar(u->dados,p+8,m-8);return (int)(m-8);
+#endif
     }
     return -11;
 }
@@ -505,9 +578,30 @@ int rtl_prova64(u32 op,volatile u64 *ticks,volatile u8 *dma,struct rtl_ctx64 *s,
     if(s->ativo&&*ticks>=s->lease_prazo){int rc=rtl_fechar(dma,s);return rc?rc:-100;}
 #ifdef TCP64_TEST
     if(op>=7&&op<=13)return tcp_runtime(op,ticks,dma,s,u);
+    if(op==17)return s->tcp_retry_provado;
+    if(op==14){
+        for(unsigned i=0;i<sizeof s->udp_pend;i++)((u8*)s->udp_pend)[i]=0;
+        for(unsigned i=0;i<4;i++)s->udp_ports[i]=0;
+        s->udp_mask=0;return 0;
+    }
+    if(op==15||op==16){
+        if(!s->ativo)return -100;
+        if(!u||u->porta>=4||u->reservado<49153||u->reservado>49215)return -22;
+        unsigned k=u->porta;
+        if(op==15){
+            if(s->udp_ports[k])return -16;
+            for(unsigned i=0;i<4;i++)if(s->udp_ports[i]==u->reservado)return -16;
+            s->udp_ports[k]=u->reservado;
+        }else{
+            if(s->udp_ports[k]!=u->reservado)return -22;
+            s->udp_ports[k]=0;
+        }
+        s->udp_mask&=(u8)~(1u<<k);for(unsigned i=0;i<sizeof *u;i++)((u8*)&s->udp_pend[k])[i]=0;
+        return 0;
+    }
 #endif
     if(op==2)return runtime_send(ticks,dma,s,u);
-    if(op==3)return runtime_recv(dma,s,u);
+    if(op==3)return runtime_recv(ticks,dma,s,u);
     if(op==5){
         if(!s->ativo)return -100;
         unsigned slot=s->r.tx&3u;

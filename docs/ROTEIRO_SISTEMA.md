@@ -222,3 +222,6 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 
 - Marco 73/75: retorno agregado por valor e referências locais de um/dois níveis em BRX i386 compilados no guest, com checagem de largura, frame, escopo e limites. Manual230/232 e provas host/QEMU.
 - Marco 74: conexão TCP real de aplicação glibc em CPL3, exclusivamente fixture 10.0.2.100:8080, poll/epoll, SO_ERROR, FIN/SHUT_WR, captura PCAP. Próximos: multiplexação TCP/UDP, retransmissões e depois DNS/TLS, sem alegar navegador x64 completo.
+
+- Marcos 76/79: globais escalares e agregados privadas no BRX, refinamentos assinados e fallthrough controlado em código x86 nativo. Manual233/236, provas host e guest.
+- Marcos 77/78/80: TCP+UDP multiplexados, retransmissão com prazo e perda controlada no laboratório, pool supervisor validado fora da imagem. Manual234/235/237, recuperar margem e manter separação x86-32/x64.

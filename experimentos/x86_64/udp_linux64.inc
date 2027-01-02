@@ -26,8 +26,6 @@ linux_socket_ip:
     je tcp64_socket
     cmp esi,0x80801
     je tcp64_socket
-    cmp byte [rel tcp64_aberto],0
-    jne .busy
 %endif
     cmp edx,0
     je .tipo
@@ -39,7 +37,7 @@ linux_socket_ip:
     cmp esi,0x80802
     jne mem_einval
 .flags:
-    cmp byte [rel rtl64_resultado+54],1
+    cmp byte [abs RTL64_ESTADO+54],1
     jne .down
     push rsi
     mov edi,5
@@ -96,6 +94,17 @@ linux_socket_ip:
     mov [rbx+r14*2],dx
     lea rbx,[rel udp64_peers]
     mov word [rbx+r14*2],0
+%ifdef TCP64_LOCAL64
+    mov [abs RTL64_REQ],r14w
+    mov [abs RTL64_REQ+6],dx
+    mov edi,15
+    call rtl64_chamar
+    test eax,eax
+    jns .registrado
+    cmp eax,-100
+    jne falha64
+.registrado:
+%endif
     pop rax
 .ret:
     ret
@@ -138,24 +147,24 @@ udp64_sendto:
     jne .denied
     mov ax,[rdi+2]
     ror ax,8
-    mov [rel rtl64_req],ax
+    mov [abs RTL64_REQ],ax
     mov rdi,r13
     mov rsi,r14
     mov edx,5
     call linux_validar_buffer
     jc .efault
     mov rsi,rdi
-    lea rdi,[rel rtl64_req+8]
+    lea rdi,[abs RTL64_REQ+8]
     mov rcx,r14
     cld
     rep movsb
-    mov [rel rtl64_req+2],r14w
+    mov [abs RTL64_REQ+2],r14w
     lea rbx,[rel udp64_ports]
     mov ax,[rbx+r12*2]
-    mov [rel rtl64_req+6],ax
+    mov [abs RTL64_REQ+6],ax
     lea rbx,[rel udp64_peers]
     mov ax,[rbx+r12*2]
-    mov [rel rtl64_req+4],ax
+    mov [abs RTL64_REQ+4],ax
     mov edi,2
     call rtl64_chamar
     cdqe
@@ -222,7 +231,7 @@ udp64_recvfrom:
     cmova r13,rax
     mov eax,[rsp]
     imul eax,UDP_CACHE64
-    lea rbx,[rel udp64_cache]
+    lea rbx,[abs RTL64_UDP_CACHE]
     add rbx,rax
     lea rsi,[rbx+8]
     mov rdi,r12
@@ -281,7 +290,7 @@ udp64_carregar:
     cdqe
     test rax,rax
     js .ret
-    movzx edx,word [rel rtl64_req_rx+6]
+    movzx edx,word [abs RTL64_REQ_RX+6]
     xor ecx,ecx
     lea rbx,[rel udp64_ports]
 .local:
@@ -295,7 +304,7 @@ udp64_carregar:
     movzx eax,byte [rel udp64_aberto]
     bt eax,ecx
     jnc .proximo
-    movzx edx,word [rel rtl64_req_rx+4]
+    movzx edx,word [abs RTL64_REQ_RX+4]
     lea rbx,[rel udp64_peers]
     cmp word [rbx+rcx*2],0
     je .aprender
@@ -312,9 +321,9 @@ udp64_carregar:
     mov [rel udp64_pendente],al
     push rcx
     imul eax,ecx,UDP_CACHE64
-    lea rdi,[rel udp64_cache]
+    lea rdi,[abs RTL64_UDP_CACHE]
     add rdi,rax
-    lea rsi,[rel rtl64_req_rx]
+    lea rsi,[abs RTL64_REQ_RX]
     mov ecx,UDP_CACHE64/8
     cld
     rep movsq
@@ -328,7 +337,7 @@ udp64_carregar:
     jmp .ret
 .ja:
     imul eax,r12d,UDP_CACHE64
-    lea rbx,[rel udp64_cache]
+    lea rbx,[abs RTL64_UDP_CACHE]
     movzx eax,word [rbx+rax+2]
 .ret:
     pop r13
@@ -387,11 +396,25 @@ udp64_fechar:
     btr eax,ecx
     mov [rel udp64_pendente],al
     lea rbx,[rel udp64_ports]
+%ifdef TCP64_LOCAL64
+    mov dx,[rbx+rcx*2]
+    mov [abs RTL64_REQ],cx
+    mov [abs RTL64_REQ+6],dx
+    push rcx
+    mov edi,16
+    call rtl64_chamar
+    pop rcx
+    test eax,eax
+    jns .removido
+    cmp eax,-100
+    jne falha64
+.removido:
+%endif
     mov word [rbx+rcx*2],0
     lea rbx,[rel udp64_peers]
     mov word [rbx+rcx*2],0
     imul eax,ecx,UDP_CACHE64
-    lea rdi,[rel udp64_cache]
+    lea rdi,[abs RTL64_UDP_CACHE]
     add rdi,rax
     mov ecx,UDP_CACHE64/8
     xor eax,eax
@@ -399,12 +422,16 @@ udp64_fechar:
     rep stosq
     cmp byte [rel udp64_aberto],0
     jne .ret
-    lea rdi,[rel rtl64_req]
+    lea rdi,[abs RTL64_REQ]
     mov ecx,520/8
     rep stosq
-    lea rdi,[rel rtl64_req_rx]
+    lea rdi,[abs RTL64_REQ_RX]
     mov ecx,520/8
     rep stosq
+%ifdef TCP64_LOCAL64
+    mov edi,14
+    call rtl64_chamar
+%endif
 .ret:
     ret
 udp64_final:
@@ -412,7 +439,7 @@ udp64_final:
     jne falha64
     cmp byte [rel udp64_pendente],0
     jne falha64
-    lea rdi,[rel udp64_cache]
+    lea rdi,[abs RTL64_UDP_CACHE]
     mov ecx,UDP_CACHE64*UDP_SLOTS64/8
     xor eax,eax
     cld
@@ -425,6 +452,4 @@ udp64_aberto db 0
 udp64_pendente db 0
 udp64_ports: times UDP_SLOTS64 dw 0
 udp64_peers: times UDP_SLOTS64 dw 0
-section .bss align=8
-udp64_cache: resb UDP_CACHE64*UDP_SLOTS64
 %endif

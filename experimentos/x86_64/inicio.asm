@@ -11,6 +11,11 @@
 %define PIPE_CAP 4096
 %define AMPLA_SNAPSHOT64 0x21e000
 %define AMPLA_FRAMES64 0x21f000
+%define RTL64_ESTADO 0x225000
+%define RTL64_REQ 0x226000
+%define RTL64_REQ_RX 0x226208
+%define RTL64_UDP_CACHE 0x226410
+%define RTL64_POOL_BYTES 8192
 ; Prova independente de inicialização x86-64. Não substitui o kernel Furya.
 bits 32
 section .multiboot align=4
@@ -255,7 +260,7 @@ modo64:
     jmp parar64
 falha64:
 %ifdef NET64_LOCAL64
-    cmp byte [rel rtl64_resultado+54],1
+    cmp byte [abs RTL64_ESTADO+54],1
     jne .sem_rede
     mov edi,4
     call rtl64_chamar

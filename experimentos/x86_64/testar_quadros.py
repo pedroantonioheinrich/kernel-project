@@ -107,3 +107,8 @@ assert reserva(11,valido)==1
 assert reserva(11,entrada(0x21d000,0x7000,1))==0
 assert reserva(11,valido+entrada(0x224000,4096,2))==0
 print("OK reserva pipe snapshot tabela de frames oito páginas supervisor")
+
+assert reserva(12,entrada(0x225000,0x2000,1))==1
+assert reserva(12,entrada(0x225000,0x1000,1))==0
+assert reserva(12,entrada(0x225000,0x2000,1)+entrada(0x226000,0x1000,2))==0
+print("OK reserva RAM rede supervisor: duas páginas completas sem sobreposição")

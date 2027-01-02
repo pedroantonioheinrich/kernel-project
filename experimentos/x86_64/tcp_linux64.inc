@@ -1,18 +1,16 @@
 %ifdef TCP64_LOCAL64
 section .text
 bits 64
-; Uma conexão TCP, sem concorrência com slots UDP no DMA.
+; Uma conexão TCP e até quatro slots UDP via demultiplexação do driver.
 tcp64_socket:
     cmp edx,0
     je .proto
     cmp edx,6
     jne .protocol
 .proto:
-    cmp byte [rel rtl64_resultado+54],1
+    cmp byte [abs RTL64_ESTADO+54],1
     jne .down
     cmp byte [rel tcp64_aberto],0
-    jne .busy
-    cmp byte [rel udp64_aberto],0
     jne .busy
     push rsi
     mov edi,5
@@ -144,11 +142,11 @@ tcp64_write:
     call linux_validar_buffer
     jc tcp64_efault
     mov rsi,r13
-    lea rdi,[rel rtl64_req+8]
+    lea rdi,[abs RTL64_REQ+8]
     mov rcx,r14
     cld
     rep movsb
-    mov [rel rtl64_req+2],r14w
+    mov [abs RTL64_REQ+2],r14w
     mov edi,9
     call rtl64_chamar
     cdqe
@@ -173,15 +171,15 @@ tcp64_read_flags:
     mov edx,7
     call linux_validar_buffer
     jc tcp64_efault
-    mov [rel rtl64_req+2],r14w
-    mov [rel rtl64_req+4],r10w
+    mov [abs RTL64_REQ+2],r14w
+    mov [abs RTL64_REQ+4],r10w
     mov edi,10
     call rtl64_chamar
     cdqe
     test rax,rax
     jle .ret
     mov rcx,rax
-    lea rsi,[rel rtl64_req+8]
+    lea rsi,[abs RTL64_REQ+8]
     mov rdi,r13
     cld
     rep movsb
@@ -229,7 +227,7 @@ tcp64_fechar:
     mov edi,11
     call rtl64_chamar
     mov byte [rel tcp64_aberto],0
-    lea rdi,[rel rtl64_req]
+    lea rdi,[abs RTL64_REQ]
     xor eax,eax
     mov ecx,520/8
     cld

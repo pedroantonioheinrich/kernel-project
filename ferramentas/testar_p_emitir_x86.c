@@ -53,6 +53,22 @@ int main(void){
     compilar(r);for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_LER_REF){p.instrucoes[i].arg=0x4001;break;}falhar();
     compilar(r);for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_GUARDAR_REF){p.instrucoes[i].arg=0x0103;break;}falhar();
     puts("OK referências locais de um/dois níveis, descritores inválidos rejeitados.");
+    const char *glob="inteiro base=40;constante inteiro delta=2;inteiro v[3];inteiro m[2][2];funcao inteiro soma(){v[1]=base;m[1][0]=delta;retorne v[1]+m[1][0];} inicio(){exibir(soma());retorne 0;}";
+    compilar(glob);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    compilar(glob);p.globais[2].n=0;falhar();
+    compilar(glob);for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_LER_GLOBAL){p.instrucoes[i].arg=32;break;}falhar();
+    compilar(glob);p.total_globais=P_GLOBAIS_MAX;
+    for(unsigned i=0;i<P_GLOBAIS_MAX;i++){p.globais[i].base=(uint8_t)i;p.globais[i].n=P_CELULAS;p.globais[i].flags=P_DEP_VETOR;p.global_colunas[i]=0;}
+    falhar(); // 2048 células excedem página de dados privada
+    compilar("registro item{inteiro n;real x;} item g;funcao item obter(){retorne g;} inicio(){item a;a.n=42;a.x=1.25;g=a;item b=obter();exibir(b.n);retorne 0;}");
+    assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    puts("OK globais escalares/vetores/matrizes/registros, descritores, IDs e capacidade.");
+    const char *rf="inteiro{0..100} g=42;funcao inteiro{1..12} mes(inteiro{1..12} n){retorne n;} funcao real{0.0..10.0} nota(real{0.0..10.0} n){retorne n;} inicio(){exibir(mes(7));exibir(nota(8.5));exibir(g);retorne 0;}";
+    compilar(rf);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
+    compilar(rf);p.refinamentos[0].min=100;p.refinamentos[0].max=0;falhar();
+    compilar(rf);p.funcoes[0].refinamento_retorno=99;falhar();
+    compilar(rf);for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_GUARDA_REFINAMENTO){p.instrucoes[i].arg=99;break;}falhar();
+    puts("OK refinamentos nativos escalares, argumentos, retorno e metadados inválidos.");
     const char *ag="inicio(){inteiro v[3];inteiro m[2][2];v[1]=40;m[1][0]=2;exibir(v[1]+m[1][0]);retorne 0;}";
     compilar(ag);assert(p_emitir_x86(&p,b,sizeof b,&n,&e));
     compilar(ag);int achou=0;for(unsigned i=0;i<p.tamanho;i++)if(p.instrucoes[i].op==P_LER_VETOR){p.instrucoes[i].arg=0x4001;achou=1;break;}assert(achou);falhar();

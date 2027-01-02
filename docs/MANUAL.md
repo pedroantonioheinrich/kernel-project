@@ -3053,3 +3053,50 @@ inicio(){
 ~~~
 
 Salve refs.lp, COMPILAR-P /refs.lp refs, EXECUTAR-APP /apps/refs.brx. Saída: refs 42 7 7 2.5. make testar-p-nativo valida no QEMU e rejeita descritores adulterados no host; make testar-manual valida a semântica no interpretador F7.
+
+## 233 | Globais P nativas compactadas em RAM de usuário
+
+COMPILAR-P valida até 32 globais: escalares, constantes, vetores/matrizes e registros. A página RW/NX USUARIO_DADOS de 4096 bytes contém contador de quadros (offset0), bitmap de inicialização (offset4), células compactadas a partir do offset8. Cada agregado até 64 células; capacidade total 1022 células. Descritores são verificados antes de emissão, incluindo dimensão, identificador e capacidade. Inicialização em ordem, P_ZERAR_GLOBAL e P_GUARDAR_GLOBAL definem bit; leitura checa bit; escrita de constante inicializada termina status 1. Índices são validados por eixo com CMP unsigned; SIB absoluto usa apenas a região estática privada. Registros globais usam snapshot na pilha e checagem de largura antes de copiar. Cada processo BRX recebe página zerada, sem persistir valores de execução anterior. Sem módulos ou cadeias dinâmicas neste backend.
+
+~~~lp
+inteiro base=40;constante inteiro delta=2;
+inteiro v[3];inteiro m[2][2];
+funcao inteiro soma(){
+    v[1]=base;m[1][0]=delta;
+    retorne v[1]+m[1][0];
+}
+inicio(){
+    exibir("glob ");exibir(soma());
+    base=7;exibir(" ");exibir(base);retorne 0;
+}
+~~~
+
+Salve globais.lp, COMPILAR-P /globais.lp globais, EXECUTAR-APP /apps/globais.brx: glob 42 7. Reexecução retorna a mesma saída; registro global greg 42 1.25 e índice negativo testados, capacidade inválida rejeitada no host.
+
+## 234 | Multiplexação UDP e TCP na interface x64
+
+O driver residente passa a encaminhar protocolos em ambas direções: tcp_pump valida e enfileira datagramas UDP; runtime_recv valida e encaminha segmentos TCP ao estado de conexão. Quatro slots de fila supervisor com 520 bytes, vinculados por ID e porta UDP ativa (op15/16); preserva o primeiro datagrama por slot, descarta não registrado/duplicado e limpa no close. A fila do driver e caches do kernel não expõem ponteiros ao usuário. Um TCP e até quatro UDP podem coexistir; ainda uma conexão TCP e sem bind/listen. Prova glibc envia RRQ, conecta TCP, consulta TCP primeiro, recupera UDP, depois envia GET e consulta UDP durante chegada de segmentos TCP, recebe HTTP completo e conclui FIN. PCAP confirma a quarta transferência TFTP de ring3 na porta49161 e a conexão TCP49216. Perfil sem TCP mantém o driver UDP anterior. Só rede virtual QEMU restrict=on.
+
+## 235 | Retransmissão TCP limitada, relógio e perda de prova
+
+Stop-and-wait: mantém cópia privada do segmento pendente (até512 bytes), sequência, flags, comprimento e prazo. ACK válido do par confirma e zera a cópia. Se não confirmado, retransmite a mesma sequência pelo timer monotônico de boot: reenvio após 25 ticks, depois 50 e 100, até três tentativas respeitando prazo máximo de 200 ticks para SYN/dados e 100 para FIN; ETIMEDOUT quando expira. Não é controle de congestionamento completo, nem reordenação genérica. TCP64_RETRY_LOCAL=1 (exige TCP64_LOCAL=1) injeta descarte do primeiro SYN da prova de usuário ANTES do DMA, sem injetar em perfil normal; o temporizador transmite o SYN reservado e o PCAP confirma handshake e GET. A prova de laboratório verifica marcador de reenvio real, não afirma simular perda na internet. Reproduzir make -C experimentos/x86_64 RTL64_LOCAL=1 NET64_LOCAL=1 TCP64_LOCAL=1 TCP64_RETRY_LOCAL=1 GLIBC_LOCAL=1 MODULO_LIBC=1 testar.
+
+## 236 | Intervalos refinados P no backend de código de máquina
+
+P_GUARDA_REFINAMENTO gera CMP signed e JL/JG para valores fora de [min,max], inclusivo, respeitando inteiro e real de escala10000. Até 32 descritores; min<=max, ID e tipos de parâmetros/retorno verificados, lógica e registro refinados não permitidos. A guarda de argumento/atribuição é emitida pelo frontend, valor de retorno refinado também verificado no epílogo. Erro REF001 antes de armazenar valor inválido; caminho sem retorno refinado também termina status1. Globais escalares refinadas usam a mesma guarda. Relocalizações de destinos especiais mantêm faixa uint16 sem wrap (_Static_assert), BRX máximo 4 KiB.
+
+~~~lp
+inteiro{0..100} g=42;
+funcao inteiro{1..12} mes(inteiro{1..12} n){retorne n;}
+funcao real{0.0..10.0} nota(real{0.0..10.0} n){retorne n;}
+inicio(){
+    exibir("refina ");exibir(mes(7));exibir(" ");
+    exibir(nota(8.5));exibir(" ");exibir(g);retorne 0;
+}
+~~~
+
+Salve refina.lp, COMPILAR-P /refina.lp refina, EXECUTAR-APP /apps/refina.brx: refina 7 8.5 42. QEMU verifica argumento/retorno dinâmicos fora do intervalo e função sem retorno; host recusa metadados adulterados.
+
+## 237 | Pool supervisor de rede x64 e margem do kernel
+
+Op12 do validador Multiboot exige duas páginas RAM tipo1 completas de 0x225000 até 0x227000, sem sobreposição com intervalos reservados. Após copiar e validar o módulo de boot, checa PDE supervisor RW/NX e zera 8192 bytes. Layout: 0x225000 estado até4000 bytes, 0x226000 requisição TX 520, 0x226208 RX 520, 0x226410 caches UDP 4*520. As verificações NASM/ABI asseguram que não se sobrepõem. O estado não ocupa BSS abaixo de 2 MiB; DMA permanece separado em 0x213000..217000 e reservado op9. Ao desligar driver, zera/verifica pool, inclusive ausência NIC/TCG. Testes de mapa recusam reserva incompleta/sobreposição; QEMU e captura confirmam ausência de transmissão em modo não autorizado. Kernel máximo integrado termina 0x1fb07a.

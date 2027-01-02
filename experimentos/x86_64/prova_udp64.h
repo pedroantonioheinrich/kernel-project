@@ -77,7 +77,11 @@ static int provar_tcp_rede(void){
         static const char m[]="FURYA64: GLIBC TCP IP SEM PLACA SEGURO OK\n";
         return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:122;
     }
-    errno=0;if(socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0)!=-1||errno!=EBUSY)return 123;
+    int udp=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0);if(udp<0)return 123;
+    struct sockaddr_in ud={.sin_family=AF_INET,.sin_port=htons(69),.sin_addr.s_addr=htonl(0x0a000202)},peer;
+    const char rrq[]={0,1,'p','r','o','v','a','6','4','.','t','x','t',0,'o','c','t','e','t',0};
+    const char data[]="\0\3\0\1FURYA-X64 UDP TFTP PROVA\n";
+    if(sendto(udp,rrq,sizeof rrq,0,(void*)&ud,sizeof ud)!=sizeof rrq)return 149;
     errno=0;if(socket(AF_INET,SOCK_STREAM|SOCK_NONBLOCK,0)!=-1||errno!=EBUSY)return 124;
     if(fcntl(fd,F_GETFD)!=FD_CLOEXEC||fcntl(fd,F_GETFL)!=(O_RDWR|O_NONBLOCK))return 125;
     struct stat st;if(fstat(fd,&st)||!S_ISSOCK(st.st_mode))return 126;
@@ -88,6 +92,11 @@ static int provar_tcp_rede(void){
     errno=0;if(connect(fd,(void*)&dest,sizeof dest)!=-1||errno!=EINPROGRESS)return 129;
     struct pollfd p={fd,POLLOUT,0};
     if(poll(&p,1,1500)!=1||p.revents!=POLLOUT)return 130;
+    struct pollfd up={udp,POLLIN,0};char ub[512];socklen_t pl=sizeof peer;
+    if(poll(&up,1,1500)!=1||up.revents!=POLLIN)return 150;
+    if(recvfrom(udp,ub,sizeof ub,0,(void*)&peer,&pl)!=sizeof data-1||memcmp(ub,data,sizeof data-1))return 151;
+    const char uack[]={0,4,0,1};
+    if(sendto(udp,uack,sizeof uack,0,(void*)&peer,sizeof peer)!=sizeof uack)return 152;
     int err=-1;socklen_t len=sizeof err;
     errno=0;if(syscall(SYS_getsockopt,fd,SOL_SOCKET,SO_ERROR,0x100000,&len)!=-1||errno!=EFAULT)return 131;
     if(getsockopt(fd,SOL_SOCKET,SO_ERROR,&err,&len)||err||len!=4)return 132;
@@ -97,6 +106,9 @@ static int provar_tcp_rede(void){
     char buf[512],peek[4];
     errno=0;if(syscall(SYS_write,fd,0x100000,1)!=-1||errno!=EFAULT)return 134;
     if(write(fd,req,sizeof req-1)!=sizeof req-1)return 135;
+    up.revents=0;
+    if(poll(&up,1,150)!=0||up.revents)return 153; // RX UDP encaminha segmentos TCP
+    if(close(udp))return 154;
     int e=epoll_create1(0);struct epoll_event ev={.events=EPOLLIN|EPOLLRDHUP,.data.u64=0x544350},out;
     if(e<0||epoll_ctl(e,EPOLL_CTL_ADD,fd,&ev)||epoll_wait(e,&out,1,1500)!=1||!(out.events&EPOLLIN)||out.data.u64!=ev.data.u64)return 136;
     errno=0;if(syscall(SYS_read,fd,0x100000,1)!=-1||errno!=EFAULT)return 137;
@@ -115,7 +127,7 @@ static int provar_tcp_rede(void){
     errno=0;if(send(fd,"x",1,MSG_NOSIGNAL)!=-1||errno!=EPIPE)return 148;
     int alias=dup(fd);if(alias<0||close(fd)||close(e)||close(alias))return 143;
     fd=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0);if(fd<0||close(fd))return 144;
-    static const char m[]="FURYA64: GLIBC TCP IP CONNECT SO_ERROR HTTP POLL EPOLL FIN REAL OK\n";
+    static const char m[]="FURYA64: GLIBC TCP IP CONNECT SO_ERROR HTTP POLL EPOLL FIN MULTIPLEX REAL OK\n";
     return write(1,m,sizeof m-1)==(ssize_t)(sizeof m-1)?0:145;
 }
 #endif

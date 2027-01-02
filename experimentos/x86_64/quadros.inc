@@ -91,6 +91,15 @@ quadros_iniciar:
     call quadros_chamar
     test rax,rax
     jz .sem_mapa
+%ifdef RTL64_LOCAL64
+    mov eax,[rel multiboot_ptr]
+    mov ecx,[rax+44]
+    mov edx,[rax+48]
+    mov edi,12 ; estado e buffers rede, duas páginas supervisor
+    call quadros_chamar
+    test rax,rax
+    jz .sem_mapa
+%endif
     ; Só após copiar e validar o módulo do boot, cuja fonte pode ocupar
     ; esta região temporária. Nenhum dado da fonte volta a ser usado.
     call temporarios_iniciar
@@ -108,6 +117,15 @@ quadros_iniciar:
     and eax,0x87
     cmp eax,0x83
     jne falha64
+%ifdef RTL64_LOCAL64
+    mov edi,RTL64_ESTADO
+    mov ecx,RTL64_POOL_BYTES/8
+    xor eax,eax
+    cld
+    rep stosq
+    lea rsi,[rel msg_rtl64_pool]
+    call texto64
+%endif
     mov edi,SUP_SCRATCH64
     xor eax,eax
     mov ecx,SUP_SCRATCH_QWORDS
@@ -334,6 +352,9 @@ quadros_c:
     incbin ARQUIVO_QUADROS64
 
 section .rodata
+%ifdef RTL64_LOCAL64
+msg_rtl64_pool db "FURYA64: REDE POOL SUPERVISOR RAM RW NX OK",10,0
+%endif
 msg_quadros_mapa db "FURYA64: MAPA MULTIBOOT RAM TIPO 1 16 MIB OK",10,0
 msg_quadros_sem_mapa db "FURYA64: MAPA RAM INSUFICIENTE, PARADA SEGURA",10,0
 msg_quadros db "FURYA64: 4096 QUADROS FISICOS ALOCAR ZERAR REUSAR LIBERAR OK",10,0
