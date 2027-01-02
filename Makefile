@@ -260,11 +260,12 @@ testar-ram: iso sdk
 .PHONY: testar-filhos
 testar-filhos: iso sdk
 	python3 ferramentas/testar_filhos.py $(PASTA)/kernel.iso
-.PHONY: testar-navegador
-testar-navegador: iso
+.PHONY: testar-navegador testar-web-parser
+testar-web-parser: | $(PASTA)
 	python3 ferramentas/testar_gateway_web.py
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_web.c nucleo/web.c -o $(PASTA)/teste_web
 	$(PASTA)/teste_web
+testar-navegador: iso testar-web-parser
 	python3 ferramentas/testar_navegador.py $(PASTA)/kernel.iso
 .PHONY: testar-web-historico
 testar-web-historico: iso

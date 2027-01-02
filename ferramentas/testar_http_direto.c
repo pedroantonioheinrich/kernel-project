@@ -21,5 +21,21 @@ int main(void){
     assert(!ler("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nabc\r\n0\r\n\r\n",&r));
     assert(!ler("HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Encoding: gzip\r\n\r\nola",&r));
     assert(ler("HTTP/1.1 301 Moved\r\nLocation: https://example.com/\r\nContent-Length: 0\r\n\r\n",&r)&&r.codigo==301&&!strcmp(r.localizacao,"https://example.com/"));
+    const char *invalidas[]={
+        "HTTP/1.0 200 O\x7f" "K\r\nContent-Type: text/plain\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 O\nK\r\nContent-Type: text/plain\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 OK\r\nX-Teste: a\x7f\r\nContent-Type: text/plain\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nX-Fim: a\x01\r\n\r\n",
+        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nContent-Length: 9\r\n\r\n",
+        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nLocation: /outro\r\n\r\n",
+    };
+    for(unsigned i=0;i<sizeof invalidas/sizeof *invalidas;i++){
+        web_resposta anterior;
+        memset(&r,0x5a,sizeof r);memcpy(&anterior,&r,sizeof r);
+        assert(!ler(invalidas[i],&r));
+        assert(!memcmp(&r,&anterior,sizeof r));
+    }
+    assert(ler("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\nX-Trailer: a\tb\r\nX-Furya-Url: https://fake.example/\r\n\r\n",&r)&&r.tamanho==1&&!r.url_gateway[0]);
+    puts("OK HTTP direto: status/cabeçalhos/trailers, sem publicar metadados em caso de erro.");
     puts("OK HTTP direto: URL publica, porta 80, framing por tamanho/FIN/chunked, redirect e metadado de gateway ignorado.");
 }

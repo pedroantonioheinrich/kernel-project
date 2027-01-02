@@ -316,3 +316,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marco206: redução de 8496 bytes de BSS pelo pool validado de planos ELF/PE e BRFS, mantendo ASSERT de 2 MiB, NX e proteção de memória. Manual343; teste com volume BRFS descartável e fallback RAMFS comprova a consulta Win64. CI candidato deve passar antes de promover.
 
 - Marco207: validação de opções TCP e negociação MSS também no AMD64, com limite por janela e MSS na escrita Linux e retransmissão; host UBSan e CI PCAP restrito. Manual344. Sem TLS ou navegador geral.
+
+- Marco208: Furya Web rejeita status/campos com controles, metadados duplicados e trailers conflitantes; publica resposta só após validação. Busca de CRLF limitada desde o início, benchmark local isolado e testes UBSan. Manual345. Próximos: prazo absoluto de fetch, redução de memória por aba e isolamento, TLS nativo com biblioteca madura.

@@ -685,3 +685,5 @@ Marcos204/205: recorte GetFileAttributesW Win64 (28 imports próprios), TCP i386
 Marco206: reserva supervisor de 12 KiB para planos de carregamento ELF/PE e BRFS, validada antes do uso e limpa ao fim; redução da BSS preserva limite de boot. Manual343. Não expande suporte a Chromium/TLS.
 
 - Marco207: TCP64 anuncia MSS512 nos SYN e respeita MSS remoto válido e janela na quantidade escrita pela ABI Linux. Opções malformadas são rejeitadas antes de alterar estado. Ainda limitado a uma conexão nas fixtures HTTP/DNS restritas; não fornece TLS, rede pública segura ou compatibilidade com Chromium.
+
+- Marco208: reforço independente do leitor i386 Furya Web: status/campos HTTP validados, CRLF limitado, rejeição de duplicatas e trailers ambíguos; resultado publicado apenas após validação, benchmark parser host. Não confundir com sandbox multiprocesso, TLS nativo ou execução de Chromium.

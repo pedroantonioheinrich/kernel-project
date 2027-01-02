@@ -34,6 +34,37 @@ int main(void){
     assert(!web_http_resposta(invalid,sizeof invalid-1,&r));
     const char duplicate[]="HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\na";
     assert(!web_http_resposta(duplicate,sizeof duplicate-1,&r));
+    const char *malformadas[]={
+        "HTTP/1.0 200 O\x7f" "K\r\nContent-Type: text/plain\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 O\nK\r\nContent-Type: text/plain\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 OK\r\nContent-Type: text/plain; x=\x01\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nX-Teste: a\rb\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nX-Furya-Truncated: 1\r\nX-Furya-Truncated: 0\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nX-Furya-Truncated: 0\r\nX-Furya-Truncated: 0\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nX-Teste: a\x7f\r\nContent-Length: 1\r\n\r\na",
+        "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nX-Furya-Reader: 1\r\nX-Furya-Reader: 1\r\nContent-Length: 1\r\n\r\na",
+    };
+    for(unsigned i=0;i<sizeof malformadas/sizeof *malformadas;i++){
+        web_resposta anterior;
+        memset(&r,0x5a,sizeof r);memcpy(&anterior,&r,sizeof r);
+        assert(!web_http_resposta(malformadas[i],strlen(malformadas[i]),&r));
+        assert(!memcmp(&r,&anterior,sizeof r));
+    }
+    const char url_nula[]="HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nX-Furya-Url: https://example.com/\0lixo\r\nContent-Length: 1\r\n\r\na";
+    web_resposta antes_nulo;
+    memcpy(&antes_nulo,&r,sizeof r);
+    assert(!web_http_resposta(url_nula,sizeof url_nula-1,&r)&&!memcmp(&r,&antes_nulo,sizeof r));
+    const char bom[]="HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nX-Teste: a\tb\r\nX-Furya-Truncated: 0\r\nContent-Length: 1\r\n\r\na";
+    assert(web_http_resposta(bom,sizeof bom-1,&r)&&!r.truncado_gateway&&r.tamanho==1);
+    static char incompleto[WEB_CAP];
+    memset(incompleto,'x',sizeof incompleto);
+    memcpy(incompleto,"HTTP/1.0 200 OK",15);
+    web_resposta anterior;
+    memcpy(&anterior,&r,sizeof r);
+    assert(!web_http_resposta(incompleto,sizeof incompleto,&r)&&!memcmp(&anterior,&r,sizeof r));
+    memcpy(incompleto,"HTTP/1.0 200 OK\r\nX-Longo: ",26);
+    assert(!web_http_resposta(incompleto,sizeof incompleto,&r)&&!memcmp(&anterior,&r,sizeof r));
+    puts("OK HTTP gateway: controles, duplicatas, limite de cabeçalho e resposta transacional.");
     const char redirect[]="HTTP/1.0 302 Found\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nLocation: /sobre\r\n\r\n";
     assert(web_http_resposta(redirect,sizeof redirect-1,&r)&&r.codigo==302&&!strcmp(r.localizacao,"/sobre"));
     const char longo[]="Texto com várias palavras, para que o navegador não corte palavras ao formar uma linha.";

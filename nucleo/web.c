@@ -1,4 +1,5 @@
 #include "web.h"
+#include "http_validacao.h"
 static int web_memcmp(const void *a,const void *b,size_t n){const uint8_t *x=a,*y=b;while(n--){if(*x!=*y)return (int)*x-(int)*y;x++;y++;}return 0;}
 static const char host[]="http://10.0.2.100:8080";
 static char minusculo(char c){return c>='A'&&c<='Z'?(char)(c+32):c;}
@@ -106,16 +107,15 @@ bool web_pesquisa_url(const char *consulta,bool wiki,char saida[WEB_URL_MAX]){
     }
     saida[w]=0;return true;
 }
-static int crlf(const char *d,unsigned p,unsigned n){for(unsigned i=p;i+1<n;i++)if(d[i]=='\r'&&d[i+1]=='\n')return (int)i;return -1;}
-bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
-    if(!d||!r||n>WEB_CAP||n<16)return false;
-    memset(r,0,sizeof *r);int e=crlf(d,0,n);
+bool web_http_resposta(const char *d,unsigned n,web_resposta *saida){
+    if(!d||!saida||n>WEB_CAP||n<16)return false;
+    web_resposta plano={0},*r=&plano;int e=http_crlf(d,0,n,130);
     if(e<12||e>128||(!comeca(d,"HTTP/1.0 ")&&!comeca(d,"HTTP/1.1 ")))return false;
     for(unsigned i=9;i<12;i++){if(d[i]<'0'||d[i]>'9')return false;r->codigo=r->codigo*10+(unsigned)(d[i]-'0');}
-    if(r->codigo<200||r->codigo>599||(e>12&&d[12]!=' '))return false;
-    unsigned pos=(unsigned)e+2,tam=0;bool tamanho=false,tipo=false,final=false;
+    if(r->codigo<200||r->codigo>599||(e>12&&d[12]!=' ')||!http_campo_valido(d,12,(unsigned)e))return false;
+    unsigned pos=(unsigned)e+2,tam=0;bool tamanho=false,tipo=false,final=false,truncado_visto=false;
     while(pos<n&&pos<1024){
-        e=crlf(d,pos,n);if(e<0||e>1022)return false;
+        e=http_crlf(d,pos,n,1024);if(e<0)return false;
         if((unsigned)e==pos){pos+=2;final=true;break;}
         unsigned i=pos;while(i<(unsigned)e&&d[i]!=':'){
             char c=d[i];if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-'))return false;i++;
@@ -123,6 +123,7 @@ bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
         if(i==pos||i==(unsigned)e)return false;
         unsigned v=i+1,z=(unsigned)e;while(v<z&&(d[v]==' '||d[v]=='\t'))v++;
         while(z>v&&(d[z-1]==' '||d[z-1]=='\t'))z--;
+        if(!http_campo_valido(d,i+1,(unsigned)e))return false;
         if(igual_n(d+pos,i-pos,"content-length")){
             if(tamanho||v==z)return false;
             for(unsigned k=v;k<z;k++){if(d[k]<'0'||d[k]>'9'||tam>WEB_CAP/10)return false;tam=tam*10+(unsigned)(d[k]-'0');if(tam>WEB_CAP)return false;}tamanho=true;
@@ -140,8 +141,8 @@ bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
             memcpy(r->url_gateway,d+v,z-v);r->url_gateway[z-v]=0;
             if(!externa_valida(r->url_gateway))return false;
         }else if(igual_n(d+pos,i-pos,"x-furya-truncated")){
-            if(z-v!=1||(d[v]!='0'&&d[v]!='1'))return false;
-            r->truncado_gateway=d[v]=='1';
+            if(truncado_visto||z-v!=1||(d[v]!='0'&&d[v]!='1'))return false;
+            truncado_visto=true;r->truncado_gateway=d[v]=='1';
         }else if(igual_n(d+pos,i-pos,"x-furya-reader")){
             if(r->leitura_gateway||z-v!=1||d[v]!='1')return false;
             r->leitura_gateway=true;
@@ -154,7 +155,7 @@ bool web_http_resposta(const char *d,unsigned n,web_resposta *r){
     }
     if(!final||!tamanho||!tipo||pos>n||n-pos!=tam)return false;
     if(!r->imagem)for(unsigned i=0;i<tam;i++){uint8_t c=(uint8_t)d[pos+i];if(c<32&&c!='\n'&&c!='\r'&&c!='\t')return false;}
-    r->corpo=d+pos;r->tamanho=tam;return true;
+    r->corpo=d+pos;r->tamanho=tam;*saida=plano;return true;
 }
 typedef struct {web_documento *doc;char atual[WEB_COLUNAS+1],href[WEB_URL_MAX];unsigned n,estilo,formulario;bool espaco,pre;} editor_web;
 static void linha(editor_web *w){

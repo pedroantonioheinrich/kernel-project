@@ -31,6 +31,7 @@ typedef struct {char titulo[65];web_linha linhas[WEB_LINHAS];unsigned total;bool
 bool web_url_externa(const char *url);
 bool web_pesquisa_url(const char *consulta,bool wiki,char saida[WEB_URL_MAX]);
 bool web_url(const char *entrada,const char *base,char *url,char *rota);
+/* Em erro, não modifica a estrutura de saída; corpo emprestado do buffer. */
 bool web_http_resposta(const char *dados,unsigned n,web_resposta *resposta);
 bool web_form_url(const web_form *form,const char *base,const char *valor,char *saida);
 bool web_documento_ler(web_documento *doc,const web_resposta *resposta);

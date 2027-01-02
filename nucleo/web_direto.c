@@ -1,4 +1,5 @@
 #include "web_direto.h"
+#include "http_validacao.h"
 static char baixa(char c){return c>='A'&&c<='Z'?(char)(c+32):c;}
 static bool igual(const char *s,unsigned n,const char *t){
     unsigned m=(unsigned)comprimento(t);if(n!=m)return false;
@@ -27,7 +28,6 @@ bool web_direto_partes(const char *url,char host[DNS_NOME_MAX],char caminho[WEB_
     }
     caminho[k]=0;return true;
 }
-static int crlf(const char *d,unsigned p,unsigned n){for(unsigned i=p;i+1<n;i++)if(d[i]=='\r'&&d[i+1]=='\n')return (int)i;return -1;}
 static int hex(char c){c=baixa(c);if(c>='0'&&c<='9')return c-'0';if(c>='a'&&c<='f')return c-'a'+10;return -1;}
 static bool cabecalho_nome(const char *d,unsigned a,unsigned b){
     if(a==b)return false;
@@ -37,7 +37,7 @@ static bool cabecalho_nome(const char *d,unsigned a,unsigned b){
 static bool chunked(char *d,unsigned p,unsigned n,unsigned *tam){
     unsigned inicio=p,w=p;
     for(unsigned blocos=0;blocos<1024;blocos++){
-        int l=crlf(d,p,n);if(l<0||(unsigned)l-p>96)return false;
+        int l=http_crlf(d,p,n,p+98);if(l<0)return false;
         unsigned k=p,v=0,digitos=0;
         while(k<(unsigned)l&&d[k]!=';'){
             int h=hex(d[k++]);if(h<0||v>WEB_CAP/16u)return false;
@@ -49,10 +49,14 @@ static bool chunked(char *d,unsigned p,unsigned n,unsigned *tam){
         if(!v){
             /* trailers inerentes, nunca interpretados como cabeçalhos de segurança */
             for(unsigned i=0;i<32;i++){
-                l=crlf(d,p,n);if(l<0||(unsigned)l-p>1024)return false;
+                l=http_crlf(d,p,n,p+1026);if(l<0)return false;
                 if((unsigned)l==p){if(p+2!=n)return false;*tam=w-inicio;return true;}
                 unsigned c=p;while(c<(unsigned)l&&d[c]!=':')c++;
-                if(c==(unsigned)l||!cabecalho_nome(d,p,c))return false;
+                if(c==(unsigned)l||!cabecalho_nome(d,p,c)||!http_campo_valido(d,c+1,(unsigned)l))return false;
+                /* Nunca permitir trailer redefinir framing, tipo ou destino. */
+                if(igual(d+p,c-p,"content-length")||igual(d+p,c-p,"transfer-encoding")||
+                   igual(d+p,c-p,"content-encoding")||igual(d+p,c-p,"content-type")||
+                   igual(d+p,c-p,"location"))return false;
                 p=(unsigned)l+2;
             }
             return false;
@@ -62,21 +66,21 @@ static bool chunked(char *d,unsigned p,unsigned n,unsigned *tam){
     }
     return false;
 }
-bool web_direto_resposta(char *d,unsigned n,web_resposta *r){
-    if(!d||!r||n<12||n>WEB_CAP)return false;
-    memset(r,0,sizeof *r);int e=crlf(d,0,n);
+bool web_direto_resposta(char *d,unsigned n,web_resposta *saida){
+    if(!d||!saida||n<12||n>WEB_CAP)return false;
+    web_resposta plano={0},*r=&plano;int e=http_crlf(d,0,n,130);
     if(e<12||e>128||(!prefixo(d,"HTTP/1.0 ")&&!prefixo(d,"HTTP/1.1 ")))return false;
     for(unsigned i=9;i<12;i++){if(d[i]<'0'||d[i]>'9')return false;r->codigo=r->codigo*10+(unsigned)(d[i]-'0');}
-    if(r->codigo<200||r->codigo>599||(e>12&&d[12]!=' '))return false;
+    if(r->codigo<200||r->codigo>599||(e>12&&d[12]!=' ')||!http_campo_valido(d,12,(unsigned)e))return false;
     unsigned p=(unsigned)e+2,tam=0;bool comprimento_ok=false,tipo=false,fim=false,te=false,ce=false;
     while(p<n&&p<4096){
-        e=crlf(d,p,n);if(e<0||e>4094)return false;
+        e=http_crlf(d,p,n,4096);if(e<0)return false;
         if((unsigned)e==p){p+=2;fim=true;break;}
         unsigned c=p;while(c<(unsigned)e&&d[c]!=':')c++;
         if(c==(unsigned)e||!cabecalho_nome(d,p,c))return false;
         unsigned v=c+1,z=(unsigned)e;while(v<z&&(d[v]==' '||d[v]=='\t'))v++;
         while(z>v&&(d[z-1]==' '||d[z-1]=='\t'))z--;
-        for(unsigned i=v;i<z;i++)if((uint8_t)d[i]<32&&d[i]!='\t')return false;
+        if(!http_campo_valido(d,c+1,(unsigned)e))return false;
         if(igual(d+p,c-p,"content-length")){
             if(comprimento_ok||v==z)return false;
             for(unsigned i=v;i<z;i++){if(d[i]<'0'||d[i]>'9'||tam>WEB_CAP/10)return false;tam=tam*10+(unsigned)(d[i]-'0');if(tam>WEB_CAP)return false;}
@@ -110,8 +114,8 @@ bool web_direto_resposta(char *d,unsigned n,web_resposta *r){
     if(te){if(!chunked(d,p,n,&tam))return false;}
     else if(comprimento_ok){if(tam!=n-p)return false;}
     else tam=n-p; /* FIN terminou o corpo em conexão HTTP/1.0 close. */
-    if(r->codigo>=300&&r->codigo<400&&r->localizacao[0]){r->corpo=d+p;r->tamanho=0;return true;}
+    if(r->codigo>=300&&r->codigo<400&&r->localizacao[0]){r->corpo=d+p;r->tamanho=0;*saida=plano;return true;}
     if(!tipo)return false;
     if(!r->imagem)for(unsigned i=0;i<tam;i++){uint8_t c=(uint8_t)d[p+i];if(c<32&&c!='\n'&&c!='\r'&&c!='\t')return false;}
-    r->corpo=d+p;r->tamanho=tam;return true;
+    r->corpo=d+p;r->tamanho=tam;*saida=plano;return true;
 }
