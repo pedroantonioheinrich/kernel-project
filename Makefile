@@ -25,7 +25,7 @@ FONTES_NATIVAS_C = $(wildcard programas/nativos/*.c)
 BINARIOS_NATIVOS = $(patsubst programas/nativos/%.asm,$(PASTA)/nativos/%.bin,$(FONTES_NATIVAS)) $(patsubst programas/nativos/%.c,$(PASTA)/nativos/%.bin,$(FONTES_NATIVAS_C))
 FONTES_DRIVERS = $(wildcard drivers/*.c)
 OBJETOS_DRIVERS = $(patsubst drivers/%.c,$(PASTA)/drivers/%.o,$(FONTES_DRIVERS))
-OBJETOS = $(OBJETOS_DRIVERS) $(patsubst nucleo/%.c,$(PASTA)/%.o,$(FONTES)) $(PASTA)/inicio.o $(PASTA)/interrupcoes.o $(PASTA)/exemplo_p.o $(PASTA)/p_numerico.o $(PASTA)/p_modelos_x86.o
+OBJETOS = $(OBJETOS_DRIVERS) $(patsubst nucleo/%.c,$(PASTA)/%.o,$(FONTES)) $(PASTA)/inicio.o $(PASTA)/interrupcoes.o $(PASTA)/exemplo_p.o $(PASTA)/p_numerico.o $(PASTA)/p_modelos_x86.o $(PASTA)/p_memoria.o $(PASTA)/p_lexer.o
 
 .PHONY: all construir iso executar run testar testar-manual testar-brfs testar-migracao testar-grafico testar-rede testar-tcp testar-recursos testar-drivers executar-drivers novo-driver sdk aplicativo aplicativo-win novo-app testar-executaveis testar-formatos testar-reloc testar-brfs3 testar-desktop ampliar-disco clean limpar disco apps midia
 all: construir
@@ -56,6 +56,10 @@ $(PASTA)/manual.o: nucleo/manual.c $(PASTA)/manual_dados.h Makefile | $(PASTA)
 $(PASTA)/p_modelos_x86.o: nucleo/p_modelos_x86.S Makefile | $(PASTA)
 	$(CC) $(CFLAGS_NUCLEO) -c $< -o $@
 $(PASTA)/p_numerico.o: nucleo/p_numerico.S nucleo/p_alu_op.h Makefile | $(PASTA)
+	$(CC) $(CFLAGS_NUCLEO) -c $< -o $@
+$(PASTA)/p_memoria.o: nucleo/p_memoria.S nucleo/p_memoria.h Makefile | $(PASTA)
+	$(CC) $(CFLAGS_NUCLEO) -c $< -o $@
+$(PASTA)/p_lexer.o: nucleo/p_lexer.S nucleo/p_lexer.h Makefile | $(PASTA)
 	$(CC) $(CFLAGS_NUCLEO) -c $< -o $@
 $(PASTA)/%.o: nucleo/%.asm | $(PASTA)
 	$(AS) -f elf32 $< -o $@
@@ -262,7 +266,7 @@ testar-ide: iso
 	python3 ferramentas/testar_ide_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-efeitos
 testar-p-efeitos: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_efeitos.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_efeitos
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_efeitos.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_efeitos
 	$(PASTA)/testar_p_efeitos
 	python3 ferramentas/testar_p_efeitos_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-vm-rede testar-p-vm-rede-publica
@@ -272,47 +276,47 @@ testar-p-vm-rede-publica: iso
 	python3 ferramentas/testar_p_vm_rede.py $(PASTA)/kernel.iso --internet
 .PHONY: testar-p-escolha
 testar-p-escolha: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_escolha.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_escolha
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_escolha.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_escolha
 	$(PASTA)/testar_p_escolha
 	python3 ferramentas/testar_p_escolha_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-refinamento
 testar-p-refinamento: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_refinamento.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_refinamento
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_refinamento.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_refinamento
 	$(PASTA)/testar_p_refinamento
 	python3 ferramentas/testar_p_refinamento_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-blood-vm
 testar-p-blood-vm: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_blood_vm_host.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_blood_vm
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_blood_vm_host.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_blood_vm
 	$(PASTA)/teste_p_blood_vm
 	python3 ferramentas/testar_p_blood_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-ownership-vm
 testar-p-ownership-vm: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_ownership_vm_host.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_ownership_vm
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_ownership_vm_host.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_ownership_vm
 	$(PASTA)/teste_p_ownership_vm
 	python3 ferramentas/testar_p_ownership_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-modelos-vm
 testar-p-modelos-vm: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_modelos_vm_host.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_modelos_vm_host
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_modelos_vm_host.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_modelos_vm_host
 	$(PASTA)/testar_p_modelos_vm_host
 	python3 ferramentas/testar_p_modelos_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-regvetor
 testar-p-regvetor: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_regvetor.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_regvetor
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_regvetor.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_regvetor
 	$(PASTA)/testar_p_regvetor
 	python3 ferramentas/testar_p_regvetor_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-estruturas
 testar-p-estruturas: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_estruturas.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_estruturas
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_estruturas.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_estruturas
 	$(PASTA)/testar_p_estruturas
 	python3 ferramentas/testar_p_estruturas_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-copia-registro
 testar-p-copia-registro: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_copia_registro.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_copia_registro
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_copia_registro.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_copia_registro
 	$(PASTA)/testar_p_copia_registro
 	python3 ferramentas/testar_p_copia_registro_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-funcoes-registro
 testar-p-funcoes-registro: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_funcoes_registro.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_funcoes_registro
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_funcoes_registro.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_funcoes_registro
 	$(PASTA)/testar_p_funcoes_registro
 	python3 ferramentas/testar_p_funcoes_registro_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-depurador
@@ -323,22 +327,22 @@ testar-p-argumentos-vm: iso
 	python3 ferramentas/testar_p_argumentos_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-ref-assinatura
 testar-p-ref-assinatura: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_ref_assinatura.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_ref_assinatura
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_ref_assinatura.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_ref_assinatura
 	$(PASTA)/testar_p_ref_assinatura
 	python3 ferramentas/testar_p_ref_assinatura_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-texto
 testar-p-texto: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_texto.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_texto
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_texto.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_texto
 	$(PASTA)/testar_p_texto
 	python3 ferramentas/testar_p_texto_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-cadeias
 testar-p-cadeias: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_cadeias.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_cadeias
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_cadeias.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_cadeias
 	$(PASTA)/teste_p_cadeias
 	python3 ferramentas/testar_p_cadeias_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-fluxo
 testar-p-fluxo: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_fluxo.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_fluxo
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_fluxo.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_fluxo
 	$(PASTA)/teste_p_fluxo
 	python3 ferramentas/testar_p_fluxo_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-elf
@@ -385,7 +389,7 @@ testar-p-rede-publica: iso p-host
 	python3 ferramentas/testar_p_rede.py $(PASTA)/kernel.iso --internet
 .PHONY: testar-p-nativo testar-p-numerico testar-p-reais
 testar-p-nativo: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_emitir_x86.c nucleo/p_emitir_x86.c nucleo/p_modelos_x86.S nucleo/compilador_p.c nucleo/p_numerico.S -o $(PASTA)/teste_p_emitir_x86
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_emitir_x86.c nucleo/p_emitir_x86.c nucleo/p_modelos_x86.S nucleo/compilador_p.c nucleo/p_lexer.S nucleo/p_numerico.S -o $(PASTA)/teste_p_emitir_x86
 	$(PASTA)/teste_p_emitir_x86
 	python3 ferramentas/testar_p_nativo_guest.py $(PASTA)/kernel.iso
 testar-p-numerico: | $(PASTA)
@@ -394,10 +398,23 @@ testar-p-numerico: | $(PASTA)
 	$(CC) -m32 -std=c11 -Wall -Wextra -O2 -ffreestanding -fno-builtin -fno-pie -fno-stack-protector -msoft-float -mpreferred-stack-boundary=2 -I nucleo -DP_TESTE_I386 -nostdlib -no-pie -static -Wl,-e,_start ferramentas/testar_p_numerico_asm.c ferramentas/p_real_referencia.c nucleo/p_numerico.S -o $(PASTA)/teste_p_numerico32
 	$(PASTA)/teste_p_numerico32
 	@echo "OK diferencial i386 freestanding sem libc"
-testar-p-reais: iso testar-p-numerico
+testar-p-memoria: | $(PASTA)
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_memoria_asm.c nucleo/p_memoria.S -o $(PASTA)/teste_p_memoria
+	$(PASTA)/teste_p_memoria
+	$(CC) -m32 -std=c11 -Wall -Wextra -O2 -ffreestanding -fno-builtin -fno-pie -fno-stack-protector -msoft-float -mpreferred-stack-boundary=2 -I nucleo -DP_TESTE_I386 -nostdlib -no-pie -static -Wl,-e,_start ferramentas/testar_p_memoria_asm.c nucleo/p_memoria.S -o $(PASTA)/teste_p_memoria32
+	$(PASTA)/teste_p_memoria32
+	@echo "OK memória P i386 freestanding sem libc"
+testar-p-lexer: | $(PASTA)
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_lexer_asm.c nucleo/p_lexer.S -o $(PASTA)/teste_p_lexer
+	$(PASTA)/teste_p_lexer
+	$(CC) -m32 -std=c11 -Wall -Wextra -O2 -ffreestanding -fno-builtin -fno-pie -fno-stack-protector -msoft-float -mpreferred-stack-boundary=2 -I nucleo -DP_TESTE_I386 -nostdlib -no-pie -static -Wl,-e,_start ferramentas/testar_p_lexer_asm.c nucleo/p_lexer.S -o $(PASTA)/teste_p_lexer32
+	$(PASTA)/teste_p_lexer32
+	@echo "OK lexer P i386 freestanding sem libc"
+.PHONY: testar-p-memoria testar-p-lexer
+testar-p-reais: iso testar-p-numerico testar-p-memoria testar-p-lexer
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_real.c nucleo/p_numerico.S -o $(PASTA)/teste_p_real
 	$(PASTA)/teste_p_real
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_real_vm.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_real_vm
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_real_vm.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_real_vm
 	$(PASTA)/teste_p_real_vm
 	python3 ferramentas/testar_p_reais_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-arquivos
@@ -405,17 +422,17 @@ testar-p-arquivos: iso
 	python3 ferramentas/testar_p_arquivos_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-modulos
 testar-p-modulos: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_modulos.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_modulos
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_modulos.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_modulos
 	$(PASTA)/teste_p_modulos
 	python3 ferramentas/testar_p_modulos_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-registros
 testar-p-registros: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_registros.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_registros
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_registros.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_registros
 	$(PASTA)/teste_p_registros
 	python3 ferramentas/testar_p_registros_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-matrizes
 testar-p-matrizes: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_matrizes.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_matrizes
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_matrizes.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/teste_p_matrizes
 	$(PASTA)/teste_p_matrizes
 	python3 ferramentas/testar_p_matrizes_vm.py $(PASTA)/kernel.iso
 .PHONY: testar-p-vm-entrada
@@ -539,7 +556,7 @@ testar-ide-simbolos: iso
 
 .PHONY: testar-p-referencias
 testar-p-referencias: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_referencias.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_referencias
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_referencias.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_referencias
 	$(PASTA)/testar_p_referencias
 	python3 ferramentas/testar_p_referencias_vm.py $(PASTA)/kernel.iso
 
@@ -565,13 +582,13 @@ testar-ide-formatar: iso
 
 .PHONY: testar-p-globais
 testar-p-globais: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_globais.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_globais
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_globais.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_globais
 	$(PASTA)/testar_p_globais
 	python3 ferramentas/testar_p_globais_vm.py $(PASTA)/kernel.iso
 
 .PHONY: testar-p-data
 testar-p-data: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_data.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_data
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_data.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_data
 	$(PASTA)/testar_p_data
 	python3 ferramentas/testar_p_data_vm.py $(PASTA)/kernel.iso
 
@@ -599,7 +616,7 @@ testar-p-fs-util: iso
 
 .PHONY: testar-p-ipc
 testar-p-ipc: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -DP_IPC_TEST_REAL -I nucleo ferramentas/testar_p_ipc.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c nucleo/ipc.c nucleo/p_ipc.c -o $(PASTA)/testar_p_ipc
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -DP_IPC_TEST_REAL -I nucleo ferramentas/testar_p_ipc.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c nucleo/ipc.c nucleo/p_ipc.c -o $(PASTA)/testar_p_ipc
 	$(PASTA)/testar_p_ipc
 	python3 ferramentas/testar_p_ipc_vm.py $(PASTA)/kernel.iso
 
@@ -607,7 +624,7 @@ testar-p-ipc: iso
 testar-p-json: iso
 	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_json_puro.c nucleo/p_json.c -o $(PASTA)/testar_json_puro
 	$(PASTA)/testar_json_puro
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_json.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_json
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_json.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_json
 	$(PASTA)/testar_p_json
 	python3 ferramentas/testar_p_json_vm.py $(PASTA)/kernel.iso
 
@@ -640,7 +657,7 @@ testar-p-globais-entrada: iso
 	python3 ferramentas/testar_p_globais_entrada.py $(PASTA)/kernel.iso
 
 testar-p-fs-blocos: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_fs_blocos.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_fs_blocos
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_fs_blocos.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_fs_blocos
 	$(PASTA)/testar_p_fs_blocos
 	python3 ferramentas/testar_p_fs_blocos_vm.py $(PASTA)/kernel.iso
 
@@ -686,7 +703,7 @@ testar-ide-debug: iso
 	python3 ferramentas/testar_ide_debug.py $(PASTA)/kernel.iso
 
 testar-p-grafico: iso
-	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_grafico.c nucleo/compilador_p.c nucleo/maquina_p.c nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_grafico
+	$(CC) -std=c11 -Wall -Wextra -g $(SANITIZADORES) -I nucleo ferramentas/testar_p_grafico.c nucleo/compilador_p.c nucleo/p_lexer.S nucleo/maquina_p.c nucleo/p_memoria.S nucleo/p_json.c nucleo/p_numerico.S nucleo/exemplos_p.c ferramentas/console_p_stub.c ferramentas/p_arquivos_stub.c -o $(PASTA)/testar_p_grafico
 	$(PASTA)/testar_p_grafico
 	python3 ferramentas/testar_p_grafico_vm.py $(PASTA)/kernel.iso
 

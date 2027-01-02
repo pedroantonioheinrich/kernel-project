@@ -2848,7 +2848,7 @@ A sintaxe da linguagem permanece: real x = 1.25; real y = x * 2; exibir(y);. As 
 
 No editor Furya Code, crie /soma.lp, digite o programa abaixo e salve com Ctrl+S. Pressione F1 para abrir o terminal. Execute COMPILAR-P /soma.lp soma. O compilador dentro do guest cria /apps/soma.brx, com código de máquina i386, entrada e checksum BRX1. Use VER /apps/soma.brx para validar o pacote e EXECUTAR-APP /apps/soma.brx para rodar em ring3. A saída esperada é resultado 42 e retorno 0. Não exige compilação no Nobara. F7 continua executando via VM P, inclusive recursos ainda não portados ao backend nativo.
 
-```p
+~~~lp
 inicio(){
     inteiro a=20;
     inteiro b=22;
@@ -2856,7 +2856,7 @@ inicio(){
     exibir(a+b);
     retorne 0;
 }
-```
+~~~
 
 Para recompilar um aplicativo existente: COMPILAR-P /soma.lp soma --SUBSTITUIR. A gravação só acontece após frontend e backend validarem a fonte completa; erro de compilação preserva o pacote anterior. O backend suporta inicio() simples, locais inteiros/lógicos/constantes, + - * / %, negação, comparações, controle de fluxo e laços, exibir inteiro ou texto literal e retorne. Erros aritméticos imprimem diagnóstico português e retornam 1. Máximo 4 KiB de código e textos por BRX, 64 células locais e pilha de operandos 128. Textos são enviados em blocos de até 256 bytes conforme ABI; cadeias vazias não geram chamada de saída. Ainda não gera código nativo para reais, funções do usuário, agregados, módulos, objetos dinâmicos e serviços gráficos/rede/IPC. Nestes casos use F7. Este backend produz instruções x86 diretas (sem interpretação) e inclui rotinas de impressão em Assembly; o frontend residente ainda é C enquanto avança a migração. Teste técnico: make testar-p-nativo, em QEMU offline com disco descartável.
 
@@ -2874,7 +2874,7 @@ Na edição estável x86-32, o anel RX RTL8139 de 8 KiB passa a ter margem físi
 
 Agora COMPILAR-P aceita funções escalares próprias, até oito, com até oito parâmetros inteiros/lógicos, retorno inteiro/lógico ou vazio, locais/constantes e chamadas aninhadas/recursivas. Exemplo: salve /fatorial.lp no Furya Code, execute COMPILAR-P /fatorial.lp fatorial e EXECUTAR-APP /apps/fatorial.brx. Resultado esperado 720 e retorno 0.
 
-```p
+~~~lp
 funcao inteiro fat(inteiro n){
     se(n<=1){retorne 1;}
     retorne n*fat(n-1);
@@ -2883,6 +2883,14 @@ inicio(){
     exibir(fat(6));
     retorne 0;
 }
-```
+~~~
 
 ABI interna i386: argumentos da esquerda para a direita na pilha, CALL/RET reais, frame EBP privado de 64 células (256 bytes) zeradas, retorno EAX e descarte dos argumentos pelo chamador. A entrada principal é separada; salto nunca atravessa função, chamada entra no prólogo, laço vai ao corpo. O compilador analisa a altura de pilha de cada domínio e o maior uso de operandos; antes de alocar frame checa a página de pilha de 4 KiB e a profundidade máxima de 12 (contando inicio). Recursão excedente termina com diagnóstico e retorno 1, não com page fault. A capacidade efetiva pode ser menor conforme a expressão; o executável permanece limitado a 4 KiB incluindo runtime e textos. Reais, registros, parâmetros agregados/refinados, referências e módulos ainda ficam na VM F7. Teste: make testar-p-nativo, QEMU offline.
+
+## 212 | Memória da máquina virtual P em Assembly
+
+A execução F7 continua com a mesma sintaxe e depurador; o núcleo de pilha e endereçamento local agora é Assembly x86 (nucleo/p_memoria.S). Sete rotinas: p_vm_empilhar/retirar/local/salto/referencia/vetor/matriz. Pilha de 128 operandos, 64 células por quadro, 2048 instruções. Pop nunca cruza base do quadro, salto precisa de índice não negativo menor que o total de instruções. Referências aceitam um ou dois níveis, cada célula 0..63; vetores e matrizes validam descritor e índice antes de ler/escrever. Retorno 1 sucesso, 0 descritor/limite inválido, -1 índice inválido. Em falha, SP/PC e saída não são alterados. C adapta somente diagnóstico e estado; outros serviços/dispatch da VM ainda são C. Teste: make testar-p-memoria, i386 freestanding e AMD64; make testar-p-referencias testar-p-matrizes testar-p-fluxo.
+
+## 213 | Scanner do compilador P em Assembly
+
+O compilador residente agora usa scanner Assembly em nucleo/p_lexer.S, tanto no caminho F7 quanto no COMPILAR-P. Classificação ASCII de letras/dígitos; nomes começam com letra ou sublinhado, até 23 bytes, dígitos permitidos depois do primeiro. Palavras-chave exigem fronteira de token; inicio_extra não é inicio. Espaços, tab, LF, CR, comentários #, // e /* ... */; comentário sem fechamento gera diagnóstico na posição final. Número literal positivo até 2147483647, rejeição de overflow antes da multiplicação; lookahead decimal com ponto e dígito seguinte. Texto UTF-8 permanece a cargo do parser. Cursor não avança quando símbolo/palavra não casa; nomes longos/parcial numérico conservam posição diagnóstica. O parser recursivo, tipos, IR e parte do backend ainda são C. make testar-p-lexer executa 300 mil entradas diferenciais AMD64 e i386 sem libc; make testar-manual valida 14 exemplos, incluindo soma e fatorial.

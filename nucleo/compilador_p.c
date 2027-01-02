@@ -1,5 +1,6 @@
 #include "p_interno.h"
 #include "brsh.h"
+#include "p_lexer.h"
 
 // Compilador de descida recursiva: pré-declara assinaturas e produz bytecode.
 typedef enum {INTEIRO=P_TIPO_INTEIRO,TEXTO=P_TIPO_TEXTO,VAZIO=P_TIPO_VAZIO,REAL=P_TIPO_REAL} tipo_p;
@@ -39,24 +40,13 @@ static void posicao(const compilador *c,const char *p,uint16_t *linha,uint16_t *
     *linha=(uint16_t)l;*coluna=(uint16_t)k;
 }
 static void erro(compilador *c,const char *e){if(!c->erro){c->erro=e;c->pos_erro=c->p;}}
-static bool letra(char b){return (b>='a'&&b<='z')||(b>='A'&&b<='Z')||b=='_';}
-static bool digito(char b){return b>='0'&&b<='9';}
-static void espaco(compilador *c){
-    for(;;){while(*c->p==' '||*c->p=='\t'||*c->p=='\n'||*c->p=='\r')c->p++;
-        if(*c->p=='#'||(c->p[0]=='/'&&c->p[1]=='/')){
-            while(*c->p&&*c->p!='\n')c->p++;
-        }else if(c->p[0]=='/'&&c->p[1]=='*'){
-            c->p+=2;while(*c->p&&!(c->p[0]=='*'&&c->p[1]=='/'))c->p++;
-            if(!*c->p){erro(c,"Comentário não fechado");return;}c->p+=2;
-        }else return;}
-}
-static bool simbolo(compilador *c,const char *s){
-    espaco(c);const char *p=c->p;while(*s&&*p==*s){p++;s++;}if(*s)return false;c->p=p;return true;
-}
-static bool palavra(compilador *c,const char *s){
-    espaco(c);const char *anterior=c->p;if(!simbolo(c,s))return false;
-    if(letra(*c->p)||digito(*c->p)){c->p=anterior;return false;}return true;
-}
+/* O scanner efetivo é Assembly. O parser permanece responsável pelo
+ * estado, mensagens, tipos e produção de bytecode. */
+static bool letra(char b){return p_lex_letra((int)b)!=0;}
+static bool digito(char b){return p_lex_digito((int)b)!=0;}
+static void espaco(compilador *c){if(!p_lex_espaco(&c->p))erro(c,"Comentário não fechado");}
+static bool simbolo(compilador *c,const char *s){espaco(c);return p_lex_casar(&c->p,s,0)!=0;}
+static bool palavra(compilador *c,const char *s){espaco(c);return p_lex_casar(&c->p,s,1)!=0;}
 static void exigir(compilador *c,const char *s){if(!simbolo(c,s)&&!c->erro){erro(c,"Símbolo esperado");c->esperado=s;}}
 static bool reservada(const char *n){
     const char *palavras[]={"inicio","usar","registro","funcao","efeitos","blood","test","prover","afirmar","mover","emprestar","modelo","estado","transicao","quando","invariante","verificar","inteiro","real","texto","cadeia","logico","vazio","constante","exibir","ler","retorne","retorno","se","senao","enquanto","sempre","para","de","ate","escolha","caso","padrao","pare","continue","verdadeiro","falso","e","ou","nao"};
@@ -64,8 +54,9 @@ static bool reservada(const char *n){
     return false;
 }
 static bool nome_ler(compilador *c,char *nome){
-    espaco(c);unsigned n=0;if(!letra(*c->p)){erro(c,"Identificador esperado");return false;}
-    while(letra(*c->p)||digito(*c->p)){if(n>=23){erro(c,"Identificador longo");return false;}nome[n++]=*c->p++;}nome[n]=0;return true;
+    espaco(c);int r=p_lex_nome(&c->p,nome);
+    if(r!=1){erro(c,r<0?"Identificador longo":"Identificador esperado");return false;}
+    return true;
 }
 static simbolo_p *procurar_global(compilador *c,const char *nome,unsigned total){for(unsigned i=0;i<total;i++)if(!strcmp(c->globais[i].nome,nome))return &c->globais[i];return 0;}
 static simbolo_p *procurar(compilador *c,const char *nome){
@@ -95,8 +86,9 @@ static uint32_t emitir(compilador *c,p_operacao op,int32_t a){
 }
 static void corrigir(compilador *c,unsigned i,unsigned alvo){if(!c->erro&&i<c->codigo->tamanho)c->codigo->instrucoes[i].arg=(int32_t)alvo;}
 static uint32_t numero(compilador *c){
-    espaco(c);uint32_t n=0;if(!digito(*c->p)){erro(c,"Número inteiro esperado");return 0;}
-    while(digito(*c->p)){uint32_t d=(uint32_t)(*c->p++-'0');if(n>(2147483647u-d)/10){erro(c,"Inteiro fora do limite");break;}n=n*10+d;}return n;
+    espaco(c);uint32_t n=0;int r=p_lex_numero(&c->p,&n);
+    if(r!=1)erro(c,r<0?"Inteiro fora do limite":"Número inteiro esperado");
+    return n;
 }
 static bool mutavel_posse(compilador *c,const simbolo_p *s){
     if(s->movido){erro(c,"OWN001: uso após mover");return false;}
@@ -133,10 +125,7 @@ static void exigir_tipo(compilador *c,tipo_p recebido,tipo_p esperado){
     if(recebido==INTEIRO&&esperado==REAL){emitir(c,P_REAL_CONVERTER,0);return;}
     if(recebido!=esperado)erro(c,esperado==REAL?"Expressão real esperada":esperado==INTEIRO?"Expressão inteira esperada":esperado==TEXTO?"Expressão de texto esperada":"Retorno vazio esperado");
 }
-static bool decimal_a_frente(const char *p){
-    while(digito(*p))p++;
-    return *p=='.'&&digito(p[1]);
-}
+static bool decimal_a_frente(const char *p){return p_lex_decimal(p)!=0;}
 static void decimal_literal(compilador *c,bool negativo){
     char buf[32];unsigned n=0;if(negativo)buf[n++]='-';
     while(digito(*c->p)){if(n+1>=sizeof buf){erro(c,"Literal real longo");return;}buf[n++]=*c->p++;}

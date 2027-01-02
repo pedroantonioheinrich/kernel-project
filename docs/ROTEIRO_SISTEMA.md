@@ -195,3 +195,7 @@ PCI I/O, quatro páginas DMA supervisor, ARP virtual em QEMU restrito, caminho s
 ## Funções P compiladas para código x86 (Marco 54)
 
 CALL/RET i386 reais, argumentos escalares, frame EBP privado e recursão limitada, saída controlada antes de ultrapassar pilha; ver manual 211. O backend valida domínios e alturas, F7 segue preservado. Próximo: migrar núcleo de pilha/endereçamento da VM para Assembly com oráculo de testes e APIs compatíveis; ampliar tipos do backend.
+
+## Scanner e memória da VM P em Assembly (Marcos 55/56)
+
+Sete rotinas de pilha, saltos e endereçamento validadas por oráculo e execução P; scanner ASCII de whitespace/comentários, tokens, identificadores e números migrado para Assembly em duas ABIs. F7, depurador e compilação BRX permanecem. Próximo: migrar emissão/dispatch e gramática por módulos com testes de equivalência e ampliar backend nativo (reais e agregados).

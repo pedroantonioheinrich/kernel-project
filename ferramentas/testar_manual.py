@@ -7,7 +7,7 @@ import tempfile
 
 raiz = pathlib.Path(__file__).resolve().parent.parent
 fontes = re.findall(r"^~~~lp\n(.*?)^~~~\s*$", (raiz / "docs/MANUAL.md").read_text(), re.M | re.S)
-esperados = ["Olá, mundo!", "45", "Resultado: 42", "14\n20", "1", "Maior de idade", "15", "720", "15", "Bem-vindo ao P!", "OK", "Ola Pedro!"]
+esperados = ["Olá, mundo!", "45", "Resultado: 42", "14\n20", "1", "Maior de idade", "15", "720", "15", "Bem-vindo ao P!", "OK", "Ola Pedro!", "resultado 42", "720"]
 assert len(fontes) == len(esperados), "Atualize os resultados esperados junto com os exemplos."
 ponte = r'''
 #include <stdio.h>
@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="manual-p-") as tmp:
     pasta = pathlib.Path(tmp)
     (pasta / "ponte.c").write_text(ponte)
     binario = pasta / "testar"
-    subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-I", str(raiz / "nucleo"), str(raiz / "nucleo/programas.c"), str(raiz / "nucleo/compilador_p.c"), str(raiz / "nucleo/maquina_p.c"), str(raiz / "nucleo/p_json.c"), str(raiz / "nucleo/ipc.c"), str(raiz / "nucleo/p_numerico.S"), str(raiz / "ferramentas/console_p_stub.c"), str(raiz / "ferramentas/p_modulos_stub.c"), str(raiz / "ferramentas/p_arquivos_stub.c"), str(pasta / "ponte.c"), "-o", str(binario)], check=True)
+    subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-I", str(raiz / "nucleo"), str(raiz / "nucleo/programas.c"), str(raiz / "nucleo/compilador_p.c"), str(raiz / "nucleo/maquina_p.c"), str(raiz / "nucleo/p_json.c"), str(raiz / "nucleo/ipc.c"), str(raiz / "nucleo/p_numerico.S"), str(raiz / "nucleo/p_memoria.S"), str(raiz / "nucleo/p_lexer.S"), str(raiz / "ferramentas/console_p_stub.c"), str(raiz / "ferramentas/p_modulos_stub.c"), str(raiz / "ferramentas/p_arquivos_stub.c"), str(pasta / "ponte.c"), "-o", str(binario)], check=True)
     casos = [
         ("funcao inteiro soma(inteiro a, inteiro b){retorne a+b;} inicio(){exibir(2+soma(19,21));retorne 0;}", "42"),
         ("funcao inteiro f(inteiro x){retorne g(x)+1;} funcao inteiro g(inteiro x){retorne x*2;} inicio(){exibir(f(20));}", "41"),

@@ -3,6 +3,8 @@
 #include "p_json.h"
 #include "brsh.h"
 #include "p_alu_op.h"
+#include "p_memoria.h"
+_Static_assert(P_CELULAS==PM_CELULAS && P_PILHA==PM_PILHA && P_COD_MAX==PM_COD,"Limites da VM Assembly");
 _Static_assert(P_SOMAR==PA_SOMA && P_SUBTRAIR==PA_SUB && P_MULTIPLICAR==PA_MUL && P_DIVIDIR==PA_DIV && P_RESTO==PA_MOD && P_NEGAR==PA_NEG && P_NAO==PA_NAO && P_BOOL==PA_BOOL && P_IGUAL==PA_EQ && P_DIFERENTE==PA_NE && P_MENOR==PA_LT && P_MAIOR==PA_GT && P_MENOR_IGUAL==PA_LE && P_MAIOR_IGUAL==PA_GE && P_ABSOLUTO==PA_ABS,"IDs da ALU em Assembly");
 
 void p_prefixo(const p_processo *p){brsh_escrever("[P ");brsh_numero(p->info.pid);brsh_escrever("] ");}
@@ -21,7 +23,7 @@ static void falha(p_processo *p,const char *s){
     }
 }
 static p_quadro *quadro(p_processo *p){return &p->quadros[p->profundidade];}
-static bool empilhar(p_processo *p,int32_t n){if(p->sp>=P_PILHA){falha(p,"Pilha de valores cheia");return false;}p->pilha[p->sp++]=n;return true;}
+static bool empilhar(p_processo *p,int32_t n){if(!p_vm_empilhar(p->pilha,&p->sp,n)){falha(p,"Pilha de valores cheia");return false;}return true;}
 /* O resultado inteiro é produzido diretamente em x86 pela ALU nativa.
  * A VM mantém apenas as regras de pilha, diagnóstico e tipo. */
 static void alu_aplicar(p_processo *p,int op,int32_t a,int32_t b,bool real){
@@ -33,30 +35,25 @@ static void alu_aplicar(p_processo *p,int op,int32_t a,int32_t b,bool real){
     else falha(p,"Instrução inválida");
 }
 
-static bool retirar(p_processo *p,int32_t *n){if(p->sp<=quadro(p)->base){falha(p,"Pilha de valores vazia");return false;}*n=p->pilha[--p->sp];return true;}
-static bool local(p_processo *p,int32_t i){if(i<0||i>=P_CELULAS){falha(p,"Local inválido");return false;}return true;}
+/* Aritmética de endereços e limites em Assembly. C mantém apenas
+ * diagnóstico e adaptação ao estado do processo. */
+static bool retirar(p_processo *p,int32_t *n){if(!p_vm_retirar(p->pilha,&p->sp,quadro(p)->base,n)){falha(p,"Pilha de valores vazia");return false;}return true;}
+static bool local(p_processo *p,int32_t i){if(!p_vm_local(i)){falha(p,"Local inválido");return false;}return true;}
 static bool ref_celula(p_processo *p,int32_t arg,unsigned *celula){
-    unsigned base=(unsigned)arg>>8,n=(unsigned)arg&255u;
-    if(n<1||n>2||base>=P_CELULAS){falha(p,"PTR001: referência inválida");return false;}
-    int32_t *v=quadro(p)->locais;
-    while(n--){
-        int32_t proximo=v[base];if(proximo<0||proximo>=P_CELULAS){falha(p,"PTR001: referência fora do quadro");return false;}
-        base=(unsigned)proximo;
-    }
-    *celula=base;return true;
+    int r=p_vm_referencia(quadro(p)->locais,(uint32_t)arg,celula);
+    if(r==1)return true;
+    falha(p,r<0?"PTR001: referência fora do quadro":"PTR001: referência inválida");return false;
 }
-static bool salto(p_processo *p,int32_t i){if(i<0||(unsigned)i>=p->codigo.tamanho){falha(p,"Salto inválido");return false;}p->pc=(unsigned)i;return true;}
+static bool salto(p_processo *p,int32_t i){if(!p_vm_salto(&p->pc,p->codigo.tamanho,i)){falha(p,"Salto inválido");return false;}return true;}
 static bool vetor(p_processo *p,int32_t arg,int32_t indice,unsigned *celula){
-    unsigned base=((uint32_t)arg>>8),n=(uint32_t)arg&255;
-    if(!n||base>=P_CELULAS||n>P_CELULAS-base){falha(p,"Vetor inválido");return false;}
-    if(indice<0||(uint32_t)indice>=n){falha(p,"Índice fora do vetor");return false;}
-    *celula=base+(unsigned)indice;return true;
+    int r=p_vm_vetor((uint32_t)arg,indice,celula);
+    if(r==1)return true;
+    falha(p,r<0?"Índice fora do vetor":"Vetor inválido");return false;
 }
 static bool matriz(p_processo *p,uint32_t arg,int32_t linha,int32_t coluna,unsigned *celula){
-    unsigned base=(arg>>16)&255u,linhas=(arg>>8)&255u,colunas=arg&255u;
-    if(!linhas||!colunas||base>=P_CELULAS||linhas*colunas>P_CELULAS-base){falha(p,"Matriz inválida");return false;}
-    if(linha<0||coluna<0||(uint32_t)linha>=linhas||(uint32_t)coluna>=colunas){falha(p,"Índice fora da matriz");return false;}
-    *celula=base+(unsigned)linha*colunas+(unsigned)coluna;return true;
+    int r=p_vm_matriz(arg,linha,coluna,celula);
+    if(r==1)return true;
+    falha(p,r<0?"Índice fora da matriz":"Matriz inválida");return false;
 }
 static int indice_cadeia(int32_t v){
     if(v<P_CADEIA_BASE+(int32_t)P_CADEIAS)return (int)(v-P_CADEIA_BASE);
