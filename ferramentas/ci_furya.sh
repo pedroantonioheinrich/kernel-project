@@ -31,7 +31,7 @@ case "${1:-}" in
             pthread) args=(GLIBC_LOCAL=1 MODULO_LIBC=1 BRFS_LOCAL=1 PTHREAD_LOCAL=1) ;;
             tudo) args=(GLIBC_LOCAL=1 MODULO_LIBC=1 BRFS_LOCAL=1 CAT_LOCAL=1 PTHREAD_LOCAL=1) ;;
             ata) args=(GLIBC_LOCAL=1 MODULO_LIBC=1 BRFS_LOCAL=1 CAT_LOCAL=1 PTHREAD_LOCAL=1 BRFS_TX_TEST=1) ;;
-            preempt-ata) args=(GLIBC_LOCAL=1 MODULO_LIBC=1 BRFS_LOCAL=1 CAT_LOCAL=1 PTHREAD_LOCAL=1 BRFS_TX_TEST=1 PREEMPT_LOCAL=1 PROC_PREEMPT_LOCAL=1 EXEC_BRFS_LOCAL=1) ;;
+            preempt-ata) args=(GLIBC_LOCAL=1 MODULO_LIBC=1 BRFS_LOCAL=1 CAT_LOCAL=1 PTHREAD_LOCAL=1 BRFS_TX_TEST=1 PREEMPT_LOCAL=1 PROC_PREEMPT_LOCAL=1 EXEC_BRFS_LOCAL=1 RTL64_LOCAL=1) ;;
             *) echo "Perfil inválido: $perfil" >&2; exit 2 ;;
         esac
         pasta="../../build/ci-x64-$perfil"

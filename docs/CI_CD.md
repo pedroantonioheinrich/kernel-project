@@ -4,7 +4,7 @@ O GitHub Actions valida o código em um ambiente efêmero Fedora 44, próximo ao
 
 ## Quando executa
 
-- Push e pull request: suíte rápida x86-32 (build, executáveis, BRFS3, desktop, identidade visual/temas, FD/IPC, mouse, parsers e integração) e dois perfis x64 (padrão e completo PREEMPT+ATA, incluindo processos com CR3 distintos e execução externa controlada por marcador em BRFS).
+- Push e pull request: suíte rápida x86-32 (build, executáveis, BRFS3, desktop, identidade visual/temas, FD/IPC, mouse, parsers e integração) e dois perfis x64 (padrão e completo PREEMPT+ATA, incluindo processos com CR3 distintos e execução externa controlada por marcador em BRFS e RTL8139 x64 em QEMU restrito).
 - Actions → Furya OS · CI → Run workflow: opção completa executa a suíte x86-32 integral e os dez perfis x64. Os perfis ATA também verificam o disco de teste e leitura pela edição x86-32.
 - Uma execução nova do mesmo evento/ref cancela a anterior, sem cancelar a suíte manual por causa de um push.
 

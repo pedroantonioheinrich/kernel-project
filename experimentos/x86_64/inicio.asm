@@ -146,6 +146,9 @@ modo64:
     call interrupcoes_testar
     call relogio_testar
     call quadros_testar
+%ifdef RTL64_LOCAL64
+    call rtl64_testar
+%endif
     call usuario_iniciar
     call processos_testar
 %ifdef PROC_PREEMPT64
@@ -373,6 +376,9 @@ pilha_topo:
 %include "runtime_linux.inc"
 %include "vm_linux.inc"
 %include "quadros.inc"
+%ifdef RTL64_LOCAL64
+%include "rtl_prova64.inc"
+%endif
 %ifdef BRFS_LOCAL64
 %include "ata_brfs64.inc"
 %ifdef BRFS_TX64

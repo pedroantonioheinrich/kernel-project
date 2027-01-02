@@ -187,3 +187,7 @@ COMPILAR-P gera BRX i386 RX a partir de fonte salvo no BRFS sem compilador host;
 ## Arquivos ELF64 e PE32+ carregados do volume nativo (Marco 52)
 
 VFS BRFS3 RO entrega executável externo ao loader; o teste opt-in com marcador sintético prova ELF estático, PE com três imports, ausência dos binários no kernel, recusa ELF/PE truncados, isolamento e devolução de quadros. Não executa volume sem marcador. Próximo: enumeração PCI e driver de rede x64, launcher interativo após ampliar ABI.
+
+## Driver RTL8139 x64 e segurança dos buffers DMA (Marco 53)
+
+PCI I/O, quatro páginas DMA supervisor, ARP virtual em QEMU restrito, caminho seguro sem placa e encerramento DMA. Driver estável recebe margem RX e limpeza após reset. Próximo: DHCP/UDP e rede x64 com descritores de usuário, além de funções escalares no compilador P nativo; preservar separação laboratório/desktop.

@@ -68,6 +68,15 @@ quadros_iniciar:
     call texto64
 .brfs_pronto:
 %endif
+%ifdef RTL64_LOCAL64
+    mov eax,[rel multiboot_ptr]
+    mov ecx,[rax+44]
+    mov edx,[rax+48]
+    mov edi,9
+    call quadros_chamar
+    test rax,rax
+    jz .sem_mapa
+%endif
     ; Só após copiar e validar o módulo do boot, cuja fonte pode ocupar
     ; esta região temporária. Nenhum dado da fonte volta a ser usado.
     call temporarios_iniciar

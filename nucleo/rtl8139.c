@@ -3,7 +3,8 @@
 // Driver educacional: PCI bus 0, E/S por portas, DMA abaixo de 16 MiB.
 // Não usa interrupções da placa; o laço principal consulta poucos quadros por vez.
 #define ANEL 8192u
-static volatile uint8_t recepcao[ANEL] __attribute__((aligned(256)));
+// Margem física para cabeçalhos/CRC e final de quadro na fronteira DMA.
+static volatile uint8_t recepcao[ANEL+16u+RTL_QUADRO_MAX+4u] __attribute__((aligned(256)));
 static uint8_t transmissao[4][1536] __attribute__((aligned(256)));
 static uint16_t base,deslocamento;
 static unsigned descritor;
@@ -22,6 +23,9 @@ static bool configurar(void){
     if(!limite)return false;
     out16(base+0x3c,0); // IMR: polling, nenhuma IRQ do dispositivo.
     out16(base+0x3e,0xffff);
+    // O reset encerrou o DMA; só agora limpar buffers antes de reativá-lo.
+    for(unsigned i=0;i<sizeof recepcao;i++)recepcao[i]=0;
+    memset(transmissao,0,sizeof transmissao);
     deslocamento=0;descritor=0;
     out32(base+0x30,(uint32_t)(uintptr_t)recepcao);
     for(unsigned i=0;i<4;i++)out32(base+0x20+4*i,(uint32_t)(uintptr_t)transmissao[i]);
