@@ -323,3 +323,8 @@ Família5 códigos14..21 para ++ -- += -= *= /= %= =. Cursor transacional e byte
 ## Marco 158: entrada/conversão VM em Assembly
 
 A VM F7 delega leitura de inteiro/lógico e cadeia_para_inteiro a rotinas cdecl/SysV, com magnitude32 verificada, espaços/tab, sinal e caixa ASCII; falha deixa saída int32 intacta e não modifica entrada. Oráculo diferencial adicional100 mil casos (total1,6 milhão/ABI), QEMU entrada e cadeias; preserva semântica do VM e modelos BRX. Manual308.
+
+
+## Marco 160: fronteiras UTF-8 da VM em Assembly
+
+Decoder p_vm_utf8_passo dual ABI validado por valores escalares, prefixos, truncamentos e guard page; VM texto/cadeias/recortes e Blood preservam política existente. Manual309.

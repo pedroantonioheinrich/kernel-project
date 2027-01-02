@@ -207,6 +207,8 @@ testar-teclado-abnt: iso
 testar-ata-estado: | $(PASTA)
 	$(CC) -std=c11 -Wall -Wextra -Werror $(SANITIZADORES) -I nucleo ferramentas/testar_ata_estado.c -o $(PASTA)/testar_ata_estado
 	$(PASTA)/testar_ata_estado
+	$(CC) -std=c11 -Wall -Wextra -Werror $(SANITIZADORES) -DATA_TESTE_HOST -I nucleo ferramentas/testar_ata_driver.c nucleo/disco.c -o $(PASTA)/testar_ata_driver
+	$(PASTA)/testar_ata_driver
 .PHONY: testar-ata-estado testar-ata-falha
 testar-ata-falha: iso
 	python3 ferramentas/testar_ata_falha.py $(PASTA)/kernel.iso

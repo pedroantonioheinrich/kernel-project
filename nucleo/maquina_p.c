@@ -218,18 +218,6 @@ static void entrada_iniciar(p_processo *p,unsigned base,unsigned tipo){
     if(!local(p,(int32_t)base))return;
     p->entrada_base=base;p->entrada_tipo=tipo;p->entrada_pendente=true;p->entrada_aberta=false;
 }
-/* Decodifica somente para validar limites de ponto de código UTF-8.
- * O índice é de caractere, não de grafema composto; preserva os bytes. */
-static unsigned utf8_passo(const char *s,unsigned n){
-    if(!n)return 0;
-    uint8_t a=(uint8_t)s[0];if(a<128)return 1;
-    unsigned k=a>=0xc2&&a<=0xdf?2:a>=0xe0&&a<=0xef?3:a>=0xf0&&a<=0xf4?4:0;
-    if(!k||k>n)return 0;
-    for(unsigned i=1;i<k;i++)if(((uint8_t)s[i]&0xc0)!=0x80)return 0;
-    uint8_t b=(uint8_t)s[1];
-    if((a==0xe0&&b<0xa0)||(a==0xed&&b>=0xa0)||(a==0xf0&&b<0x90)||(a==0xf4&&b>=0x90))return 0;
-    return k;
-}
 /* Recortes em bytes, sempre em fronteira UTF-8. Não lê além do tamanho
  * declarado nem devolve um caractere parcial. Serve também aos mocks blood. */
 int32_t p_fs_texto_trecho(const char *dados,unsigned n,unsigned off,unsigned max,char *saida,unsigned cap){
@@ -237,7 +225,7 @@ int32_t p_fs_texto_trecho(const char *dados,unsigned n,unsigned off,unsigned max
     unsigned alvo=max>n-off?n:off+max,fim=off;bool fronteira=off==n;
     for(unsigned p=0;p<n;){
         if(!dados[p])return -22;
-        unsigned k=utf8_passo(dados+p,n-p);if(!k)return -22;
+        unsigned k=p_vm_utf8_passo(dados+p,n-p);if(!k)return -22;
         if(p==off)fronteira=true;
         if(p>=off&&p+k<=alvo)fim=p+k;
         p+=k;
@@ -248,7 +236,7 @@ int32_t p_fs_texto_trecho(const char *dados,unsigned n,unsigned off,unsigned max
 static bool texto_marcas(p_processo *p,const char *s,unsigned *marcas,unsigned *total){
     unsigned n=(unsigned)comprimento(s),pos=0,num=0;
     if(n>=P_CADEIA_BYTES){falha(p,"Cadeia excede 511 bytes");return false;}
-    while(pos<n){unsigned k=utf8_passo(s+pos,n-pos);if(!k){falha(p,"Cadeia UTF-8 inválida");return false;}
+    while(pos<n){unsigned k=p_vm_utf8_passo(s+pos,n-pos);if(!k){falha(p,"Cadeia UTF-8 inválida");return false;}
         if(marcas)marcas[num]=pos;
         pos+=k;num++;
     }
@@ -616,7 +604,7 @@ void p_passo(p_processo *p){
                 if(n>=sizeof dados){falha(p,"Cadeia excede 511 bytes");return;}
                 unsigned val;if(!texto_marcas(p,s,0,&val))return;
                 for(unsigned j=0;j<n;){
-                    unsigned k=utf8_passo(s+j,n-j);uint8_t ch=(uint8_t)s[j];memcpy(dados+j,s+j,k);
+                    unsigned k=p_vm_utf8_passo(s+j,n-j);uint8_t ch=(uint8_t)s[j];memcpy(dados+j,s+j,k);
                     if(k==1){
                         if(i.op==P_TEXTO_MAIUSC&&ch>='a'&&ch<='z')dados[j]=(char)(ch-32);
                         else if(i.op==P_TEXTO_MINUSC&&ch>='A'&&ch<='Z')dados[j]=(char)(ch+32);

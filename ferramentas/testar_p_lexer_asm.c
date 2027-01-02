@@ -1,3 +1,6 @@
+#ifndef P_TESTE_I386
+#define _GNU_SOURCE
+#endif
 #include "p_lexer.h"
 #ifdef P_TESTE_I386
 static __attribute__((noreturn)) void sair_teste(int c){__asm__ volatile("int $0x80"::"a"(1),"b"(c):"memory");__builtin_unreachable();}
@@ -6,6 +9,8 @@ static __attribute__((noreturn)) void sair_teste(int c){__asm__ volatile("int $0
 #else
 #include <assert.h>
 #include <stdio.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #endif
 static int letra(int c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';}
 static int digito(int c){return c>='0'&&c<='9';}
@@ -348,8 +353,64 @@ static void testar_entrada(void){
     __INT32_TYPE__ z=55;assert(!p_vm_entrada_inteiro(0,&z)&&!p_vm_entrada_logica(0,&z)&&z==55);
     assert(!p_vm_entrada_inteiro("42",0)&&!p_vm_entrada_logica("falso",0));
 }
+/* Oráculo calcula valor escalar e compara largura mínima, independente
+ * das quatro restrições de byte de continuação do decoder Assembly. */
+static unsigned utf8_ref(const unsigned char *s,unsigned n){
+    if(!s||!n)return 0;
+    unsigned k=1,x=s[0],minimo=0;
+    if(x<128)return 1;
+    if((x&0xe0)==0xc0){k=2;x&=31;minimo=128;}
+    else if((x&0xf0)==0xe0){k=3;x&=15;minimo=2048;}
+    else if((x&0xf8)==0xf0){k=4;x&=7;minimo=65536;}
+    else return 0;
+    if(n<k)return 0;
+    for(unsigned i=1;i<k;i++){if((s[i]&0xc0)!=0x80)return 0;x=(x<<6)|(s[i]&63);}
+    return x<minimo||x>0x10ffff||(x>=0xd800&&x<=0xdfff)?0:k;
+}
+static unsigned utf8_codificar(unsigned x,unsigned char *s){
+    if(x<128){s[0]=(unsigned char)x;return 1;}
+    if(x<2048){s[0]=0xc0|(x>>6);s[1]=0x80|(x&63);return 2;}
+    if(x<65536){s[0]=0xe0|(x>>12);s[1]=0x80|((x>>6)&63);s[2]=0x80|(x&63);return 3;}
+    s[0]=0xf0|(x>>18);s[1]=0x80|((x>>12)&63);s[2]=0x80|((x>>6)&63);s[3]=0x80|(x&63);return 4;
+}
+static void testar_utf8(void){
+    unsigned char s[4];
+    for(unsigned x=0;x<=0x10ffff;x++){
+        unsigned k=utf8_codificar(x,s);
+        unsigned esperado=x>=0xd800&&x<=0xdfff?0:k;
+        assert(p_vm_utf8_passo((const char*)s,k)==esperado);
+        for(unsigned n=0;n<k;n++)assert(!p_vm_utf8_passo((const char*)s,n));
+    }
+    for(unsigned i=0;i<65536;i++){
+        s[0]=i>>8;s[1]=i;s[2]=0x80;s[3]=0xbf;
+        for(unsigned n=0;n<=4;n++)assert(p_vm_utf8_passo((const char*)s,n)==utf8_ref(s,n));
+    }
+    for(unsigned i=0;i<100000;i++){
+        unsigned n=rand32()%5;
+        for(unsigned j=0;j<4;j++)s[j]=(unsigned char)(rand32()>>16);
+        assert(p_vm_utf8_passo((const char*)s,n)==utf8_ref(s,n));
+    }
+    assert(!p_vm_utf8_passo(0,4));
+#ifndef P_TESTE_I386
+    /* Prova de não-leitura após extensão: página imediatamente seguinte PROT_NONE. */
+    long pg=sysconf(_SC_PAGESIZE);assert(pg>0);
+    unsigned char *m=mmap(0,(size_t)pg*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    assert(m!=MAP_FAILED&&mprotect(m+pg,(size_t)pg,PROT_NONE)==0);
+    assert(!p_vm_utf8_passo((const char*)m+pg,0));
+    for(unsigned n=1;n<=4;n++){
+        unsigned char *d=m+pg-n;
+        for(unsigned a=0;a<256;a++){
+            d[0]=(unsigned char)a;
+            for(unsigned j=1;j<n;j++)d[j]=0x80;
+            assert(p_vm_utf8_passo((const char*)d,n)==utf8_ref(d,n));
+        }
+    }
+    assert(munmap(m,(size_t)pg*2)==0);
+#endif
+    puts("OK UTF-8 Assembly: 1.114.112 códigos incluindo surrogates e truncamentos, 327.680 prefixos/limites, 100 mil sequências aleatórias; guard page host.");
+}
 int main(void){
-    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();
+    testar_tabelas();testar_emissao();testar_backend();testar_relocacoes();testar_expressoes();testar_lacos();testar_corrigir_lista();testar_entrada();testar_utf8();
     for(int c=-128;c<256;c++){assert(p_lex_letra(c)==letra(c));assert(p_lex_digito(c)==digito(c));}
     const char *testes[]={""," ",";","//","/*","/*/","/**/","/*x*/","/*a*//*b*/  #c\n\r\t inicio","//a\n#b\nfuncao","/","*","9","0","00000000000000000000000","2147483647","2147483648","21474836470","99999999999999999999999999","inicioX","inicio_","inicio0","inicio(","inteiro ","a1234567890123456789012","a12345678901234567890123","_","1.0",".3","0.","0.1","\xc3\xa9",0};
     for(unsigned i=0;testes[i];i++)comparar(testes[i]);

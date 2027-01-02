@@ -644,3 +644,6 @@ getrandom318 retorna prefixo até4096 bytes RDRAND, com EAGAIN/ENOSYS e sem fabr
 - Marco154: syscall sysinfo99 entrega pool privado de memória, tempo e tarefas vivas reais no laboratório AMD64, com campos não medidos zerados. Prova glibc/pthread real; não equivale a detecção completa de recursos Linux/Chrome.
 
 - Marco156: getresuid/getresgid/getgroups coerentes com auxv e identidade virtual 1000, sem grupos suplementares ou escalada; validação integral dos destinos. Glibc genuína confirma alias e erros. Não cria isolamento de multiusuário completo nem prova execução de Chrome.
+
+
+Marco161: stat/lstat diretos reutilizam newfstatat e VFS canônico; UID/GID1000 nos objetos privados e descritores, sistema RO0. statx nlink DWORD (não contamina UID) para temporário desvinculado com FD vivo; testes glibc reais incluindo fronteira PROT_NONE e trace5/3. Sem symlinks ou ABI Linux completa. Manual310.

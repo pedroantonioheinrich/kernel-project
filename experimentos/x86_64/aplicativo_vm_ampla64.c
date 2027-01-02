@@ -300,8 +300,8 @@ __attribute__((noreturn,used,section(".text.entrada64"))) void _start(void){
     if(sys(1,1,(u64)aviso,sizeof aviso-1)!=(long)sizeof aviso-1)erro=21;
     if(tid==55&&limites[0]==8192&&limites[1]==8192){
         u64 st0[18],st1[18];byte b=0;
-        if(sys(5,0,(u64)st0,0)||sys(5,1,(u64)st1,0)||st0[3]!=0x2124||
-           st1[3]!=0x2092||st0[1]==st1[1]||sys(5,2,0x100000,0)!=-14||
+        if(sys(5,0,(u64)st0,0)||sys(5,1,(u64)st1,0)||st0[3]!=(1000ULL<<32|0x2124)||
+           st1[3]!=(1000ULL<<32|0x2092)||(unsigned)st0[4]!=1000||(unsigned)st1[4]!=1000||st0[1]==st1[1]||sys(5,2,0x100000,0)!=-14||
            sys(72,0,3,0)!=0||sys(72,1,3,0)!=1||sys(72,2,1,0)!=0||
            sys(8,1,0,1)!=-29||sys(0,0,(u64)&b,1)!=0)erro=150;
         long f=sys(257,(u64)(unsigned)-100,(u64)"/usuarios/sessao/documentos/furya-fixture.txt",0);

@@ -155,6 +155,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         print("OK glibc statfs/fstatfs quota real do VFS")
                         assert "GLIBC SYSINFO MEMORIA REAL BOOT TAREFAS OK" in texto
                         print("OK glibc sysinfo: pool físico e uptime reais, EFAULT transacional")
+                        assert "GLIBC STAT LSTAT UID GID NLINK VFS OK" in texto
+                        print("OK stat/lstat legado, UID/GID privado, nlink DWORD statx e EFAULT transacional")
                         assert "GLIBC UID GID GRUPOS VIRTUAIS OK" in texto
                         print("OK glibc getresuid/getresgid/getgroups: identidade auxv, alias e EFAULT sem publicação parcial")
                         assert "GLIBC FSYNC FDATASYNC SYNCFS VFS RAM OK" in texto
@@ -191,11 +193,12 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         print("OK alocador glibc genuíno: brk expandido RW/NX, mmap/munmap, calloc overflow, realloc e free")
                         print("OK brk 1 MiB: limites, falta física parcial e dados preservados")
                         # Três RELRO do loader antecedem uname do aplicativo;
-                        # mais cinco chamadas mprotect são das provas mincore/mremap/sysinfo.
+                        # mais seis mprotect são das provas mincore/mremap/sysinfo/stat.
                         assert calls[:calls.index(63)].count(10)==3
-                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==8
+                        assert texto_app.count("APP SYSCALL 10\nFURYA64: APP RET 0")==9
                         assert 27 in calls and 28 in calls
                         assert calls.count(118)==5 and calls.count(120)==3 and calls.count(115)==4,calls
+                        assert calls.count(4)==5 and calls.count(6)==3,calls
                         if cat_local:
                             cat_texto=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",1)[1]
                             assert "Furya OS: arquivo de teste.\n" in cat_texto and "CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in cat_texto,cat_texto

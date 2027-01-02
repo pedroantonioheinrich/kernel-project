@@ -23,6 +23,9 @@ int p_lex_numero_sinal(const char **cursor,pl_u32 *valor,int negativo);
  * Lógico: 0/1/falso/verdadeiro, ASCII sem distinção de caixa. */
 int p_vm_entrada_inteiro(const char *s,__INT32_TYPE__ *v);
 int p_vm_entrada_logica(const char *s,__INT32_TYPE__ *v);
+/* Comprimento de um ponto escalar UTF-8 (1..4), 0 inválido/truncado.
+ * Não lê além de n bytes; NUL é um ponto ASCII, política de texto no caller. */
+pl_u32 p_vm_utf8_passo(const char *s,pl_u32 n);
 /* Entrada após aspas iniciais. NUL apenas no sucesso; n = bytes copiados.
  * 0 aspas ausentes, -1 limite, -2 escape desconhecido, -3 escape incompleto.
  * Cursor no ponto do diagnóstico; não escreve fora de cap. */

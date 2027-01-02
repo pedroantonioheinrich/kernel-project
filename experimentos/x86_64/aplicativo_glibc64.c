@@ -209,6 +209,35 @@ static int provar_identidade(void){
     static const char msg[]="FURYA64: GLIBC UID GID GRUPOS VIRTUAIS OK\n";
     return write(1,msg,sizeof msg-1)==sizeof msg-1?0:220;
 }
+static int provar_stat_legado(void){
+    static const char caminho[]="/usuarios/sessao/documentos/furya-fixture.txt";
+    struct stat a,b,c;struct statx x;
+    if(syscall(SYS_stat,caminho,&a)||syscall(SYS_lstat,caminho,&b)||stat(caminho,&c)||
+       a.st_ino!=b.st_ino||a.st_ino!=c.st_ino||a.st_size!=b.st_size||
+       a.st_mode!=b.st_mode||a.st_uid||a.st_gid||!S_ISREG(a.st_mode))return 110;
+    if(chdir("/usuarios/sessao/documentos")||syscall(SYS_stat,"furya-fixture.txt",&b)||
+       b.st_ino!=a.st_ino||chdir("/"))return 111;
+    memset(&b,0x5a,sizeof b);c=b;
+    errno=0;if(syscall(SYS_lstat,"/nao-existe",&b)!=-1||errno!=ENOENT||memcmp(&b,&c,sizeof b))return 112;
+    errno=0;if(syscall(SYS_stat,0x100000,&b)!=-1||errno!=EFAULT||memcmp(&b,&c,sizeof b))return 113;
+    unsigned char *m=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(m==MAP_FAILED||mprotect(m+4096,4096,PROT_NONE))return 114;
+    memset(m+4096-32,0xa5,32);
+    errno=0;if(syscall(SYS_stat,caminho,m+4096-32)!=-1||errno!=EFAULT)return 115;
+    for(int i=32;i>0;i--)if(m[4096-i]!=0xa5)return 116;
+    if(munmap(m,8192))return 117;
+    if(syscall(SYS_stat,"/tmp",&a)||!S_ISDIR(a.st_mode)||a.st_uid!=getuid()||a.st_gid!=getgid())return 118;
+    int fd=open("/tmp/stat-legado",O_RDWR|O_CREAT|O_EXCL,0600);
+    if(fd<0||write(fd,"abc",3)!=3||syscall(SYS_lstat,"/tmp/stat-legado",&a)||
+       fstat(fd,&b)||statx(AT_FDCWD,"/tmp/stat-legado",0,STATX_BASIC_STATS,&x)||
+       a.st_ino!=b.st_ino||a.st_ino!=x.stx_ino||a.st_uid!=1000||a.st_gid!=1000||
+       b.st_uid!=a.st_uid||x.stx_uid!=a.st_uid||x.stx_gid!=a.st_gid||x.stx_nlink!=1||
+       a.st_size!=3||x.stx_size!=3||a.st_nlink!=1)return 119;
+    if(unlink("/tmp/stat-legado")||fstat(fd,&b)||statx(fd,"",AT_EMPTY_PATH,STATX_BASIC_STATS,&x)||
+       b.st_nlink||x.stx_nlink||x.stx_uid!=1000||x.stx_gid!=1000||b.st_uid!=1000||b.st_size!=3||close(fd))return 120;
+    static const char msg[]="FURYA64: GLIBC STAT LSTAT UID GID NLINK VFS OK\n";
+    return write(1,msg,sizeof msg-1)==sizeof msg-1?0:121;
+}
 static int provar_sysinfo(void){
     _Static_assert(sizeof(struct sysinfo)==112,"ABI sysinfo AMD64");
     _Static_assert(__builtin_offsetof(struct sysinfo,mem_unit)==104,"ABI mem_unit");
@@ -379,7 +408,7 @@ int main(int argc,char **argv){
         errno=0;if(setrlimit(RLIMIT_NOFILE,&lim)!=-1||errno!=EINVAL)return 198;
         static const char ident[]="FURYA64: GLIBC UNAME IDENTIDADE FURYA E RLIMIT REAL OK\n";
         if(write(1,ident,sizeof ident-1)!=sizeof ident-1)return 199;
-        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_sync();if(r)return r;r=provar_sysinfo();if(r)return r;r=provar_identidade();if(r)return r;r=provar_mremap();if(r)return r;r=provar_aleatorio();if(r)return r;
+        int r=provar_statx();if(r)return r;r=provar_tempo_cpu();if(r)return r;r=provar_cwd();if(r)return r;r=provar_access_at();if(r)return r;r=provar_residencia();if(r)return r;r=provar_ioctl();if(r)return r;r=provar_statfs();if(r)return r;r=provar_sync();if(r)return r;r=provar_sysinfo();if(r)return r;r=provar_identidade();if(r)return r;r=provar_stat_legado();if(r)return r;r=provar_mremap();if(r)return r;r=provar_aleatorio();if(r)return r;
     }
 #ifndef BRFS_COM_LIBC
     (void)argc;(void)argv;

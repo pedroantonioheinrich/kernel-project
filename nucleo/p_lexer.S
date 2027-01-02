@@ -1507,4 +1507,68 @@ inicio p_vm_entrada_logica
 fim p_vm_entrada_logica
 .entlog_falso: .asciz "falso"
 .entlog_verd: .asciz "verdadeiro"
+/* Um ponto escalar UTF-8; n é extensão disponível, não strlen.
+ * Retorna comprimento em bytes ou 0. Não lê continuação sem limite. */
+inicio p_vm_utf8_passo
+    a2
+    test DI,DI
+    jz .utf8_invalido
+    test esi,esi
+    jz .utf8_invalido
+    movzx eax,byte ptr [DI]
+    cmp eax,0x80
+    jb .utf8_ascii
+    cmp eax,0xc2
+    jb .utf8_invalido
+    mov ebx,2
+    cmp eax,0xe0
+    jb .utf8_limite
+    mov ebx,3
+    cmp eax,0xf0
+    jb .utf8_limite
+    mov ebx,4
+    cmp eax,0xf4
+    ja .utf8_invalido
+.utf8_limite:
+    cmp esi,ebx
+    jb .utf8_invalido
+    movzx edx,byte ptr [DI+1]
+    cmp eax,0xe0
+    jne .utf8_ed
+    cmp edx,0xa0
+    jb .utf8_invalido
+.utf8_ed:
+    cmp eax,0xed
+    jne .utf8_f0
+    cmp edx,0xa0
+    jae .utf8_invalido
+.utf8_f0:
+    cmp eax,0xf0
+    jne .utf8_f4
+    cmp edx,0x90
+    jb .utf8_invalido
+.utf8_f4:
+    cmp eax,0xf4
+    jne .utf8_continuacoes
+    cmp edx,0x90
+    jae .utf8_invalido
+.utf8_continuacoes:
+    mov ecx,1
+.utf8_cont:
+    movzx edx,byte ptr [DI+CX]
+    and edx,0xc0
+    cmp edx,0x80
+    jne .utf8_invalido
+    inc ecx
+    cmp ecx,ebx
+    jb .utf8_cont
+    mov eax,ebx
+    volta
+.utf8_ascii:
+    mov eax,1
+    volta
+.utf8_invalido:
+    xor eax,eax
+    volta
+fim p_vm_utf8_passo
 .section .note.GNU-stack,"",@progbits

@@ -172,8 +172,12 @@ linux_syscall:
     je .writev
     cmp rax,3
     je .close
+    cmp rax,4
+    je .stat
     cmp rax,5
     je .fstat
+    cmp rax,6
+    je .lstat
     cmp rax,16
     je .ioctl
     cmp rax,72
@@ -409,6 +413,17 @@ linux_syscall:
     jmp .retorno
 .fadvise:
     call linux_fadvise64
+    jmp .retorno
+.stat:
+    xor r10d,r10d
+    jmp .stat_path
+.lstat:
+    mov r10d,0x100 ; AT_SYMLINK_NOFOLLOW
+.stat_path:
+    mov rdx,rsi
+    mov rsi,rdi
+    mov edi,-100 ; AT_FDCWD, reusa resolução/validação de newfstatat
+    call linux_newfstatat
     jmp .retorno
 .fstat:
     call linux_fstat

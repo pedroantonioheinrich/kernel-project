@@ -1142,7 +1142,14 @@ linux_statx:
     jne .nlink
     mov dword [r12+16],2
 .nlink:
-    call temporario_nlink
+    call temporario_sem_links
+    test eax,eax
+    jz .links_ok
+    mov dword [r12+16],0
+.links_ok:
+    call linux_stat_dono
+    mov [r12+20],eax ; statx uid
+    mov [r12+24],eax ; statx gid
     mov [r12+32],r13
     mov [r12+40],r11
     lea rax,[r11+511]
@@ -1231,6 +1238,24 @@ linux_getcwd:
     mov rax,-14
     ret
 
+; UID/GID do namespace virtual: arquivos de sistema RO pertencem a 0;
+; temporários privados e handles de sessão pertencem à identidade1000.
+; R13=inode, retorna EAX; não consulta nem altera credenciais do host.
+linux_stat_dono:
+    xor eax,eax
+    cmp r13d,TMP_DIR
+    je .sessao
+    cmp r13d,0x10000
+    jae .sessao
+    cmp r13d,TMP_ID
+    jb .fim
+    cmp r13d,TMP_END
+    jae .fim
+.sessao:
+    mov eax,1000
+.fim:
+    ret
+
 ramfs_stat_objeto:
     mov esi,144 ; struct stat Linux AMD64
     mov edx,7
@@ -1249,7 +1274,14 @@ ramfs_stat_objeto:
     jne .modo_ok
     mov qword [r12+16],2
 .modo_ok:
-    call temporario_nlink
+    call temporario_sem_links
+    test eax,eax
+    jz .links_ok
+    mov qword [r12+16],0
+.links_ok:
+    call linux_stat_dono
+    mov [r12+28],eax ; stat uid
+    mov [r12+32],eax ; stat gid
     mov [r12+48],r11
     mov qword [r12+56],4096
     lea rax,[r11+511]

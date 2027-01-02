@@ -269,3 +269,7 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Prova do marco155: EIO ATA real por blkdebug QEMU, banco BRFS ativo preservado byte a byte, volume protegido e remontagem recuperada.
 
 - Marcos 156–158: identidade virtual Linux, diagnóstico de fases BRFS/recuperação incerta e entrada/conversão VM em Assembly. Manual306–308. Foco próximo: reforçar recuperação transacional, compatibilidade e migração incremental P sem perda.
+
+- Marco160: decoder UTF-8 de fronteiras VM em Assembly, manual309; testes de truncamento e proteção de página.
+
+- Marcos161/162: stat/lstat AMD64 e propriedade virtual coerente; leitura ATA PIO i386 transacional com buffer privado, recusa nulos e prova do driver com portas simuladas. Manual310/311. Validação integrada163: 507 confirmações i386, 288 AMD64/ATA, manual311; CI remoto após checkpoint testado.

@@ -52,20 +52,23 @@ temporario_ref_fechar:
 .fim:
     ret
 
-; R13 inode, R12 endereço struct stat, preserva R11 tamanho.
-temporario_nlink:
+; R13 inode; EAX=1 se temporário removido mas ainda aberto, senão0.
+; Não escreve struct: stat.nlink é QWORD, statx.nlink é DWORD.
+temporario_sem_links:
     cmp r13d,TMP_ID
-    jb .fim
+    jb .vivo
     cmp r13d,TMP_END
-    jae .fim
+    jae .vivo
     mov rax,r13
     sub rax,TMP_ID
     imul rax,TMP_ITEM
     mov ebx,TMP_BASE
     cmp byte [rbx+rax+8],2
-    jne .fim
-    mov qword [r12+16],0
-.fim:
+    jne .vivo
+    mov eax,1
+    ret
+.vivo:
+    xor eax,eax
     ret
 
 linux_unlinkat:
