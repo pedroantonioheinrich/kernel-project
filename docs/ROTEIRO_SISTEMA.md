@@ -314,3 +314,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos204/205: GetFileAttributesW Win64 compartilha parser Unicode e consulta arquivo/diretório na VFS sem abrir handle; 28 imports reais. Receptor TCP i386 valida opções e respeita MSS nos segmentos e retransmissões. Manual341–342; o escopo continua x86-32 e AMD64, sem prometer outras arquiteturas, Chrome ou Win32 completo.
 
 - Marco206: redução de 8496 bytes de BSS pelo pool validado de planos ELF/PE e BRFS, mantendo ASSERT de 2 MiB, NX e proteção de memória. Manual343; teste com volume BRFS descartável e fallback RAMFS comprova a consulta Win64. CI candidato deve passar antes de promover.
+
+- Marco207: validação de opções TCP e negociação MSS também no AMD64, com limite por janela e MSS na escrita Linux e retransmissão; host UBSan e CI PCAP restrito. Manual344. Sem TLS ou navegador geral.

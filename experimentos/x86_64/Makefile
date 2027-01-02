@@ -361,6 +361,11 @@ $(PASTA)/externo_pe64.o: externo_pe64.asm | $(PASTA)
 	nasm -f win64 $< -o $@
 $(PASTA)/externo_pe64.exe: $(PASTA)/externo_pe64.o
 	ld -m i386pep --image-base 0x140000000 --entry demo --subsystem console --enable-reloc-section --no-insert-timestamp -s -o $@ $<
+$(PASTA)/tcp64-host: testar_tcp64_host.c rtl_prova64.c | $(PASTA)
+	gcc -O2 -Wall -Wextra -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error $< -o $@
+.PHONY: testar-tcp64-host
+testar-tcp64-host: $(PASTA)/tcp64-host
+	"$(PASTA)/tcp64-host"
 $(PASTA)/rtl_prova64.o: rtl_prova64.c | $(PASTA)
 	gcc $(CFLAGS64) $(TCP64_CFLAGS) -fpie -c $< -o $@
 $(PASTA)/rtl_prova64.elf: $(PASTA)/rtl_prova64.o rtl_prova64.ld
@@ -401,7 +406,7 @@ $(PASTA)/elf-reloc-host.so: elf_reloc64.c elf_plano64.h | $(PASTA)
 	gcc -shared -fPIC -O2 -Wall -Wextra -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error $< -o $@
 testar-reloc: $(PASTA)/elf-plano-host.so $(PASTA)/elf-reloc-host.so $(PASTA)/aplicativo_pie64.so $(PASTA)/elf-pie-demo $(PASTA)/aplicativo_pie64.elf $(PASTA)/aplicativo_pie_falta64.elf
 	python3 testar_reloc64.py "$(PASTA)/elf-plano-host.so" "$(PASTA)/elf-reloc-host.so" "$(PASTA)/aplicativo_pie64.so" "$(PASTA)/elf-pie-demo" "$(PASTA)/aplicativo_pie64.elf" "$(PASTA)/aplicativo_pie_falta64.elf"
-testar: $(EXEC_BRFS_DEP) testar-brfs64 testar-pe64 testar-vfs64 testar-carregador testar-quadros testar-tempo testar-plano testar-reloc $(PASTA)/furya64.iso
+testar: $(EXEC_BRFS_DEP) testar-tcp64-host testar-brfs64 testar-pe64 testar-vfs64 testar-carregador testar-quadros testar-tempo testar-plano testar-reloc $(PASTA)/furya64.iso
 	cd "$(PASTA)" && ./aplicativo_linux64.elf && ./aplicativo_amplo64.elf && ./aplicativo_amplo64.elf leak && ./aplicativo_dinamico64.elf && ./aplicativo_vm_ampla64.elf
 	python3 testar.py "$(PASTA)/furya64.iso" $(GLIBC_TEST_ARGS) $(CAT_TEST_ARGS) $(PTHREAD_TEST_ARGS) $(PREEMPT_TEST_ARGS) $(PROC_PREEMPT_ARGS)
 ifeq ($(BRFS_LOCAL),1)

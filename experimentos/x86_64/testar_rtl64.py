@@ -7,7 +7,7 @@ def captura(pcap,udp_socket,tcp_fixture):
     assert len(data)>24 and data[:4] in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\xc3\xd4",b"\xa1\xb2\x3c\x4d"),"PCAP inválido"
     endian="<" if data[:1] in (b"\xd4",b"\x4d") else ">"
     assert struct.unpack_from(endian+"I",data,20)[0]==1,"Ethernet esperado"
-    off=24;dhcp=[];dhcp_packets=[];arps=[];icmp=[];tftp=[];tftp_socket={};tcp=[];dns=[];syns={}
+    off=24;dhcp=[];dhcp_packets=[];arps=[];icmp=[];tftp=[];tftp_socket={};tcp=[];dns=[];syns={};mss_emitidos=set()
     while off<len(data):
         assert len(data)-off>=16
         _,_,cap,orig=struct.unpack_from(endian+"IIII",data,off);off+=16
@@ -22,6 +22,14 @@ def captura(pcap,udp_socket,tcp_fixture):
         if q[23]==1 and len(payload)>=8:icmp.append(payload[0])
         if q[23]==6 and len(payload)>=20:
             sp=int.from_bytes(payload[:2],"big");dp=int.from_bytes(payload[2:4],"big")
+            # Todos os SYN do Furya (inclusive retransmissão) anunciam MSS512.
+            if tcp_fixture and (sp==49160 or 49216<=sp<=49231) and dp in (53,8080):
+                th=(payload[12]>>4)*4
+                assert 20<=th<=len(payload)
+                if payload[13]&2:
+                    assert th==24 and payload[20:24]==b"\x02\x04\x02\x00"
+                    mss_emitidos.add((sp,dp))
+                assert len(payload)-th<=512
             if 53 in (sp,dp):dns.append((sp,dp,payload[13],payload[(payload[12]>>4)*4:]))
             if 8080 in (sp,dp):
                 tcp.append((sp,dp,payload[13],payload[(payload[12]>>4)*4:]))
@@ -64,6 +72,9 @@ def captura(pcap,udp_socket,tcp_fixture):
     assert 8 in icmp and 0 in icmp,icmp
     assert tftp==[1,3,4],tftp
     if tcp_fixture:
+        assert {(49160,8080),(49216,8080)}<=mss_emitidos,mss_emitidos
+        if "--dns-tcp" in sys.argv:assert (49217,53) in mss_emitidos,mss_emitidos
+        print("OK PCAP TCP: MSS512 nos SYN e limite de payload TX")
         for porta in (49160,49216):
             sessao=[(sp,dp,f,d) for sp,dp,f,d in tcp if porta in (sp,dp)]
             assert any(dp==8080 and f==2 for sp,dp,f,d in sessao),sessao

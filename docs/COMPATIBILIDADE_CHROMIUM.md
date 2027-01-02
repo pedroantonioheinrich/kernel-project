@@ -683,3 +683,5 @@ Marcos201/202: VFS multiarch Debian, reserva de segmentos mmap privados com guar
 Marcos204/205: recorte GetFileAttributesW Win64 (28 imports próprios), TCP i386 valida framing e MSS antes de publicar estado e segmenta transmissão/retransmissão. Manual341–342. A edição AMD64 permanece separada e não ganhou TLS/Chromium.
 
 Marco206: reserva supervisor de 12 KiB para planos de carregamento ELF/PE e BRFS, validada antes do uso e limpa ao fim; redução da BSS preserva limite de boot. Manual343. Não expande suporte a Chromium/TLS.
+
+- Marco207: TCP64 anuncia MSS512 nos SYN e respeita MSS remoto válido e janela na quantidade escrita pela ABI Linux. Opções malformadas são rejeitadas antes de alterar estado. Ainda limitado a uma conexão nas fixtures HTTP/DNS restritas; não fornece TLS, rede pública segura ou compatibilidade com Chromium.
