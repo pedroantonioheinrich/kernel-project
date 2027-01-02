@@ -46,4 +46,45 @@ static int provar_vetores(void){
     static const char msg[]="FURYA64: GLIBC PWRITE READV WRITEV VALIDACAO E POSICAO OK\n";
     return write(1,msg,sizeof msg-1)==(ssize_t)(sizeof msg-1)?0:186;
 }
+/* Mesmo motor iovec, sem modificar posição compartilhada do FD. */
+static int provar_vetores_posicionais(void){
+    int f=open("/tmp/reuso",O_RDWR|O_TRUNC);
+    if(f<0||write(f,"abcdefgh",8)!=8||lseek(f,3,SEEK_SET)!=3)return 110;
+    int alias=dup(f);if(alias<0)return 111;
+    struct iovec origem[3]={{"XY",2},{NULL,0},{"Z",1}};
+    if(pwritev(alias,origem,3,1)!=3||lseek(f,0,SEEK_CUR)!=3)return 112;
+    char a[2]={0},b[6]={0};struct iovec destino[2]={{a,2},{b,6}};
+    if(preadv(f,destino,2,0)!=8||memcmp(a,"aX",2)||memcmp(b,"YZefgh",6)||
+       lseek(alias,0,SEEK_CUR)!=3)return 113;
+    memset(a,0x5a,sizeof a);memset(b,0x5a,sizeof b);
+    if(preadv(f,destino,2,7)!=1||a[0]!='h'||a[1]!=0x5a||b[0]!=0x5a||
+       lseek(alias,0,SEEK_CUR)!=3)return 114;
+    if(preadv(f,destino,2,1LL<<32)!=0||lseek(alias,0,SEEK_CUR)!=3)return 115;
+    if(syscall(SYS_preadv,f,destino,2,0L,1L)!=8||memcmp(a,"aX",2)||memcmp(b,"YZefgh",6))return 116;
+    struct iovec ruim[2]={{a,2},{(void*)0x1000,1}};
+    a[0]='q';a[1]='q';errno=0;
+    if(preadv(alias,ruim,2,0)!=-1||errno!=EFAULT||memcmp(a,"qq",2)||lseek(f,0,SEEK_CUR)!=3)return 117;
+    errno=0;if(pwritev(alias,ruim,2,0)!=-1||errno!=EFAULT||lseek(f,0,SEEK_CUR)!=3)return 118;
+    if(preadv(f,destino,2,0)!=8||memcmp(a,"aX",2)||memcmp(b,"YZefgh",6))return 119;
+    errno=0;if(preadv(f,destino,2,-1)!=-1||errno!=EINVAL||lseek(f,0,SEEK_CUR)!=3)return 120;
+    errno=0;if(pwritev(alias,origem,3,-1)!=-1||errno!=EINVAL||lseek(f,0,SEEK_CUR)!=3)return 121;
+    if(syscall(SYS_preadv,f,NULL,0,0L,0L)||syscall(SYS_pwritev,alias,NULL,0,0L,0L))return 122;
+    errno=0;if(syscall(SYS_preadv,f,destino,17,0L,0L)!=-1||errno!=EINVAL)return 123;
+    int ap=open("/tmp/reuso",O_WRONLY|O_APPEND);
+    if(ap<0||pwritev(ap,origem,3,0)!=3||lseek(ap,0,SEEK_CUR)!=0||close(ap)||
+       preadv(f,destino,2,8)!=3||memcmp(a,"XY",2)||b[0]!='Z')return 124;
+    struct iovec fim[2]={{"!",1},{"?",1}};
+    if(pwritev(alias,fim,2,4095)!=1||lseek(f,0,SEEK_CUR)!=3||preadv(f,destino,2,4095)!=1||a[0]!='!')return 125;
+    errno=0;if(pwritev(alias,fim,2,4096)!=-1||errno!=ENOSPC||lseek(f,0,SEEK_CUR)!=3)return 126;
+    int ro=open("/furya-fixture.txt",O_RDONLY);
+    if(ro<0||preadv(ro,destino,2,0)!=8||memcmp(a,"Fu",2)||memcmp(b,"rya OS",6)||lseek(ro,0,SEEK_CUR)!=0)return 127;
+    errno=0;if(pwritev(ro,origem,3,0)!=-1||errno!=EBADF||lseek(ro,0,SEEK_CUR)!=0)return 128;
+    errno=0;if(preadv(0,destino,2,0)!=-1||errno!=ESPIPE)return 129;
+    errno=0;if(preadv(99,destino,2,0)!=-1||errno!=EBADF)return 130;
+    int d=open("/tmp",O_RDONLY|O_DIRECTORY);if(d<0)return 131;
+    errno=0;if(preadv(d,destino,2,0)!=-1||errno!=EISDIR||close(d))return 132;
+    if(close(ro)||close(alias)||close(f))return 133;
+    static const char msg[]="FURYA64: GLIBC PREADV PWRITEV POSICAO ALIASES OK\n";
+    return write(1,msg,sizeof msg-1)==(ssize_t)(sizeof msg-1)?0:134;
+}
 #endif

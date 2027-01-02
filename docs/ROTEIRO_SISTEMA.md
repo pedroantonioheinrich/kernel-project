@@ -276,3 +276,6 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 
 
 - Marcos164–166: metadados Win64 de arquivo com IAT protegida, busca de bytes P em Assembly e validação FIN/sobreposição TCP i386 antes de publicar estado. Manual312–314. 509 confirmações i386 e 291 AMD64/ATA na suíte integrada, 72 rede restrita; preservar edições separadas e CI remoto.
+
+
+- Marcos168–170: preadv/pwritev Linux com posição compartilhada preservada, IDENTIFY ATA obrigatório e recorte UTF-8 P em Assembly. Manual315–317. 510 confirmações i386 e 292 AMD64/ATA integradas; preservar validação CI remoto antes de publicar.

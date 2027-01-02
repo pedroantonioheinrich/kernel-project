@@ -21,6 +21,13 @@ static const char *fase;
 static uint32_t lba;
 static uint8_t operacao;
 static bool escravo_ativo;
+// Sem hotplug: somente IDENTIFY confirmado da unidade atual habilita dados.
+static uint32_t setores_cap[2];
+static bool consultado[2];
+#ifdef ATA_TESTE_HOST
+void ata_reset_teste(void){setores_cap[0]=setores_cap[1]=0;consultado[0]=consultado[1]=false;}
+#endif
+static uint32_t capacidade(bool escravo);
 static bool falha_ata(uint8_t status,const char *motivo){
     serial_texto("ATA PIO: ");serial_texto(motivo);
     serial_texto(" fase=");serial_texto(fase);
@@ -47,7 +54,7 @@ static bool aguardar(bool dados,const char *etapa){
 }
 static void pausa(void){for(int i=0;i<4;i++)(void)ata_inb(0x3f6);}
 static bool comando(uint32_t setor,uint8_t op,bool escravo){
-    if(setor>=(escravo?0x10000000u:32768u))return false;
+    if(setor>=(escravo?0x10000000u:32768u)||setor>=capacidade(escravo))return false;
     lba=setor;operacao=op;escravo_ativo=escravo;
     ata_outb(0x3f6,2); // nIEN: polling; IRQ de disco desativada.
     ata_outb(ATA+6,0xe0|(escravo?0x10:0)|((setor>>24)&15));pausa();
@@ -59,18 +66,37 @@ static bool comando(uint32_t setor,uint8_t op,bool escravo){
     ata_outb(STATUS,op);pausa();return aguardar(true,"DRQ");
 }
 static uint32_t capacidade(bool escravo){
-    // ATA IDENTIFY: palavras 60/61, LBA28. Não grava setores.
+    unsigned unidade=escravo?1u:0u;
+    if(consultado[unidade])return setores_cap[unidade];
+    // ATA IDENTIFY: palavras 0/49/60/61/106; nenhuma transferência de dados.
+    // Resultado só é publicado após fim sem erro; dispositivo ausente ou
+    // incompatível permanece sem comandos de dados até reinicializar a VM.
+    consultado[unidade]=true;
     lba=0;operacao=0xec;escravo_ativo=escravo;
     ata_outb(0x3f6,2);ata_outb(ATA+6,escravo?0xb0:0xa0);pausa();
     if(!aguardar(false,"seleção IDENTIFY"))return 0;
     ata_outb(ATA+2,0);ata_outb(ATA+3,0);ata_outb(ATA+4,0);ata_outb(ATA+5,0);
     ata_outb(STATUS,0xec);pausa();if(!aguardar(true,"DRQ IDENTIFY"))return 0;
-    uint32_t capacidade=0;
+    uint32_t n=0;uint16_t tipo=0,recursos=0,tamanho=0;
     for(unsigned i=0;i<256;i++){
         uint16_t v=ata_inw(ATA);
-        if(i==60)capacidade=v;else if(i==61)capacidade|=(uint32_t)v<<16;
-    }pausa();return aguardar(false,"fim IDENTIFY")?capacidade:0;
+        if(i==0)tipo=v;else if(i==49)recursos=v;
+        else if(i==60)n=v;else if(i==61)n|=(uint32_t)v<<16;
+        else if(i==106)tamanho=v;
+    }
+    pausa();if(!aguardar(false,"fim IDENTIFY"))return 0;
+    /* Word106 válido (bits15:14=01), bit12 sinaliza setor lógico
+       maior que512. 512e é aceitável, 4Kn não. Legado sem word106
+       válido usa setor lógico padrão512. Só LBA28 é suportado. */
+    bool setor_grande=(tamanho&0xc000u)==0x4000u&&(tamanho&0x1000u);
+    if((tipo&0x8000u)||!(recursos&0x0200u)||!n||setor_grande){
+        serial_linha("ATA PIO: IDENTIFY incompatível (LBA28/setor lógico 512 exigidos).");
+        return 0;
+    }
+    setores_cap[unidade]=n>0x10000000u?0x10000000u:n;
+    return setores_cap[unidade];
 }
+
 uint32_t disco_capacidade(void){return capacidade(false);}
 uint32_t disco_capacidade_importacao(void){return capacidade(true);}
 static bool ler(uint32_t setor,void *dados,bool escravo){
@@ -89,6 +115,7 @@ bool disco_gravar(uint32_t setor,const void *dados){
     pausa();return aguardar(false,"fim escrita");
 }
 bool disco_sincronizar(void){
+    if(!capacidade(false))return false;
     lba=0;operacao=0xe7;escravo_ativo=false;
     ata_outb(0x3f6,2);ata_outb(ATA+6,0xe0);pausa();
     if(!aguardar(false,"seleção FLUSH"))return false;

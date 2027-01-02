@@ -333,3 +333,8 @@ Decoder p_vm_utf8_passo dual ABI validado por valores escalares, prefixos, trunc
 ## Marco165: busca de bytes da VM em Assembly
 
 p_vm_buscar_bytes dual ABI, extensão explícita, termo vazio e primeiro offset, checagem de n e m; usa na VM contém, prefixo/sufixo, partes e substituição (511 bytes máx). Oráculo100 mil casos por ABI e 2178 guard page host; não elimina F7/semântica C/BRX. Manual313.
+
+
+## Marco170: recorte UTF-8 da VM em Assembly
+
+p_vm_utf8_recorte valida toda extensão e resolve faixa completa em bytes, com decoder dual ABI, sem escrita. Wrapper p_fs_texto_trecho mantém limite511 e só publica saída após sucesso; VM e Blood conservados. Oráculo200 mil consultas por ABI e guard page. Manual317.

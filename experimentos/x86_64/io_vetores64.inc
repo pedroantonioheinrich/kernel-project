@@ -38,6 +38,57 @@ linux_pwrite64:
     mov rax,-29
     ret
 
+; preadv/pwritev Linux AMD64: R10 contém offset de64 bits (R8 alto
+; ignorado nesta ABI, como kernel Linux host). Reutiliza motor vetorial,
+; restaura posição original da descrição compartilhada em qualquer retorno.
+; Não há preempção no CPL0; append conserva semântica pwrite do perfil.
+linux_preadv:
+    xor r11d,r11d
+    jmp linux_iov_posicional
+linux_pwritev:
+    mov r11d,1
+linux_iov_posicional:
+    mov edi,edi
+    cmp edi,3
+    jae .fd
+    bt dword [rel std_ativos],edi
+    jnc iov_ebadf
+    mov rax,-29
+    ret
+.fd:
+    call fd_validar
+    jc iov_ebadf
+    lea rbx,[rel fd_tipo]
+    cmp byte [rbx+r12],VFS_DIR
+    jne .regular
+    test r11d,r11d
+    jz iov_eisdir
+    jmp iov_ebadf
+.regular:
+    cmp byte [rbx+r12],VFS_REG
+    jne .espipe
+    test r10,r10
+    js mem_einval
+    lea rbx,[rel fd_pos]
+    push r12
+    push qword [rbx+r12*8]
+    mov [rbx+r12*8],r10
+    test r11d,r11d
+    jnz .escrever
+    call linux_readv
+    jmp .restaurar
+.escrever:
+    call linux_writev_arquivo
+.restaurar:
+    pop rcx
+    pop r12
+    lea rbx,[rel fd_pos]
+    mov [rbx+r12*8],rcx
+    ret
+.espipe:
+    mov rax,-29
+    ret
+
 linux_readv:
     mov edi,edi
     test edi,edi

@@ -1618,4 +1618,86 @@ inicio p_vm_buscar_bytes
     xor eax,eax
     volta
 fim p_vm_buscar_bytes
+/* Valida todo o texto e resolve extensão de recorte UTF-8 em bytes.
+ * Stack local: ponteiro0, n8, off12, max16, pos20, fim24, alvo28,
+ * fronteira32. Retorno -1 inválido; não escreve no destino do caller. */
+inicio p_vm_utf8_recorte
+    a3
+#ifndef __x86_64__
+    mov ecx,[ebp+20]
+#endif
+    test DI,DI
+    jz .recorte_erro_direto
+    cmp edx,esi
+    ja .recorte_erro_direto
+    test ecx,ecx
+    js .recorte_erro_direto
+    sub SP,56
+    mov [SP],DI
+    mov [SP+8],esi
+    mov [SP+12],edx
+    mov [SP+16],ecx
+    mov dword ptr [SP+20],0
+    mov [SP+24],edx
+    cmp edx,esi
+    sete byte ptr [SP+32]
+    mov eax,esi
+    sub eax,edx
+    cmp eax,ecx
+    cmova eax,ecx
+    add eax,edx
+    mov [SP+28],eax
+.recorte_loop:
+    mov ebx,[SP+20]
+    cmp ebx,[SP+8]
+    jae .recorte_validar
+    mov DI,[SP]
+    add DI,BX
+    cmp byte ptr [DI],0
+    je .recorte_erro
+    mov esi,[SP+8]
+    sub esi,ebx
+#ifndef __x86_64__
+    push esi
+    push edi
+#endif
+    call p_vm_utf8_passo
+#ifndef __x86_64__
+    add esp,8
+#endif
+    test eax,eax
+    jz .recorte_erro
+    cmp ebx,[SP+12]
+    jne .recorte_fronteira
+    mov byte ptr [SP+32],1
+.recorte_fronteira:
+    add eax,ebx
+    cmp ebx,[SP+12]
+    jb .recorte_avanca
+    cmp eax,[SP+28]
+    ja .recorte_avanca
+    mov [SP+24],eax
+.recorte_avanca:
+    mov [SP+20],eax
+    jmp .recorte_loop
+.recorte_validar:
+    cmp byte ptr [SP+32],1
+    jne .recorte_erro
+    mov eax,[SP+24]
+    sub eax,[SP+12]
+    jnz .recorte_ok
+    cmp dword ptr [SP+16],0
+    je .recorte_ok
+    mov edx,[SP+12]
+    cmp edx,[SP+8]
+    jb .recorte_erro
+.recorte_ok:
+    add SP,56
+    volta
+.recorte_erro:
+    add SP,56
+.recorte_erro_direto:
+    mov eax,-1
+    volta
+fim p_vm_utf8_recorte
 .section .note.GNU-stack,"",@progbits

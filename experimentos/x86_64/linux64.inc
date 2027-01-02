@@ -198,6 +198,10 @@ linux_syscall:
     je .pwrite64
     cmp rax,19
     je .readv
+    cmp rax,295
+    je .preadv
+    cmp rax,296
+    je .pwritev
     cmp rax,21
     je .access
     cmp rax,269
@@ -438,6 +442,12 @@ linux_syscall:
     jmp .retorno
 .pwrite64:
     call linux_pwrite64
+    jmp .retorno
+.preadv:
+    call linux_preadv
+    jmp .retorno
+.pwritev:
+    call linux_pwritev
     jmp .retorno
 .readv:
     call linux_readv

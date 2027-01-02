@@ -652,3 +652,8 @@ Marco161: stat/lstat diretos reutilizam newfstatat e VFS canônico; UID/GID1000 
 Marco164: Win64 GetFileInformationByHandle (26 imports, 27 relocações totais, shim RX), identidade de arquivo e tamanho do VFS, atributos RO e timestamp desconhecido zerado. Validação RW integral, handle fechado, alias e RAM/BRFS. Manual312; não é Win32 geral.
 
 Marco166: i386 FIN TCP contraditório não confirma envio nem muda janela; sobreposição conflitante do prefixo já lido não publica novo dado; prova wrap32 e retransmissão. Manual314. Mantém recorte HTTP de pedido único, sem TLS implementado internamente.
+
+
+Marco168: preadv/pwritev no ABI Linux AMD64, reutiliza motor vetorial validado, posição compartilhada preservada mesmo com erro e O_APPEND. Sem preadv2/pwritev2, sem I/O host. Manual315.
+
+Marco169: ATA PIO i386 IDENTIFY obrigatório antes de dados/FLUSH, LBA28 e setor lógico512 apenas; unidade incompatível não recebe comandos de dados. Cache por unidade sem hotplug. Manual316.

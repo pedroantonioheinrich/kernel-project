@@ -172,6 +172,8 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert "GLIBC TEMPORARIOS RAM CRIAR ESCREVER LER LIMITES OK" in texto
                         assert "GLIBC TEMPORARIOS RENAME UNLINK TRUNCATE FD VIVO OK" in texto
                         assert "GLIBC PWRITE READV WRITEV VALIDACAO E POSICAO OK" in texto
+                        assert "GLIBC PREADV PWRITEV POSICAO ALIASES OK" in texto
+                        print("OK glibc preadv/pwritev: posição compartilhada intacta, 64 bits, append e EFAULT transacional")
                         assert "GLIBC DUP DESCRICAO COMPARTILHADA CLOEXEC PIPE OK" in texto
                         assert "GLIBC EVENTFD CONTADOR POLL SEMAFORO DUP OK" in texto
                         assert "GLIBC EPOLL EVENTFD PIPE PRONTIDAO ALIASES OK" in texto
@@ -199,6 +201,7 @@ with tempfile.TemporaryDirectory(prefix="furya64-teste-") as tmp:
                         assert 27 in calls and 28 in calls
                         assert calls.count(118)==5 and calls.count(120)==3 and calls.count(115)==4,calls
                         assert calls.count(4)==5 and calls.count(6)==3,calls
+                        assert calls.count(295)>=10 and calls.count(296)>=6,calls
                         if cat_local:
                             cat_texto=texto.split("FURYA64: CAT LOCAL ELF GENUINO ENTRADA RING3",1)[1]
                             assert "Furya OS: arquivo de teste.\n" in cat_texto and "CAT LOCAL EXIT0 E 4096 QUADROS LIVRES OK" in cat_texto,cat_texto

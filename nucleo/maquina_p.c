@@ -222,16 +222,10 @@ static void entrada_iniciar(p_processo *p,unsigned base,unsigned tipo){
  * declarado nem devolve um caractere parcial. Serve também aos mocks blood. */
 int32_t p_fs_texto_trecho(const char *dados,unsigned n,unsigned off,unsigned max,char *saida,unsigned cap){
     if(!dados||!saida||!cap||off>n||max>=cap||max>=P_CADEIA_BYTES)return -22;
-    unsigned alvo=max>n-off?n:off+max,fim=off;bool fronteira=off==n;
-    for(unsigned p=0;p<n;){
-        if(!dados[p])return -22;
-        unsigned k=p_vm_utf8_passo(dados+p,n-p);if(!k)return -22;
-        if(p==off)fronteira=true;
-        if(p>=off&&p+k<=alvo)fim=p+k;
-        p+=k;
-    }
-    if(!fronteira||(!max?false:off<n&&fim==off))return -22;
-    unsigned qtd=fim-off;if(qtd)memcpy(saida,dados+off,qtd);saida[qtd]=0;return (int32_t)qtd;
+    int32_t qtd=p_vm_utf8_recorte(dados,n,off,max);
+    if(qtd<0)return -22;
+    if(qtd)memcpy(saida,dados+off,(unsigned)qtd);
+    saida[qtd]=0;return qtd;
 }
 static bool texto_marcas(p_processo *p,const char *s,unsigned *marcas,unsigned *total){
     unsigned n=(unsigned)comprimento(s),pos=0,num=0;
