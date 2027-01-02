@@ -38,6 +38,9 @@ __INT32_TYPE__ p_vm_utf8_recorte(const char *s,pl_u32 n,pl_u32 off,pl_u32 max);
  * de publicar, exige NUL final dentro de cap. Retorna bytes ou -1.
  * Origem/padrão/reposição legíveis, destino disjunto; não altera fontes. */
 __INT32_TYPE__ p_vm_substituir_bytes(const char *s,pl_u32 n,const char *antes,pl_u32 m,const char *depois,pl_u32 k,char *saida,pl_u32 cap);
+/* Repete extensão n, quantidade não negativa; mede produto e NUL
+ * antes de copiar, destino disjunto, -1 sem escrita. */
+__INT32_TYPE__ p_vm_repetir_bytes(const char *s,pl_u32 n,pl_u32 qtd,char *saida,pl_u32 cap);
 /* Caixa ASCII/latim-1, modo 0 minúscula/1 maiúscula. UTF-8 validado
  * pelo caller, destino disjunto e cap inclui NUL; -1 sem escrita. */
 __INT32_TYPE__ p_vm_caixa_bytes(const char *s,pl_u32 n,char *saida,pl_u32 cap,pl_u32 modo);

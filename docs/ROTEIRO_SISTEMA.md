@@ -289,3 +289,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marcos180–182: preadv2/pwritev2 Linux com posição corrente compartilhada e flags limitadas; filtro Ethernet/IPv4 anterior a ARP e demais protocolos; aparar_texto P em Assembly transacional e validado. Manual324–326. Integração183 validada localmente: 516 i386 +297 AMD64/ATA confirmações, 79 rede e 44 P focais; preservar CI candidato antes de publicar.
 
 - Marcos184–186: limites adicionais da ABI Linux v2, parser IPv4 com prova exaustiva de invariantes e caixa PT-BR da VM P em Assembly. Manual327–329; integração187 validada localmente: 518 i386 +297 AMD64/ATA confirmações, preservar CI candidato antes de publicar.
+
+- Marcos188–190: handshake e diagnóstico ATA AMD64 com EIO físico QEMU, plano UDP validado e repetir_texto P em Assembly. Manual330–332; integração191: 520 confirmações i386 e 299 AMD64 preempt-ATA; CI remoto em validação.

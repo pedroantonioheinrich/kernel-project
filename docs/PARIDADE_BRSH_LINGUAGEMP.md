@@ -352,3 +352,5 @@ p_vm_substituir_bytes dual ABI 8 argumentos; primeira passagem mede e valida cap
 Marco182: aparar_texto da VM delega a p_vm_aparar_bytes Assembly, dual ABI; UTF-8 validado antes, quatro brancos ASCII, comprimento explícito e capacidade transacional. Teste diferencial e guard pages; nativo existente preservado. Manual326.
 
 Marco186: maiusculo/minusculo da VM delegam a p_vm_caixa_bytes Assembly, ASCII e latim-1 restritos, mesmo conjunto de conversões do runtime anterior. Prova por escalar e 100mil cadeias por ABI, UTF-8 validado pela VM. Manual329.
+
+Marco190: repetir_texto delega a p_vm_repetir_bytes Assembly nas duas ABIs, produto sem overflow e capacidade antes da escrita; UTF-8 validado pela VM, preservada semântica e limite511. Manual332.

@@ -614,10 +614,9 @@ void p_passo(p_processo *p){
             if(retirar(p,&b)&&retirar(p,&a)){
                 const char *s=texto(p,a);unsigned v;if(!s||!texto_marcas(p,s,0,&v))return;
                 unsigned n=(unsigned)comprimento(s);
-                if(b<0||(n&&(unsigned)b>(P_CADEIA_BYTES-1)/n)){falha(p,"Repetição de texto fora do limite");return;}
-                if(!n||!b){criar_cadeia(p,"");return;}
-                char dados[P_CADEIA_BYTES];for(unsigned j=0;j<(unsigned)b;j++)memcpy(dados+j*n,s,n);
-                dados[(unsigned)b*n]=0;criar_cadeia(p,dados);
+                char dados[P_CADEIA_BYTES];
+                if(p_vm_repetir_bytes(s,n,(unsigned)b,dados,sizeof dados)<0){falha(p,"Repetição de texto fora do limite");return;}
+                criar_cadeia(p,dados);
             }return;
         case P_TEXTO_PARTES:case P_TEXTO_PARTE:{
             int32_t ind=0;if(i.op==P_TEXTO_PARTE&&!retirar(p,&ind))return;

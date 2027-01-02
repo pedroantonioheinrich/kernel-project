@@ -16,9 +16,10 @@ ata_pausa64:
     in al,dx
     in al,dx
     ret
-; EDI=1 requer DRQ; estado BUSY, ERR, DF e ausência de dispositivo limitados.
+; EDI=1 requer DRQ; EDI=0 requer DRQ limpo. IRQs estão mascaradas
+; neste boot, portanto o limite é polling, não ticks PIT. Não reenviar comando.
 ata_aguardar64:
-    mov ecx,2000000
+    mov ecx,20000000
     mov dx,0x1f7
 .loop:
     in al,dx
@@ -31,19 +32,35 @@ ata_aguardar64:
     test al,0x21
     jnz .nao
     test edi,edi
-    jz .sim
+    jz .sem_dados
     test al,8
     jnz .sim
+    jmp .proximo
+.sem_dados:
+    test al,8
+    jz .sim
 .proximo:
     dec ecx
     jnz .loop
 .nao:
+    mov [rel ata_diag_status64],al
+    mov eax,[rel ata_diag_lba64]
+    mov [rel ata_diag_lba_falha64],eax
+    mov al,[rel ata_diag_op64]
+    mov [rel ata_diag_op_falha64],al
+    mov al,[rel ata_diag_fase64]
+    mov [rel ata_diag_fase_falha64],al
+    mov byte [rel ata_diag_falha64],1
     xor eax,eax
     ret
 .sim:
     mov eax,1
     ret
 ata_identificar64:
+    mov byte [rel ata_diag_falha64],0
+    mov byte [rel ata_diag_op64],0xec
+    mov dword [rel ata_diag_lba64],0
+    mov byte [rel ata_diag_fase64],1
     mov dx,0x3f6
     mov al,2
     out dx,al
@@ -51,6 +68,10 @@ ata_identificar64:
     mov al,0xa0
     out dx,al
     call ata_pausa64
+    xor edi,edi
+    call ata_aguardar64
+    test eax,eax
+    jz .falha
     mov dx,0x1f2
     xor eax,eax
     out dx,al
@@ -64,6 +85,7 @@ ata_identificar64:
     mov al,0xec
     out dx,al
     call ata_pausa64
+    mov byte [rel ata_diag_fase64],2
     mov edi,1
     call ata_aguardar64
     test eax,eax
@@ -92,6 +114,7 @@ ata_identificar64:
     cmp r9d,256
     jb .palavra
     call ata_pausa64
+    mov byte [rel ata_diag_fase64],3
     xor edi,edi
     call ata_aguardar64
     test eax,eax
@@ -108,12 +131,18 @@ ata_identificar64:
 
 ; SysV callback int ler(void*,uint32_t LBA,byte *destino).
 ata_ler64:
+    test rdx,rdx
+    jz .falha
     cmp esi,BRFS_SETORES
     jae .falha
     push r12
     push r13
+    sub rsp,512
     mov r12d,esi
     mov r13,rdx
+    mov [rel ata_diag_lba64],esi
+    mov byte [rel ata_diag_op64],0x20
+    mov byte [rel ata_diag_fase64],1
     mov dx,0x1f6
     mov al,0xe0
     out dx,al
@@ -138,19 +167,28 @@ ata_ler64:
     mov al,0x20
     out dx,al
     call ata_pausa64
+    mov byte [rel ata_diag_fase64],2
     mov edi,1
     call ata_aguardar64
     test eax,eax
     jz .terminou
     mov dx,0x1f0
-    mov rdi,r13
+    mov rdi,rsp
     mov ecx,256
     cld
     rep insw
     call ata_pausa64
+    mov byte [rel ata_diag_fase64],3
     xor edi,edi
     call ata_aguardar64
+    test eax,eax
+    jz .terminou
+    mov rsi,rsp
+    mov rdi,r13
+    mov ecx,64
+    rep movsq
 .terminou:
+    add rsp,512
     pop r13
     pop r12
     ret
@@ -204,12 +242,39 @@ brfs_iniciar:
     call tempo_decimal
     ret
 .ausente:
+    call ata_diagnostico64
     lea rsi,[rel msg_brfs_ausente]
     call texto64
+    ret
+; Registro da última falha física; falhas injetadas no modelo não o ativam.
+ata_diagnostico64:
+    cmp byte [rel ata_diag_falha64],0
+    je .fim
+    lea rsi,[rel msg_ata_op]
+    call texto64
+    movzx eax,byte [rel ata_diag_op_falha64]
+    call tempo_decimal
+    lea rsi,[rel msg_ata_lba]
+    call texto64
+    mov eax,[rel ata_diag_lba_falha64]
+    call tempo_decimal
+    lea rsi,[rel msg_ata_fase]
+    call texto64
+    movzx eax,byte [rel ata_diag_fase_falha64]
+    call tempo_decimal
+    lea rsi,[rel msg_ata_status]
+    call texto64
+    movzx eax,byte [rel ata_diag_status64]
+    call tempo_decimal
+.fim:
     ret
 align 16
 brfs_c: incbin ARQUIVO_BRFS64
 section .rodata
+msg_ata_op db "FURYA64: ATA FALHA FISICA OP ",0
+msg_ata_lba db "FURYA64: ATA FALHA FISICA LBA ",0
+msg_ata_fase db "FURYA64: ATA FALHA FISICA FASE ",0
+msg_ata_status db "FURYA64: ATA FALHA FISICA STATUS ",0
 msg_brfs db "FURYA64: BRFS3 ATA LEITURA VALIDADO GERACAO ",0
 msg_brfs_banco db "FURYA64: BRFS3 BANCO ",0
 msg_brfs_ausente db "FURYA64: BRFS3 AUSENTE OU INVALIDO, NAO MONTADO",10,0
@@ -217,3 +282,12 @@ msg_brfs_ram db "FURYA64: BRFS3 RAM SUPERVISOR INSUFICIENTE, NAO MONTADO",10,0
 section .bss align=8
 brfs_plano: resb 5144
 brfs_montado: resb 1
+ata_diag_falha64: resb 1
+ata_diag_status64: resb 1
+ata_diag_fase64: resb 1
+ata_diag_op64: resb 1
+ata_diag_op_falha64: resb 1
+ata_diag_fase_falha64: resb 1
+alignb 4
+ata_diag_lba64: resd 1
+ata_diag_lba_falha64: resd 1

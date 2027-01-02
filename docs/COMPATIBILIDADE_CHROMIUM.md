@@ -671,3 +671,5 @@ Marco177: RTL8139 i386, desativa bus mastering antes de programar endereços, co
 Marco180: preadv2/pwritev2 AMD64 (327/328) restritos a flags0 e arquivo regular, offset -1 avança posição compartilhada; explícito preserva posição. RWF_* recusado, sem I/O real fora do VFS. Manual324. Marco181: Ethernet de origem unicast válida e destino local/broadcast antes dos protocolos, IPv4 TTL/flag reservada verificados. Manual325. Nenhuma mudança na disponibilidade de Chromium/TLS.
 
 Marco184: testes de vetores v2 cobrem transferência parcial, ENOSPC, EOF, zero, FD inválido e contagem limite. Marco185: comprimentos IPv4 validados em plano transacional, filtros de endereço permanecem. Manual327/328; não adiciona compatibilidade de TLS/Chromium nem fragmentação IPv4.
+
+Marcos188/189: reforço de espera PIO AMD64 e teste EIO real; plano UDP IPv4 na edição i386, comprimento/pseudoheader validados antes de DHCP/DNS/TFTP. Manual330–331. Não implica TLS/Chromium, permanência de limites de rede e VFS.

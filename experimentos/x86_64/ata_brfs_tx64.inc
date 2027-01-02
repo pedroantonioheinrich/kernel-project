@@ -10,29 +10,8 @@ section .text
 bits 64
 ; Aguarda término de comando sem BSY nem DRQ, com limite e erro de disco.
 ata_tx_aguardar_fim:
-    mov ecx,2000000
-    mov dx,0x1f7
-.loop:
-    in al,dx
-    test al,al
-    jz .falha
-    cmp al,0xff
-    je .falha
-    test al,0x80
-    jnz .proximo
-    test al,0x21
-    jnz .falha
-    test al,8
-    jz .ok
-.proximo:
-    dec ecx
-    jnz .loop
-.falha:
-    xor eax,eax
-    ret
-.ok:
-    mov eax,1
-    ret
+    xor edi,edi
+    jmp ata_aguardar64
 
 ; SysV callback int gravar(ctx,LBA,bytes). Recusa fora do banco zero de teste.
 ata_tx_gravar:
@@ -58,6 +37,9 @@ ata_tx_gravar:
     push r13
     mov r12d,esi
     mov r13,rdx
+    mov [rel ata_diag_lba64],esi
+    mov byte [rel ata_diag_op64],0x30
+    mov byte [rel ata_diag_fase64],1
     mov dx,0x1f6
     mov al,0xe0
     out dx,al
@@ -81,6 +63,7 @@ ata_tx_gravar:
     mov al,0x30 ; WRITE SECTORS LBA28, um setor
     out dx,al
     call ata_pausa64
+    mov byte [rel ata_diag_fase64],2
     mov edi,1
     call ata_aguardar64
     test eax,eax
@@ -91,6 +74,7 @@ ata_tx_gravar:
     cld
     rep outsw
     call ata_pausa64
+    mov byte [rel ata_diag_fase64],3
     call ata_tx_aguardar_fim
 .terminar:
     pop r13
@@ -104,6 +88,8 @@ ata_tx_gravar:
 ata_tx_sync:
     cmp byte [rel brfs_tx_habilitado],1
     jne .falha
+    mov byte [rel ata_diag_op64],0xe7
+    mov byte [rel ata_diag_fase64],4
     call ata_tx_aguardar_fim
     test eax,eax
     jz .falha
@@ -111,6 +97,7 @@ ata_tx_sync:
     mov al,0xe7
     out dx,al
     call ata_pausa64
+    mov byte [rel ata_diag_fase64],5
     jmp ata_tx_aguardar_fim
 .falha:
     xor eax,eax

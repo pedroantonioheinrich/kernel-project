@@ -1571,6 +1571,55 @@ inicio p_vm_utf8_passo
     xor eax,eax
     volta
 fim p_vm_utf8_passo
+/* Repetição de bytes: produto de 32 bits com parte alta verificada.
+ * Não lê/origina cópia até exigir capacidade para NUL final. */
+inicio p_vm_repetir_bytes
+    a3
+#ifdef __x86_64__
+    mov ebx,r8d
+#else
+    mov ecx,[ebp+20]
+    mov ebx,[ebp+24]
+#endif
+    test DI,DI
+    jz .repetir_erro
+    test CX,CX
+    jz .repetir_erro
+    test esi,esi
+    js .repetir_erro
+    test edx,edx
+    js .repetir_erro
+    test ebx,ebx
+    jle .repetir_erro
+    mov eax,esi
+    mul edx
+    test edx,edx
+    jnz .repetir_erro
+    cmp eax,ebx
+    jae .repetir_erro
+    test eax,eax
+    jz .repetir_vazio
+    push DI
+    mov ebx,esi
+    mov DI,CX
+    mov edx,eax
+    cld
+.repetir_loop:
+    mov SI,[SP]
+    mov ecx,ebx
+    rep movsb
+    sub edx,ebx
+    jnz .repetir_loop
+    mov byte ptr [DI],0
+    pop SI
+    volta
+.repetir_vazio:
+    mov byte ptr [CX],0
+    volta
+.repetir_erro:
+    mov eax,-1
+    volta
+fim p_vm_repetir_bytes
 /* Caixa PT-BR limitada a ASCII e U+00C0..U+00FE, sem × e ÷.
  * UTF-8 validado antes pelo caller. Extensão/capacidade antes de publicar. */
 inicio p_vm_caixa_bytes

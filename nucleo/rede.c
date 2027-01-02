@@ -5,6 +5,7 @@
 #include "rtl8139.h"
 #include "rtl8139_fila.h"
 #include "rede_ipv4.h"
+#include "rede_udp.h"
 #include "arquitetura.h"
 #include "brsh.h"
 // Laboratório QEMU restrito: DHCPv4, Ethernet, ARP, IPv4, ICMP e UDP/TFTP.
@@ -46,9 +47,6 @@ static uint16_t finalizar_soma(uint32_t soma){
     return (uint16_t)~soma;
 }
 static uint16_t checksum(const uint8_t *p,unsigned n){return finalizar_soma(somar(p,n));}
-static uint16_t checksum_udp(const uint8_t *origem,const uint8_t *destino,const uint8_t *udp,unsigned n){
-    return finalizar_soma(somar(origem,4)+somar(destino,4)+17u+n+somar(udp,n));
-}
 static void ethernet(uint8_t *q,const uint8_t *dest,uint16_t tipo){
     memcpy(q,dest,6);memcpy(q+6,rtl_mac(),6);por16(q+12,tipo);
 }
@@ -61,7 +59,7 @@ static bool udp_enviar(const uint8_t *mac,const uint8_t *orig,const uint8_t *des
     uint8_t q[RTL_QUADRO_MAX];uint8_t *h=q+14,*p=h+20;unsigned tam=n+8;
     ethernet(q,mac,0x0800);ipv4(h,orig,dest,tam,17);
     por16(p,po);por16(p+2,pd);por16(p+4,(uint16_t)tam);por16(p+6,0);memcpy(p+8,dados,n);
-    uint16_t c=checksum_udp(orig,dest,p,tam);por16(p+6,c?c:0xffff);
+    uint16_t c=rede_udp_checksum(orig,dest,p,tam);por16(p+6,c?c:0xffff);
     if(!rtl_enviar(q,42+n))return false;
     udp_tx++;return true;
 }
@@ -389,16 +387,17 @@ static void receber_ip(const uint8_t *q,unsigned n){
         return;
     }
     if(h[9]==17){
-        if(bytes<8||ler16(p+4)!=bytes||(ler16(p+6)&&checksum_udp(h+12,h+16,p,bytes))){udp_invalidos++;return;}
-        udp_rx++;uint16_t po=ler16(p),pd=ler16(p+2);
+        rede_udp_plano udp;
+        if(!rede_udp_validar(h+12,h+16,p,bytes,&udp)){udp_invalidos++;return;}
+        udp_rx++;uint16_t po=udp.origem,pd=udp.destino;
         if(po==67&&pd==68){
             if(!iguais(h+12,roteador,4)||!iguais(q+6,mac_gateway_qemu,6)){ignorados++;return;}
-            receber_dhcp(p+8,bytes-8,h+16);return;
+            receber_dhcp(p+8,udp.dados,h+16);return;
         }
         if(!rede_pronta()){ignorados++;return;}
         if(fase==9&&po==53&&pd==dns_porta&&iguais(h+12,servidor_dns,4)&&iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&
            (iguais(q+6,mac_dns,6)||iguais(q+6,mac_gateway_qemu,6))){
-            uint32_t ttl;int r=dns_resposta_ttl(p+8,bytes-8,dns_id,nome_dns,ultimo_dns_ip,&ttl);
+            uint32_t ttl;int r=dns_resposta_ttl(p+8,udp.dados,dns_id,nome_dns,ultimo_dns_ip,&ttl);
             if(r==-22){ignorados++;return;}
             if(r<0){dns_erro(r==-11?"DNS: resposta truncada (TCP DNS não implementado).":"DNS: nenhum IPv4 público encontrado.");return;}
             dns_cache_gravar(&cache_dns,nome_dns,ultimo_dns_ip,relogio_pulsos(),(ttl>300u?300u:ttl)*FREQUENCIA_RELOGIO);
@@ -408,7 +407,7 @@ static void receber_ip(const uint8_t *q,unsigned n){
         }
 
         if(iguais(h+16,ip,4)&&iguais(q,rtl_mac(),6)&&iguais(q+6,mac_roteador,6))
-            receber_tftp(p+8,bytes-8,po,pd);
+            receber_tftp(p+8,udp.dados,po,pd);
         else ignorados++;
         return;
     }

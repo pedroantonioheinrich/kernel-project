@@ -1,5 +1,6 @@
 #include "rtl8139_fila.h"
 #include "rede_ipv4.h"
+#include "rede_udp.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -39,8 +40,44 @@ static void testar_ipv4(void){
     assert(!rede_ipv4_validar(NULL,20,&r)&&!rede_ipv4_validar(h,20,NULL));
     puts("OK IPv4 RX: 65536 flags, 16640 versão/IHL/extensão, 160 corrupções, TTL e padding; saída transacional.");
 }
+/* Pseudoheader byte a byte, dobra uma vez a cada adição, independente. */
+static uint16_t udp_ref(const uint8_t *a,const uint8_t *b,const uint8_t *u,unsigned n){
+    uint8_t pseudo[12]={a[0],a[1],a[2],a[3],b[0],b[1],b[2],b[3],0,17,(uint8_t)(n>>8),(uint8_t)n};
+    unsigned s=0;
+    for(unsigned i=0;i<12+n;i++){
+        unsigned x=i<12?pseudo[i]:u[i-12];
+        s+=x<<(i%2?0:8);s=(s&65535u)+(s>>16);
+    }
+    return (uint16_t)~s;
+}
+static void testar_udp(void){
+    uint8_t a[4]={10,0,2,2},b[4]={10,0,2,15},u[1480]={0};
+    rede_udp_plano r;
+    u[0]=0x12;u[1]=0x34;u[2]=0xab;u[3]=0xcd;
+    for(unsigned n=8;n<=1480;n++){
+        u[4]=(uint8_t)(n>>8);u[5]=(uint8_t)n;u[6]=u[7]=0;
+        if(n>8)u[n-1]=(uint8_t)(n*17);
+        uint16_t c=udp_ref(a,b,u,n);assert(rede_udp_checksum(a,b,u,n)==c);
+        assert(rede_udp_validar(a,b,u,n,&r)&&r.origem==0x1234&&r.destino==0xabcd&&r.dados==n-8);
+        if(!c)c=0xffff;
+        u[6]=(uint8_t)(c>>8);u[7]=(uint8_t)c;
+        assert(rede_udp_validar(a,b,u,n,&r)&&!rede_udp_checksum(a,b,u,n));
+        r=(rede_udp_plano){1,2,3};assert(!rede_udp_validar(a,b,u,n-1,&r)&&r.origem==1&&r.destino==2&&r.dados==3);
+        u[0]^=1;assert(!rede_udp_validar(a,b,u,n,&r)&&r.dados==3);u[0]^=1;
+        a[3]^=1;assert(!rede_udp_validar(a,b,u,n,&r)&&r.dados==3);a[3]^=1;
+        if(n>8){u[n-1]^=1;assert(!rede_udp_validar(a,b,u,n,&r)&&r.dados==3);u[n-1]^=1;}
+    }
+    for(unsigned n=0;n<8;n++)assert(!rede_udp_validar(a,b,u,n,&r));
+    assert(!rede_udp_validar(a,b,u,1481,&r)&&!rede_udp_validar(NULL,b,u,8,&r)&&!rede_udp_validar(a,NULL,u,8,&r)&&!rede_udp_validar(a,b,NULL,8,&r)&&!rede_udp_validar(a,b,u,8,NULL));
+    /* Comprimento10 com palavra de dados escolhida para checksum calculado zero. */
+    u[4]=0;u[5]=10;u[6]=u[7]=u[8]=u[9]=0;
+    uint16_t c=udp_ref(a,b,u,10);u[8]=(uint8_t)(c>>8);u[9]=(uint8_t)c;
+    assert(!rede_udp_checksum(a,b,u,10));u[6]=u[7]=255;
+    assert(rede_udp_validar(a,b,u,10,&r)&&r.dados==2);
+    puts("OK UDP RX: 1473 extensões pares/ímpares, pseudoheader, checksum ausente/zero/ffff, corrupção e plano transacional.");
+}
 int main(void){
-    testar_ipv4();
+    testar_ipv4();testar_udp();
     uint32_t s[4];
     for(unsigned mascara=0;mascara<16;mascara++)for(unsigned ini=0;ini<4;ini++){
         for(unsigned i=0;i<4;i++)s[i]=(mascara&(1u<<i)?(1u<<13):0)|0x8000u|i;

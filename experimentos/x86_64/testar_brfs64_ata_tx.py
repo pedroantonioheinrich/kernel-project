@@ -97,6 +97,41 @@ def prova(iso,d,ram,esperada,geracao,conteudo,alterou,cat_local,pthread_local,st
             assert img.read_bytes()==lido
             print("OK Furya x86-32 leu banco confirmado por ATA x64; disco de prova inalterado após leitura")
 
+def prova_erro_fisico(iso,cat_local,pthread_local):
+    """EIO real via QEMU blkdebug, sem falha simulada no núcleo.
+    Invalida apenas banco zero, erro no payload, sem retry de escrita."""
+    with tempfile.TemporaryDirectory(prefix="furya64-ata-eio-") as tmp:
+        p=pathlib.Path(tmp);img=p/"teste-descartavel.img";cfg=p/"blkdebug.cfg";log=p/"serial.txt"
+        d=preparar();img.write_bytes(d)
+        lba=BASES[0]+1
+        cfg.write_text('[inject-error]\nevent = "write_aio"\nerrno = "5"\nsector = "'+str(lba)+'"\nonce = "on"\nimmediately = "on"\n')
+        vm=subprocess.Popen(["qemu-system-x86_64","-cpu","qemu64,+rdrand","-m","64M","-accel","tcg",
+            "-drive",f"file=blkdebug:{cfg}:{img},format=raw,if=ide,index=0,cache=writeback,werror=report,rerror=report",
+            "-boot","d","-cdrom",str(iso),"-nic","none","-display","none",
+            "-serial","file:"+str(log),"-monitor","none","-no-reboot","-no-shutdown"],
+            stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        try:
+            ate=time.monotonic()+40
+            while time.monotonic()<ate:
+                txt=log.read_text(errors="replace") if log.exists() else ""
+                if "FURYA64: LABORATORIO CONCLUIDO OK" in txt:break
+                if vm.poll() is not None:raise AssertionError(txt)
+                time.sleep(.1)
+            else:raise AssertionError("tempo: "+txt)
+            assert "BRFS TX TESTE ERRO NAO MONTADO STATUS 4294967295" in txt,txt
+            assert "ATA FALHA FISICA OP 48" in txt and f"ATA FALHA FISICA LBA {lba}" in txt and "ATA FALHA FISICA FASE 3" in txt,txt
+            assert "BRFS3 ATA LEITURA VALIDADO" not in txt,txt
+            status=[int(x.rsplit(" ",1)[1]) for x in txt.splitlines() if "ATA FALHA FISICA STATUS " in x]
+            assert status and all(x&1 and not x&0x80 for x in status),txt
+        finally:
+            if vm.poll() is None:vm.terminate()
+            vm.communicate(timeout=5)
+        lido=img.read_bytes();inicio=BASES[0]*512;fim=BASES[1]*512
+        assert lido[:inicio]==d[:inicio] and lido[fim:]==d[fim:] and lido[inicio:inicio+512]==bytes(512)
+        assert selecionar(lido)[1]==8
+        print("OK EIO físico ATA AMD64: operação/LBA/fase, banco ativo preservado, não montagem.")
+        prova(iso,lido,"64M","BRFS TX TESTE RECUSADO POR MARCADOR OU FIXTURE",8,ANTIGO,False,cat_local,pthread_local)
+
 if __name__=="__main__":
     iso=pathlib.Path(sys.argv[1]).resolve()
     stable=pathlib.Path(sys.argv[2]).resolve()
@@ -107,3 +142,4 @@ if __name__=="__main__":
     prova(iso,preparar(marca=False),"64M","BRFS TX TESTE RECUSADO POR MARCADOR OU FIXTURE",8,ANTIGO,False,cat,pthread)
     prova(iso,preparar(conteudo=ATUAL),"64M","BRFS TX TESTE RECUSADO POR MARCADOR OU FIXTURE",8,ATUAL,False,cat,pthread)
     prova(iso,preparar(),"52M","BRFS TX TESTE RECUSADO RAM INSUFICIENTE",8,ANTIGO,False,cat,pthread)
+    prova_erro_fisico(iso,cat,pthread)
