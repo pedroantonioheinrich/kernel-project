@@ -231,6 +231,13 @@ amplo_testar:
     jne .app_fonte
     lea rdi,[rel amplo_cat_elf]
     mov rsi,amplo_cat_elf_fim-amplo_cat_elf
+%ifdef EXEC_BRFS64
+    ; A prova autorizada usa os bytes do volume, não a cópia da ISO.
+    cmp byte [rel amplo_cat_brfs],1
+    jne .app_fonte
+    mov rdi,[rel externo_origem]
+    mov rsi,[rel externo_tamanho]
+%endif
 .app_fonte:
 %endif
 %ifdef ARQUIVO_PTHREAD64
@@ -710,6 +717,11 @@ amplo_testar:
     cmp byte [rel amplo_cat],1
     jne .app_entrada
     lea rsi,[rel msg_cat_ini]
+%ifdef EXEC_BRFS64
+    cmp byte [rel amplo_cat_brfs],1
+    jne .app_entrada
+    lea rsi,[rel msg_cat_brfs_ini]
+%endif
 .app_entrada:
 %endif
 %ifdef ARQUIVO_PTHREAD64
@@ -1601,6 +1613,11 @@ amplo_retorno:
     cmp qword [rel linux_falta_vetor],0
     jne falha64
     lea rsi,[rel msg_cat_fim]
+%ifdef EXEC_BRFS64
+    cmp byte [rel amplo_cat_brfs],1
+    jne .app_mostrar_limpo
+    lea rsi,[rel msg_cat_brfs_fim]
+%endif
 .app_mostrar_limpo:
 %endif
 %ifdef ARQUIVO_PTHREAD64
@@ -3140,6 +3157,9 @@ amplo_pthread db 0
 %endif
 %ifdef ARQUIVO_CAT64
 amplo_cat db 0
+%ifdef EXEC_BRFS64
+amplo_cat_brfs db 0
+%endif
 %endif
 linux_falta_vetor dq 0
 linux_falta_erro dq 0

@@ -68,8 +68,47 @@ externo_testar:
     jnz falha64
     lea rsi,[rel msg_ext_ok]
     call texto64
+%ifdef ARQUIVO_CAT64
+    call externo_cat_testar
+%endif
 .fim:
     ret
+
+%ifdef ARQUIVO_CAT64
+; Instalação em volume sintético: autoriza exclusivamente o cat fornecido
+; pelo build (mesmos bytes). O marcador não é uma assinatura digital.
+; O carregador dinâmico já validado recebe o ponteiro real BRFS.
+externo_cat_testar:
+    lea rdi,[rel caminho_cat_ext]
+    mov esi,caminho_cat_ext_fim-caminho_cat_ext
+    call externo_buscar
+    jc .fim
+    cmp r11,amplo_cat_elf_fim-amplo_cat_elf
+    jne .recusar
+    mov rsi,r10
+    lea rdi,[rel amplo_cat_elf]
+    mov rcx,r11
+    cld
+    repe cmpsb
+    jne .recusar
+    mov [rel externo_origem],r10
+    mov [rel externo_tamanho],r11
+    mov byte [rel amplo_cat],1
+    mov byte [rel amplo_cat_brfs],1
+    mov qword [rel amplo_passo],18
+    call amplo_testar
+    mov byte [rel amplo_cat_brfs],0
+    mov byte [rel amplo_cat],0
+    mov qword [rel amplo_passo],26
+    mov qword [rel externo_origem],0
+    mov qword [rel externo_tamanho],0
+.fim:
+    ret
+.recusar:
+    lea rsi,[rel msg_cat_brfs_recusa]
+    call texto64
+    jmp .fim
+%endif
 
 externo_lancar:
     call externo_buscar
@@ -110,6 +149,13 @@ msg_ext_elf db "FURYA64: ELF BRFS CPL3 EXIT0 E 4096 QUADROS LIVRES OK",10,0
 msg_ext_pe db "FURYA64: PE BRFS CPL3 EXIT0 IAT RO NX E 4096 QUADROS LIVRES OK",10,0
 msg_ext_recusa db "FURYA64: BINARIO EXTERNO MALFORMADO RECUSADO SEM VM OK",10,0
 msg_ext_ok db "FURYA64: EXECUCAO DE ARQUIVOS BRFS ELF PE E RECUSA SEGURA OK",10,0
+%ifdef ARQUIVO_CAT64
+caminho_cat_ext db "/volumes/brfs/programas/cat"
+caminho_cat_ext_fim:
+msg_cat_brfs_ini db "FURYA64: CAT BRFS ELF GENUINO ENTRADA RING3",10,0
+msg_cat_brfs_fim db "FURYA64: CAT BRFS EXIT0 E 4096 QUADROS LIVRES OK",10,0
+msg_cat_brfs_recusa db "FURYA64: CAT BRFS BYTES DIVERGENTES RECUSADO OK",10,0
+%endif
 section .bss align=8
 externo_origem: resq 1
 externo_tamanho: resq 1

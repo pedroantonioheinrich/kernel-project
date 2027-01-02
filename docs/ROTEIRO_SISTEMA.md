@@ -324,3 +324,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marco210: GetFileAttributesA Win64 no recorte ASCII, 29 imports próprios e IAT RO/NX, atributos VFS sem descritor novo; provas host e guest. Manual347. Continuar estabilidade e compatibilidade operacionais antes de qualquer lançamento.
 
 - Marco211: robustez de compilação freestanding no parser PE, sem libc externa. Próxima prioridade: catálogo de programas de referência reais e automatizados, conforme pedido de Pedro, com versão/hash, licença, instalação no volume virtual e execução verificável; separar programas já compatíveis e limitações.
+
+- Marco212: primeiro catálogo com programa real no volume BRFS (GNU cat original). Identidade byte a byte autorizada, origem do carregamento no volume, manifesto de versão/licença/SHA-256, execução glibc ring3 e 4096 quadros recuperados; provas de conteúdo em dois bancos e recusa de adulteração. Manual349 e docs/CATALOGO_PROGRAMAS.md. Próximo ampliar utilitários reais, monitor nativo e firewall; gerenciador de pacotes e ABI geral continuam pendentes.

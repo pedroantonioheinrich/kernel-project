@@ -153,3 +153,7 @@ Candidato205 run53305835513: x64 padrão aprovado, preempt-ATA falhou no ld.bfd 
 - Marco210: perfil PE32+ arquivos com 29 imports/30 relocações e contagem de chamadas exata, GetFileAttributesA/W em consultas RO. Host 103 confirmações e suítes AMD64 padrão/glibc/BRFS; CI completo valida também preempção, ATA e rede.
 
 - Marco211: corrige referências a memset geradas pelo GCC Fedora na inicialização de tabelas PE29, preenchendo apenas prefixo consumido. Host UBSan e nm -u freestanding; repetir gate Fedora.
+
+## Regressão de catálogo no marco212
+
+O perfil preempt-ata monta o cat GNU original no BRFS3 descartável, gera catalogo-programas.json e prova execução separada da cópia integrada à ISO. Verifica stdout esperado, exit0, RELRO RO/NX e quadros recuperados em duas gerações, recusa de adulteração com marcador válido e ausência de execução sem marcador. O hash do disco permanece inalterado. Os binários e imagens do laboratório não são publicados.

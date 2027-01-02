@@ -691,3 +691,5 @@ Marco206: reserva supervisor de 12 KiB para planos de carregamento ELF/PE e BRFS
 - Marco209: prazo total do gateway de leitura (até 9 s, worker descartável), HTTP 504 sem conteúdo parcial. Isolamento de duração e envelope limitado, não sandbox de renderer, TLS nativo ou compatibilidade Chromium.
 
 - Marco210: GetFileAttributesA Win64, 29 imports próprios, ASCII absoluto no namespace protegido, consulta sem descritor. Mantém GetFileAttributesW Unicode. Implementação limitada à prova do perfil PE26, não é execução geral de apps Windows nem Chromium.
+
+Marco212: GNU cat original também instalado e executado a partir dos bytes BRFS3 no laboratório AMD64, com autorização exata contra a referência do build e glibc já validada. Manifesto e matriz em docs/CATALOGO_PROGRAMAS.md; não equivale a instalador genérico, PT_INTERP arbitrário ou execução do Chromium.
