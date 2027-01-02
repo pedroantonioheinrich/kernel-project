@@ -27,12 +27,17 @@ static uint16_t soma(const uint8_t *p,unsigned n){
     while(s>>16)s=(s&65535u)+(s>>16);
     return (uint16_t)~s;
 }
+static void seg_opcoes(uint32_t seq,uint32_t ack,unsigned flags,const char *dados,unsigned n,bool corrompido,const uint8_t *op,unsigned on){
+    uint8_t p[1024]={0};assert(on<=40&&on%4==0&&n<=sizeof p-20-on);
+    unsigned h=20+on;
+    w16(p,8080);w16(p+2,porta);w32(p+4,seq);w32(p+8,ack);p[12]=(uint8_t)((h/4)<<4);p[13]=(uint8_t)flags;w16(p+14,4096);
+    if(on)memcpy(p+20,op,on);
+    if(n)memcpy(p+h,dados,n);
+    w16(p+16,soma(p,n+h));if(corrompido)p[16]^=1;
+    tcp_http_receber(p,n+h);
+}
 static void seg(uint32_t seq,uint32_t ack,unsigned flags,const char *dados,unsigned n,bool corrompido){
-    uint8_t p[1024]={0};assert(n<=sizeof p-20);
-    w16(p,8080);w16(p+2,porta);w32(p+4,seq);w32(p+8,ack);p[12]=0x50;p[13]=(uint8_t)flags;w16(p+14,4096);
-    if(n)memcpy(p+20,dados,n);
-    w16(p+16,soma(p,n+20));if(corrompido)p[16]^=1;
-    tcp_http_receber(p,n+20);
+    seg_opcoes(seq,ack,flags,dados,n,corrompido,0,0);
 }
 static void conectar(bool testar_reenvio){
     assert(tcp_http_iniciar(ip,servidor,0));assert(ultimo[13]==2&&soma(ultimo,tamanho)==0);
@@ -123,8 +128,34 @@ int main(void){
     seg(0xfffffffeu,seq_local,24,"ab",2,false);assert(ultimo[13]==17&&u32(ultimo+8)==3);
     assert(tcp_socket_ler(buf,sizeof buf)==4&&!memcmp(buf,"abcd",4));
     seg(3,seq_local+1,16,0,0,false);assert(!tcp_http_ativo()&&tcp_socket_ler(buf,sizeof buf)==0);
+    /* Opções malformadas nunca completam o handshake nem confirmam bytes.
+       MSS negociado pequeno limita cada segmento, inclusive retransmissão. */
+    log_saida[0]=0;assert(tcp_socket_iniciar(ip,servidor));porta=u16(ultimo);syn=u32(ultimo+4);
+    static const uint8_t invalidas[][8]={
+        {2,0,0,0},{2,3,0,0},{2,9,0,0},{2,4,0,0},
+        {0,1,0,0},{99,1,0,0},{1,1,1,99},{2,4,0,8,2,4,0,8}};
+    for(unsigned i=0;i<sizeof invalidas/sizeof invalidas[0];i++){
+        unsigned anterior=saidas;
+        seg_opcoes(999,syn+1,18,0,0,false,invalidas[i],i==7?8:4);
+        assert(tcp_socket_estado()==0&&saidas==anterior);
+    }
+    static const uint8_t mss[]={2,4,0,8,1,99,2,0};
+    seg_opcoes(999,syn+1,18,0,0,false,mss,sizeof mss);
+    assert(tcp_socket_estado()==1);
+    unsigned anterior=saidas;
+    assert(tcp_socket_enviar((const uint8_t*)"abcdefghijklmnopq",17)==17);
+    assert(saidas==anterior+3&&tamanho==21&&u32(ultimo+4)==syn+17);
+    seq_local=syn+18;
+    static const uint8_t mss_dados[]={2,4,0,8};
+    seg_opcoes(1000,seq_local,24,"Z",1,false,mss_dados,sizeof mss_dados);
+    assert(tcp_socket_ler(buf,sizeof buf)==-11&&u32(ultimo+8)==1000);
+    anterior=saidas;tempo+=100;tcp_http_atualizar();
+    assert(saidas==anterior+3&&tamanho==21&&u32(ultimo+4)==syn+17);
+    seg(1000,seq_local,25,"x",1,false);
+    assert(tcp_socket_ler(buf,sizeof buf)==1&&buf[0]=='x');
+    seg(1002,seq_local+1,16,0,0,false);assert(!tcp_http_ativo());
     log_saida[0]=0;assert(tcp_http_iniciar(ip,servidor,0));
     for(unsigned i=0;i<4;i++){tempo+=100;tcp_http_atualizar();}
     assert(!tcp_http_ativo()&&strstr(log_saida,"tempo limite"));
-    puts("OK TCP: SYN e GET retransmitidos, checksum inválido, reordenação e FIN antecipado sem expor lacunas, duplicata, FIN retransmitido, HTTP truncado/ambíguo recusado, FIN inválido não confirma pedido, sobreposição entregue preservada, wrap e timeout.");
+    puts("OK TCP: SYN e GET retransmitidos, checksum inválido, reordenação e FIN antecipado sem expor lacunas, duplicata, FIN retransmitido, HTTP truncado/ambíguo recusado, FIN inválido não confirma pedido, sobreposição entregue preservada, wrap, opções TCP e MSS negociado na transmissão/retransmissão, timeout.");
 }

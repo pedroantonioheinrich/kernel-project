@@ -115,7 +115,7 @@ amplo_testar:
 .pe_contagem:
     cmp qword [rel amplo_passo],26
     jne .pe_contagem_final
-    mov eax,28
+    mov eax,29
 .pe_contagem_final:
     cmp [abs AMPLA_RELOC64],rax
     jne falha64
@@ -1049,9 +1049,9 @@ amplo_retorno:
     jne .pe_console
     cmp qword [rel linux_exit_status],43
     jne .pe_arq_falha
-    cmp qword [rel chamadas_linux],174
+    cmp qword [rel chamadas_linux],211
     je .pe_checar_iat
-    cmp qword [rel chamadas_linux],175
+    cmp qword [rel chamadas_linux],212
     je .pe_checar_iat
 .pe_arq_falha:
     lea rsi,[rel msg_pe_arq_falha]
@@ -2704,7 +2704,7 @@ msg_pe_console db "FURYA64: WIN64 CONSOLE WRITEFILE VALIDADO IAT RO NX E 4096 QU
 align 16
 amplo_pe_arquivos: incbin ARQUIVO_PE_ARQUIVOS64
 amplo_pe_arquivos_fim:
-msg_pe_arquivos db "FURYA64: WIN64 VFS 27 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
+msg_pe_arquivos db "FURYA64: WIN64 VFS 28 IMPORTS IAT RO NX E 4096 QUADROS LIVRES OK",10,0
 msg_pe_arq_falha db "FURYA64: WIN64 VFS FALHA STATUS CHAMADAS",10,0
 align 16
 amplo_win_shim:
@@ -2983,6 +2983,14 @@ amplo_win_shim:
     mov eax,0x46590016
     syscall
     pop rsi
+    pop rdi
+    ret
+    times 1600-($-amplo_win_shim) db 0xcc
+    ; GetFileAttributesW: somente LPCWSTR, DWORD de retorno.
+    push rdi
+    mov rdi,rcx
+    mov eax,0x46590017
+    syscall
     pop rdi
     ret
 amplo_win_shim_fim:

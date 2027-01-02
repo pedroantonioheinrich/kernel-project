@@ -27,6 +27,15 @@ win_file_fd:
 
 ; CreateFileA: caminho, GENERIC_READ, SHARE_READ, segurança NULL,
 ; (disposição <<32 | atributos), template NULL.
+; GetFileAttributesW compartilha o parser UTF-16 de CreateFileW,
+; mas não abre FD, não altera posição e aceita a raiz/diretórios.
+win_file_attributes_w:
+    cmp qword [rel modo_amplo],1
+    jne win_file_nao_suportado
+    cmp qword [rel amplo_passo],26
+    jne win_file_nao_suportado
+    mov r11d,3 ; bit0 UTF-16, bit1 consulta de atributos
+    jmp win_file_create.atributos
 win_file_create_w:
     mov r11d,1
     jmp win_file_create.comum
@@ -244,11 +253,19 @@ win_file_create:
     jmp .ret_erro
 .fim_caminho:
     test r14,r14
+    jnz .ultimo_componente
+    test r11d,2
     jz .falha
+    cmp r13,1 ; apenas "C:\" raiz, não separador final genérico
+    jne .falha
+    jmp .resolver_caminho
+.ultimo_componente:
     cmp r15d,'.'
     je .falha
     cmp r15d,' '
     je .falha
+.resolver_caminho:
+    mov r15d,r11d ; preservar modo nas chamadas C
     mov rdx,VFS_SCRATCH64
     mov byte [rdx+r13],0
     xor edi,edi
@@ -262,12 +279,24 @@ win_file_create:
     mov rsi,rax
     mov edi,2
     call vfs_chamar
+    test r15d,2
+    jnz .atributo_tipo
     cmp eax,VFS_REG
     jne .falha
     call fd_abrir_objeto
     test rax,rax
     js .limite_fd
     lea rax,[WIN_HANDLE_BASE+rax*4]
+    jmp linux_syscall.retorno
+.atributo_tipo:
+    cmp eax,VFS_DIR
+    je .atributo_dir
+    cmp eax,VFS_REG
+    jne .falha
+    mov eax,1 ; FILE_ATTRIBUTE_READONLY (visão Win64 RO)
+    jmp linux_syscall.retorno
+.atributo_dir:
+    mov eax,0x10 ; FILE_ATTRIBUTE_DIRECTORY
     jmp linux_syscall.retorno
 .falha:
     mov dword [rel win_last_error],123

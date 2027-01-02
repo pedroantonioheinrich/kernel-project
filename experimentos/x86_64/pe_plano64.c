@@ -32,7 +32,8 @@
 #define SHIM_CREATEW (PE_SHIM64+1408)
 #define SHIM_FILEINFO (PE_SHIM64+1472)
 #define SHIM_VQUERY (PE_SHIM64+1536)
-#define MAX_IMPORT 27U
+#define SHIM_ATTRW (PE_SHIM64+1600)
+#define MAX_IMPORT 28U
 struct alvo64 {u64 destino,valor;};
 struct reloc64 {u64 quantidade,relro_inicio,relro_fim;struct alvo64 alvos[MAX_RELOC];};
 _Static_assert(sizeof(struct reloc64)==2072,"ABI reloc64");
@@ -58,7 +59,7 @@ static const struct segmento64 *local(const struct plano64 *p,u64 va,u64 n,u64 f
     }
     return 0;
 }
-/* Perfil import restrito: um descritor, 1..27 thunks por nome, terminadores
+/* Perfil import restrito: um descritor, 1..28 thunks por nome, terminadores
  * e IAT não vinculada. Todas as regiões ficam em .idata RO file-backed
  * (não depende do nome da seção). Nenhuma escrita antes da validação. */
 static int igual_ascii(const byte *s,const char *nome,unsigned n,int sem_caixa){
@@ -126,6 +127,7 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
         const byte *cw=imp_ptr(f,off,dir,len,v,2+sizeof("CreateFileW"));
         const byte *fi=imp_ptr(f,off,dir,len,v,2+sizeof("GetFileInformationByHandle"));
         const byte *vq=imp_ptr(f,off,dir,len,v,2+sizeof("VirtualQuery"));
+        const byte *aw=imp_ptr(f,off,dir,len,v,2+sizeof("GetFileAttributesW"));
         unsigned bit;
         if(pid&&igual_ascii(pid+2,"GetCurrentProcessId",20,0)){alvos[i]=SHIM_PID;tam[4+i]=22;bit=1;}
         else if(saida&&igual_ascii(saida+2,"ExitProcess",12,0)){alvos[i]=SHIM_EXIT;tam[4+i]=14;bit=2;}
@@ -154,6 +156,7 @@ static int imports(const byte *f,struct plano64 *p,struct reloc64 *r,
         else if(cw&&igual_ascii(cw+2,"CreateFileW",sizeof("CreateFileW"),0)){alvos[i]=SHIM_CREATEW;tam[4+i]=2+sizeof("CreateFileW");bit=16777216;}
         else if(fi&&igual_ascii(fi+2,"GetFileInformationByHandle",sizeof("GetFileInformationByHandle"),0)){alvos[i]=SHIM_FILEINFO;tam[4+i]=2+sizeof("GetFileInformationByHandle");bit=33554432;}
         else if(vq&&igual_ascii(vq+2,"VirtualQuery",sizeof("VirtualQuery"),0)){alvos[i]=SHIM_VQUERY;tam[4+i]=2+sizeof("VirtualQuery");bit=67108864;}
+        else if(aw&&igual_ascii(aw+2,"GetFileAttributesW",sizeof("GetFileAttributesW"),0)){alvos[i]=SHIM_ATTRW;tam[4+i]=2+sizeof("GetFileAttributesW");bit=134217728;}
         else return 0;
         if(vistos&bit)return 0;
         vistos|=bit;

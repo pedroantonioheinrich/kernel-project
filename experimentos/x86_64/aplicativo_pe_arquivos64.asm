@@ -281,6 +281,53 @@ demo_arquivos:
     cmp rax,-1
     jne falha
     erro_win 998
+    ; GetFileAttributesW: somente consulta, sem consumir FD,
+    ; preserva GetLastError em sucesso e devolve DWORD inválido em falha.
+    mov ecx,0x3456
+    call [rel iat_seterr]
+    xor edi,edi
+.attr_repetir:
+    lea rcx,[rel caminho_wide]
+    call [rel iat_attrw]
+    cmp eax,1
+    jne falha
+    inc edi
+    cmp edi,20
+    jb .attr_repetir
+    erro_win 0x3456
+    lea rcx,[rel caminho_wide_raiz]
+    call [rel iat_attrw]
+    cmp eax,0x10
+    jne falha
+    lea rcx,[rel caminho_wide_diretorio]
+    call [rel iat_attrw]
+    cmp eax,0x10
+    jne falha
+    lea rcx,[rel caminho_wide_ausente]
+    call [rel iat_attrw]
+    cmp eax,-1
+    jne falha
+    erro_win 2
+    lea rcx,[rel caminho_wide_invalido]
+    call [rel iat_attrw]
+    cmp eax,-1
+    jne falha
+    erro_win 1113
+    lea rcx,[rel caminho_wide_escape]
+    call [rel iat_attrw]
+    cmp eax,-1
+    jne falha
+    erro_win 123
+    lea rcx,[rel caminho_wide_longo]
+    call [rel iat_attrw]
+    cmp eax,-1
+    jne falha
+    erro_win 123
+    mov ecx,0x100000
+    call [rel iat_attrw]
+    cmp eax,-1
+    jne falha
+    erro_win 998
     ; CreateFileW: alias UTF-8 real (acentos + surrogate), handle RO.
     abrir_args caminho_wide,0x80000000
     call [rel iat_createw]
@@ -354,6 +401,22 @@ demo_arquivos:
     mov r13d,1
 .aberto:
     mov r12,rax
+    lea rcx,[rel caminho_wide_brfs]
+    call [rel iat_attrw]
+    test r13d,r13d
+    jnz .attr_brfs_presente
+    cmp eax,-1
+    jne falha
+    erro_win 2
+    jmp .attr_brfs_fim
+.attr_brfs_presente:
+    cmp eax,1
+    jne falha
+    lea rcx,[rel caminho_wide_brfs_pasta]
+    call [rel iat_attrw]
+    cmp eax,0x10
+    jne falha
+.attr_brfs_fim:
     mov rcx,r12
     call [rel iat_filetype]
     cmp eax,1
@@ -991,6 +1054,7 @@ ilt:
     dd nome_createw wrt ..imagebase,0
     dd nome_info wrt ..imagebase,0
     dd nome_vquery wrt ..imagebase,0
+    dd nome_attrw wrt ..imagebase,0
     dq 0
 section .idata$5 data align=8
 iat_pid: dd nome_pid wrt ..imagebase,0
@@ -1020,6 +1084,7 @@ iat_consolew: dd nome_consolew wrt ..imagebase,0
 iat_createw: dd nome_createw wrt ..imagebase,0
 iat_info: dd nome_info wrt ..imagebase,0
 iat_vquery: dd nome_vquery wrt ..imagebase,0
+iat_attrw: dd nome_attrw wrt ..imagebase,0
     dq 0
 section .idata$6 data align=2
 nome_pid: dw 0
@@ -1104,9 +1169,17 @@ nome_info: dw 0
 nome_vquery: dw 0
     db "VirtualQuery",0
     align 2,db 0
+nome_attrw: dw 0
+    db "GetFileAttributesW",0
+    align 2,db 0
 nome_dll: db "KERNEL32.dll",0
 section .data data align=8
 caminho_wide: dw 'C',':',0x5c,'a',0xe7,0xe3,'o','-',0xd83d,0xde00,'.','t','x','t',0
+caminho_wide_raiz: dw 'C',':',0x5c,0
+caminho_wide_diretorio: dw 'C',':',0x5c,'s','i','s','t','e','m','a',0
+caminho_wide_brfs: dw 67,58,92,118,111,108,117,109,101,115,92,98,114,102,115,92,117,115,117,97,114,105,111,115,92,115,101,115,115,97,111,92,100,111,99,117,109,101,110,116,111,115,92,114,101,108,97,116,111,114,105,111,45,100,101,45,116,101,115,116,101,115,45,100,111,45,107,101,114,110,101,108,46,116,120,116,0
+caminho_wide_brfs_pasta: dw 67,58,92,118,111,108,117,109,101,115,92,98,114,102,115,92,117,115,117,97,114,105,111,115,92,115,101,115,115,97,111,92,100,111,99,117,109,101,110,116,111,115,0
+caminho_wide_ausente: dw 'C',':',0x5c,'x','y','z',0
 caminho_wide_invalido: dw 'C',':',0x5c,0xd800,'x',0
 caminho_wide_escape: dw 'C',':',0x5c,'.','.',0x5c,'a',0
 caminho_wide_longo: dw 'C',':',0x5c

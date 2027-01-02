@@ -310,3 +310,5 @@ Vetores/matrizes/registros locais, cópia e parâmetro por valor escalar na saí
 - Marco200: RWF_NOAPPEND por chamada, endurecimento de rótulos DNS e suporte restrito a PT_LOAD vazio no interpretador próprio. Manual335–338, scratch PIE ampliado com mapa validado; AMD64 padrão aprovado na nuvem e CI Fedora pendente.
 
 - Marcos201/202: aliases Linux multiarch Debian na VFS e reserva mmap privada além do EOF com guardas não presentes. Manual339–340. Pela primeira vez o perfil glibc genuíno Debian 13 (2.41) passa no computador de desenvolvimento em nuvem, além da referência Fedora anterior. Manter CI Fedora como gate de publicação; expandir compatibilidade por aplicativos de referência com versões e limites registrados, sem anunciar Chrome ou compatibilidade Linux/Windows universal.
+
+- Marcos204/205: GetFileAttributesW Win64 compartilha parser Unicode e consulta arquivo/diretório na VFS sem abrir handle; 28 imports reais. Receptor TCP i386 valida opções e respeita MSS nos segmentos e retransmissões. Manual341–342; o escopo continua x86-32 e AMD64, sem prometer outras arquiteturas, Chrome ou Win32 completo.

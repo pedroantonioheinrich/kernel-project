@@ -679,3 +679,5 @@ Marcos192/193: pwritev2 RWF_APPEND por chamada para VFS RAM AMD64, preservação
 Marco200: RWF_NOAPPEND Linux AMD64 e semântica de flags de leitura, DNS LDH por rótulo wire, interpretador ELF64 aceita LOAD vazio validado sem criar página. Manual335–338; inclui scratch PIE ampliado e validado. Compatibilidade incremental; não disponibiliza Chromium/TLS.
 
 Marcos201/202: VFS multiarch Debian, reserva de segmentos mmap privados com guardas além do EOF e validação de mprotect/mincore/MAP_FIXED, libc Debian 2.41 executada no guest AMD64. Manual339–340. O preflight de host e a prova guest verificam aliases e biblioteca real; não amplia suporte a sandbox Chromium, TLS ou backend gráfico.
+
+Marcos204/205: recorte GetFileAttributesW Win64 (28 imports próprios), TCP i386 valida framing e MSS antes de publicar estado e segmenta transmissão/retransmissão. Manual341–342. A edição AMD64 permanece separada e não ganhou TLS/Chromium.

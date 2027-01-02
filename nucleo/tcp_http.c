@@ -14,7 +14,7 @@ enum {FECHADO,SYN_ENVIADO,ESTABELECIDO,ULTIMO_ACK};
 static unsigned estado,tentativas,total,pedido_n,lido;
 static bool modo_socket,enviou;
 static int32_t resultado_socket;
-static uint16_t porta,porta_contador,porta_remota,janela_remota;
+static uint16_t porta,porta_contador,porta_remota,janela_remota,mss_remoto;
 static uint8_t local[4],servidor[4];
 static uint32_t inicial,una,nxt,rcv,prazo,limite,contador;
 static unsigned envios,recebidos,invalidos,retransmissoes,concluidos,reordenados;
@@ -30,6 +30,32 @@ static uint16_t checksum(const uint8_t *p,unsigned n){
     uint32_t s=somar(local,4)+somar(servidor,4)+6u+n+somar(p,n);
     while(s>>16)s=(s&65535u)+(s>>16);
     return (uint16_t)~s;
+}
+/* RFC 9293: opções EOL/NOP ou tipo+comprimento completo; após EOL
+   os bytes restantes são padding zero. Opções desconhecidas bem
+   formadas são ignoradas. MSS é anunciado somente no SYN. */
+static bool opcoes_validas(const uint8_t *p,unsigned h,unsigned flags,uint16_t *mss){
+    uint16_t valor=SEG_MAX;bool visto=false;
+    for(unsigned i=20;i<h;){
+        unsigned tipo=p[i++];
+        if(tipo==0){
+            while(i<h)if(p[i++]!=0)return false;
+            break;
+        }
+        if(tipo==1)continue;
+        if(i==h)return false;
+        unsigned len=p[i++];
+        if(len<2||len-2>h-i)return false;
+        if(tipo==2){
+            if(len!=4||!(flags&SYN)||visto)return false;
+            uint16_t anunciado=ler16(p+i);
+            if(!anunciado)return false;
+            if(anunciado<valor)valor=anunciado;
+            visto=true;
+        }
+        i+=len-2;
+    }
+    *mss=valor;return true;
 }
 static bool antes(uint32_t a,uint32_t b){return (int32_t)(a-b)<0;}
 static bool depois(uint32_t a,uint32_t b){return antes(b,a);}
@@ -57,7 +83,7 @@ static bool enviar_pendente(void){
     unsigned livre=janela_remota>em_voo?janela_remota-em_voo:0;
     while(desloc<pedido_n&&livre){
         unsigned n=pedido_n-desloc;
-        if(n>SEG_MAX)n=SEG_MAX;
+        if(n>mss_remoto)n=mss_remoto;
         if(n>livre)n=livre;
         if(!enviar(nxt,ACK|PSH,(const uint8_t*)pedido+desloc,n))return false;
         nxt+=n;desloc+=n;livre-=n;
@@ -71,7 +97,7 @@ static bool reenvio(void){
         unsigned desloc=(unsigned)(una-(inicial+1)),n=(unsigned)(nxt-una);
         if(desloc>pedido_n||n>pedido_n-desloc)return false;
         uint32_t seq=una;
-        while(n){unsigned k=n>SEG_MAX?SEG_MAX:n;
+        while(n){unsigned k=n>mss_remoto?mss_remoto:n;
             if(!enviar(seq,ACK|PSH,(const uint8_t*)pedido+desloc,k))return false;
             seq+=k;desloc+=k;n-=k;
         }
@@ -129,7 +155,7 @@ static bool mostrar_http(void){
 static bool iniciar(const uint8_t *ip,const uint8_t *dest,unsigned rota,bool socket,uint16_t remoto){
     if(estado!=FECHADO||rota>2||(remoto!=8080&&remoto!=80))return false;
     porta_remota=remoto;
-    memcpy(local,ip,4);memcpy(servidor,dest,4);janela_remota=0;total=lido=0;modo_socket=socket;enviou=false;resultado_socket=0;
+    memcpy(local,ip,4);memcpy(servidor,dest,4);janela_remota=0;mss_remoto=SEG_MAX;total=lido=0;modo_socket=socket;enviou=false;resultado_socket=0;
     memset(recebido_bits,0,sizeof recebido_bits);fin_pendente=false;fin_pos=0;
     static const char *pedidos[]={
         "GET / HTTP/1.0\r\nHost: laboratorio\r\nConnection: close\r\n\r\n",
@@ -169,12 +195,13 @@ void tcp_http_receber(const uint8_t *p,unsigned n){
     unsigned h=(p[12]>>4)*4u;
     if(h<20||h>n||(p[12]&15u)||checksum(p,n)){invalidos++;return;}
     uint32_t seq=ler32(p+4),a=ler32(p+8);unsigned f=p[13],bytes=n-h;
-    if(f&0xe0u){invalidos++;return;}
+    uint16_t novo_mss;
+    if((f&0xe0u)||!opcoes_validas(p,h,f,&novo_mss)){invalidos++;return;}
     recebidos++;
     if(estado==SYN_ENVIADO){
         if((f&RST)&&(f&ACK)&&a==nxt){falhar("TCP: conexão recusada pelo servidor.");return;}
         if(f!=(SYN|ACK)||a!=nxt||bytes){invalidos++;return;}
-        rcv=seq+1;una=nxt;estado=ESTABELECIDO;janela_remota=ler16(p+14);
+        rcv=seq+1;una=nxt;estado=ESTABELECIDO;janela_remota=ler16(p+14);mss_remoto=novo_mss;
         if(!ack_vazio()){falhar("TCP: falha no ACK da conexão.");return;}
         brsh_linha("TCP: conexão estabelecida (SYN, SYN-ACK, ACK).");
         if(modo_socket){resultado_socket=1;return;}
